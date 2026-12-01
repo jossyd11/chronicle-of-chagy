@@ -19,6 +19,19 @@ a robot apocalypse is at the door, and every weapon he materializes from thin ai
 
 Clear five waves. Wave 5 is the boss, **MARU**.
 
+### On phones and tablets
+Play in **landscape**. Touch controls appear automatically.
+
+| Touch | Action |
+|---|---|
+| Drag anywhere on the left half | Move (floating stick, analog speed) |
+| Drag on the right half | Aim and fire (auto-fire while held, with light aim assist) |
+| Weapon buttons `1`-`4` (right edge) | Materialize a weapon |
+| `DASH` button | Dash |
+| `II` button | Pause |
+
+Move, aim and tap buttons at the same time: every control tracks its own finger. The game starts in `low` graphics on touch devices and drops to `low` by itself if it cannot hold about 30 fps. On Android it asks for fullscreen and landscape when you start. On iPhone, use Share, then **Add to Home Screen** for fullscreen. Add `?touch` to the URL to test touch controls on a desktop.
+
 ## Core mechanic: the Echo Shadow
 Your shadow replays your last moves **0.5 s late**, including your shots and dashes.
 - **Echo shots** fire from where you stood, in the direction you aimed, at 85% damage.
@@ -42,7 +55,7 @@ npm test         # unit + property-based tests
 npm run build    # typecheck + production build into dist/
 npm run preview  # serve the production build
 ```
-Needs a desktop browser with WebGL 2. Mouse and keyboard only. The `GRAPHICS` toggle switches to a lighter `low` mode.
+Needs a browser with WebGL 2: desktop (mouse and keyboard), or Android, iOS and iPadOS (touch). The `GRAPHICS` toggle switches to a lighter `low` mode.
 
 ## Project layout
 ```

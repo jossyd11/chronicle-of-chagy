@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#05070d"/>
+  <circle cx="256" cy="256" r="170" fill="none" stroke="#19e3c9" stroke-width="10" opacity="0.5"/>
+  <circle cx="256" cy="256" r="110" fill="none" stroke="#19e3c9" stroke-width="6" opacity="0.35"/>
+  <text x="236" y="318" text-anchor="middle" font-family="Orbitron, Arial Black, sans-serif" font-weight="900" font-size="230" fill="#19e3c9" opacity="0.35">C</text>
+  <text x="256" y="298" text-anchor="middle" font-family="Orbitron, Arial Black, sans-serif" font-weight="900" font-size="230" fill="#e9fffb">C</text>
+</svg>

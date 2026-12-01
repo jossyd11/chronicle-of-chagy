@@ -36,3 +36,13 @@ Written in EARS form. IDs are referenced by `design.md` and `tasks.md`.
 6.1 THE game SHALL have designed title, pause, win and lose screens, and a HUD showing HP, dash, weapons, score, wave and Time Debt.
 6.2 THE game SHALL offer a quality toggle and a sound toggle.
 6.3 THE game SHALL use only original or openly licensed assets listed in `docs/ASSETS.md`.
+
+## 7. Mobile and touch
+7.1 WHERE the device has a coarse pointer or the player touches the screen, THE game SHALL show virtual move and aim sticks, four weapon buttons, a dash button and a pause button, and SHALL hide the mouse crosshair.
+7.2 WHILE the aim stick is held beyond its threshold, THE game SHALL aim in the stick direction and fire automatically.
+7.3 THE touch controls SHALL track each finger independently so that moving, aiming and tapping buttons can happen together.
+7.4 WHILE playing on touch, THE page SHALL not scroll, zoom, select text or open the context menu.
+7.5 WHEN a phone is held in portrait, THE game SHALL pause and ask the player to rotate to landscape.
+7.6 WHERE the device is touch-first, THE game SHALL default to low graphics, and IF the average frame time stays above about 34 ms on high graphics, THEN THE game SHALL switch to low once and tell the player.
+7.7 THE touch UI SHALL respect device safe areas (notches, home indicator).
+7.8 THE game SHALL be installable (web manifest, icons) and SHALL offer fullscreen where the browser supports it.

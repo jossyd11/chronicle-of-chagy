@@ -31,6 +31,10 @@ One `EffectComposer`: RenderPass, Bloom (high only), `HauntPass`, OutputPass. `H
 ## Boss
 `updateMaru` is a phase machine. Phase 1: ring volleys. Phase 2: plus aimed fans and summons. Phase 3: plus spiral stream and blink-slam. MARU's bullets add Time Debt on hit.
 
+## Touch
+`TouchControls` owns the DOM (two half-screen zones, floating sticks, buttons) and feeds `Input`: `setStick('move'|'aim', x, y, active)` and `virtualPress(code)`. `Input.move()` returns analog movement with a dead zone; `Input.aimStick()` returns the aim vector or null. `Game.updatePlayer` uses the stick on touch and the mouse ray on desktop, and applies a mild aim assist (up to 0.24 rad toward the nearest enemy) only for touch.
+
 ## Known limits
-- Mouse and keyboard only. No touch controls.
+- No gamepad support.
+- Touch behaviour was verified with emulated viewports and synthetic pointer events, not on physical devices.
 - CHAGY is animated procedurally (arms, hips, bob, limp) because the GLB has no clips.

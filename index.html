@@ -2,7 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="CHAGY" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <meta name="description" content="Chronicle of CHAGY: a haunting 3D browser action game. Your shadow lags half a second behind you. Time is a debt." />
     <meta name="theme-color" content="#05070d" />
     <title>Chronicle of CHAGY</title>
@@ -67,6 +75,23 @@
 
       <div id="crosshair" hidden></div>
 
+      <!-- Touch controls (shown only in touch mode while playing) -->
+      <div id="touch" hidden>
+        <div id="zone-move" class="zone"></div>
+        <div id="zone-aim" class="zone"></div>
+        <div id="stick-move" class="stick"><i></i></div>
+        <div id="stick-aim" class="stick aim"><i></i></div>
+        <div class="tw-col">
+          <button class="tw" data-w="pistol" aria-label="Chrono Pistol"><b>1</b><span>PISTOL</span><em>+5</em><u></u></button>
+          <button class="tw" data-w="scatter" aria-label="Scatter Coil"><b>2</b><span>SCATTER</span><em>+9</em><u></u></button>
+          <button class="tw" data-w="lance" aria-label="Temporal Lance"><b>3</b><span>LANCE</span><em>+14</em><u></u></button>
+          <button class="tw locked" data-w="laser" aria-label="Visor Laser"><b>4</b><span>LASER</span><em>+10</em><u></u></button>
+        </div>
+        <button id="t-dash" class="tbtn" aria-label="Dash"><u></u><span>DASH</span></button>
+        <button id="t-pause" class="tbtn small" aria-label="Pause">II</button>
+      </div>
+
+
       <!-- Title -->
       <section id="title" class="screen">
         <div class="title-wrap">
@@ -78,9 +103,19 @@
             <div class="row">
               <button id="btn-quality" class="ghost">GRAPHICS: HIGH</button>
               <button id="btn-sound" class="ghost">SOUND: ON</button>
+              <button id="btn-fullscreen" class="ghost only-touch" hidden>FULLSCREEN</button>
+            </div>
+            <div class="ios-hint only-touch" id="ios-hint" hidden>
+              On iPhone: tap Share, then <b>Add to Home Screen</b> to play fullscreen.
             </div>
           </div>
-          <div class="controls">
+          <div class="controls only-touch">
+            <div><kbd>LEFT THUMB</kbd> drag to move</div>
+            <div><kbd>RIGHT THUMB</kbd> drag to aim and fire</div>
+            <div><kbd>1</kbd>–<kbd>4</kbd> tap to materialize a weapon</div>
+            <div><kbd>DASH</kbd> tap to dash · <kbd>II</kbd> pause</div>
+          </div>
+          <div class="controls only-kbd">
             <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</div>
             <div><kbd>MOUSE</kbd> aim · hold <kbd>LMB</kbd> fire</div>
             <div><kbd>1</kbd>–<kbd>4</kbd> materialize weapon</div>
@@ -118,6 +153,7 @@
       </section>
 
       <div id="loading"><div class="spin"></div><div id="loading-text">Rewinding the lab…</div></div>
+      <div id="rotate"><div class="rot-icon"></div><p>Rotate your device to landscape</p><small>CHAGY needs room to run.</small></div>
       <div id="nowebgl" hidden>This game needs WebGL. Try a recent desktop browser.</div>
     </div>
     <script type="module" src="/src/main.ts"></script>

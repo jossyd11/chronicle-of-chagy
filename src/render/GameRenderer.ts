@@ -30,7 +30,8 @@ export class GameRenderer {
   setQuality(q: Quality): void {
     this.quality = q;
     this.renderer.shadowMap.enabled = q === 'high';
-    this.renderer.setPixelRatio(q === 'high' ? Math.min(window.devicePixelRatio, 2) : 1);
+    const touch = document.body.classList.contains('touch');
+    this.renderer.setPixelRatio(q === 'high' ? Math.min(window.devicePixelRatio, 2) : touch ? Math.min(window.devicePixelRatio, 1.5) : 1);
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
       if (Array.isArray(m)) m.forEach((x) => (x.needsUpdate = true));

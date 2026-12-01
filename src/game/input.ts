@@ -1,3 +1,14 @@
+const STICK_DEADZONE = 0.15;
+const AIM_THRESHOLD = 0.28;
+
+const coarse = (): boolean => window.matchMedia?.('(pointer: coarse)').matches ?? false;
+
+/**
+ * Keyboard + mouse, plus virtual twin sticks fed by `TouchControls`.
+ * Touch mode turns on for coarse-pointer devices, on the first touch, or with `?touch`
+ * (handy for testing on a desktop). It turns off again when a real mouse is used on a
+ * device whose primary pointer is not coarse (touch laptops).
+ */
 export class Input {
   private keys = new Set<string>();
   private pressed = new Set<string>();
@@ -5,9 +16,14 @@ export class Input {
   mouseY = 0;
   mouseDown = false;
   private mousePressed = false;
-  enabled = true;
+  touchMode = false;
+  private forcedTouch = new URLSearchParams(location.search).has('touch');
+  private readonly touchMove = { x: 0, y: 0 };
+  private readonly touchAim = { x: 0, y: 0, active: false };
 
   constructor() {
+    this.setTouchMode(this.forcedTouch || coarse());
+
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
@@ -17,21 +33,39 @@ export class Input {
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.reset());
     window.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
       this.mouseX = e.clientX;
       this.mouseY = e.clientY;
     });
     window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') {
+        this.setTouchMode(true);
+        return;
+      }
+      if (e.pointerType === 'mouse' && !this.forcedTouch && !coarse()) this.setTouchMode(false);
       this.mouseX = e.clientX;
       this.mouseY = e.clientY;
-      if (e.button === 0 && !(e.target instanceof HTMLButtonElement)) {
+      if (e.button === 0 && !(e.target instanceof HTMLButtonElement) && !this.touchMode) {
         this.mouseDown = true;
         this.mousePressed = true;
       }
     });
     window.addEventListener('pointerup', (e) => {
-      if (e.button === 0) this.mouseDown = false;
+      if (e.button === 0 && e.pointerType !== 'touch') this.mouseDown = false;
     });
     window.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  private setTouchMode(on: boolean): void {
+    if (on === this.touchMode) return;
+    this.touchMode = on;
+    document.body.classList.toggle('touch', on);
+    window.dispatchEvent(new CustomEvent('chagy:touchmode', { detail: on }));
+  }
+
+  /** Same as `new Input()` state at boot, called once the DOM is ready. */
+  syncBodyClass(): void {
+    document.body.classList.toggle('touch', this.touchMode);
   }
 
   reset(): void {
@@ -39,6 +73,29 @@ export class Input {
     this.pressed.clear();
     this.mouseDown = false;
     this.mousePressed = false;
+    this.touchMove.x = this.touchMove.y = 0;
+    this.touchAim.x = this.touchAim.y = 0;
+    this.touchAim.active = false;
+  }
+
+  /** Called by touch buttons: behaves like a key press for exactly one frame. */
+  virtualPress(code: string): void {
+    this.pressed.add(code);
+  }
+
+  /** Called by the virtual sticks. Values are in screen space, each axis -1..1, y down. */
+  setStick(kind: 'move' | 'aim', x: number, y: number, active: boolean): void {
+    if (kind === 'move') {
+      this.touchMove.x = active ? x : 0;
+      this.touchMove.y = active ? y : 0;
+      return;
+    }
+    const mag = Math.hypot(x, y);
+    const on = active && mag > AIM_THRESHOLD;
+    if (on && !this.touchAim.active) this.mousePressed = true;
+    this.touchAim.x = on ? x : 0;
+    this.touchAim.y = on ? y : 0;
+    this.touchAim.active = on;
   }
 
   /** True once per key press. */
@@ -46,6 +103,7 @@ export class Input {
     return this.pressed.delete(code);
   }
 
+  /** True once per mouse press or per start of an aim-stick drag. */
   consumeClick(): boolean {
     const v = this.mousePressed;
     this.mousePressed = false;
@@ -57,7 +115,16 @@ export class Input {
     this.mousePressed = false;
   }
 
-  /** Screen-space movement (camera looks toward -Z): W is up the screen. */
+  get firing(): boolean {
+    return this.mouseDown || this.touchAim.active;
+  }
+
+  /** Aim stick direction in world axes (x right, z down the screen), or null when idle. */
+  aimStick(): { x: number; z: number } | null {
+    return this.touchAim.active ? { x: this.touchAim.x, z: this.touchAim.y } : null;
+  }
+
+  /** Movement in world axes. Keyboard is digital; the stick is analog (0..1). */
   move(): { x: number; z: number } {
     let x = 0;
     let z = 0;
@@ -66,6 +133,10 @@ export class Input {
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) x -= 1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) x += 1;
     const len = Math.hypot(x, z);
-    return len > 0 ? { x: x / len, z: z / len } : { x: 0, z: 0 };
+    if (len > 0) return { x: x / len, z: z / len };
+    const m = Math.hypot(this.touchMove.x, this.touchMove.y);
+    if (m < STICK_DEADZONE) return { x: 0, z: 0 };
+    const scale = Math.min(1, (m - STICK_DEADZONE) / (0.75 - STICK_DEADZONE));
+    return { x: (this.touchMove.x / m) * scale, z: (this.touchMove.y / m) * scale };
   }
 }

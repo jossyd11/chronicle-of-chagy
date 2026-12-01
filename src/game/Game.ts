@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Rng } from '../core/rng';
-import { clamp, damp, distToSegment, lerp, rayCircle } from '../core/math';
+import { clamp, damp, distToSegment, lerp, lerpAngle, rayCircle, wrapAngle } from '../core/math';
 import { ReplayBuffer, type Pose } from '../core/replayBuffer';
 import { ECHO_DELAY, EchoEventLog, type EchoEvent } from '../core/echoEvents';
 import { TimeDebt, type DebtStage } from '../core/timeDebt';
@@ -15,6 +15,7 @@ import { Character, loadChagy } from '../render/chagy';
 import { DissolveMaterialize, createWeaponMesh, type MaterializeEffect } from '../render/materialize';
 import { AudioEngine } from '../audio/AudioEngine';
 import { Hud } from '../ui/Hud';
+import { TouchControls } from '../ui/TouchControls';
 import { Input } from './input';
 import { Enemy, ENEMY_STATS, updateEnemy, type EnemyContext } from './enemies';
 import { CLEAR_LINES, ENEMY_NAMES, LOSE_TEXT, WAVE_TITLES, WHISPERS, WIN_TEXT } from './lore';
@@ -77,6 +78,7 @@ export class Game {
   private readonly stage: Stage;
   private readonly fx = new Fx();
   private readonly input = new Input();
+  private readonly touch = new TouchControls(this.input);
   private readonly hud = new Hud();
   private readonly audio = new AudioEngine();
   private readonly materializer: MaterializeEffect = new DissolveMaterialize();
@@ -134,6 +136,9 @@ export class Game {
   private readonly aimPoint = new THREE.Vector3();
   private readonly crosshair = $('crosshair');
   private attractT = 0;
+  private fpsT = 0;
+  private fpsN = 0;
+  private fpsChecks = 0;
   private readonly shardGeo = new THREE.OctahedronGeometry(0.32, 0);
   private readonly healGeo = new THREE.IcosahedronGeometry(0.3, 0);
   private readonly bulletGeo = new THREE.BoxGeometry(0.14, 0.14, 0.8);
@@ -153,7 +158,7 @@ export class Game {
     this.hand.position.set(0.4, 1.15, 0.35);
     this.gr.scene.add(this.chagy.root, this.echo.root, this.ghost.root);
 
-    const q = (STORE.get('quality', '') as Quality) || (window.matchMedia('(max-width: 900px)').matches ? 'low' : 'high');
+    const q = (STORE.get('quality', '') as Quality) || (this.input.touchMode || window.matchMedia('(max-width: 900px)').matches ? 'low' : 'high');
     this.applyQuality(q === 'low' ? 'low' : 'high');
     this.audio.muted = STORE.get('muted', '0') === '1';
     this.refreshToggleLabels();
@@ -162,6 +167,11 @@ export class Game {
     window.addEventListener('chagy:resize', () => this.fx.setCameraScale(window.innerHeight * this.gr.renderer.getPixelRatio(), this.gr.camera.fov));
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.phase === 'playing') this.pause(); });
     window.addEventListener('blur', () => { if (this.phase === 'playing') this.pause(); });
+
+    window.addEventListener('orientationchange', () => window.setTimeout(() => this.onResize(), 250));
+    window.addEventListener('chagy:touchmode', () => { this.setPlayUi(this.phase === 'playing'); this.refreshTouchTitle(); });
+    $('btn-fullscreen').addEventListener('click', () => this.toggleFullscreen());
+    this.refreshTouchTitle();
 
     $('btn-start').addEventListener('click', () => this.startRun());
     $('btn-again').addEventListener('click', () => this.startRun());
@@ -206,6 +216,51 @@ export class Game {
   private onResize(): void {
     this.gr.resize();
     this.fx.setCameraScale(window.innerHeight * this.gr.renderer.getPixelRatio(), this.gr.camera.fov);
+    // phones held upright show a "rotate your device" card, so stop the clock behind it
+    if (this.phase === 'playing' && this.input.touchMode && window.matchMedia('(orientation: portrait) and (max-width: 767px)').matches) this.pause();
+  }
+
+  // ---- touch, fullscreen -------------------------------------------------
+
+  private get tapWord(): string {
+    return this.input.touchMode ? 'TAP' : 'PRESS';
+  }
+
+  /** Crosshair for mouse play, sticks and buttons for touch play. */
+  private setPlayUi(playing: boolean): void {
+    const touch = this.input.touchMode;
+    $('crosshair').hidden = !(playing && !touch);
+    this.touch.show(playing && touch);
+  }
+
+  private fullscreenSupported(): boolean {
+    const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+    return !!(el.requestFullscreen ?? el.webkitRequestFullscreen);
+  }
+
+  private refreshTouchTitle(): void {
+    const touch = this.input.touchMode;
+    $('btn-fullscreen').hidden = !(touch && this.fullscreenSupported());
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const standalone = window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    $('ios-hint').hidden = !(touch && ios && !standalone);
+  }
+
+  private async enterFullscreen(): Promise<void> {
+    const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+    try {
+      if (!document.fullscreenElement && this.fullscreenSupported()) {
+        await (el.requestFullscreen?.({ navigationUI: 'hide' }) ?? el.webkitRequestFullscreen?.());
+      }
+      await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape');
+    } catch {
+      /* fullscreen or orientation lock refused: the game still works without them */
+    }
+  }
+
+  private toggleFullscreen(): void {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void this.enterFullscreen();
   }
 
   setReady(): void {
@@ -220,7 +275,7 @@ export class Game {
     document.body.classList.remove('playing');
     for (const id of ['pause', 'end']) $(id).hidden = true;
     $('title').hidden = false;
-    $('crosshair').hidden = true;
+    this.setPlayUi(false);
     this.hud.show(false);
     this.resetWorld();
     this.chagy.root.visible = true;
@@ -234,12 +289,13 @@ export class Game {
     this.phase = 'playing';
     document.body.classList.add('playing');
     for (const id of ['title', 'pause', 'end']) $(id).hidden = true;
-    $('crosshair').hidden = false;
+    this.setPlayUi(true);
+    if (this.input.touchMode) void this.enterFullscreen();
     this.hud.clearTransient();
     this.hud.show(true);
     this.input.reset();
     this.startWave(1);
-    this.hud.toast('PRESS 1 TO MATERIALIZE A WEAPON', 4500);
+    this.hud.toast(this.input.touchMode ? 'TAP A WEAPON BUTTON TO MATERIALIZE IT' : 'PRESS 1 TO MATERIALIZE A WEAPON', 4500);
   }
 
   private resetWorld(): void {
@@ -271,7 +327,7 @@ export class Game {
     this.phase = 'paused';
     document.body.classList.remove('playing');
     $('pause').hidden = false;
-    $('crosshair').hidden = true;
+    this.setPlayUi(false);
     this.input.reset();
   }
 
@@ -280,7 +336,7 @@ export class Game {
     this.phase = 'playing';
     document.body.classList.add('playing');
     $('pause').hidden = true;
-    $('crosshair').hidden = false;
+    this.setPlayUi(true);
     this.input.reset();
     this.audio.unlock();
   }
@@ -296,7 +352,7 @@ export class Game {
     const e = this.ending!;
     this.phase = 'ended';
     document.body.classList.remove('playing');
-    $('crosshair').hidden = true;
+    this.setPlayUi(false);
     this.hud.show(false);
     if (this.stats.score > this.best) {
       this.best = this.stats.score;
@@ -336,6 +392,7 @@ export class Game {
     this.last = now;
     this.clock += raw;
 
+    if (this.phase === 'playing') this.watchFrameRate(raw);
     if (this.phase === 'playing') {
       let scale = 1;
       if (this.slowT > 0) { this.slowT -= raw; scale = this.ending ? 0.3 : lerp(0.25, 1, clamp(1 - this.slowT / 1.0, 0, 1)); }
@@ -353,6 +410,22 @@ export class Game {
     this.gr.render();
     this.input.endFrame();
   };
+
+  /** If the device cannot hold ~30 fps on high, drop to low once and say so. */
+  private watchFrameRate(raw: number): void {
+    if (this.fpsChecks >= 3 || this.gr.quality === 'low') return;
+    this.fpsT += raw;
+    this.fpsN++;
+    if (this.fpsT < 5) return;
+    const avg = this.fpsT / this.fpsN;
+    this.fpsT = 0;
+    this.fpsN = 0;
+    this.fpsChecks++;
+    if (avg > 0.034) {
+      this.applyQuality('low');
+      this.hud.toast('GRAPHICS SET TO LOW FOR SMOOTHER PLAY', 3200);
+    }
+  }
 
   private step(dt: number, raw: number): void {
     this.time += dt;
@@ -397,9 +470,9 @@ export class Game {
   private attract(raw: number): void {
     this.attractT += raw;
     const t = this.attractT;
-    const x = Math.sin(t * 0.5) * 3.6;
+    const x = Math.sin(t * 0.5) * 2.7;
     const z = Math.sin(t * 1.0) * 1.8 - 0.5;
-    const nx = Math.sin((t + 0.01) * 0.5) * 3.6;
+    const nx = Math.sin((t + 0.01) * 0.5) * 2.7;
     const nz = Math.sin((t + 0.01) * 1.0) * 1.8 - 0.5;
     const heading = Math.atan2(nx - x, nz - z);
     const speed = Math.hypot(nx - x, nz - z) / 0.01;
@@ -423,16 +496,30 @@ export class Game {
     p.dashCd = Math.max(0, p.dashCd - dt);
     const active = !p.dead && p.stun <= 0 && !this.ending;
 
-    // aim at the mouse
-    this.gr.camera.updateMatrixWorld();
-    const ndc = new THREE.Vector2((input.mouseX / window.innerWidth) * 2 - 1, -(input.mouseY / window.innerHeight) * 2 + 1);
-    this.raycaster.setFromCamera(ndc, this.gr.camera);
-    if (this.raycaster.ray.intersectPlane(this.aimPlane, this.aimPoint) && active) {
-      p.aim = Math.atan2(this.aimPoint.x - p.x, this.aimPoint.z - p.z);
+    const mv = active ? input.move() : { x: 0, z: 0 };
+
+    // aim: the mouse on desktop, the right stick on touch
+    if (input.touchMode) {
+      const st = input.aimStick();
+      if (active && st) {
+        p.aim = this.assistAim(Math.atan2(st.x, st.z));
+        const sx = Math.sin(p.aim);
+        const sz = Math.cos(p.aim);
+        this.fx.beam(p.x + sx * 1.3, p.z + sz * 1.3, p.x + sx * 6, p.z + sz * 6, 0x6ff7ff, 0.03, 0.06, 0.12);
+      } else if (active && Math.hypot(mv.x, mv.z) > 0.2) {
+        p.aim = lerpAngle(p.aim, Math.atan2(mv.x, mv.z), damp(12, dt));
+      }
+      this.aimPoint.set(p.x + Math.sin(p.aim) * 7, 1, p.z + Math.cos(p.aim) * 7);
+    } else {
+      this.gr.camera.updateMatrixWorld();
+      const ndc = new THREE.Vector2((input.mouseX / window.innerWidth) * 2 - 1, -(input.mouseY / window.innerHeight) * 2 + 1);
+      this.raycaster.setFromCamera(ndc, this.gr.camera);
+      if (this.raycaster.ray.intersectPlane(this.aimPlane, this.aimPoint) && active) {
+        p.aim = Math.atan2(this.aimPoint.x - p.x, this.aimPoint.z - p.z);
+      }
     }
 
     // move
-    const mv = active ? input.move() : { x: 0, z: 0 };
     if (p.dashT > 0) {
       p.dashT -= dt;
       p.vx = p.dashX * DASH_SPEED;
@@ -469,7 +556,7 @@ export class Game {
     }
 
     // fire
-    if (active && p.dashT <= 0 && input.mouseDown) {
+    if (active && p.dashT <= 0 && input.firing) {
       if (this.arsenal.canFire()) {
         const id = this.arsenal.consumeShot();
         if (id) {
@@ -480,7 +567,7 @@ export class Game {
         }
       } else if (this.arsenal.current === null && input.consumeClick()) {
         this.audio.empty();
-        this.hud.toast('NO WEAPON · PRESS 1 TO 4 TO MATERIALIZE', 1800);
+        this.hud.toast(`NO WEAPON · ${this.tapWord} 1 TO 4 TO MATERIALIZE`, 1800);
       }
     }
 
@@ -496,6 +583,20 @@ export class Game {
     if (this.held) {
       this.held.position.copy(this.heldOffset());
     }
+  }
+
+  /** Touch aiming is coarse, so nudge toward an enemy that is almost in line. */
+  private assistAim(ang: number): number {
+    const p = this.p;
+    let best = ang;
+    let bestDiff = 0.24;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning || Math.hypot(e.x - p.x, e.z - p.z) > 16) continue;
+      const a = Math.atan2(e.x - p.x, e.z - p.z);
+      const diff = Math.abs(wrapAngle(a - ang));
+      if (diff < bestDiff) { bestDiff = diff; best = a; }
+    }
+    return ang + wrapAngle(best - ang) * 0.65;
   }
 
   private heldOffset(): THREE.Vector3 {
@@ -1048,7 +1149,7 @@ export class Game {
     this.audio.waveClear();
     this.hud.showBanner(`WAVE ${w.n} CLEAR`, CLEAR_LINES[w.n] ?? '', false, 3200);
     const unlocked = WEAPON_ORDER.find((id) => WEAPONS[id].unlockAfterWave === w.n);
-    window.setTimeout(() => this.hud.toast(unlocked ? `${WEAPONS[unlocked].name} ONLINE · PRESS ${WEAPONS[unlocked].key}` : 'TIME SETTLES · +25 HP · DEBT −15', 3200), 400);
+    window.setTimeout(() => this.hud.toast(unlocked ? `${WEAPONS[unlocked].name} ONLINE · ${this.tapWord} ${WEAPONS[unlocked].key}` : 'TIME SETTLES · +25 HP · DEBT −15', 3200), 400);
   }
 
   // =====================================================================
@@ -1078,10 +1179,10 @@ export class Game {
     let oy = 16;
     if (title) {
       const a = this.clock * 0.15;
-      ox = Math.sin(a) * 2.5 + 2.6;
+      ox = Math.sin(a) * 2.5 + 2.4;
       oz = 8.5;
       oy = 3.4;
-      this.camTarget.set(-2.6, 0, 0);
+      this.camTarget.set(-2.4, 0, 0);
     }
     gr.camera.position.set(
       this.camTarget.x + ox + (Math.random() - 0.5) * shake,
@@ -1112,6 +1213,7 @@ export class Game {
       this.hud.setBacklash(this.backlashFx);
       const empty = !this.arsenal.current;
       this.crosshair.classList.toggle('empty', empty);
+      this.touch.update({ weapon: w, ammo01: w ? this.arsenal.ammo / WEAPONS[w].maxAmmo : 0, wavesCleared: this.wavesCleared, dash01: 1 - clamp(p.dashCd / DASH_COOLDOWN, 0, 1) });
       this.audio.update(stage, p.hp < 30);
     } else if (this.phase === 'title') {
       this.audio.update(0, false);

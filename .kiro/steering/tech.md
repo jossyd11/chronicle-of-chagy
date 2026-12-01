@@ -18,3 +18,12 @@ inclusion: always
 
 ## Replaceable seams
 - `MaterializeEffect` (`src/render/materialize.ts`) is an interface. The default is a noise dissolve. Another effect only has to implement it.
+
+## Touch and mobile
+- Touch mode turns on for coarse pointers, on the first touch, or with `?touch`. It is driven by `Input.touchMode` and the `touch` class on `<body>`.
+- Touch input goes through `src/ui/TouchControls.ts` into `Input` (`setStick`, `virtualPress`). Game rules must read `Input`, never touch DOM events directly.
+- Every touch control tracks its own `pointerId`. Never use shared "is pressed" state for a stick or button.
+- The page must never scroll, zoom or select: `touch-action: none`, `position: fixed`, `viewport-fit=cover`, and safe-area insets on all edge-anchored UI.
+- Touch devices start on `low` graphics. `Game.watchFrameRate` drops `high` to `low` once if the average frame time is above ~34 ms.
+- Landscape only on phones: a portrait phone shows `#rotate` and the game pauses.
+- Test touch layouts at 844x390 (phone), 667x375 (small phone), 1024x768 (tablet), and portrait 390x844.
