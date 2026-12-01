@@ -1,0 +1,38 @@
+# Requirements: Chronicle of CHAGY core
+
+Written in EARS form. IDs are referenced by `design.md` and `tasks.md`.
+
+## 1. Echo Shadow
+1.1 WHILE the game is playing, THE Echo Shadow SHALL show CHAGY's pose from 0.5 s earlier.
+1.2 WHEN CHAGY fires a weapon, THE Echo Shadow SHALL fire the same weapon from its own position in the recorded direction 0.5 s later, at 85% damage.
+1.3 WHEN CHAGY dashes, THE Echo Shadow SHALL perform an Echo Strike 0.5 s later that damages each enemy it touches at most once per dash.
+1.4 THE replay buffer SHALL hold a bounded amount of history regardless of run length.
+
+## 2. Time Debt
+2.1 WHEN a weapon is materialized, a dash is made, or an echo repeats an action, THE game SHALL add the configured Time Debt.
+2.2 THE Time Debt SHALL stay within 0 and 100 at all times.
+2.3 WHEN debt has not increased for 2.5 s, THE Time Debt SHALL decay at 3 per second.
+2.4 WHEN debt reaches 100, THE game SHALL trigger a Temporal Backlash, reset debt to 45, deal 20 damage, stun CHAGY for 1.1 s and knock back nearby enemies.
+2.5 THE debt stage (STABLE, FLICKER, FRACTURE, COLLAPSE at 0, 25, 50, 75) SHALL never decrease as debt increases.
+2.6 WHEN CHAGY picks up a Time Shard, THE Time Debt SHALL fall by 10.
+
+## 3. Haunting
+3.1 THE renderer SHALL tie chromatic split, glitch, desaturation, grain, vignette, fog colour and bloom to Time Debt.
+3.2 WHILE the stage is FLICKER or higher, THE HUD SHALL jitter and whispers SHALL appear on screen and in audio.
+3.3 WHILE the stage is FRACTURE or higher on high quality, THE game SHALL render a second, fainter ghost echo 1.0 s behind CHAGY.
+
+## 4. Combat
+4.1 THE game SHALL offer four weapons: Chrono Pistol, Scatter Coil, Temporal Lance, Visor Laser (unlocked after wave 2).
+4.2 WHEN a weapon runs out of ammo, THE weapon SHALL dematerialize.
+4.3 THE game SHALL scale damage dealt (1.0 to 1.4) and damage taken (1.0 to 1.3) and score (1.0 to 2.0) by debt stage.
+4.4 THE HP of any entity SHALL never go below zero from damage and damage SHALL never heal.
+
+## 5. Waves and boss
+5.1 THE game SHALL run five waves. Wave threat SHALL never decrease from one wave to the next.
+5.2 THE boss MARU SHALL appear only on wave 5 and SHALL have three phases triggered at 66% and 33% HP.
+5.3 WHEN MARU dies, THE game SHALL show the win screen. WHEN CHAGY's HP reaches zero, THE game SHALL show the lose screen.
+
+## 6. Presentation
+6.1 THE game SHALL have designed title, pause, win and lose screens, and a HUD showing HP, dash, weapons, score, wave and Time Debt.
+6.2 THE game SHALL offer a quality toggle and a sound toggle.
+6.3 THE game SHALL use only original or openly licensed assets listed in `docs/ASSETS.md`.

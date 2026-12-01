@@ -1,0 +1,11 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Run core tests when core logic changes",
+      "trigger": "PostFileSave",
+      "matcher": "src/core/.*\\.ts$|tests/.*\\.ts$",
+      "action": { "type": "command", "command": "npm test --silent 2>&1 | tail -25" }
+    }
+  ]
+}

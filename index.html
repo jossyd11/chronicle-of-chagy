@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Chronicle of CHAGY: a haunting 3D browser action game. Your shadow lags half a second behind you. Time is a debt." />
+    <meta name="theme-color" content="#05070d" />
+    <title>Chronicle of CHAGY</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene"></canvas>
+      <div id="crt"></div>
+
+      <!-- HUD -->
+      <div id="hud" hidden>
+        <div class="hud-block hud-tl">
+          <div class="label">VITALS</div>
+          <div class="bar hp"><div id="hp-fill" class="fill"></div><span id="hp-text">100</span></div>
+          <div class="label dash-label">DASH <span class="dim">· SPACE</span></div>
+          <div class="bar dash"><div id="dash-fill" class="fill"></div></div>
+        </div>
+
+        <div class="hud-tc">
+          <div id="wave-label">WAVE 1</div>
+          <div id="enemy-count">0 HOSTILES</div>
+          <div id="boss" hidden>
+            <div id="boss-name">MARU</div>
+            <div class="bar boss"><div id="boss-fill" class="fill"></div></div>
+          </div>
+        </div>
+
+        <div class="hud-block hud-tr">
+          <div class="label">SCORE</div>
+          <div id="score">0</div>
+          <div id="mult">DEBT BONUS x1.0</div>
+          <div id="hiscore">BEST 0</div>
+        </div>
+
+        <div class="hud-bl" id="weapons">
+          <div class="slot" data-w="pistol"><b>1</b><span class="wname">CHRONO PISTOL</span><i class="ammo"><u></u></i><em>+5 DEBT</em></div>
+          <div class="slot" data-w="scatter"><b>2</b><span class="wname">SCATTER COIL</span><i class="ammo"><u></u></i><em>+9 DEBT</em></div>
+          <div class="slot" data-w="lance"><b>3</b><span class="wname">TEMPORAL LANCE</span><i class="ammo"><u></u></i><em>+14 DEBT</em></div>
+          <div class="slot locked" data-w="laser"><b>4</b><span class="wname">VISOR LASER</span><i class="ammo"><u></u></i><em>LOCKED</em></div>
+        </div>
+
+        <div class="hud-bc" id="debt-panel">
+          <div class="debt-head">
+            <span>TIME DEBT</span>
+            <span id="debt-stage">STABLE</span>
+            <span id="debt-text">0</span>
+          </div>
+          <div class="debt-bar">
+            <div id="debt-fill"></div>
+            <i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i>
+          </div>
+          <div class="debt-hint" id="debt-hint">Materializing weapons and echo strikes add debt. Shards pay it down.</div>
+        </div>
+
+        <div id="echo-badge">ECHO · −0.5 s</div>
+        <div id="banner"><div id="banner-title"></div><div id="banner-sub"></div></div>
+        <div id="toast"></div>
+        <div id="whisper"></div>
+        <div id="fx-hurt"></div>
+        <div id="fx-backlash"></div>
+      </div>
+
+      <div id="crosshair" hidden></div>
+
+      <!-- Title -->
+      <section id="title" class="screen">
+        <div class="title-wrap">
+          <div class="kicker">KIROWEEN 2026 · A TIME DEBT ACTION GAME</div>
+          <h1 class="glitch" data-text="CHRONICLE OF CHAGY"><span>CHRONICLE OF</span><br /><span class="big">CHAGY</span></h1>
+          <p class="tag">Time is not a tool. It is a debt.</p>
+          <div class="menu">
+            <button id="btn-start" class="primary" disabled>LOADING…</button>
+            <div class="row">
+              <button id="btn-quality" class="ghost">GRAPHICS: HIGH</button>
+              <button id="btn-sound" class="ghost">SOUND: ON</button>
+            </div>
+          </div>
+          <div class="controls">
+            <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</div>
+            <div><kbd>MOUSE</kbd> aim · hold <kbd>LMB</kbd> fire</div>
+            <div><kbd>1</kbd>–<kbd>4</kbd> materialize weapon</div>
+            <div><kbd>SPACE</kbd> dash · <kbd>ESC</kbd> pause</div>
+          </div>
+          <p class="premise">
+            Your shadow replays every move <b>0.5 s late</b>, including your shots and dashes.
+            Make it hit twice. Every echo and every weapon pulled from thin air adds to your
+            <b>Time Debt</b>. Max it out and time strikes back.
+          </p>
+          <div class="best" id="title-best"></div>
+        </div>
+      </section>
+
+      <!-- Pause -->
+      <section id="pause" class="screen dim" hidden>
+        <div class="panel">
+          <h2>TIME HOLDS</h2>
+          <button id="btn-resume" class="primary">RESUME</button>
+          <button id="btn-quality2" class="ghost">GRAPHICS: HIGH</button>
+          <button id="btn-sound2" class="ghost">SOUND: ON</button>
+          <button id="btn-restart" class="ghost">RESTART RUN</button>
+        </div>
+      </section>
+
+      <!-- End -->
+      <section id="end" class="screen dim" hidden>
+        <div class="panel wide">
+          <div class="kicker" id="end-kicker"></div>
+          <h2 id="end-title"></h2>
+          <p id="end-text"></p>
+          <div class="stats" id="end-stats"></div>
+          <button id="btn-again" class="primary">AGAIN</button>
+        </div>
+      </section>
+
+      <div id="loading"><div class="spin"></div><div id="loading-text">Rewinding the lab…</div></div>
+      <div id="nowebgl" hidden>This game needs WebGL. Try a recent desktop browser.</div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

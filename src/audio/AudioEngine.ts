@@ -1,0 +1,317 @@
+import type { WeaponId } from '../core/weapons';
+import { ECHO_DELAY } from '../core/echoEvents';
+
+type Ctx = AudioContext;
+
+/**
+ * Fully procedural sound. Nothing is sampled, so there is nothing to license.
+ * Every sound effect is also sent through a 0.5 s feedback delay: the world echoes
+ * you at the same lag as your shadow.
+ */
+export class AudioEngine {
+  private ctx: Ctx | null = null;
+  private master!: GainNode;
+  private sfx!: GainNode;
+  private music!: GainNode;
+  private echoSend!: GainNode;
+  private noiseBuf!: AudioBuffer;
+  private droneFilter!: BiquadFilterNode;
+  private droneOscs: OscillatorNode[] = [];
+  private dissonance!: GainNode;
+  private nextBeat = 0;
+  private nextNote = 0;
+  private stage = 0;
+  private lowHp = false;
+  muted = false;
+
+  /** Must be called from a user gesture. Safe to call repeatedly. */
+  unlock(): void {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      return;
+    }
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    this.ctx = ctx;
+
+    this.master = ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : 0.7;
+    const comp = ctx.createDynamicsCompressor();
+    this.master.connect(comp).connect(ctx.destination);
+
+    this.sfx = ctx.createGain();
+    this.sfx.gain.value = 0.8;
+    this.sfx.connect(this.master);
+    this.music = ctx.createGain();
+    this.music.gain.value = 0.5;
+    this.music.connect(this.master);
+
+    // The echo bus: 0.5 s delay with feedback and a darkening filter.
+    const delay = ctx.createDelay(1.5);
+    delay.delayTime.value = ECHO_DELAY;
+    const fb = ctx.createGain();
+    fb.gain.value = 0.34;
+    const damp = ctx.createBiquadFilter();
+    damp.type = 'lowpass';
+    damp.frequency.value = 1800;
+    this.echoSend = ctx.createGain();
+    this.echoSend.gain.value = 1;
+    this.echoSend.connect(delay);
+    delay.connect(damp).connect(fb).connect(delay);
+    const wet = ctx.createGain();
+    wet.gain.value = 0.38;
+    damp.connect(wet).connect(this.master);
+
+    const len = ctx.sampleRate * 2;
+    this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = this.noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+
+    this.startDrone();
+    this.nextBeat = ctx.currentTime + 1;
+    this.nextNote = ctx.currentTime + 2;
+  }
+
+  setMuted(m: boolean): void {
+    this.muted = m;
+    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.7, this.ctx.currentTime, 0.05);
+  }
+
+  private startDrone(): void {
+    const ctx = this.ctx!;
+    this.droneFilter = ctx.createBiquadFilter();
+    this.droneFilter.type = 'lowpass';
+    this.droneFilter.frequency.value = 220;
+    this.droneFilter.Q.value = 4;
+    const g = ctx.createGain();
+    g.gain.value = 0.22;
+    this.droneFilter.connect(g).connect(this.music);
+    for (const [f, type, detune] of [[55, 'sawtooth', -7], [55, 'sawtooth', 7], [82.4, 'triangle', 0]] as const) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.value = f;
+      o.detune.value = detune;
+      o.connect(this.droneFilter);
+      o.start();
+      this.droneOscs.push(o);
+    }
+    // slow breathing of the filter
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.08;
+    const lg = ctx.createGain();
+    lg.gain.value = 90;
+    lfo.connect(lg).connect(this.droneFilter.frequency);
+    lfo.start();
+    // dissonant tritone that fades in with debt
+    this.dissonance = ctx.createGain();
+    this.dissonance.gain.value = 0;
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.value = 77.8;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 500;
+    o.connect(f).connect(this.dissonance).connect(this.music);
+    o.start();
+  }
+
+  /** Call every frame. Drives the generative score from Time Debt. */
+  update(stage: number, lowHp: boolean): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    this.stage = stage;
+    this.lowHp = lowHp;
+    this.droneFilter.frequency.setTargetAtTime(220 + stage * 260, ctx.currentTime, 0.4);
+    this.dissonance.gain.setTargetAtTime([0, 0.02, 0.08, 0.16][stage], ctx.currentTime, 0.5);
+    for (const [i, o] of this.droneOscs.entries()) o.detune.setTargetAtTime((i === 0 ? -7 : i === 1 ? 7 : 0) * (1 + stage * 2.5), ctx.currentTime, 0.5);
+
+    // pulse: slow at rest, a heartbeat when debt is high or HP is low
+    const interval = lowHp ? 0.55 : [1.6, 1.3, 0.95, 0.65][stage];
+    while (this.nextBeat < ctx.currentTime + 0.1) {
+      this.thump(this.nextBeat, lowHp || stage >= 2 ? 0.5 : 0.28);
+      this.nextBeat += interval;
+    }
+    // sparse minor-pentatonic notes, detuned further as debt rises
+    while (this.nextNote < ctx.currentTime + 0.1) {
+      const scale = [0, 3, 5, 7, 10, 12, 15];
+      const n = scale[Math.floor(Math.random() * scale.length)];
+      const wob = stage >= 2 ? (Math.random() - 0.5) * 0.9 * stage : 0;
+      this.note(this.nextNote, 220 * Math.pow(2, (n + wob) / 12), 0.05 + 0.02 * stage);
+      this.nextNote += 1.4 + Math.random() * (3.5 - stage * 0.8);
+    }
+  }
+
+  private thump(at: number, vol: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.frequency.setValueAtTime(90, at);
+    o.frequency.exponentialRampToValueAtTime(34, at + 0.18);
+    g.gain.setValueAtTime(vol, at);
+    g.gain.exponentialRampToValueAtTime(0.001, at + 0.25);
+    o.connect(g).connect(this.music);
+    o.start(at);
+    o.stop(at + 0.3);
+  }
+
+  private note(at: number, freq: number, vol: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(vol, at + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0005, at + 2.2);
+    o.connect(g);
+    g.connect(this.music);
+    g.connect(this.echoSend);
+    o.start(at);
+    o.stop(at + 2.3);
+  }
+
+  // ---------- SFX helpers ----------
+  private tone(freq: number, end: number, dur: number, type: OscillatorType, vol: number, echo = 0.5, delay = 0): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime + delay;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(end, 1), t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    o.connect(g);
+    g.connect(this.sfx);
+    if (echo > 0) {
+      const e = ctx.createGain();
+      e.gain.value = echo;
+      g.connect(e).connect(this.echoSend);
+    }
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  private noise(dur: number, freq: number, q: number, vol: number, type: BiquadFilterType = 'bandpass', sweepTo?: number, echo = 0.3): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const s = ctx.createBufferSource();
+    s.buffer = this.noiseBuf;
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.setValueAtTime(freq, t);
+    if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
+    f.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    s.connect(f).connect(g).connect(this.sfx);
+    if (echo > 0) {
+      const e = ctx.createGain();
+      e.gain.value = echo;
+      g.connect(e).connect(this.echoSend);
+    }
+    s.start(t, Math.random());
+    s.stop(t + dur + 0.02);
+  }
+
+  shoot(id: WeaponId, echo: boolean): void {
+    const v = echo ? 0.5 : 1;
+    const detune = echo ? 0.5 : 1; // echoes sound an octave-ish lower and hollow
+    switch (id) {
+      case 'pistol': this.tone(880 * detune, 180 * detune, 0.13, 'square', 0.1 * v, echo ? 0.2 : 0.5); break;
+      case 'scatter': this.noise(0.2, 1400 * detune, 0.8, 0.28 * v); this.tone(150 * detune, 50, 0.18, 'sawtooth', 0.14 * v); break;
+      case 'lance': this.tone(300 * detune, 1600 * detune, 0.35, 'sawtooth', 0.11 * v); this.tone(90, 40, 0.4, 'sine', 0.3 * v); break;
+      case 'laser': this.tone(1500 * detune, 1100 * detune, 0.07, 'sawtooth', 0.035 * v, 0.2); break;
+    }
+  }
+
+  echoPing(): void { this.tone(1320, 660, 0.35, 'sine', 0.07, 0.8); }
+  hit(): void { this.noise(0.06, 2400, 1.2, 0.12, 'bandpass', undefined, 0.1); }
+  kill(): void { this.tone(220, 40, 0.28, 'sawtooth', 0.14); this.noise(0.25, 900, 0.7, 0.16, 'lowpass', 150); }
+  hurt(): void { this.tone(140, 45, 0.3, 'sawtooth', 0.28, 0.2); this.noise(0.25, 500, 0.5, 0.22, 'lowpass'); }
+  dash(): void { this.noise(0.22, 600, 1.5, 0.2, 'bandpass', 3200, 0.5); }
+  pickup(): void { this.tone(660, 1320, 0.15, 'sine', 0.12); this.tone(990, 1980, 0.2, 'sine', 0.08, 0.5, 0.06); }
+  spawn(): void { this.tone(120, 400, 0.4, 'sine', 0.05, 0.3); }
+  telegraph(): void { this.tone(220, 330, 0.5, 'triangle', 0.07, 0.2); }
+  slam(): void { this.tone(80, 28, 0.5, 'sine', 0.5, 0.3); this.noise(0.4, 300, 0.5, 0.3, 'lowpass', 60); }
+
+  materialize(id: WeaponId): void {
+    const base = { pistol: 520, scatter: 380, lance: 260, laser: 700 }[id];
+    this.tone(base, base * 3.2, 0.32, 'sine', 0.13, 0.7);
+    this.tone(base * 1.5, base * 5, 0.28, 'triangle', 0.06, 0.5, 0.05);
+    this.noise(0.3, 1200, 2, 0.08, 'bandpass', 5000);
+  }
+
+  empty(): void { this.tone(180, 90, 0.08, 'square', 0.05, 0); }
+
+  waveStart(boss: boolean): void {
+    if (boss) {
+      this.tone(55, 38, 1.8, 'sawtooth', 0.35, 0.6);
+      this.tone(58, 40, 1.8, 'sawtooth', 0.3, 0.6);
+    } else {
+      this.tone(110, 220, 0.9, 'sawtooth', 0.14, 0.7);
+      this.tone(165, 330, 0.9, 'triangle', 0.1, 0.7);
+    }
+  }
+
+  waveClear(): void {
+    [0, 4, 7, 12].forEach((s, i) => this.tone(330 * Math.pow(2, s / 12), 330 * Math.pow(2, s / 12), 0.9, 'triangle', 0.1, 0.7, i * 0.1));
+  }
+
+  backlash(): void {
+    this.tone(60, 20, 1.6, 'sawtooth', 0.55, 0.7);
+    this.noise(1.2, 4000, 0.5, 0.4, 'lowpass', 80, 0.7);
+    this.tone(1200, 100, 0.9, 'square', 0.12, 0.7);
+  }
+
+  bossPhase(): void {
+    this.tone(70, 25, 1.4, 'sawtooth', 0.4, 0.7);
+    this.noise(1, 2000, 0.6, 0.25, 'bandpass', 150, 0.6);
+  }
+
+  win(): void {
+    [0, 4, 7, 12, 16].forEach((s, i) => this.tone(262 * Math.pow(2, s / 12), 262 * Math.pow(2, s / 12), 1.6, 'triangle', 0.12, 0.7, i * 0.18));
+  }
+
+  lose(): void {
+    this.tone(220, 30, 2.2, 'sawtooth', 0.3, 0.8);
+    this.tone(233, 31, 2.2, 'sawtooth', 0.25, 0.8);
+  }
+
+  /** A breathy, formant-like voice from filtered noise. */
+  whisper(intensity: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const s = ctx.createBufferSource();
+    s.buffer = this.noiseBuf;
+    const g = ctx.createGain();
+    const dur = 1.1 + Math.random() * 0.8;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.1 + 0.12 * intensity, t + dur * 0.4);
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = Math.random() * 2 - 1;
+    for (const [f, q] of [[700, 9], [1800, 12], [2900, 14]] as const) {
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(f * (0.8 + Math.random() * 0.4), t);
+      bp.frequency.linearRampToValueAtTime(f * (0.7 + Math.random() * 0.6), t + dur);
+      bp.Q.value = q;
+      s.connect(bp).connect(g);
+    }
+    g.connect(pan).connect(this.sfx);
+    const e = ctx.createGain();
+    e.gain.value = 0.6;
+    g.connect(e).connect(this.echoSend);
+    s.start(t, Math.random());
+    s.stop(t + dur + 0.05);
+  }
+
+  get currentStage(): number { return this.stage; }
+  get isLowHp(): boolean { return this.lowHp; }
+}

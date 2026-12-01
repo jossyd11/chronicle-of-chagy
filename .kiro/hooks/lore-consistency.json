@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Check lore consistency when story text changes",
+      "trigger": "PostFileSave",
+      "matcher": "src/game/lore\\.ts$|docs/story-bible\\.md$",
+      "action": {
+        "type": "agent",
+        "prompt": "The story text just changed. Compare src/game/lore.ts with docs/story-bible.md and .kiro/steering/lore.md. Report only real contradictions (for example MARU described as wanting the machine, a changed origin for the limp, or a decision from 'Decisions to Lock' being settled in code). Do not edit files; list the mismatches and suggest fixes."
+      }
+    }
+  ]
+}
