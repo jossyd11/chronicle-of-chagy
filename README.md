@@ -96,3 +96,15 @@ See [`docs/ASSETS.md`](docs/ASSETS.md).
 
 ## License
 MIT, see [LICENSE](LICENSE).
+
+## Environment (golden-hour Limp City)
+
+- Low molten sun, light shafts and a glass skyline with fake refraction, all procedural (no new assets).
+- Living grass that parts around CHAGY and burns under the visor laser.
+- Crystal spires block shots until shattered, then stitch themselves back together. A spire that stands between the camera and CHAGY ghosts out.
+- Time rifts (from wave 2) slow and desaturate the world and pitch the audio down.
+- The Mend Dome pulses on wave clear. Overuse desaturates the city.
+- Wreckage persists. Hidden Pizzarophuges slices are collectibles.
+- Per-chapter colour grade: amber, amber to cyan, alarm red, dusk blue to gold, teal and gold.
+
+Not built from the Environment Bible: separate lab and savanna maps, frozen-raindrop and reverse-debris districts, time-scrub rewind, silhouetted herds.

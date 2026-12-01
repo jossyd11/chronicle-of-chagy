@@ -105,6 +105,15 @@ class Particles {
   }
 }
 
+interface Swarm {
+  items: { sx: number; sy: number; sz: number; ang: number; delay: number }[];
+  t: number;
+  dur: number;
+  color: THREE.Color;
+  target: () => THREE.Vector3;
+  done?: () => void;
+}
+
 interface Timed {
   mesh: THREE.Mesh;
   t: number;
@@ -126,6 +135,7 @@ export class Fx {
   private readonly beams: Timed[] = [];
   private readonly tele: Timed[] = [];
   private readonly tmpColor = new THREE.Color();
+  private swarms: Swarm[] = [];
 
   constructor() {
     this.group.add(this.particles.points);
@@ -232,8 +242,44 @@ export class Fx {
     t.fill.scale.setScalar(0.01);
   }
 
+  /**
+   * Fragments of light stream in from the air around `center` and converge on a moving target.
+   * Used when a weapon is summoned. `done` fires when the last fragment arrives.
+   */
+  swarm(count: number, color: number, center: THREE.Vector3, target: () => THREE.Vector3, dur: number, radius: number, done?: () => void): void {
+    const n = Math.max(6, Math.round(count * Math.min(1, this.particles.density + 0.35)));
+    const items: Swarm['items'] = [];
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = radius * (0.55 + Math.random() * 0.6);
+      items.push({ sx: center.x + Math.cos(a) * r, sy: center.y + (Math.random() - 0.3) * radius * 0.9, sz: center.z + Math.sin(a) * r, ang: Math.random() * 6.28, delay: Math.random() * dur * 0.35 });
+    }
+    this.swarms.push({ items, t: 0, dur, color: new THREE.Color(color).multiplyScalar(2.2), target, done });
+  }
+
   update(dt: number): void {
     this.particles.update(dt);
+    if (this.swarms.length) {
+      const keep: Swarm[] = [];
+      for (const sw of this.swarms) {
+        sw.t += dt;
+        const tp = sw.target();
+        for (const it of sw.items) {
+          const k = Math.min(1, Math.max(0, (sw.t - it.delay) / (sw.dur - it.delay)));
+          if (k <= 0 || k >= 1) continue;
+          const e = k * k * (3 - 2 * k);
+          const swirl = (1 - e) * 1.1;
+          const a = it.ang + e * 6;
+          const x = it.sx + (tp.x - it.sx) * e + Math.cos(a) * swirl;
+          const y = it.sy + (tp.y - it.sy) * e + Math.sin(a * 1.3) * swirl * 0.5;
+          const z = it.sz + (tp.z - it.sz) * e + Math.sin(a) * swirl;
+          this.particles.emit(x, y, z, 0, 0, 0, sw.color, 0.2 + 0.14 * e, 0.22, 0);
+        }
+        if (sw.t >= sw.dur) sw.done?.();
+        else keep.push(sw);
+      }
+      this.swarms = keep;
+    }
     for (const r of this.rings) {
       if (!r.active) continue;
       r.t += dt;
@@ -262,5 +308,6 @@ export class Fx {
 
   clear(): void {
     for (const list of [this.rings, this.beams, this.tele]) for (const r of list) { r.active = false; r.mesh.visible = false; }
+    this.swarms = [];
   }
 }

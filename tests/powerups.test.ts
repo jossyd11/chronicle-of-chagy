@@ -133,3 +133,95 @@ describe('Overclock options on the Arsenal', () => {
     expect(a.cooldown).toBeCloseTo(WEAPONS.pistol.fireInterval * 0.5, 9);
   });
 });
+
+import { Shatterable, SHATTER_TIME, SCATTER_TIME, REASSEMBLE_TIME } from '../src/core/shatter';
+import { instability, riftCount, insideAny, MAX_RIFTS } from '../src/core/world';
+import { GRADES, gradeFor, mixRGB } from '../src/core/grade';
+
+describe('P11 shatter: only intact glass is solid, and broken glass always repairs itself', () => {
+  it('walks through every phase exactly once and ends solid', () => {
+    const s = new Shatterable();
+    expect(s.solid).toBe(true);
+    expect(s.shatter()).toBe(true);
+    expect(s.shatter()).toBe(false);
+    const seen: string[] = [];
+    let t = 0;
+    while (!s.solid && t < 60) {
+      expect(s.solid).toBe(false);
+      const ev = s.update(0.05);
+      if (ev) seen.push(ev);
+      t += 0.05;
+    }
+    expect(seen).toEqual(['scattered', 'reassembling', 'restored']);
+    expect(t).toBeGreaterThanOrEqual(SHATTER_TIME + SCATTER_TIME + REASSEMBLE_TIME - 0.1);
+  });
+
+  it('is never solid unless intact, for any sequence of operations', () => {
+    fc.assert(
+      fc.property(fc.array(fc.oneof(fc.constant('break' as const), fc.double({ min: 0, max: 3, noNaN: true })), { maxLength: 80 }), (ops) => {
+        const s = new Shatterable();
+        for (const o of ops) {
+          if (o === 'break') s.shatter();
+          else s.update(o, 1 + (o % 3));
+          expect(s.solid).toBe(s.phase === 'intact');
+          expect(s.progress()).toBeGreaterThanOrEqual(0);
+          expect(s.progress()).toBeLessThanOrEqual(1);
+        }
+      }),
+    );
+  });
+});
+
+describe('P12 world: instability is bounded and monotone, rifts grow with wave and instability', () => {
+  it('holds over the full input range', () => {
+    fc.assert(
+      fc.property(
+        fc.double({ min: 0, max: 1, noNaN: true }), fc.double({ min: 0, max: 1, noNaN: true }),
+        fc.integer({ min: 0, max: 40 }), fc.integer({ min: 0, max: 40 }),
+        fc.integer({ min: 0, max: 9 }), fc.integer({ min: 0, max: 9 }),
+        (d1, d2, p1, p2, m1, m2) => {
+          const [dl, dh] = d1 <= d2 ? [d1, d2] : [d2, d1];
+          const [pl, ph] = p1 <= p2 ? [p1, p2] : [p2, p1];
+          const [ml, mh] = m1 <= m2 ? [m1, m2] : [m2, m1];
+          const lo = instability(dl, pl, ml);
+          const hi = instability(dh, ph, mh);
+          expect(lo).toBeGreaterThanOrEqual(0);
+          expect(hi).toBeLessThanOrEqual(1);
+          expect(hi).toBeGreaterThanOrEqual(lo - 1e-12);
+        },
+      ),
+    );
+  });
+
+  it('opens no rifts in wave 1 and never more than the maximum', () => {
+    for (let w = -2; w <= 9; w++) {
+      for (const i of [0, 0.3, 0.7, 1]) {
+        const n = riftCount(w, i);
+        expect(n).toBeGreaterThanOrEqual(0);
+        expect(n).toBeLessThanOrEqual(MAX_RIFTS);
+        if (w < 2) expect(n).toBe(0);
+        expect(riftCount(w + 1, i)).toBeGreaterThanOrEqual(n);
+        expect(riftCount(w, Math.min(1, i + 0.2))).toBeGreaterThanOrEqual(n);
+      }
+    }
+    expect(insideAny(0, 0, [{ x: 1, z: 0, r: 2 }])).toBe(true);
+    expect(insideAny(5, 0, [{ x: 1, z: 0, r: 2 }])).toBe(false);
+  });
+
+  it('every chapter has a grade and mixing stays between its ends', () => {
+    for (let w = 1; w <= 5; w++) expect(GRADES[w].name.length).toBeGreaterThan(0);
+    expect(gradeFor(99)).toBe(GRADES[5]);
+    expect(gradeFor(-3)).toBe(GRADES[1]);
+    fc.assert(
+      fc.property(fc.double({ min: -1, max: 2, noNaN: true }), (t) => {
+        const m = mixRGB(GRADES[1].horizon, GRADES[5].horizon, t);
+        for (let c = 0; c < 3; c++) {
+          const lo = Math.min(GRADES[1].horizon[c], GRADES[5].horizon[c]);
+          const hi = Math.max(GRADES[1].horizon[c], GRADES[5].horizon[c]);
+          expect(m[c]).toBeGreaterThanOrEqual(lo - 1e-9);
+          expect(m[c]).toBeLessThanOrEqual(hi + 1e-9);
+        }
+      }),
+    );
+  });
+});

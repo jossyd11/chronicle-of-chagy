@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Rng } from '../core/rng';
 import { clamp, damp, distToSegment, lerp, lerpAngle, rayCircle, smoothstep, wrapAngle } from '../core/math';
+import { instability, riftCount, insideAny, type Circle2 } from '../core/world';
 import { ReplayBuffer, type Pose } from '../core/replayBuffer';
 import { ECHO_DELAY, EchoEventLog, type EchoEvent } from '../core/echoEvents';
 import { TimeDebt, type DebtStage } from '../core/timeDebt';
@@ -18,13 +19,20 @@ import { Flow } from '../core/flow';
 import { buildOrb, ShieldBubble, type Orb } from '../render/powerupModels';
 import { AudioEngine } from '../audio/AudioEngine';
 import { Hud, type PowerChip } from '../ui/Hud';
+import { RiftVisual } from '../render/rift';
+import { Wreckage } from '../render/wreckage';
+import { buildPizzaSlice } from '../render/pizza';
+import { SPIRE_RADIUS, type GlassSpire } from '../render/glass';
+import { MAX_PUSH, type Pusher } from '../render/grass';
+import { MAX_RIFT_FX, type HauntParams } from '../render/haunt';
 import { TouchControls } from '../ui/TouchControls';
 import { Input } from './input';
 import { Enemy, ENEMY_STATS, updateEnemy, type EnemyContext } from './enemies';
 import { CLEAR_LINES, ENEMY_NAMES, LOSE_TEXT, WAVE_TITLES, WHISPERS, WIN_TEXT } from './lore';
 import {
   ARENA_RADIUS, BACKLASH_DAMAGE, DASH_COOLDOWN, DASH_DEBT, DASH_SPEED, DASH_TIME, ECHO_DASH_DEBT,
-  ECHO_STRIKE_DAMAGE, ECHO_STRIKE_RADIUS, ECHO_STRIKE_WINDOW, PILLARS, PLAYER_MAX_HP, PLAYER_RADIUS, PLAYER_SPEED,
+  ECHO_STRIKE_DAMAGE, ECHO_STRIKE_RADIUS, ECHO_STRIKE_WINDOW, PILLARS, PIZZA_SPOTS, PLAYER_MAX_HP, PLAYER_RADIUS, PLAYER_SPEED,
+  type Circle,
 } from './constants';
 
 type Phase = 'title' | 'playing' | 'paused' | 'ended';
@@ -90,6 +98,27 @@ export class Game {
   private readonly materializer: MaterializeEffect = new DissolveMaterialize();
   private readonly rng = new Rng(Date.now() & 0xffffffff);
 
+  // ---- world ----
+  private readonly wreck = new Wreckage();
+  private rifts: RiftVisual[] = [];
+  private riftZones: Circle2[] = [];
+  private riftIn = 0;
+  private walls: Circle[] = [...PILLARS];
+  private domeUses = 0;
+  private inst = 0;
+  private dimT = 0;
+  private finisherT = 0;
+  private kickX = 0;
+  private kickZ = 0;
+  private pizzas: { obj: THREE.Group; x: number; z: number; got: boolean }[] = [];
+  private pizzaFound = 0;
+  private readonly handPos = new THREE.Vector3();
+  private readonly tmpV = new THREE.Vector3();
+  private readonly hauntParams: HauntParams = {
+    time: 0, debt: 0, glitch: 0, backlash: 0, hurt: 0, dilate: 0, tint: new THREE.Color(1, 1, 1), sat: 1, dim: 0, pulse: 0,
+    sunUv: new THREE.Vector2(0.5, 0.9), sunVisible: false, sunColor: new THREE.Color(1, 0.75, 0.4), god: 1, aspect: 1.7, riftDesat: 0,
+  };
+
   // ---- power-ups ----
   private readonly powers = new PowerUps();
   private readonly flow = new Flow();
@@ -130,7 +159,7 @@ export class Game {
   private wave: { n: number; def: WaveDef; queue: EnemyKind[]; state: 'intro' | 'fight' | 'clear'; timer: number; spawnT: number } = {
     n: 1, def: waveComposition(1), queue: [], state: 'intro', timer: 0, spawnT: 0,
   };
-  private stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: 0, powerups: 0, phases: 0, reflected: 0 };
+  private stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: 0, powerups: 0, phases: 0, reflected: 0, shattered: 0, pizzas: 0 };
   private best = Number(STORE.get('best', '0')) || 0;
   private ending: Ending | null = null;
   private strikeT = 0;
@@ -168,6 +197,9 @@ export class Game {
     this.stage = new Stage(this.gr.scene);
     this.gr.scene.add(this.fx.group);
     this.gr.scene.add(this.shieldFx.mesh);
+    this.gr.scene.add(this.wreck.mesh);
+    this.stage.grass.onEmber = (x, z) => this.fx.mote(x, 0.25 + Math.random() * 0.4, z, 0xff9a3a, 0.13, 0.9);
+    this.rebuildWalls();
 
     this.chagy = new Character(gltf, 'player');
     this.echo = new Character(gltf, 'echo');
@@ -212,6 +244,7 @@ export class Game {
   private applyQuality(q: Quality): void {
     this.gr.setQuality(q);
     this.fx.setDensity(q === 'high' ? 1 : 0.5);
+    this.stage.grass.setDensity(q === 'high' ? 1 : 0.36);
     this.fx.setCameraScale(window.innerHeight * this.gr.renderer.getPixelRatio(), this.gr.camera.fov);
     STORE.set('quality', q);
     this.refreshToggleLabels();
@@ -304,7 +337,7 @@ export class Game {
   startRun(): void {
     this.audio.unlock();
     this.resetWorld();
-    this.stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: this.time, powerups: 0, phases: 0, reflected: 0 };
+    this.stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: this.time, powerups: 0, phases: 0, reflected: 0, shattered: 0, pizzas: 0 };
     this.wavesCleared = 0;
     this.phase = 'playing';
     document.body.classList.add('playing');
@@ -314,6 +347,7 @@ export class Game {
     this.hud.clearTransient();
     this.hud.show(true);
     this.input.reset();
+    this.placePizzas();
     this.startWave(1);
     this.hud.toast(this.input.touchMode ? 'TAP A WEAPON BUTTON TO MATERIALIZE IT' : 'PRESS 1 TO MATERIALIZE A WEAPON', 4500);
   }
@@ -327,6 +361,21 @@ export class Game {
     this.bullets = [];
     for (const k of this.pickups) this.disposePickup(k);
     this.pickups = [];
+    this.wreck.clear();
+    for (const r of this.rifts) { this.gr.scene.remove(r.group); r.dispose(); }
+    this.rifts = [];
+    this.riftZones = [];
+    this.riftIn = 0;
+    for (const sp of this.stage.spires) sp.reset();
+    this.rebuildWalls();
+    this.stage.grass.reset();
+    this.stage.snapWave(1);
+    this.domeUses = 0;
+    this.inst = 0;
+    this.dimT = this.finisherT = this.kickX = this.kickZ = 0;
+    for (const pz of this.pizzas) this.gr.scene.remove(pz.obj);
+    this.pizzas = [];
+    this.pizzaFound = 0;
     this.powers.clear();
     this.flow.reset();
     this.director.reset(this.time);
@@ -405,6 +454,8 @@ export class Game {
       ['ECHO STRIKES', String(this.stats.echoStrikes)],
       ['ECHO SHOTS', String(this.stats.echoShots)],
       ['BEST FLOW', `x${this.flow.best}`],
+      ['GLASS SHATTERED', String(this.stats.shattered)],
+      ['PIZZA SLICES', `${this.pizzaFound}/5`],
       ['POWER-UPS', String(this.stats.powerups)],
       ['PHASE DODGES', String(this.stats.phases)],
       ['PEAK DEBT', String(Math.floor(this.debt.peak))],
@@ -431,6 +482,7 @@ export class Game {
       let scale = 1;
       if (this.slowT > 0) { this.slowT -= raw; scale = this.ending ? 0.3 : lerp(0.25, 1, clamp(1 - this.slowT / 1.0, 0, 1)); }
       if (this.hitstop > 0) { this.hitstop -= raw; scale *= 0.08; }
+      if (this.finisherT > 0) { this.finisherT -= raw; scale *= 0.3; }
       this.step(raw * scale, raw);
     } else if (this.phase === 'title') {
       this.attract(raw);
@@ -472,7 +524,9 @@ export class Game {
     }
 
     // Time Dilation slows the world (enemies, their bullets, their corpses) but never the player
-    const wdt = this.powers.isActive('dilation') ? dt * 0.45 : dt;
+    this.inst = instability(this.debt.normalized(), this.stats.powerups, this.domeUses);
+    // Time Dilation and standing inside a rift both slow the world, never the player
+    const wdt = (this.powers.isActive('dilation') ? dt * 0.45 : dt) * lerp(1, 0.5, this.riftIn);
     this.updateWaves(dt);
     this.updatePlayer(dt);
     this.updateEcho(dt);
@@ -481,6 +535,11 @@ export class Game {
     this.updateBullets(dt, wdt);
     this.updatePickups(dt);
     this.updatePowers(dt);
+    this.updateSpires(dt);
+    this.updateRifts(dt);
+    this.updatePizzas(dt);
+    this.wreck.update(dt);
+    this.dimT = Math.max(0, this.dimT - dt);
     this.arsenal.update(dt);
     this.debt.update(dt);
 
@@ -650,7 +709,7 @@ export class Game {
   private moveCircle(o: { x: number; z: number }, dx: number, dz: number, r: number): void {
     o.x += dx;
     o.z += dz;
-    for (const c of PILLARS) {
+    for (const c of this.walls) {
       const ax = o.x - c.x;
       const az = o.z - c.z;
       const d = Math.hypot(ax, az);
@@ -680,13 +739,26 @@ export class Game {
     const mesh = createWeaponMesh(id);
     this.hand.add(mesh);
     mesh.position.copy(this.heldOffset());
+    mesh.visible = false;
     this.held = mesh;
-    this.materializer.materialize(mesh, 0.45);
     this.chagy.draw();
     this.audio.materialize(id);
+    this.audio.swarmShimmer();
     const col = WEAPONS[id].color;
-    this.fx.ring(this.p.x, this.p.z, col, 2.2, 0.5);
-    for (let i = 0; i < 18; i++) this.fx.mote(this.p.x + Math.sin(this.p.aim) * 0.7 + (this.rng.next() - 0.5) * 1.2, 0.8 + this.rng.next() * 1.0, this.p.z + Math.cos(this.p.aim) * 0.7 + (this.rng.next() - 0.5) * 1.2, col, 0.16, 0.8);
+    // fragments of light stream in from the air, assemble in his hand, and the world dims for a heartbeat
+    this.dimT = 0.45;
+    this.arsenal.cooldown = Math.max(this.arsenal.cooldown, 0.4);
+    this.fx.ring(this.p.x, this.p.z, col, 2.6, 0.5);
+    this.tmpV.set(this.p.x, 1.3, this.p.z);
+    this.fx.swarm(46, col, this.tmpV, () => this.hand.getWorldPosition(this.handPos), 0.42, 3.6, () => {
+      if (this.held !== mesh) return;
+      mesh.visible = true;
+      this.materializer.materialize(mesh, 0.25);
+      this.audio.weaponClick();
+      this.hand.getWorldPosition(this.handPos);
+      this.fx.ring(this.handPos.x, this.handPos.z, 0xffffff, 1.8, 0.3);
+      this.fx.burst(this.handPos.x, this.handPos.y, this.handPos.z, col, 16, 6, 0.4, 0.2, 0, 0.3);
+    });
     if (res.backlash) this.triggerBacklash();
   }
 
@@ -753,6 +825,11 @@ export class Game {
     const oz = z + Math.cos(dir) * 0.95;
     this.audio.shoot(id, echo);
     (echo ? this.echo : this.chagy).shoot(id);
+    if (!echo) {
+      const k = { pistol: 0.12, scatter: 0.42, lance: 0.5, laser: 0.03 }[id];
+      this.kickX -= Math.sin(dir) * k;
+      this.kickZ -= Math.cos(dir) * k;
+    }
     this.fx.burst(ox, 1.2, oz, echo ? 0x4df3ff : def.color, id === 'laser' ? 1 : 5, 4, 0.18, 0.14, 0, 0.1);
 
     if (def.hitscan) {
@@ -775,12 +852,21 @@ export class Game {
     const dx = Math.sin(dir);
     const dz = Math.cos(dir);
     let len = WEAPONS.laser.range;
+    let hitSpire: GlassSpire | null = null;
     for (const c of PILLARS) {
       const t = rayCircle({ x: ox, z: oz }, { x: dx, z: dz }, c, c.r);
-      if (t !== null && t < len) len = t;
+      if (t !== null && t < len) { len = t; hitSpire = null; }
+    }
+    for (const sp of this.stage.spires) {
+      if (!sp.solid) continue;
+      const t = rayCircle({ x: ox, z: oz }, { x: dx, z: dz }, { x: sp.x, z: sp.z }, SPIRE_RADIUS);
+      if (t !== null && t < len) { len = t; hitSpire = sp; }
     }
     const ex = ox + dx * len;
     const ez = oz + dz * len;
+    // a laser cuts a glowing scar through the grass
+    for (let d = 1.4; d < len; d += 1.7) this.stage.grass.addBurn(ox + dx * d, oz + dz * d, 0.8, 0.92);
+    if (hitSpire) this.shatterSpire(hitSpire, ex, ez, dx, dz);
     this.fx.beam(ox, oz, ex, ez, echo ? 0x4df3ff : color, echo ? 0.1 : 0.16, 0.09);
     for (const e of this.enemies) {
       if (e.dead || e.spawning) continue;
@@ -806,6 +892,17 @@ export class Game {
           if (Math.hypot(b.x - c.x, b.z - c.z) < c.r) {
             alive = false;
             this.fx.burst(b.x, 1.1, b.z, 0xaadddd, 4, 4, 0.25, 0.12);
+            break;
+          }
+        }
+        if (!alive) break;
+        for (const sp of this.stage.spires) {
+          if (sp.solid && Math.hypot(b.x - sp.x, b.z - sp.z) < SPIRE_RADIUS * 0.95) {
+            if (!b.hostile) {
+              const l = Math.hypot(b.vx, b.vz) || 1;
+              this.shatterSpire(sp, b.x, b.z, b.vx / l, b.vz / l);
+            } else this.fx.burst(b.x, 1.2, b.z, 0xffd27a, 4, 4, 0.25, 0.12);
+            alive = false;
             break;
           }
         }
@@ -990,7 +1087,7 @@ export class Game {
     this.ctx.time = this.time;
     const live = this.enemies;
     for (const e of live) {
-      if (!e.dead) updateEnemy(e, this.ctx, dt);
+      if (!e.dead) updateEnemy(e, this.ctx, insideAny(e.x, e.z, this.riftZones) ? dt * 0.6 : dt);
     }
     // separation so crowds do not stack into one body
     for (let i = 0; i < live.length; i++) {
@@ -1012,7 +1109,7 @@ export class Game {
         }
       }
       if (a.kind !== 'drone' && a.kind !== 'maru') {
-        for (const c of PILLARS) {
+        for (const c of this.walls) {
           const ax = a.x - c.x;
           const az = a.z - c.z;
           const d = Math.hypot(ax, az);
@@ -1092,6 +1189,13 @@ export class Game {
     this.stats.score += Math.round(e.stats.score * mult * (echo ? 1.25 : 1));
     this.audio.kill();
     const big = e.kind === 'brute' || e.kind === 'maru';
+    this.wreck.add(e.x, e.z, e.kind === 'maru' ? 4 : e.kind === 'brute' ? 2 : 1);
+    if (big) this.stage.grass.addBurn(e.x, e.z, e.kind === 'maru' ? 3 : 1.8, 1);
+    const remaining = this.enemies.filter((o) => !o.dead).length;
+    if (big || (remaining === 0 && this.wave.queue.length === 0)) {
+      this.finisherT = Math.max(this.finisherT, big ? 0.32 : 0.4);
+      this.audio.finisher();
+    }
     this.fx.burst(e.x, 1, e.z, e.kind === 'maru' ? 0xff3b5c : 0xffb347, big ? 50 : 18, big ? 11 : 7, 0.7, big ? 0.34 : 0.22);
     this.fx.burst(e.x, 1, e.z, echo ? 0x6ff7ff : 0xffffff, 8, 5, 0.5, 0.16);
     this.fx.ring(e.x, e.z, echo ? 0x6ff7ff : 0xffb347, big ? 5 : 2.4, 0.45);
@@ -1165,7 +1269,7 @@ export class Game {
       x = p.x + Math.cos(a) * r;
       z = p.z + Math.sin(a) * r;
       const inArena = Math.hypot(x, z) < ARENA_RADIUS - 2;
-      const clear = PILLARS.every((c) => Math.hypot(x - c.x, z - c.z) > c.r + 1.2);
+      const clear = this.walls.every((c) => Math.hypot(x - c.x, z - c.z) > c.r + 1.2);
       if (inArena && clear) break;
     }
     if (this.orbCount() >= 4) return;
@@ -1414,6 +1518,8 @@ export class Game {
   private startWave(n: number): void {
     const def = waveComposition(n);
     this.wave = { n, def, queue: spawnQueue(def), state: 'intro', timer: 2.8, spawnT: 0 };
+    this.stage.setWave(n);
+    this.closeRifts();
     const t = WAVE_TITLES[n];
     this.hud.showBanner(def.isBoss ? 'MARU' : `WAVE ${n} · ${t.title}`, t.sub, def.isBoss, 2600);
     this.audio.waveStart(def.isBoss);
@@ -1450,6 +1556,7 @@ export class Game {
     this.debt.reduce(15);
     this.stats.score += 250 * w.n;
     this.audio.waveClear();
+    this.mendDome();
     this.earnPower('WAVE CLEAR');
     this.hud.showBanner(`WAVE ${w.n} CLEAR`, CLEAR_LINES[w.n] ?? '', false, 3200);
     const unlocked = WEAPON_ORDER.find((id) => WEAPONS[id].unlockAfterWave === w.n);
@@ -1472,15 +1579,15 @@ export class Game {
     let tx = p.x;
     let tz = p.z;
     if (!title && this.phase !== 'ended') {
-      tx += clamp((this.aimPoint.x - p.x) * 0.12, -2.5, 2.5);
-      tz += clamp((this.aimPoint.z - p.z) * 0.12, -2.5, 2.5);
+      tx += clamp((this.aimPoint.x - p.x) * 0.12, -2.5, 2.5) + this.kickX;
+      tz += clamp((this.aimPoint.z - p.z) * 0.12, -2.5, 2.5) + this.kickZ;
     }
     this.camTarget.x += (tx - this.camTarget.x) * damp(5, raw);
     this.camTarget.z += (tz - this.camTarget.z) * damp(5, raw);
     const shake = this.shakeAmt * 0.45 + (stage >= 3 ? 0.04 : 0);
     let ox = 0;
-    let oz = 16.5;
-    let oy = 16;
+    let oz = 18.5;
+    let oy = 12.5;
     if (title) {
       const a = this.clock * 0.15;
       ox = Math.sin(a) * 2.5 + 2.4;
@@ -1494,18 +1601,22 @@ export class Game {
       oy + (Math.random() - 0.5) * shake * 0.6,
       this.camTarget.z + oz + (Math.random() - 0.5) * shake,
     );
-    gr.camera.lookAt(this.camTarget.x, title ? 1.2 : this.debugCloseup ? 1.0 : 0.4, this.camTarget.z);
+    gr.camera.lookAt(this.camTarget.x, title ? 1.2 : this.debugCloseup ? 1.0 : 0.5, this.camTarget.z - (title || this.debugCloseup ? 0 : 0.5));
+    gr.camera.updateMatrixWorld();
 
     // world
+    const kd = Math.exp(-9 * raw);
+    this.kickX *= kd;
+    this.kickZ *= kd;
     this.stage.follow(p.x, p.z);
-    this.stage.update(this.clock, this.displayDebt, stage);
-    gr.setBloom(0.7 + this.displayDebt * 0.6 + this.backlashFx * 1.2);
+    this.stage.update(raw, this.clock, this.displayDebt, stage, this.inst, this.domeUses, this.collectPushers());
+    gr.setBloom(0.38 + this.displayDebt * 0.45 + this.backlashFx * 1.2 + this.stage.pulseAmount * 0.5);
     const glitch = [0, 0.02, 0.1, 0.26][stage] + this.glitchSpike * 0.7 + (Math.random() < 0.004 * stage ? 0.5 : 0);
     this.dilateFx += ((this.powers.isActive('dilation') ? 1 : 0) - this.dilateFx) * damp(5, raw);
-    gr.haunt.set(this.clock, this.displayDebt, Math.min(glitch, 0.9), this.backlashFx, this.hurtFx * 0.8, this.dilateFx);
+    this.pushHaunt(Math.min(glitch, 0.9));
     this.shieldFx.update(raw, this.clock, p.x, p.z, this.shield > 0 && this.phase !== 'title', this.shield / SHIELD_HP);
     // the camera widens with speed and tightens when time slows
-    const fovTarget = 42 + (this.powers.isActive('slipstream') ? 5 : 0) + (p.dashT > 0 ? 3 : 0) - this.dilateFx * 3;
+    const fovTarget = 50 + (this.powers.isActive('slipstream') ? 5 : 0) + (p.dashT > 0 ? 3 : 0) - this.dilateFx * 3;
     if (Math.abs(gr.camera.fov - fovTarget) > 0.02) {
       gr.camera.fov += (fovTarget - gr.camera.fov) * damp(7, raw);
       gr.camera.updateProjectionMatrix();
@@ -1537,6 +1648,214 @@ export class Game {
     this.crosshair.style.top = '0';
   }
 
+  /** Everything that moves through the grass parts it. */
+  private collectPushers(): Pusher[] {
+    const p = this.p;
+    const out: Pusher[] = [{ x: p.x, z: p.z, r: p.dashT > 0 ? 3.4 : 2.0, s: 1 }];
+    if (this.echoAlpha > 0.3) {
+      const pose = this.replay.readDelayed(ECHO_DELAY);
+      if (pose) out.push({ x: pose.x, z: pose.z, r: 2.0, s: 0.8 });
+    }
+    const slots = MAX_PUSH - out.length;
+    if (slots > 0 && this.enemies.length) {
+      const near = this.enemies
+        .filter((e) => !e.dead)
+        .map((e) => ({ e, d: Math.hypot(e.x - p.x, e.z - p.z) }))
+        .sort((a, b) => a.d - b.d)
+        .slice(0, slots);
+      for (const { e } of near) out.push({ x: e.x, z: e.z, r: e.radius + 1.2, s: 0.8 });
+    }
+    return out;
+  }
+
+  /** Feed the post pass: chapter grade, sun position for god rays, rift distortion, dims and flashes. */
+  private pushHaunt(glitch: number): void {
+    const gr = this.gr;
+    const cam = gr.camera;
+    const hp = this.hauntParams;
+    hp.time = this.clock;
+    hp.debt = this.displayDebt;
+    hp.glitch = glitch;
+    hp.backlash = this.backlashFx;
+    hp.hurt = this.hurtFx * 0.8;
+    hp.dilate = this.dilateFx;
+    hp.tint.copy(this.stage.gradeTint);
+    hp.sat = this.stage.gradeSat;
+    hp.dim = this.dimT > 0 ? Math.sin(Math.PI * (1 - this.dimT / 0.45)) : 0;
+    hp.pulse = this.stage.pulseAmount;
+    hp.aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    hp.riftDesat = this.riftIn;
+    this.audio.setRift(this.riftIn);
+    hp.sunColor.copy(this.stage.live.sun);
+    hp.god = gr.quality === 'high' ? 1 : 0;
+    this.tmpV.copy(this.stage.sunWorld).project(cam);
+    hp.sunVisible = this.tmpV.z < 1 && Math.abs(this.tmpV.x) < 1.7 && Math.abs(this.tmpV.y) < 1.7;
+    hp.sunUv.set(this.tmpV.x * 0.5 + 0.5, this.tmpV.y * 0.5 + 0.5);
+    gr.haunt.set(hp);
+    // time rifts: turn each one into a screen-space ellipse for the distortion pass
+    for (let i = 0; i < MAX_RIFT_FX; i++) {
+      const r = this.rifts[i];
+      if (!r || r.strength < 0.02) { gr.haunt.setRift(i, 0.5, 0.5, 0.01, 0.01, 0); continue; }
+      this.tmpV.set(r.x, 1.3, r.z).project(cam);
+      if (this.tmpV.z > 1) { gr.haunt.setRift(i, 0.5, 0.5, 0.01, 0.01, 0); continue; }
+      const cx = this.tmpV.x * 0.5 + 0.5;
+      const cy = this.tmpV.y * 0.5 + 0.5;
+      this.tmpV.set(r.x + r.r * 1.15, 1.3, r.z).project(cam);
+      const rx = Math.abs(this.tmpV.x * 0.5 + 0.5 - cx);
+      gr.haunt.setRift(i, cx, cy, rx, rx * hp.aspect * 0.9, r.strength);
+    }
+  }
+
+  // =====================================================================
+  // the world answers back: glass, rifts, the Dome, pizza
+  // =====================================================================
+
+  private rebuildWalls(): void {
+    this.walls = [...PILLARS];
+    for (const sp of this.stage.spires) if (sp.solid) this.walls.push({ x: sp.x, z: sp.z, r: SPIRE_RADIUS + 0.05 });
+  }
+
+  /** A glass spire bursts: shards fly, nearby enemies are cut, and it will slowly mend itself. */
+  private shatterSpire(sp: GlassSpire, hx: number, hz: number, dx: number, dz: number): void {
+    if (!sp.shatter(hx, hz, dx, dz)) return;
+    this.rebuildWalls();
+    this.stats.shattered++;
+    this.audio.glassBreak();
+    for (const c of [0x6ff7ff, 0xff4da6, 0xffd27a]) this.fx.burst(sp.x, 3.5, sp.z, c, 26, 10, 0.9, 0.24);
+    this.fx.ring(sp.x, sp.z, 0xffd27a, 7, 0.6);
+    this.shakeAmt = Math.max(this.shakeAmt, 0.55);
+    this.hitstop = Math.max(this.hitstop, 0.06);
+    this.glitchSpike = Math.max(this.glitchSpike, 0.3);
+    const dmg = 30 * damageDealtMultiplier(this.debt.stage());
+    for (const e of [...this.enemies]) {
+      if (e.dead || e.spawning) continue;
+      const d = Math.hypot(e.x - sp.x, e.z - sp.z);
+      if (d > 6.5) continue;
+      this.damageEnemy(e, dmg * (1 - d / 9), (e.x - sp.x) / (d || 1), (e.z - sp.z) / (d || 1), false, 1.3);
+    }
+  }
+
+  private updateSpires(dt: number): void {
+    for (const sp of this.stage.spires) {
+      const ev = sp.update(dt, 1);
+      const ddx = Math.abs(sp.x - this.p.x);
+      const ddz = sp.z - this.p.z;
+      sp.setOccluding(ddx < 2.6 && ddz > -0.5 && ddz < 9, dt);
+      if (ev === 'reassembling') this.audio.glassChime();
+      if (ev === 'restored') {
+        this.rebuildWalls();
+        this.fx.ring(sp.x, sp.z, 0xffd27a, 4, 0.6);
+        this.fx.burst(sp.x, 3, sp.z, 0xffd27a, 24, 6, 0.8, 0.22);
+      }
+    }
+  }
+
+  private closeRifts(): void {
+    for (const r of this.rifts) r.close();
+  }
+
+  private spawnRift(): void {
+    const p = this.p;
+    for (let i = 0; i < 24; i++) {
+      const a = this.rng.next() * Math.PI * 2;
+      const rad = 5 + this.rng.next() * 11;
+      const x = Math.cos(a) * rad;
+      const z = Math.sin(a) * rad;
+      const r = 3.2;
+      if (Math.hypot(x - p.x, z - p.z) < 6) continue;
+      if (this.walls.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + r + 0.4)) continue;
+      if (this.rifts.some((o) => !o.isClosing && Math.hypot(x - o.x, z - o.z) < 8)) continue;
+      const rift = new RiftVisual(x, z, r);
+      this.rifts.push(rift);
+      this.gr.scene.add(rift.group);
+      this.audio.telegraph();
+      return;
+    }
+  }
+
+  /** Rifts open from wave 2, more of them as the world frays; stepping in slows everything but you. */
+  private updateRifts(dt: number): void {
+    const canOpen = !this.ending && this.wave.state !== 'clear';
+    if (canOpen) {
+      const open = this.rifts.filter((r) => !r.isClosing).length;
+      const want = riftCount(this.wave.n, this.inst);
+      if (open < want && this.wave.state === 'fight') this.spawnRift();
+    }
+    for (const r of this.rifts) r.update(dt, this.clock);
+    this.rifts = this.rifts.filter((r) => {
+      if (!r.done) return true;
+      this.gr.scene.remove(r.group);
+      r.dispose();
+      return false;
+    });
+    this.riftZones = this.rifts.filter((r) => !r.isClosing && r.strength > 0.5).map((r) => ({ x: r.x, z: r.z, r: r.r }));
+    const inside = !this.p.dead && insideAny(this.p.x, this.p.z, this.riftZones);
+    this.riftIn += ((inside ? 1 : 0) - this.riftIn) * damp(6, dt);
+    for (const r of this.rifts) {
+      if (r.isClosing || !this.rng.chance(0.7)) continue;
+      const a = this.rng.next() * Math.PI * 2;
+      const rad = r.r * (0.35 + this.rng.next() * 0.65);
+      this.fx.mote(r.x + Math.cos(a) * rad, 0.2 + this.rng.next() * 2.2, r.z + Math.sin(a) * rad, this.rng.chance(0.5) ? 0x7fe6ff : 0xc88cff, 0.14, 1.1);
+    }
+  }
+
+  /** The Mend Dome breathes: a shockwave across the city, rifts calm, the sky brightens. */
+  private mendDome(): void {
+    this.domeUses++;
+    this.stage.pulse();
+    this.audio.domePulse();
+    this.closeRifts();
+    this.fx.ring(this.p.x, this.p.z, 0xffd27a, 26, 1.6);
+    this.shakeAmt = Math.max(this.shakeAmt, 0.3);
+  }
+
+  // ---- hidden pizza (Pizzarophuges easter eggs) ----
+
+  private placePizzas(): void {
+    for (const pz of this.pizzas) this.gr.scene.remove(pz.obj);
+    this.pizzas = [];
+    this.pizzaFound = 0;
+    const spots = [...PIZZA_SPOTS];
+    for (let i = spots.length - 1; i > 0; i--) {
+      const j = Math.floor(this.rng.next() * (i + 1));
+      [spots[i], spots[j]] = [spots[j], spots[i]];
+    }
+    for (const s of spots.slice(0, 5)) {
+      const obj = buildPizzaSlice();
+      obj.position.set(s.x, 0.45, s.z);
+      this.gr.scene.add(obj);
+      this.pizzas.push({ obj, x: s.x, z: s.z, got: false });
+    }
+  }
+
+  private updatePizzas(dt: number): void {
+    const p = this.p;
+    for (const pz of this.pizzas) {
+      if (pz.got) continue;
+      const inner = pz.obj.userData.inner as THREE.Object3D;
+      inner.rotation.z += dt * 1.6;
+      pz.obj.position.y = 0.45 + Math.sin(this.clock * 2.4 + pz.x) * 0.12;
+      if (this.rng.chance(dt * 2.5)) this.fx.mote(pz.x + (this.rng.next() - 0.5) * 0.8, 0.4 + this.rng.next() * 0.8, pz.z + (this.rng.next() - 0.5) * 0.8, 0xffd27a, 0.1, 1.0);
+      if (!p.dead && Math.hypot(p.x - pz.x, p.z - pz.z) < 1.4) {
+        pz.got = true;
+        this.gr.scene.remove(pz.obj);
+        this.pizzaFound++;
+        this.stats.pizzas = this.pizzaFound;
+        this.stats.score += 500;
+        this.audio.pizza();
+        this.fx.ring(pz.x, pz.z, 0xffd27a, 3, 0.5);
+        this.fx.burst(pz.x, 0.8, pz.z, 0xffc83d, 26, 7, 0.7, 0.2);
+        this.hud.toast(`PIZZA SLICE ${this.pizzaFound}/5 · +500`, 2200);
+        if (this.pizzaFound === 5) {
+          p.hp = PLAYER_MAX_HP;
+          this.stats.score += 2000;
+          this.hud.showBanner('PIZZAROPHUGES FEAST', 'Every slice found. Full health, +2000', false, 2600);
+          this.earnPower('FEAST');
+        }
+      }
+    }
+  }
+
   private powerChips(): PowerChip[] {
     return this.powers.active().map((id) => {
       const def = POWERUPS[id];
@@ -1561,11 +1880,15 @@ export class Game {
       kill: () => this.hurtPlayer(9999, 0, 0, 0, 0),
       givePower: (id: PowerUpId) => this.grantPower(id, this.p.x, this.p.z),
       dropPower: (id: PowerUpId, dx = 3, dz = -3) => this.dropPower(id, this.p.x + dx, this.p.z + dz),
+      shatter: (i = 0) => { const sp = this.stage.spires[i]; if (sp) this.shatterSpire(sp, sp.x + 1, sp.z + 1, -0.7, -0.7); },
+      pulse: () => this.mendDome(),
+      pizzas: () => this.pizzas.map((q) => ({ x: q.x, z: q.z, got: q.got })),
+      teleport: (x: number, z: number) => { this.p.x = x; this.p.z = z; },
       closeup: (v: boolean) => { this.debugCloseup = v; },
       hurt: () => this.hurtPlayer(5, 0, this.p.x, this.p.z - 2, 2),
       pullBoss: () => { const b = this.enemies.find((e) => e.kind === 'maru'); if (b) { b.x = this.p.x + 1; b.z = this.p.z - 8; } },
       damageBoss: (n: number) => { const b = this.enemies.find((e) => e.kind === 'maru'); if (b) this.damageEnemy(b, n, 0, 1, false, 0); },
-      state: () => ({ phase: this.phase, hp: this.p.hp, debt: this.debt.value, enemies: this.enemies.length, wave: this.wave.n, score: this.stats.score, backlashes: this.debt.backlashes, echoShots: this.stats.echoShots, echoStrikes: this.stats.echoStrikes, time: this.time, powers: this.powers.active(), flow: this.flow.count, shield: Math.round(this.shield), powerups: this.stats.powerups, orbs: this.orbCount(), echoAlpha: +this.echoAlpha.toFixed(2) }),
+      state: () => ({ phase: this.phase, hp: this.p.hp, debt: this.debt.value, enemies: this.enemies.length, wave: this.wave.n, score: this.stats.score, backlashes: this.debt.backlashes, echoShots: this.stats.echoShots, echoStrikes: this.stats.echoStrikes, time: this.time, powers: this.powers.active(), flow: this.flow.count, shield: Math.round(this.shield), powerups: this.stats.powerups, orbs: this.orbCount(), echoAlpha: +this.echoAlpha.toFixed(2), rifts: this.rifts.length, riftIn: +this.riftIn.toFixed(2), inst: +this.inst.toFixed(2), domeUses: this.domeUses, spires: this.stage.spires.map((q) => q.state.phase), shattered: this.stats.shattered, pizza: this.pizzaFound }),
     };
   }
 }

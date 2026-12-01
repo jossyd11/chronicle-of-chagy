@@ -10,7 +10,7 @@ export type Quality = 'high' | 'low';
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(42, 1, 0.5, 400);
+  readonly camera = new THREE.PerspectiveCamera(50, 1, 0.5, 400);
   readonly haunt = new HauntPass();
   quality: Quality = 'high';
   private composer!: EffectComposer;
@@ -21,10 +21,10 @@ export class GameRenderer {
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 0.92;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.camera.position.set(0, 17, 12);
-    this.camera.lookAt(0, 0, 0);
+    this.camera.position.set(0, 12.5, 18.5);
+    this.camera.lookAt(0, 0.5, -1);
   }
 
   setQuality(q: Quality): void {
@@ -52,7 +52,7 @@ export class GameRenderer {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = null;
     if (this.quality === 'high') {
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(this.width, this.height), 0.75, 0.6, 0.85);
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(this.width, this.height), 0.4, 0.5, 1.05);
       this.composer.addPass(this.bloom);
     }
     this.composer.addPass(this.haunt);

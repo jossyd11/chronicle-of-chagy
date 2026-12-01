@@ -18,6 +18,9 @@ export class AudioEngine {
   private droneFilter!: BiquadFilterNode;
   private droneOscs: OscillatorNode[] = [];
   private dissonance!: GainNode;
+  private riftFilter!: BiquadFilterNode;
+  private riftAmount = 0;
+  private nextSwell = 0;
   private nextBeat = 0;
   private nextNote = 0;
   private stage = 0;
@@ -38,7 +41,12 @@ export class AudioEngine {
     this.master = ctx.createGain();
     this.master.gain.value = this.muted ? 0 : 0.7;
     const comp = ctx.createDynamicsCompressor();
-    this.master.connect(comp).connect(ctx.destination);
+    // inside a time rift the whole mix goes underwater
+    this.riftFilter = ctx.createBiquadFilter();
+    this.riftFilter.type = 'lowpass';
+    this.riftFilter.frequency.value = 20000;
+    this.riftFilter.Q.value = 0.8;
+    this.master.connect(comp).connect(this.riftFilter).connect(ctx.destination);
 
     this.sfx = ctx.createGain();
     this.sfx.gain.value = 0.8;
@@ -124,7 +132,12 @@ export class AudioEngine {
     this.lowHp = lowHp;
     this.droneFilter.frequency.setTargetAtTime(220 + stage * 260, ctx.currentTime, 0.4);
     this.dissonance.gain.setTargetAtTime([0, 0.02, 0.08, 0.16][stage], ctx.currentTime, 0.5);
-    for (const [i, o] of this.droneOscs.entries()) o.detune.setTargetAtTime((i === 0 ? -7 : i === 1 ? 7 : 0) * (1 + stage * 2.5), ctx.currentTime, 0.5);
+    for (const [i, o] of this.droneOscs.entries()) o.detune.setTargetAtTime((i === 0 ? -7 : i === 1 ? 7 : 0) * (1 + stage * 2.5) - this.riftAmount * 700, ctx.currentTime, 0.4);
+    this.riftFilter.frequency.setTargetAtTime(600 + 19400 * Math.pow(1 - this.riftAmount, 2), ctx.currentTime, 0.12);
+    if (this.riftAmount > 0.5 && ctx.currentTime > this.nextSwell) {
+      this.swell();
+      this.nextSwell = ctx.currentTime + 1.3;
+    }
 
     // pulse: slow at rest, a heartbeat when debt is high or HP is low
     const interval = lowHp ? 0.55 : [1.6, 1.3, 0.95, 0.65][stage];
@@ -244,6 +257,77 @@ export class AudioEngine {
     this.tone(base, base * 3.2, 0.32, 'sine', 0.13, 0.7);
     this.tone(base * 1.5, base * 5, 0.28, 'triangle', 0.06, 0.5, 0.05);
     this.noise(0.3, 1200, 2, 0.08, 'bandpass', 5000);
+  }
+
+  /** 0..1: how deep inside a time rift the player is. */
+  setRift(v: number): void {
+    this.riftAmount = v;
+  }
+
+  /** A reversed-sounding swell: noise that grows and is cut off, as if time ran backwards. */
+  private swell(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const s = ctx.createBufferSource();
+    s.buffer = this.noiseBuf;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(260, t);
+    f.frequency.exponentialRampToValueAtTime(2400, t + 0.9);
+    f.Q.value = 2.5;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0005, t);
+    g.gain.exponentialRampToValueAtTime(0.16, t + 0.88);
+    g.gain.linearRampToValueAtTime(0, t + 0.92);
+    s.connect(f).connect(g).connect(this.sfx);
+    s.start(t, Math.random());
+    s.stop(t + 1);
+  }
+
+  /** Glass bursting: a crack of noise and a scatter of high pings. */
+  glassBreak(): void {
+    this.noise(0.35, 5200, 0.7, 0.32, 'highpass', 2400, 0.4);
+    this.tone(180, 55, 0.3, 'triangle', 0.25, 0.3);
+    for (let i = 0; i < 9; i++) {
+      const f = 1800 + Math.random() * 5200;
+      this.tone(f, f * 0.7, 0.12 + Math.random() * 0.2, 'sine', 0.05, 0.6, Math.random() * 0.25);
+    }
+  }
+
+  /** Glass stitching itself together. */
+  glassChime(): void {
+    [0, 4, 7, 12, 16].forEach((st, i) => this.tone(880 * Math.pow(2, st / 12), 880 * Math.pow(2, st / 12), 0.9, 'sine', 0.08, 0.8, i * 0.09));
+    this.noise(0.4, 3000, 2, 0.05, 'bandpass', 7000, 0.5);
+  }
+
+  /** The swarm of light: a rising shimmer. */
+  swarmShimmer(): void {
+    this.tone(500, 3600, 0.5, 'sine', 0.07, 0.7);
+    this.noise(0.5, 1500, 3, 0.07, 'bandpass', 7000, 0.5);
+  }
+
+  /** ...that resolves in a crisp click. */
+  weaponClick(): void {
+    this.tone(2200, 900, 0.05, 'square', 0.12, 0.2);
+    this.tone(120, 70, 0.08, 'sine', 0.2, 0.1);
+  }
+
+  /** The Mend Dome breathes out across the city. */
+  domePulse(): void {
+    this.tone(90, 40, 1.8, 'sine', 0.4, 0.8);
+    [0, 7, 12, 16, 19].forEach((st, i) => this.tone(330 * Math.pow(2, st / 12), 330 * Math.pow(2, st / 12), 1.6, 'triangle', 0.07, 0.8, 0.1 + i * 0.12));
+    this.noise(1.2, 800, 1, 0.1, 'bandpass', 5000, 0.7);
+  }
+
+  pizza(): void {
+    [0, 4, 7, 12, 7, 12, 16].forEach((st, i) => this.tone(523 * Math.pow(2, st / 12), 523 * Math.pow(2, st / 12), 0.2, 'square', 0.06, 0.3, i * 0.07));
+  }
+
+  /** Finishing blow. */
+  finisher(): void {
+    this.tone(110, 36, 0.4, 'sine', 0.4, 0.5);
+    this.noise(0.25, 1200, 0.8, 0.14, 'lowpass', 120, 0.4);
   }
 
   /** Rising arpeggio, different for each power-up. */
