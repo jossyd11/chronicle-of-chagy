@@ -46,6 +46,8 @@ export class TouchControls {
       const btn = document.querySelector<HTMLElement>(`.tw[data-w="${id}"]`);
       if (!btn) continue;
       this.weaponBtns.set(id, btn);
+      const em = btn.querySelector('em');
+      if (em) em.textContent = `+${WEAPONS[id].debtCost}`;
       this.bindButton(btn, `Digit${WEAPONS[id].key}`);
     }
     this.bindButton(this.dashBtn, 'Space');

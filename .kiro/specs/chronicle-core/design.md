@@ -21,6 +21,15 @@
 | P5 | `add` returns true iff the sum reaches 100, and the value then equals 45 | 2.4 |
 | P6 | Wave threat is non-decreasing; the boss exists iff wave is the final one | 5.1, 5.2 |
 | P7 | `applyDamage` keeps HP >= 0, never increases HP, and conserves hp + dealt; debt multipliers grow with stage | 4.3, 4.4 |
+| P8 | Power-up timers stay in [0, duration x 1.6], only decrease on update, and expiry is reported exactly when a timer reaches 0 | 9.3 |
+| P9 | Flow counts consecutive hits, awards on every 6th, breaks after a gap or on damage, and its score multiplier is capped | 9.8 |
+| P10 | Drops are valid power-ups, the first Echo Shadow always arrives by kill 4 of wave 1, a kill after the pity timer always drops (unless the field is full), and brutes always drop | 9.10 |
+
+## Power-ups
+- `src/core/powerups.ts`: definitions, weighted `rollPowerUp`, `PowerUps` timers, `DropDirector` (first Echo, pity, brute, orb cap). `src/core/flow.ts`: `Flow`.
+- `Game` applies the effects: Echo gating (events are only logged while active; shadow opacity follows `echoAlpha`), Dilation (`wdt` for enemies, hostile bullets, corpses), Overclock (`Arsenal.consumeShot({rate, free})`), Aegis (`shield` HP, reflection in `updateBullets`, `ShieldBubble`), Slipstream (speed, dash cooldown and debt, FOV), Nova (`Game.nova`).
+- Phase is detected in `hurtPlayer`: a hit arriving during dash invulnerability.
+- Orbs are built from primitives in `src/render/powerupModels.ts` (core, shell, rings, beam, name tag).
 
 ## Rendering
 One `EffectComposer`: RenderPass, Bloom (high only), `HauntPass`, OutputPass. `HauntPass` takes `uDebt`, `uGlitch`, `uBacklash`, `uHurt`.

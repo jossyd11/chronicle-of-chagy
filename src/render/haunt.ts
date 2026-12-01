@@ -14,6 +14,7 @@ const HauntShader = {
     uGlitch: { value: 0 },
     uBacklash: { value: 0 },
     uHurt: { value: 0 },
+    uDilate: { value: 0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -24,7 +25,7 @@ const HauntShader = {
   `,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
-    uniform float uTime, uDebt, uGlitch, uBacklash, uHurt;
+    uniform float uTime, uDebt, uGlitch, uBacklash, uHurt, uDilate;
     varying vec2 vUv;
 
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -44,7 +45,7 @@ const HauntShader = {
 
       // chromatic aberration grows with debt
       vec2 c = uv - 0.5;
-      float ca = 0.0007 + d * d * 0.006 + bl * 0.02 + g * 0.012;
+      float ca = 0.0007 + d * d * 0.006 + bl * 0.02 + g * 0.012 + uDilate * 0.0035 * length(c) * 2.0;
       vec3 col;
       col.r = texture2D(tDiffuse, uv + c * ca).r;
       col.g = texture2D(tDiffuse, uv).g;
@@ -55,6 +56,11 @@ const HauntShader = {
       float sat = 1.0 - smoothstep(0.25, 1.0, d) * 0.7;
       col = mix(vec3(l), col, sat);
       col = mix(col, col * vec3(1.3, 0.72, 0.8), smoothstep(0.55, 1.0, d) * 0.6);
+
+      // time dilation: cool, slightly milky, with a soft pulse at the edges
+      float lum = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(col, vec3(lum) * vec3(0.78, 0.92, 1.25) + vec3(0.02, 0.03, 0.07), uDilate * 0.45);
+      col *= 1.0 - uDilate * 0.16 * smoothstep(0.3, 0.9, length(c) * 1.4) * (0.7 + 0.3 * sin(uTime * 6.0));
 
       // damage flash at the edges
       col += vec3(0.55, 0.0, 0.06) * uHurt * smoothstep(0.15, 0.9, length(c) * 1.7);
@@ -78,12 +84,13 @@ export class HauntPass extends ShaderPass {
   constructor() {
     super(HauntShader);
   }
-  set(time: number, debt: number, glitch: number, backlash: number, hurt: number): void {
+  set(time: number, debt: number, glitch: number, backlash: number, hurt: number, dilate = 0): void {
     const u = this.uniforms;
     u.uTime.value = time;
     u.uDebt.value = debt;
     u.uGlitch.value = glitch;
     u.uBacklash.value = backlash;
     u.uHurt.value = hurt;
+    u.uDilate.value = dilate;
   }
 }

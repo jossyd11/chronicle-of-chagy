@@ -12,6 +12,7 @@
 - [x] 6. Content: five waves, MARU boss with three phases, win and lose screens, procedural audio
 - [x] 6.1 Mobile and touch: floating twin sticks, weapon and dash buttons, aim assist, safe areas, rotate prompt, fullscreen, manifest and icons, auto graphics downgrade
 - [x] 6.2 Animation pass: skeleton rig with knees, elbows, spine and head; walk/run/strafe/back-pedal; recoil, flinch, dash, stun, death; enemy gait, stagger and death motion
+- [x] 6.3 Power-ups: Echo Shadow as a power-up, Time Dilation, Overclock, Aegis, Slipstream, Chrono Nova; Flow and Phase; drop director; HUD chips and orbs; property tests P8-P10
 - [ ] 7. Ship
   - [x] 7.1 Performance toggle (high / low), production build, Netlify and Vercel config
   - [ ] 7.2 Deploy a live URL and test in a clean browser

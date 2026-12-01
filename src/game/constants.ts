@@ -6,8 +6,8 @@ export const DASH_SPEED = 21;
 export const DASH_TIME = 0.2;
 export const DASH_COOLDOWN = 1.15;
 /** Debt a dash costs. The echo dash that follows costs more. */
-export const DASH_DEBT = 2.5;
-export const ECHO_DASH_DEBT = 3.5;
+export const DASH_DEBT = 3.5;
+export const ECHO_DASH_DEBT = 2.5;
 export const ECHO_STRIKE_DAMAGE = 38;
 export const ECHO_STRIKE_RADIUS = 1.9;
 export const ECHO_STRIKE_WINDOW = 0.3;

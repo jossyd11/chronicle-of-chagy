@@ -17,9 +17,10 @@
 
 ## Short description (draft for Devpost)
 **Chronicle of CHAGY** is a haunting 3D browser action game. You play CHAGY, a mad scientist whose experiments with time
-left his shadow lagging half a second behind him. That shadow becomes your weapon: it replays your every move late, striking
-robots a second time. But every echo and every weapon you materialize from thin air raises your Time Debt, and as the debt
-rises the world itself glitches, desaturates and whispers, until time collapses on you. Built with Kiro using spec-driven
+left the world owing him a debt. Fight well (chain kills, dash through attacks) and time lends you power-ups: slow the world,
+raise a reflecting shield, or summon your Echo Shadow, which replays every shot and dash half a second late so it strikes
+robots a second time. But every weapon you materialize from thin air, every dash and every echo raises your Time Debt, and as
+the debt rises the world itself glitches, desaturates and whispers, until time collapses on you. Built with Kiro using spec-driven
 development, steering docs, agent hooks and property-based tests.
 
 ## "How I used Kiro" write-up template

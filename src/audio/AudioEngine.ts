@@ -246,6 +246,42 @@ export class AudioEngine {
     this.noise(0.3, 1200, 2, 0.08, 'bandpass', 5000);
   }
 
+  /** Rising arpeggio, different for each power-up. */
+  powerUp(id: string): void {
+    const root = { echo: 440, dilation: 196, overclock: 330, aegis: 262, slipstream: 392, nova: 147 }[id] ?? 330;
+    const steps = id === 'dilation' ? [0, 7, 12, 19] : id === 'nova' ? [0, 12, 7, 19] : [0, 4, 7, 12, 16];
+    steps.forEach((st, i) => this.tone(root * Math.pow(2, st / 12), root * Math.pow(2, st / 12), 0.5, id === 'overclock' ? 'square' : 'triangle', 0.09, 0.7, i * 0.06));
+    this.noise(0.35, 800, 1.5, 0.08, 'bandpass', 6000, 0.4);
+  }
+
+  powerDown(): void {
+    this.tone(660, 110, 0.5, 'sine', 0.1, 0.6);
+  }
+
+  /** Aegis absorbed a hit. */
+  shieldHit(): void {
+    this.tone(1200, 300, 0.18, 'triangle', 0.12, 0.5);
+    this.noise(0.12, 3000, 2, 0.1, 'bandpass', 800, 0.3);
+  }
+
+  nova(): void {
+    this.tone(70, 24, 0.9, 'sawtooth', 0.45, 0.6);
+    this.tone(300, 2400, 0.6, 'sine', 0.14, 0.7);
+    this.noise(0.8, 5000, 0.6, 0.3, 'lowpass', 120, 0.6);
+  }
+
+  /** Dash through danger. */
+  phase(): void {
+    this.tone(1800, 600, 0.22, 'sine', 0.12, 0.8);
+    this.tone(2400, 900, 0.25, 'sine', 0.07, 0.8, 0.04);
+  }
+
+  /** Streak milestone; pitch climbs with the streak. */
+  flowTick(n: number): void {
+    const f = 440 * Math.pow(2, Math.min(n, 18) / 12);
+    this.tone(f, f * 1.5, 0.12, 'triangle', 0.07, 0.4);
+  }
+
   empty(): void { this.tone(180, 90, 0.08, 'square', 0.05, 0); }
 
   waveStart(boss: boolean): void {

@@ -4,8 +4,9 @@
 
 A 3D browser action game built with **Kiro** for **Kiroween 2026** (category: Costume Contest).
 
-CHAGY, a self-proclaimed mad scientist, tampered with time. Now his shadow lags half a second behind him,
-a robot apocalypse is at the door, and every weapon he materializes from thin air adds to his **temporal debt**.
+CHAGY, a self-proclaimed mad scientist, tampered with time. A robot apocalypse is at the door, every weapon he
+materializes from thin air adds to his **temporal debt**, and when he fights well, time lends him an **Echo Shadow**
+that repeats his moves half a second late.
 
 ## How to play
 | Input | Action |
@@ -13,7 +14,7 @@ a robot apocalypse is at the door, and every weapon he materializes from thin ai
 | `W` `A` `S` `D` | Move |
 | Mouse | Aim |
 | Hold left mouse | Fire |
-| `1` `2` `3` `4` | Materialize a weapon (costs debt). `4`, the Visor Laser, unlocks after wave 2 |
+| `1` `2` `3` `4` | Materialize a weapon (costs debt: 7, 12, 18, 12). `4`, the Visor Laser, unlocks after wave 2 |
 | `Space` | Dash (invulnerable for a moment, costs debt) |
 | `Esc` / `P` | Pause |
 
@@ -32,17 +33,33 @@ Play in **landscape**. Touch controls appear automatically.
 
 Move, aim and tap buttons at the same time: every control tracks its own finger. The game starts in `low` graphics on touch devices and drops to `low` by itself if it cannot hold about 30 fps. On Android it asks for fullscreen and landscape when you start. On iPhone, use Share, then **Add to Home Screen** for fullscreen. Add `?touch` to the URL to test touch controls on a desktop.
 
-## Core mechanic: the Echo Shadow
-Your shadow replays your last moves **0.5 s late**, including your shots and dashes.
-- **Echo shots** fire from where you stood, in the direction you aimed, at 85% damage.
-- **Echo Strikes**: dash through a line of robots and your shadow cuts through them half a second later.
-- Every echo and every materialized weapon raises your **Time Debt** (0 to 100).
+## Power-ups: earn them by playing well
+Orbs drop from enemies and glow with a light beam you can see across the arena. Walk into one to activate it. Picking up one you already have extends it.
+
+| Power-up | Time | Effect |
+|---|---|---|
+| **ECHO SHADOW** | 24 s | Your shadow appears and repeats every move, shot and dash **0.5 s late**. Echo shots deal 85% damage. Dash through enemies and the shadow cuts through them again (Echo Strike). Echoes add Time Debt |
+| **TIME DILATION** | 7 s | The world slows to 45% speed. You do not |
+| **OVERCLOCK** | 12 s | Infinite ammo and 40% faster fire |
+| **AEGIS** | 15 s | A shield that soaks 70 damage and throws enemy bullets back at 1.6x damage |
+| **SLIPSTREAM** | 12 s | 35% faster, dashes recover twice as fast and cost no debt, wider field of view |
+| **CHRONO NOVA** | instant | A shockwave: damages, hurls back and stuns everything near, and erases bullets |
+
+**How to earn them**
+- **FLOW**: chain kills (each within 3.2 s of the last). Every 6th point in a streak drops a power-up and your score multiplier climbs up to x1.8. Taking damage breaks the streak.
+- **PHASE**: dash through an attack that would have hit you. It scores 50 and counts as a Flow point.
+- **Brutes** always drop one. Drones and scrappers sometimes do, and a pity timer guarantees one every 28 s of kills.
+- **Wave clears** and **each MARU phase** drop one.
+- Your first Echo Shadow is guaranteed by your 4th kill in wave 1.
+
+## Time Debt
+Weapons, dashes and echoes raise your **Time Debt** (0 to 100).
 
 | Stage | Debt | Effect |
 |---|---|---|
 | STABLE | 0-24 | Clean world |
 | FLICKER | 25-49 | +8% damage, glitching HUD, whispers begin |
-| FRACTURE | 50-74 | +20% damage, +12% damage taken, a second ghost echo appears |
+| FRACTURE | 50-74 | +20% damage, +12% damage taken, with Echo Shadow active a second ghost echo appears |
 | COLLAPSE | 75-100 | +40% damage, +30% damage taken, heavy distortion |
 
 At 100 you suffer a **Temporal Backlash**: a stun, 20 damage, and debt falls back to 45. Debt also decays when you stop gaining it, and **Time Shards** from fallen robots pay it down by 10. Higher stages multiply your score up to x2.
@@ -70,7 +87,7 @@ docs         story bible, build plan, submission pack, asset disclosure
 ```
 
 ## Built with Kiro
-Steering docs, the spec and agent hooks live in [`/.kiro`](.kiro/). The seven correctness properties are in
+Steering docs, the spec and agent hooks live in [`/.kiro`](.kiro/). The ten correctness properties are in
 [`.kiro/specs/chronicle-core/design.md`](.kiro/specs/chronicle-core/design.md) and are tested in `tests/core.property.test.ts`.
 See [`docs/SUBMISSION.md`](docs/SUBMISSION.md) for the write-up template.
 

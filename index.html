@@ -46,9 +46,9 @@
         </div>
 
         <div class="hud-bl" id="weapons">
-          <div class="slot" data-w="pistol"><b>1</b><span class="wname">CHRONO PISTOL</span><i class="ammo"><u></u></i><em>+5 DEBT</em></div>
-          <div class="slot" data-w="scatter"><b>2</b><span class="wname">SCATTER COIL</span><i class="ammo"><u></u></i><em>+9 DEBT</em></div>
-          <div class="slot" data-w="lance"><b>3</b><span class="wname">TEMPORAL LANCE</span><i class="ammo"><u></u></i><em>+14 DEBT</em></div>
+          <div class="slot" data-w="pistol"><b>1</b><span class="wname">CHRONO PISTOL</span><i class="ammo"><u></u></i><em>+7 DEBT</em></div>
+          <div class="slot" data-w="scatter"><b>2</b><span class="wname">SCATTER COIL</span><i class="ammo"><u></u></i><em>+12 DEBT</em></div>
+          <div class="slot" data-w="lance"><b>3</b><span class="wname">TEMPORAL LANCE</span><i class="ammo"><u></u></i><em>+18 DEBT</em></div>
           <div class="slot locked" data-w="laser"><b>4</b><span class="wname">VISOR LASER</span><i class="ammo"><u></u></i><em>LOCKED</em></div>
         </div>
 
@@ -65,7 +65,8 @@
           <div class="debt-hint" id="debt-hint">Materializing weapons and echo strikes add debt. Shards pay it down.</div>
         </div>
 
-        <div id="echo-badge">ECHO · −0.5 s</div>
+        <div id="powerbar"></div>
+        <div id="flow" hidden><b id="flow-n">FLOW x2</b><span id="flow-m">SCORE x1.1</span><i><u id="flow-bar"></u></i></div>
         <div id="banner"><div id="banner-title"></div><div id="banner-sub"></div></div>
         <div id="toast"></div>
         <div id="whisper"></div>
@@ -82,10 +83,10 @@
         <div id="stick-move" class="stick"><i></i></div>
         <div id="stick-aim" class="stick aim"><i></i></div>
         <div class="tw-col">
-          <button class="tw" data-w="pistol" aria-label="Chrono Pistol"><b>1</b><span>PISTOL</span><em>+5</em><u></u></button>
-          <button class="tw" data-w="scatter" aria-label="Scatter Coil"><b>2</b><span>SCATTER</span><em>+9</em><u></u></button>
-          <button class="tw" data-w="lance" aria-label="Temporal Lance"><b>3</b><span>LANCE</span><em>+14</em><u></u></button>
-          <button class="tw locked" data-w="laser" aria-label="Visor Laser"><b>4</b><span>LASER</span><em>+10</em><u></u></button>
+          <button class="tw" data-w="pistol" aria-label="Chrono Pistol"><b>1</b><span>PISTOL</span><em>+7</em><u></u></button>
+          <button class="tw" data-w="scatter" aria-label="Scatter Coil"><b>2</b><span>SCATTER</span><em>+12</em><u></u></button>
+          <button class="tw" data-w="lance" aria-label="Temporal Lance"><b>3</b><span>LANCE</span><em>+18</em><u></u></button>
+          <button class="tw locked" data-w="laser" aria-label="Visor Laser"><b>4</b><span>LASER</span><em>+12</em><u></u></button>
         </div>
         <button id="t-dash" class="tbtn" aria-label="Dash"><u></u><span>DASH</span></button>
         <button id="t-pause" class="tbtn small" aria-label="Pause">II</button>
@@ -122,9 +123,9 @@
             <div><kbd>SPACE</kbd> dash · <kbd>ESC</kbd> pause</div>
           </div>
           <p class="premise">
-            Your shadow replays every move <b>0.5 s late</b>, including your shots and dashes.
-            Make it hit twice. Every echo and every weapon pulled from thin air adds to your
-            <b>Time Debt</b>. Max it out and time strikes back.
+            Chain kills and dash through danger to earn <b>power-ups</b>. Grab the <b>Echo Shadow</b> and your
+            shadow repeats every shot and dash <b>0.5 s late</b>: make it hit twice. Every weapon, dash and echo adds to
+            your <b>Time Debt</b>. Max it out and time strikes back.
           </p>
           <div class="best" id="title-best"></div>
         </div>

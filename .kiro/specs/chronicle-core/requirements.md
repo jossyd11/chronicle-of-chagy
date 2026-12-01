@@ -2,10 +2,11 @@
 
 Written in EARS form. IDs are referenced by `design.md` and `tasks.md`.
 
-## 1. Echo Shadow
-1.1 WHILE the game is playing, THE Echo Shadow SHALL show CHAGY's pose from 0.5 s earlier.
-1.2 WHEN CHAGY fires a weapon, THE Echo Shadow SHALL fire the same weapon from its own position in the recorded direction 0.5 s later, at 85% damage.
-1.3 WHEN CHAGY dashes, THE Echo Shadow SHALL perform an Echo Strike 0.5 s later that damages each enemy it touches at most once per dash.
+## 1. Echo Shadow (a power-up)
+1.0 THE Echo Shadow SHALL exist only while the Echo Shadow power-up is active (and on the title screen). WHEN the power-up ends, THE shadow SHALL fade out.
+1.1 WHILE the Echo Shadow power-up is active, THE Echo Shadow SHALL show CHAGY's pose from 0.5 s earlier.
+1.2 WHEN CHAGY fires a weapon while the power-up is active, THE Echo Shadow SHALL fire the same weapon from its own position in the recorded direction 0.5 s later, at 85% damage.
+1.3 WHEN CHAGY dashes while the power-up is active, THE Echo Shadow SHALL perform an Echo Strike 0.5 s later that damages each enemy it touches at most once per dash.
 1.4 THE replay buffer SHALL hold a bounded amount of history regardless of run length.
 
 ## 2. Time Debt
@@ -55,3 +56,16 @@ Written in EARS form. IDs are referenced by `design.md` and `tasks.md`.
 8.5 WHEN CHAGY fires, draws a weapon, is hit, dashes, is stunned or dies, THE character SHALL react (recoil per weapon, arm flick, flinch, lunge, crouch, collapse).
 8.6 WHEN an enemy is defeated, IT SHALL fall, tumble or break apart before it is removed, and its resources SHALL be freed.
 8.7 Enemy gait phase SHALL advance only with movement.
+
+## 9. Power-ups and Flow
+9.1 THE game SHALL offer six power-ups: Echo Shadow, Time Dilation, Overclock, Aegis, Slipstream and Chrono Nova (instant).
+9.2 WHEN CHAGY touches a power-up orb, THE power-up SHALL activate, and picking up one already active SHALL extend it up to 1.6 times its duration.
+9.3 THE active power-up timers SHALL never be negative and SHALL expire exactly once.
+9.4 WHILE Time Dilation is active, THE enemies, their bullets and their corpses SHALL run at 45% speed and the player SHALL not.
+9.5 WHILE Aegis is active, THE shield SHALL absorb damage before health, reflect hostile bullets that reach it, and end when spent or expired.
+9.6 WHILE Overclock is active, THE weapon SHALL cost no ammo and fire 40% faster.
+9.7 WHILE Slipstream is active, THE player SHALL move 35% faster, dash cooldown SHALL halve, and dashes SHALL add no Time Debt.
+9.8 Kills and Phase dodges made within 3.2 s of each other SHALL build a Flow streak, SHALL raise the score multiplier (up to x1.8), and SHALL earn a power-up every 6 points. WHEN CHAGY takes damage, THE streak SHALL end.
+9.9 WHEN CHAGY dashes through an attack that would have hit, THE game SHALL award a Phase.
+9.10 THE first Echo Shadow SHALL be granted by the 4th kill of wave 1; brutes, wave clears and boss phases SHALL always drop a power-up; and a pity timer SHALL guarantee a drop after 28 s of kills without one. No more than 3 drop orbs SHALL be on the field at once.
+9.11 THE HUD SHALL show each active power-up with its remaining time, and the Flow streak.

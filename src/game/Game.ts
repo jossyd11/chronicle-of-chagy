@@ -13,8 +13,11 @@ import { Stage } from '../render/stage';
 import { Fx } from '../render/fx';
 import { Character, loadChagy } from '../render/chagy';
 import { DissolveMaterialize, createWeaponMesh, type MaterializeEffect } from '../render/materialize';
+import { PowerUps, DropDirector, POWERUPS, SHIELD_HP, type PowerUpId } from '../core/powerups';
+import { Flow } from '../core/flow';
+import { buildOrb, ShieldBubble, type Orb } from '../render/powerupModels';
 import { AudioEngine } from '../audio/AudioEngine';
-import { Hud } from '../ui/Hud';
+import { Hud, type PowerChip } from '../ui/Hud';
 import { TouchControls } from '../ui/TouchControls';
 import { Input } from './input';
 import { Enemy, ENEMY_STATS, updateEnemy, type EnemyContext } from './enemies';
@@ -43,11 +46,14 @@ interface Bullet {
 }
 
 interface Pickup {
-  mesh: THREE.Mesh;
-  kind: 'shard' | 'heal';
+  obj: THREE.Object3D;
+  kind: 'shard' | 'heal' | 'power';
+  power?: PowerUpId;
+  orb?: Orb;
   x: number;
   z: number;
   life: number;
+  age: number;
 }
 
 interface Ending {
@@ -84,6 +90,17 @@ export class Game {
   private readonly materializer: MaterializeEffect = new DissolveMaterialize();
   private readonly rng = new Rng(Date.now() & 0xffffffff);
 
+  // ---- power-ups ----
+  private readonly powers = new PowerUps();
+  private readonly flow = new Flow();
+  private readonly director = new DropDirector(this.rng);
+  private readonly shieldFx = new ShieldBubble();
+  private shield = 0;
+  private echoAlpha = 0;
+  private phased = false;
+  private dilateFx = 0;
+  private dashCdMax = DASH_COOLDOWN;
+
   // ---- characters ----
   private readonly chagy: Character;
   private readonly echo: Character;
@@ -113,7 +130,7 @@ export class Game {
   private wave: { n: number; def: WaveDef; queue: EnemyKind[]; state: 'intro' | 'fight' | 'clear'; timer: number; spawnT: number } = {
     n: 1, def: waveComposition(1), queue: [], state: 'intro', timer: 0, spawnT: 0,
   };
-  private stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: 0 };
+  private stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: 0, powerups: 0, phases: 0, reflected: 0 };
   private best = Number(STORE.get('best', '0')) || 0;
   private ending: Ending | null = null;
   private strikeT = 0;
@@ -150,6 +167,7 @@ export class Game {
     this.gr = new GameRenderer(canvas);
     this.stage = new Stage(this.gr.scene);
     this.gr.scene.add(this.fx.group);
+    this.gr.scene.add(this.shieldFx.mesh);
 
     this.chagy = new Character(gltf, 'player');
     this.echo = new Character(gltf, 'echo');
@@ -286,7 +304,7 @@ export class Game {
   startRun(): void {
     this.audio.unlock();
     this.resetWorld();
-    this.stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: this.time };
+    this.stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: this.time, powerups: 0, phases: 0, reflected: 0 };
     this.wavesCleared = 0;
     this.phase = 'playing';
     document.body.classList.add('playing');
@@ -307,8 +325,16 @@ export class Game {
     this.corpses = [];
     for (const b of this.bullets) this.releaseBullet(b);
     this.bullets = [];
-    for (const k of this.pickups) this.gr.scene.remove(k.mesh);
+    for (const k of this.pickups) this.disposePickup(k);
     this.pickups = [];
+    this.powers.clear();
+    this.flow.reset();
+    this.director.reset(this.time);
+    this.shield = 0;
+    this.echoAlpha = 0;
+    this.phased = false;
+    this.dilateFx = 0;
+    this.dashCdMax = DASH_COOLDOWN;
     this.fx.clear();
     this.removeHeld();
     this.arsenal.dematerialize();
@@ -378,6 +404,9 @@ export class Game {
       ['ECHO KILLS', String(this.stats.echoKills)],
       ['ECHO STRIKES', String(this.stats.echoStrikes)],
       ['ECHO SHOTS', String(this.stats.echoShots)],
+      ['BEST FLOW', `x${this.flow.best}`],
+      ['POWER-UPS', String(this.stats.powerups)],
+      ['PHASE DODGES', String(this.stats.phases)],
       ['PEAK DEBT', String(Math.floor(this.debt.peak))],
       ['BACKLASHES', String(this.debt.backlashes)],
       ['TIME', `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`],
@@ -442,13 +471,16 @@ export class Game {
       if (this.ending.t <= 0) { this.showEnd(); return; }
     }
 
+    // Time Dilation slows the world (enemies, their bullets, their corpses) but never the player
+    const wdt = this.powers.isActive('dilation') ? dt * 0.45 : dt;
     this.updateWaves(dt);
     this.updatePlayer(dt);
     this.updateEcho(dt);
-    this.updateEnemies(dt);
-    this.updateCorpses(dt);
-    this.updateBullets(dt);
+    this.updateEnemies(wdt);
+    this.updateCorpses(wdt);
+    this.updateBullets(dt, wdt);
     this.updatePickups(dt);
+    this.updatePowers(dt);
     this.arsenal.update(dt);
     this.debt.update(dt);
 
@@ -487,7 +519,7 @@ export class Game {
     this.replay.push(this.time, { x, z, facing: heading, speed, dashing: false });
     this.chagy.place(x, z, heading);
     this.chagy.animate(raw, speed, false, false);
-    this.updateEchoVisual(raw);
+    this.updateEchoVisual(raw, true);
   }
 
   // =====================================================================
@@ -533,8 +565,9 @@ export class Game {
       if (this.rng.chance(0.9)) this.fx.mote(p.x + (this.rng.next() - 0.5) * 0.5, 0.3 + this.rng.next() * 1.4, p.z + (this.rng.next() - 0.5) * 0.5, 0x6ff7ff, 0.18, 0.5);
     } else {
       const k = damp(active ? 18 : 8, dt);
-      p.vx += (mv.x * PLAYER_SPEED - p.vx) * k;
-      p.vz += (mv.z * PLAYER_SPEED - p.vz) * k;
+      const sp = PLAYER_SPEED * (this.powers.isActive('slipstream') ? 1.35 : 1);
+      p.vx += (mv.x * sp - p.vx) * k;
+      p.vz += (mv.z * sp - p.vz) * k;
     }
     const kd = Math.exp(-8 * dt);
     p.kx *= kd; p.kz *= kd;
@@ -545,13 +578,16 @@ export class Game {
       const dl = Math.hypot(mv.x, mv.z);
       p.dashX = dl > 0 ? mv.x / dl : Math.sin(p.aim);
       p.dashZ = dl > 0 ? mv.z / dl : Math.cos(p.aim);
+      const slip = this.powers.isActive('slipstream');
       p.dashT = DASH_TIME;
-      p.dashCd = DASH_COOLDOWN;
+      this.dashCdMax = DASH_COOLDOWN * (slip ? 0.5 : 1);
+      p.dashCd = this.dashCdMax;
+      this.phased = false;
       p.invuln = Math.max(p.invuln, DASH_TIME + 0.1);
       this.audio.dash();
       this.fx.ring(p.x, p.z, 0x6ff7ff, 2.4, 0.35);
-      this.echoLog.push({ t: this.time, kind: 'dash', x: p.x, z: p.z, dir: Math.atan2(p.dashX, p.dashZ), weapon: null });
-      this.addDebt(DASH_DEBT);
+      if (this.powers.isActive('echo')) this.echoLog.push({ t: this.time, kind: 'dash', x: p.x, z: p.z, dir: Math.atan2(p.dashX, p.dashZ), weapon: null });
+      if (!slip) this.addDebt(DASH_DEBT);
     }
 
     // materialize
@@ -564,11 +600,12 @@ export class Game {
     // fire
     if (active && p.dashT <= 0 && input.firing) {
       if (this.arsenal.canFire()) {
-        const id = this.arsenal.consumeShot();
+        const over = this.powers.isActive('overclock');
+        const id = this.arsenal.consumeShot(over ? { rate: 0.6, free: true } : {});
         if (id) {
           this.stats.shots++;
           this.fireWeapon(id, p.x, p.z, p.aim, false);
-          this.echoLog.push({ t: this.time, kind: 'fire', x: p.x, z: p.z, dir: p.aim, weapon: id });
+          if (this.powers.isActive('echo')) this.echoLog.push({ t: this.time, kind: 'fire', x: p.x, z: p.z, dir: p.aim, weapon: id });
           if (this.arsenal.current === null) this.onWeaponEmpty();
         }
       } else if (this.arsenal.current === null && input.consumeClick()) {
@@ -753,14 +790,15 @@ export class Game {
     }
   }
 
-  private updateBullets(dt: number): void {
+  private updateBullets(dt: number, wdt: number): void {
     const p = this.p;
     const remaining: Bullet[] = [];
     for (const b of this.bullets) {
       let alive = true;
-      const dist = Math.hypot(b.vx, b.vz) * dt;
+      const bdt = b.hostile ? wdt : dt;
+      const dist = Math.hypot(b.vx, b.vz) * bdt;
       const steps = Math.max(1, Math.ceil(dist / 0.45));
-      const sdt = dt / steps;
+      const sdt = bdt / steps;
       for (let s = 0; s < steps && alive; s++) {
         b.x += b.vx * sdt;
         b.z += b.vz * sdt;
@@ -773,6 +811,26 @@ export class Game {
         }
         if (!alive) break;
         if (Math.hypot(b.x, b.z) > ARENA_RADIUS + 3) { alive = false; break; }
+        if (b.hostile && this.shield > 0 && !p.dead && Math.hypot(b.x - p.x, b.z - p.z) < 1.75) {
+          // Aegis throws it back, harder
+          b.hostile = false;
+          b.vx *= -1.25;
+          b.vz *= -1.25;
+          b.dmg *= 1.6;
+          b.echo = false;
+          b.life = 1.4;
+          b.pierce = 0;
+          b.r = 0.3;
+          b.hit.clear();
+          b.mesh.material = this.bulletMat(0x4da3ff, false);
+          b.mesh.rotation.y = Math.atan2(b.vx, b.vz);
+          this.shield = Math.max(0, this.shield - 3);
+          this.shieldFx.flare();
+          this.audio.shieldHit();
+          this.stats.reflected++;
+          this.fx.burst(b.x, 1.2, b.z, 0x4da3ff, 8, 5, 0.3, 0.16);
+          continue;
+        }
         if (b.hostile) {
           if (!p.dead && Math.hypot(b.x - p.x, b.z - p.z) < PLAYER_RADIUS + b.r) {
             this.hurtPlayer(b.dmg, b.debt, b.x - b.vx, b.z - b.vz, 3);
@@ -791,7 +849,7 @@ export class Game {
           }
         }
       }
-      b.life -= dt;
+      b.life -= bdt;
       if (alive && b.life > 0) {
         b.mesh.position.set(b.x, 1.2, b.z);
         remaining.push(b);
@@ -831,7 +889,7 @@ export class Game {
         }
       }
     }
-    this.updateEchoVisual(dt);
+    this.updateEchoVisual(dt, this.powers.isActive('echo'));
   }
 
   private playEcho(ev: EchoEvent): void {
@@ -850,7 +908,14 @@ export class Game {
     this.addDebt(WEAPONS[ev.weapon].echoDebt);
   }
 
-  private updateEchoVisual(dt: number): void {
+  private updateEchoVisual(dt: number, visible: boolean): void {
+    // the shadow only exists while the Echo Shadow power-up runs (and on the title screen)
+    this.echoAlpha += ((visible ? 1 : 0) - this.echoAlpha) * damp(visible ? 8 : 5, dt);
+    if (this.echoAlpha < 0.03) {
+      this.echo.setOpacity(0);
+      this.ghost.setOpacity(0);
+      return;
+    }
     const pose: Pose | null = this.replay.readDelayed(ECHO_DELAY);
     if (!pose) return;
     const d01 = this.debt.normalized();
@@ -858,14 +923,14 @@ export class Game {
     this.echo.place(pose.x, pose.z, pose.facing);
     this.echo.animate(dt, pose.speed, pose.dashing, false);
     this.echo.setEchoTint(d01);
-    this.echo.setOpacity(0.38 + 0.1 * Math.sin(this.clock * 6) + (pose.dashing ? 0.25 : 0));
+    this.echo.setOpacity((0.38 + 0.1 * Math.sin(this.clock * 6) + (pose.dashing ? 0.25 : 0)) * this.echoAlpha);
     if (pose.dashing && this.rng.chance(0.8)) this.fx.mote(pose.x, 0.4 + this.rng.next() * 1.3, pose.z, 0x6ff7ff, 0.2, 0.6);
     // from FRACTURE onwards a second, older ghost shows up, a full second behind
     const g = this.replay.readDelayed(ECHO_DELAY * 2);
-    if (g && stage >= 2 && this.gr.quality === 'high') {
+    if (g && stage >= 2 && visible && this.gr.quality === 'high') {
       this.ghost.place(g.x, g.z, g.facing);
       this.ghost.animate(dt, g.speed, g.dashing, false);
-      this.ghost.setOpacity((stage === 2 ? 0.16 : 0.28) * (0.7 + 0.3 * Math.sin(this.clock * 17)));
+      this.ghost.setOpacity((stage === 2 ? 0.16 : 0.28) * (0.7 + 0.3 * Math.sin(this.clock * 17)) * this.echoAlpha);
     } else {
       this.ghost.setOpacity(0);
     }
@@ -889,7 +954,10 @@ export class Game {
     },
     damagePlayer: (damage, debt, fx, fz, knock) => this.hurtPlayer(damage, debt, fx, fz, knock),
     spawn: (kind, x, z) => this.spawnEnemy(kind, x, z),
-    announce: (title, sub) => this.hud.showBanner(title, sub, true, 2200),
+    announce: (title, sub) => {
+      this.hud.showBanner(title, sub, true, 2200);
+      if (title.startsWith('MARU') && title !== 'MARU CALLS') this.earnPower('BOSS PHASE');
+    },
     shake: (a) => { this.shakeAmt = Math.max(this.shakeAmt, a); },
     playerDistanceTo: (x, z) => Math.hypot(this.p.x - x, this.p.z - z),
   };
@@ -1019,7 +1087,8 @@ export class Game {
     this.corpses.push({ e, t: 0, dur: e.kind === 'maru' ? 1.4 : e.kind === 'brute' ? 0.8 : 0.55 });
     this.stats.kills++;
     if (echo) this.stats.echoKills++;
-    const mult = scoreMultiplier(this.debt.stage());
+    this.awardFlow();
+    const mult = scoreMultiplier(this.debt.stage()) * this.flow.multiplier();
     this.stats.score += Math.round(e.stats.score * mult * (echo ? 1.25 : 1));
     this.audio.kill();
     const big = e.kind === 'brute' || e.kind === 'maru';
@@ -1032,6 +1101,8 @@ export class Game {
     const shardChance = e.kind === 'brute' ? 1 : e.kind === 'drone' ? 0.4 : 0.22;
     if (this.rng.chance(shardChance)) this.dropPickup('shard', e.x, e.z);
     if (this.rng.chance(e.kind === 'brute' ? 0.7 : 0.08)) this.dropPickup('heal', e.x + 0.6, e.z);
+    const power = this.director.onKill(e.kind, this.time, this.wave.n, this.orbCount());
+    if (power) this.dropPower(power, e.x, e.z, true);
 
     if (e.kind === 'maru') {
       this.stats.score += 2500;
@@ -1062,7 +1133,50 @@ export class Game {
     );
     mesh.position.set(x, 0.8, z);
     this.gr.scene.add(mesh);
-    this.pickups.push({ mesh, kind, x, z, life: 14 });
+    this.pickups.push({ obj: mesh, kind, x, z, life: 14, age: 0 });
+  }
+
+  private orbCount(): number {
+    let n = 0;
+    for (const k of this.pickups) if (k.kind === 'power') n++;
+    return n;
+  }
+
+  private dropPower(id: PowerUpId, x: number, z: number, announce = false): void {
+    const orb = buildOrb(id);
+    orb.group.position.set(x, 0.9, z);
+    this.gr.scene.add(orb.group);
+    this.pickups.push({ obj: orb.group, kind: 'power', power: id, orb, x, z, life: 18, age: 0 });
+    const def = POWERUPS[id];
+    this.fx.ring(x, z, def.color, 3, 0.6);
+    this.fx.burst(x, 0.9, z, def.color, 16, 5, 0.6, 0.2, -1);
+    if (announce) this.audio.pickup();
+  }
+
+  /** A reward drop placed a few steps from the player, away from pillars. */
+  private earnPower(reason: string): void {
+    const id = this.director.reward(this.time);
+    const p = this.p;
+    let x = p.x;
+    let z = p.z;
+    for (let i = 0; i < 12; i++) {
+      const a = this.rng.next() * Math.PI * 2;
+      const r = 3.5 + this.rng.next() * 2.5;
+      x = p.x + Math.cos(a) * r;
+      z = p.z + Math.sin(a) * r;
+      const inArena = Math.hypot(x, z) < ARENA_RADIUS - 2;
+      const clear = PILLARS.every((c) => Math.hypot(x - c.x, z - c.z) > c.r + 1.2);
+      if (inArena && clear) break;
+    }
+    if (this.orbCount() >= 4) return;
+    this.dropPower(id, x, z);
+    this.hud.toast(`${reason} · ${POWERUPS[id].name} DROPPED`, 2200);
+  }
+
+  private disposePickup(k: Pickup): void {
+    this.gr.scene.remove(k.obj);
+    if (k.orb) k.orb.dispose();
+    else ((k.obj as THREE.Mesh).material as THREE.Material).dispose();
   }
 
   private updatePickups(dt: number): void {
@@ -1070,37 +1184,151 @@ export class Game {
     const keep: Pickup[] = [];
     for (const k of this.pickups) {
       k.life -= dt;
+      k.age += dt;
+      const power = k.kind === 'power';
       const d = Math.hypot(p.x - k.x, p.z - k.z);
-      if (d < 5 && !p.dead) {
-        const pull = (1 - d / 5) * 14 * dt;
+      const reach = power ? 6.5 : 5;
+      if (d < reach && !p.dead) {
+        const pull = (1 - d / reach) * (power ? 16 : 14) * dt;
         k.x += ((p.x - k.x) / (d || 1)) * pull;
         k.z += ((p.z - k.z) / (d || 1)) * pull;
       }
-      if (d < 1.1 && !p.dead) {
+      if (d < (power ? 1.5 : 1.1) && !p.dead) {
         if (k.kind === 'shard') {
           this.debt.reduce(10);
           this.hud.toast('TIME SHARD · DEBT −10', 1200);
-        } else {
+        } else if (k.kind === 'heal') {
           p.hp = Math.min(PLAYER_MAX_HP, p.hp + 15);
           this.hud.toast('REPAIR CELL · +15 HP', 1200);
+        } else if (k.power) {
+          this.grantPower(k.power, k.x, k.z);
         }
-        this.audio.pickup();
-        this.fx.burst(k.x, 0.8, k.z, k.kind === 'shard' ? 0x6ff7ff : 0x6dff9c, 14, 5, 0.5, 0.18);
-        this.gr.scene.remove(k.mesh);
-        (k.mesh.material as THREE.Material).dispose();
+        if (!power) {
+          this.audio.pickup();
+          this.fx.burst(k.x, 0.8, k.z, k.kind === 'shard' ? 0x6ff7ff : 0x6dff9c, 14, 5, 0.5, 0.18);
+        }
+        this.disposePickup(k);
         continue;
       }
       if (k.life <= 0) {
-        this.gr.scene.remove(k.mesh);
-        (k.mesh.material as THREE.Material).dispose();
+        this.disposePickup(k);
         continue;
       }
-      k.mesh.position.set(k.x, 0.8 + Math.sin(this.time * 4 + k.x) * 0.15, k.z);
-      k.mesh.rotation.y += dt * 3;
-      (k.mesh.material as THREE.MeshBasicMaterial).opacity = k.life < 3 ? 0.4 + 0.5 * Math.sin(k.life * 14) : 0.95;
+      if (k.orb) {
+        k.obj.position.set(k.x, 0.95 + Math.sin(k.age * 3) * 0.18, k.z);
+        k.orb.update(k.age, k.life);
+      } else {
+        const m = k.obj as THREE.Mesh;
+        m.position.set(k.x, 0.8 + Math.sin(this.time * 4 + k.x) * 0.15, k.z);
+        m.rotation.y += dt * 3;
+        (m.material as THREE.MeshBasicMaterial).opacity = k.life < 3 ? 0.4 + 0.5 * Math.sin(k.life * 14) : 0.95;
+      }
       keep.push(k);
     }
     this.pickups = keep;
+  }
+
+  // =====================================================================
+  // power-ups and flow
+  // =====================================================================
+
+  private grantPower(id: PowerUpId, x: number, z: number): void {
+    const def = POWERUPS[id];
+    const state = this.powers.activate(id);
+    this.stats.powerups++;
+    this.audio.powerUp(id);
+    this.fx.ring(x, z, def.color, 4.5, 0.6);
+    this.fx.burst(x, 1, z, def.color, 34, 9, 0.8, 0.26);
+    this.hud.toast(`${def.name} · ${def.blurb}`, 3200);
+    this.glitchSpike = Math.max(this.glitchSpike, 0.25);
+    switch (id) {
+      case 'echo':
+        if (state === 'started') this.onEchoStart();
+        break;
+      case 'aegis':
+        this.shield = Math.min(SHIELD_HP * 1.4, this.shield + SHIELD_HP);
+        this.shieldFx.flare();
+        break;
+      case 'nova':
+        this.nova();
+        break;
+      default:
+        break;
+    }
+  }
+
+  /** The shadow steps out of the recent past. */
+  private onEchoStart(): void {
+    this.echoLog.clear();
+    this.strikeT = 0;
+    const pose = this.replay.readDelayed(ECHO_DELAY);
+    if (pose) {
+      this.fx.ring(pose.x, pose.z, 0x6ff7ff, 3.2, 0.7);
+      this.fx.burst(pose.x, 1, pose.z, 0x6ff7ff, 26, 6, 0.8, 0.22);
+    }
+    this.audio.echoPing();
+  }
+
+  /** Chrono Nova: a shockwave that damages, hurls back and stuns everything near, and erases bullets. */
+  private nova(): void {
+    const p = this.p;
+    const dmg = 70 * damageDealtMultiplier(this.debt.stage());
+    this.fx.ring(p.x, p.z, 0xff6a4d, 16, 0.7);
+    this.fx.ring(p.x, p.z, 0xffffff, 11, 0.5);
+    this.fx.burst(p.x, 1, p.z, 0xff6a4d, 70, 14, 0.9, 0.36);
+    this.audio.nova();
+    this.shakeAmt = Math.max(this.shakeAmt, 0.9);
+    this.hitstop = Math.max(this.hitstop, 0.07);
+    for (const e of [...this.enemies]) {
+      if (e.dead || e.spawning) continue;
+      const dx = e.x - p.x;
+      const dz = e.z - p.z;
+      const d = Math.hypot(dx, dz) || 1;
+      if (d > 12) continue;
+      const falloff = 1 - d / 16;
+      if (e.kind !== 'maru' && e.kind !== 'brute') { e.kx += (dx / d) * 22 * falloff; e.kz += (dz / d) * 22 * falloff; }
+      e.stun = Math.max(e.stun, e.kind === 'maru' ? 0 : 1.1);
+      this.damageEnemy(e, dmg * falloff + 15, dx / d, dz / d, false, 0.2);
+    }
+    for (const b of this.bullets) if (b.hostile && Math.hypot(b.x - p.x, b.z - p.z) < 13) b.life = 0;
+  }
+
+  private updatePowers(dt: number): void {
+    const p = this.p;
+    for (const id of this.powers.update(dt)) {
+      this.audio.powerDown();
+      this.hud.toast(`${POWERUPS[id].name} FADES`, 1400);
+      if (id === 'aegis') this.shield = 0;
+      this.fx.ring(p.x, p.z, POWERUPS[id].color, 2.5, 0.4);
+    }
+    if (this.shield <= 0 && this.powers.isActive('aegis')) this.powers.deactivate('aegis');
+    this.flow.update(dt);
+
+    // ambient flavour while a power-up runs
+    if (this.powers.isActive('overclock') && this.rng.chance(0.55)) this.fx.mote(p.x + (this.rng.next() - 0.5) * 0.9, 0.3 + this.rng.next() * 1.6, p.z + (this.rng.next() - 0.5) * 0.9, 0xffb347, 0.14, 0.6);
+    if (this.powers.isActive('slipstream') && Math.hypot(p.vx, p.vz) > 2 && this.rng.chance(0.8)) this.fx.mote(p.x - p.vx * 0.04, 0.15 + this.rng.next() * 0.5, p.z - p.vz * 0.04, 0x6dff9c, 0.2, 0.5);
+    if (this.powers.isActive('dilation') && this.rng.chance(0.3)) this.fx.mote(p.x + (this.rng.next() - 0.5) * 9, 0.4 + this.rng.next() * 3, p.z + (this.rng.next() - 0.5) * 9, 0xb18cff, 0.1, 1.4);
+  }
+
+  /** One point of Flow: a kill or a Phase dodge. Every sixth point earns a power-up. */
+  private awardFlow(): void {
+    const r = this.flow.hit();
+    if (r.count >= 2) this.audio.flowTick(r.count);
+    if (r.award) {
+      this.hud.showBanner(`FLOW x${r.count}`, 'Power-up earned', false, 1400);
+      this.earnPower(`FLOW x${r.count}`);
+    }
+  }
+
+  /** Dashed through something that would have hurt. */
+  private onPhase(): void {
+    this.phased = true;
+    this.stats.phases++;
+    this.stats.score += 50;
+    this.audio.phase();
+    this.fx.ring(this.p.x, this.p.z, 0xffffff, 3.2, 0.4);
+    this.hud.toast('PHASE · +50', 900);
+    this.awardFlow();
   }
 
   // =====================================================================
@@ -1109,8 +1337,26 @@ export class Game {
 
   private hurtPlayer(raw: number, debtGain: number, fromX: number, fromZ: number, knock: number): void {
     const p = this.p;
-    if (p.dead || p.invuln > 0 || this.ending) return;
-    const dmg = raw * damageTakenMultiplier(this.debt.stage());
+    if (p.dead || this.ending) return;
+    if (p.invuln > 0) {
+      // dashing through a hit that would have landed is a Phase
+      if (p.dashT > 0 && !this.phased) this.onPhase();
+      return;
+    }
+    let dmg = raw * damageTakenMultiplier(this.debt.stage());
+    if (this.shield > 0) {
+      const soak = Math.min(this.shield, dmg);
+      this.shield -= soak;
+      dmg -= soak;
+      p.invuln = 0.25;
+      this.shieldFx.flare();
+      this.audio.shieldHit();
+      this.fx.ring(p.x, p.z, 0x4da3ff, 2.8, 0.3);
+      this.fx.burst(p.x, 1.2, p.z, 0x4da3ff, 12, 6, 0.35, 0.16);
+      if (dmg <= 0.01) return;
+      debtGain = 0;
+    }
+    this.flow.breakStreak();
     const r = applyDamage(p.hp, dmg);
     p.hp = r.hp;
     p.invuln = 0.45;
@@ -1151,6 +1397,7 @@ export class Game {
       }
     }
     for (const b of this.bullets) if (b.hostile) b.life = 0;
+    this.flow.breakStreak();
     // time bites back, but not while we are already counting down to a loss
     const dmg = BACKLASH_DAMAGE;
     const r = applyDamage(p.hp, dmg);
@@ -1203,6 +1450,7 @@ export class Game {
     this.debt.reduce(15);
     this.stats.score += 250 * w.n;
     this.audio.waveClear();
+    this.earnPower('WAVE CLEAR');
     this.hud.showBanner(`WAVE ${w.n} CLEAR`, CLEAR_LINES[w.n] ?? '', false, 3200);
     const unlocked = WEAPON_ORDER.find((id) => WEAPONS[id].unlockAfterWave === w.n);
     window.setTimeout(() => this.hud.toast(unlocked ? `${WEAPONS[unlocked].name} ONLINE · ${this.tapWord} ${WEAPONS[unlocked].key}` : 'TIME SETTLES · +25 HP · DEBT −15', 3200), 400);
@@ -1253,14 +1501,23 @@ export class Game {
     this.stage.update(this.clock, this.displayDebt, stage);
     gr.setBloom(0.7 + this.displayDebt * 0.6 + this.backlashFx * 1.2);
     const glitch = [0, 0.02, 0.1, 0.26][stage] + this.glitchSpike * 0.7 + (Math.random() < 0.004 * stage ? 0.5 : 0);
-    gr.haunt.set(this.clock, this.displayDebt, Math.min(glitch, 0.9), this.backlashFx, this.hurtFx * 0.8);
+    this.dilateFx += ((this.powers.isActive('dilation') ? 1 : 0) - this.dilateFx) * damp(5, raw);
+    gr.haunt.set(this.clock, this.displayDebt, Math.min(glitch, 0.9), this.backlashFx, this.hurtFx * 0.8, this.dilateFx);
+    this.shieldFx.update(raw, this.clock, p.x, p.z, this.shield > 0 && this.phase !== 'title', this.shield / SHIELD_HP);
+    // the camera widens with speed and tightens when time slows
+    const fovTarget = 42 + (this.powers.isActive('slipstream') ? 5 : 0) + (p.dashT > 0 ? 3 : 0) - this.dilateFx * 3;
+    if (Math.abs(gr.camera.fov - fovTarget) > 0.02) {
+      gr.camera.fov += (fovTarget - gr.camera.fov) * damp(7, raw);
+      gr.camera.updateProjectionMatrix();
+    }
 
     // hud
     if (this.phase === 'playing' || this.phase === 'paused') {
       const boss = this.enemies.find((e) => e.kind === 'maru' && !e.dead);
       const w = this.arsenal.current;
       this.hud.update({
-        hp: p.hp, maxHp: PLAYER_MAX_HP, dash01: 1 - clamp(p.dashCd / DASH_COOLDOWN, 0, 1),
+        hp: p.hp, maxHp: PLAYER_MAX_HP, dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1),
+        powers: this.powerChips(), flow: this.flow.count >= 2 ? { count: this.flow.count, frac: this.flow.fraction(), mult: this.flow.multiplier() } : null,
         wave: this.wave.n, hostiles: this.enemies.length + this.wave.queue.length, score: this.stats.score,
         mult: scoreMultiplier(stage), best: Math.max(this.best, this.stats.score), debt: this.debt.value, stage,
         weapon: w, ammo01: w ? this.arsenal.ammo / WEAPONS[w].maxAmmo : 0, wavesCleared: this.wavesCleared,
@@ -1270,7 +1527,7 @@ export class Game {
       this.hud.setBacklash(this.backlashFx);
       const empty = !this.arsenal.current;
       this.crosshair.classList.toggle('empty', empty);
-      this.touch.update({ weapon: w, ammo01: w ? this.arsenal.ammo / WEAPONS[w].maxAmmo : 0, wavesCleared: this.wavesCleared, dash01: 1 - clamp(p.dashCd / DASH_COOLDOWN, 0, 1) });
+      this.touch.update({ weapon: w, ammo01: w ? this.arsenal.ammo / WEAPONS[w].maxAmmo : 0, wavesCleared: this.wavesCleared, dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1) });
       this.audio.update(stage, p.hp < 30);
     } else if (this.phase === 'title') {
       this.audio.update(0, false);
@@ -1278,6 +1535,20 @@ export class Game {
     this.crosshair.style.transform = `translate(${this.input.mouseX}px, ${this.input.mouseY}px)`;
     this.crosshair.style.left = '0';
     this.crosshair.style.top = '0';
+  }
+
+  private powerChips(): PowerChip[] {
+    return this.powers.active().map((id) => {
+      const def = POWERUPS[id];
+      return {
+        id,
+        name: def.name,
+        letter: def.letter,
+        color: `#${def.color.toString(16).padStart(6, '0')}`,
+        frac: this.powers.fraction(id),
+        note: id === 'aegis' ? String(Math.ceil(this.shield)) : undefined,
+      };
+    });
   }
 
   /** Exposed for automated checks when the page is opened with ?debug. */
@@ -1288,11 +1559,13 @@ export class Game {
       setDebt: (n: number) => { this.debt.value = n; },
       skipTo: (n: number) => { this.wavesCleared = n - 1; this.enemies.forEach((e) => { e.dead = true; this.gr.scene.remove(e.group); }); this.startWave(n); },
       kill: () => this.hurtPlayer(9999, 0, 0, 0, 0),
+      givePower: (id: PowerUpId) => this.grantPower(id, this.p.x, this.p.z),
+      dropPower: (id: PowerUpId, dx = 3, dz = -3) => this.dropPower(id, this.p.x + dx, this.p.z + dz),
       closeup: (v: boolean) => { this.debugCloseup = v; },
       hurt: () => this.hurtPlayer(5, 0, this.p.x, this.p.z - 2, 2),
       pullBoss: () => { const b = this.enemies.find((e) => e.kind === 'maru'); if (b) { b.x = this.p.x + 1; b.z = this.p.z - 8; } },
       damageBoss: (n: number) => { const b = this.enemies.find((e) => e.kind === 'maru'); if (b) this.damageEnemy(b, n, 0, 1, false, 0); },
-      state: () => ({ phase: this.phase, hp: this.p.hp, debt: this.debt.value, enemies: this.enemies.length, wave: this.wave.n, score: this.stats.score, backlashes: this.debt.backlashes, echoShots: this.stats.echoShots, echoStrikes: this.stats.echoStrikes, time: this.time }),
+      state: () => ({ phase: this.phase, hp: this.p.hp, debt: this.debt.value, enemies: this.enemies.length, wave: this.wave.n, score: this.stats.score, backlashes: this.debt.backlashes, echoShots: this.stats.echoShots, echoStrikes: this.stats.echoStrikes, time: this.time, powers: this.powers.active(), flow: this.flow.count, shield: Math.round(this.shield), powerups: this.stats.powerups, orbs: this.orbCount(), echoAlpha: +this.echoAlpha.toFixed(2) }),
     };
   }
 }

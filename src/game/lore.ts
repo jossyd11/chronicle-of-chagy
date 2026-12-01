@@ -37,7 +37,7 @@ export const ENEMY_NAMES: Record<EnemyKind, string> = {
 };
 
 export const DEBT_HINTS = [
-  'Weapons and echoes add debt. Time shards pay it down.',
+  'Weapons, dashes and echoes add debt. Time shards pay it down.',
   'FLICKER: +8% damage. The world is starting to notice.',
   'FRACTURE: +20% damage, +12% damage taken. Your past leaks through.',
   'COLLAPSE: +40% damage, +30% damage taken. One more push and time strikes back.',

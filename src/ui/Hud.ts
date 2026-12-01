@@ -17,6 +17,18 @@ export interface HudState {
   ammo01: number;
   wavesCleared: number;
   boss: { name: string; hp01: number } | null;
+  powers: PowerChip[];
+  flow: { count: number; frac: number; mult: number } | null;
+}
+
+export interface PowerChip {
+  id: string;
+  name: string;
+  letter: string;
+  color: string;
+  frac: number;
+  /** Extra text such as remaining shield. */
+  note?: string;
 }
 
 const $ = <T extends HTMLElement>(id: string): T => {
@@ -53,6 +65,13 @@ export class Hud {
   private readonly hurt = $('fx-hurt');
   private readonly backlash = $('fx-backlash');
   private readonly slots = new Map<WeaponId, HTMLElement>();
+  private readonly powerbar = $('powerbar');
+  private readonly flowEl = $('flow');
+  private readonly flowN = $('flow-n');
+  private readonly flowM = $('flow-m');
+  private readonly flowBar = $('flow-bar');
+  private readonly chips = new Map<string, { el: HTMLElement; bar: HTMLElement; note: HTMLElement }>();
+  private lastFlow = 0;
   private cache = new Map<string, string>();
   private bannerTimer = 0;
   private toastTimer = 0;
@@ -103,6 +122,9 @@ export class Hud {
     this.root.classList.toggle('jitter-2', s.stage === 2);
     this.root.classList.toggle('jitter-3', s.stage === 3);
 
+    this.updatePowers(s.powers);
+    this.updateFlow(s.flow);
+
     for (const [id, el] of this.slots) {
       const def = WEAPONS[id];
       const unlocked = isUnlocked(id, s.wavesCleared);
@@ -121,6 +143,48 @@ export class Hud {
         void el?.offsetWidth;
         el?.classList.add('flash');
       }
+    }
+  }
+
+  private updatePowers(list: PowerChip[]): void {
+    const seen = new Set<string>();
+    for (const p of list) {
+      seen.add(p.id);
+      let c = this.chips.get(p.id);
+      if (!c) {
+        const el = document.createElement('div');
+        el.className = 'pchip';
+        el.style.setProperty('--c', p.color);
+        el.innerHTML = `<b>${p.letter}</b><span>${p.name}</span><em></em><i><u></u></i>`;
+        this.powerbar.appendChild(el);
+        c = { el, bar: el.querySelector('u') as HTMLElement, note: el.querySelector('em') as HTMLElement };
+        this.chips.set(p.id, c);
+      }
+      c.bar.style.transform = `scaleX(${p.frac})`;
+      c.el.classList.toggle('warn', p.frac < 0.25);
+      const note = p.note ?? '';
+      if (c.note.textContent !== note) c.note.textContent = note;
+    }
+    for (const [id, c] of this.chips) {
+      if (!seen.has(id)) {
+        c.el.remove();
+        this.chips.delete(id);
+      }
+    }
+  }
+
+  private updateFlow(f: HudState['flow']): void {
+    this.flowEl.hidden = !f || f.count < 2;
+    if (!f || f.count < 2) { this.lastFlow = 0; return; }
+    this.flowBar.style.transform = `scaleX(${f.frac})`;
+    if (f.count !== this.lastFlow) {
+      this.lastFlow = f.count;
+      this.flowN.textContent = `FLOW x${f.count}`;
+      this.flowM.textContent = `SCORE x${f.mult.toFixed(2)}`;
+      this.flowEl.classList.remove('pop');
+      void this.flowEl.offsetWidth;
+      this.flowEl.classList.add('pop');
+      this.flowEl.dataset.tier = String(Math.min(3, Math.floor(f.count / 6)));
     }
   }
 
@@ -170,5 +234,9 @@ export class Hud {
     this.setBacklash(0);
     this.cache.clear();
     this.lastWeapon = undefined;
+    for (const c of this.chips.values()) c.el.remove();
+    this.chips.clear();
+    this.flowEl.hidden = true;
+    this.lastFlow = 0;
   }
 }

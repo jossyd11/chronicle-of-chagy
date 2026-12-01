@@ -28,22 +28,22 @@ export interface WeaponDef {
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   pistol: {
-    id: 'pistol', name: 'CHRONO PISTOL', key: '1', debtCost: 5, echoDebt: 0.35, maxAmmo: 40,
+    id: 'pistol', name: 'CHRONO PISTOL', key: '1', debtCost: 7, echoDebt: 0.25, maxAmmo: 40,
     fireInterval: 0.15, damage: 12, pellets: 1, spread: 0.025, speed: 30, life: 0.9, pierce: 0,
     hitscan: false, range: 0, unlockAfterWave: 0, color: 0x6ff7ff,
   },
   scatter: {
-    id: 'scatter', name: 'SCATTER COIL', key: '2', debtCost: 9, echoDebt: 1.2, maxAmmo: 14,
+    id: 'scatter', name: 'SCATTER COIL', key: '2', debtCost: 12, echoDebt: 0.9, maxAmmo: 14,
     fireInterval: 0.55, damage: 8, pellets: 7, spread: 0.5, speed: 26, life: 0.45, pierce: 0,
     hitscan: false, range: 0, unlockAfterWave: 0, color: 0xffc14d,
   },
   lance: {
-    id: 'lance', name: 'TEMPORAL LANCE', key: '3', debtCost: 14, echoDebt: 2.5, maxAmmo: 7,
+    id: 'lance', name: 'TEMPORAL LANCE', key: '3', debtCost: 18, echoDebt: 1.8, maxAmmo: 7,
     fireInterval: 0.8, damage: 60, pellets: 1, spread: 0, speed: 46, life: 0.7, pierce: 99,
     hitscan: false, range: 0, unlockAfterWave: 0, color: 0xb18cff,
   },
   laser: {
-    id: 'laser', name: 'VISOR LASER', key: '4', debtCost: 10, echoDebt: 0.08, maxAmmo: 70,
+    id: 'laser', name: 'VISOR LASER', key: '4', debtCost: 12, echoDebt: 0.06, maxAmmo: 70,
     fireInterval: 0.07, damage: 5.5, pellets: 1, spread: 0, speed: 0, life: 0, pierce: 99,
     hitscan: true, range: 17, unlockAfterWave: 2, color: 0xff3b6b,
   },
@@ -84,12 +84,15 @@ export class Arsenal {
     return this.current !== null && this.ammo > 0 && this.cooldown <= 0;
   }
 
-  /** Spend one shot. Returns the weapon fired, or null if it could not fire. Empties the weapon at zero ammo. */
-  consumeShot(): WeaponId | null {
+  /**
+   * Spend one shot. Returns the weapon fired, or null if it could not fire. Empties the weapon at
+   * zero ammo. `rate` scales the cooldown (0.6 = 40% faster) and `free` skips the ammo cost.
+   */
+  consumeShot(opts: { rate?: number; free?: boolean } = {}): WeaponId | null {
     if (!this.canFire() || this.current === null) return null;
     const id = this.current;
-    this.ammo -= 1;
-    this.cooldown = WEAPONS[id].fireInterval;
+    if (!opts.free) this.ammo -= 1;
+    this.cooldown = WEAPONS[id].fireInterval * (opts.rate ?? 1);
     if (this.ammo <= 0) {
       this.current = null;
       this.ammo = 0;
