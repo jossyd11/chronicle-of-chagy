@@ -6,8 +6,14 @@ export interface HudState {
   hp: number;
   maxHp: number;
   dash01: number;
-  wave: number;
+  region: string;
+  clock: string;
+  tier: number;
   hostiles: number;
+  objective: string;
+  prompt: string | null;
+  driving: { speed: number; boost01: number } | null;
+  radio: string | null;
   score: number;
   mult: number;
   best: number;
@@ -46,6 +52,13 @@ export class Hud {
   private readonly dashFill = $('dash-fill');
   private readonly waveLabel = $('wave-label');
   private readonly enemyCount = $('enemy-count');
+  private readonly clockLabel = $('clock-label');
+  private readonly objective = $('objective');
+  private readonly prompt = $('prompt');
+  private readonly speedo = $('speedo');
+  private readonly speedoN = $('speedo-n');
+  private readonly speedoBar = $('speedo-bar');
+  private readonly radio = $('radio');
   private readonly boss = $('boss');
   private readonly bossName = $('boss-name');
   private readonly bossFill = $('boss-fill');
@@ -102,8 +115,19 @@ export class Hud {
     this.hpBar.classList.toggle('low', hpPct < 0.3);
     this.set('hp', this.hpText, String(Math.ceil(s.hp)));
     this.dashFill.style.transform = `scaleX(${s.dash01})`;
-    this.set('wave', this.waveLabel, `WAVE ${s.wave} / 5`);
-    this.set('en', this.enemyCount, `${s.hostiles} HOSTILE${s.hostiles === 1 ? '' : 'S'}`);
+    this.set('wave', this.waveLabel, s.region);
+    this.set('en', this.enemyCount, `TIER ${s.tier} · ${s.hostiles} HOSTILE${s.hostiles === 1 ? '' : 'S'} NEAR`);
+    this.set('clock', this.clockLabel, s.clock);
+    this.set('obj', this.objective, s.objective);
+    this.prompt.hidden = !s.prompt;
+    if (s.prompt) this.set('prompt', this.prompt, s.prompt);
+    this.speedo.hidden = !s.driving;
+    if (s.driving) {
+      this.set('speed', this.speedoN, String(Math.round(s.driving.speed * 3.6)));
+      this.speedoBar.style.transform = `scaleX(${Math.min(1, s.driving.speed / 26)})`;
+    }
+    this.radio.hidden = !s.radio;
+    if (s.radio) this.set('radio', this.radio, s.radio);
     this.boss.hidden = !s.boss;
     if (s.boss) {
       this.set('bossName', this.bossName, s.boss.name);

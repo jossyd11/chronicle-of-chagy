@@ -5,7 +5,12 @@ import { buildEnemyModel, type EnemyModel } from '../render/enemyModels';
 import type { Fx } from '../render/fx';
 import type { AudioEngine } from '../audio/AudioEngine';
 import { clamp, damp } from '../core/math';
-import { ARENA_RADIUS } from './constants';
+import { WORLD_HALF } from '../core/map';
+
+/** How close the player must come before a patrol notices them, per kind. */
+export const AGGRO: Record<EnemyKind, number> = { scrapper: 20, drone: 28, brute: 22, maru: 40 };
+/** Past this distance a hunter loses interest and goes back to patrolling. */
+export const LEASH = 70;
 
 export interface EnemyStats {
   hp: number;
@@ -71,11 +76,20 @@ export class Enemy {
   burst = 0;
   spiral = 0;
   pending: 'ring' | 'slam' | 'fan' | null = null;
+  /** Free-roam: patrols wander near home until the player is close or they are shot. */
+  mode: 'patrol' | 'hunt' = 'patrol';
+  homeX: number;
+  homeZ: number;
+  wx: number;
+  wz: number;
+  wanderT = 0;
 
   constructor(readonly kind: EnemyKind, x: number, z: number, hpScale: number, rng: Rng) {
     this.stats = ENEMY_STATS[kind];
     this.x = x;
     this.z = z;
+    this.homeX = this.wx = x;
+    this.homeZ = this.wz = z;
     this.maxHp = this.stats.hp * (kind === 'maru' ? 1 : hpScale);
     this.hp = this.maxHp;
     this.cd = 0.6 + rng.next();
@@ -137,7 +151,24 @@ export function updateEnemy(e: Enemy, c: EnemyContext, dt: number): void {
   } else {
     e.group.scale.setScalar(1);
     e.cd -= dt;
-    switch (e.kind) {
+    if (e.mode === 'patrol' && d < AGGRO[e.kind]) e.mode = 'hunt';
+    else if (e.mode === 'hunt' && d > LEASH && e.kind !== 'maru') e.mode = 'patrol';
+    switch ((e.mode === 'patrol' ? 'patrol' : e.kind) as EnemyKind | 'patrol') {
+      case 'patrol': {
+        e.wanderT -= dt;
+        const wd = Math.hypot(e.wx - e.x, e.wz - e.z);
+        if (e.wanderT <= 0 || wd < 0.7) {
+          const a = c.rng.next() * Math.PI * 2;
+          const r = 2 + c.rng.next() * 8;
+          e.wx = e.homeX + Math.cos(a) * r;
+          e.wz = e.homeZ + Math.sin(a) * r;
+          e.wanderT = 2.5 + c.rng.next() * 4;
+        }
+        mvx = (e.wx - e.x) / (wd || 1);
+        mvz = (e.wz - e.z) / (wd || 1);
+        speedMul = e.kind === 'drone' ? 0.5 : 0.34;
+        break;
+      }
       case 'scrapper': {
         if (e.windup > 0) {
           e.windup -= dt;
@@ -227,15 +258,12 @@ export function updateEnemy(e: Enemy, c: EnemyContext, dt: number): void {
   }
 
   // stay inside the arena (flyers may drift a bit past the rim)
-  const lim = ARENA_RADIUS - e.radius * 0.5 + (e.kind === 'drone' ? 1.5 : 0);
-  const rr = Math.hypot(e.x, e.z);
-  if (rr > lim) {
-    e.x *= lim / rr;
-    e.z *= lim / rr;
-  }
+  const lim = WORLD_HALF - 1;
+  e.x = clamp(e.x, -lim, lim);
+  e.z = clamp(e.z, -lim, lim);
 
-  // face the player (smoothly)
-  const target = Math.atan2(dx, dz);
+  // face the player (smoothly), or where a patrol is heading
+  const target = e.mode === 'patrol' && Math.hypot(mvx, mvz) > 0.001 && e.stun <= 0 ? Math.atan2(mvx, mvz) : Math.atan2(dx, dz);
   let diff = target - e.facing;
   diff = Math.atan2(Math.sin(diff), Math.cos(diff));
   e.facing += diff * damp(e.kind === 'brute' ? 4 : 9, dt);
@@ -342,8 +370,8 @@ function updateMaru(e: Enemy, c: EnemyContext, dt: number, dx: number, dz: numbe
       e.t3 = 6.5;
       const a = c.rng.next() * Math.PI * 2;
       c.fx.burst(e.x, 2, e.z, RED, 30, 8, 0.6, 0.35);
-      e.x = clamp(px + Math.cos(a) * 6, -ARENA_RADIUS + 3, ARENA_RADIUS - 3);
-      e.z = clamp(pz + Math.sin(a) * 6, -ARENA_RADIUS + 3, ARENA_RADIUS - 3);
+      e.x = clamp(px + Math.cos(a) * 6, -WORLD_HALF + 3, WORLD_HALF - 3);
+      e.z = clamp(pz + Math.sin(a) * 6, -WORLD_HALF + 3, WORLD_HALF - 3);
       c.fx.burst(e.x, 2, e.z, RED, 30, 8, 0.6, 0.35);
       e.pending = 'slam';
       e.windup = 0.95;

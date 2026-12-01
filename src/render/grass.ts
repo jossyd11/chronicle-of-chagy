@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
-import { ARENA_RADIUS } from '../game/constants';
+import { REGION_GLSL } from './regionGlsl';
+
+/** Side of the square patch of grass that follows the player. */
+export const GRASS_TILE = 76;
 
 export const MAX_PUSH = 6;
 export const MAX_BURN = 40;
@@ -41,10 +44,8 @@ export class Grass {
     const offs = new Float32Array(count * 2);
     const rand = new Float32Array(count * 4);
     for (let i = 0; i < count; i++) {
-      const a = rng.next() * Math.PI * 2;
-      const r = Math.sqrt(rng.next()) * (ARENA_RADIUS + 0.4);
-      offs[i * 2] = Math.cos(a) * r;
-      offs[i * 2 + 1] = Math.sin(a) * r;
+      offs[i * 2] = rng.next() * GRASS_TILE;
+      offs[i * 2 + 1] = rng.next() * GRASS_TILE;
       rand[i * 4] = rng.next() * Math.PI * 2; // yaw
       rand[i * 4 + 1] = 0.5 + rng.next() * 0.45; // height
       rand[i * 4 + 2] = rng.next(); // tint
@@ -58,6 +59,8 @@ export class Grass {
     this.burnUniform = { value: Array.from({ length: MAX_BURN }, () => new THREE.Vector4(0, 0, 0.001, 0)) };
     this.uniforms = {
       uTime: { value: 0 },
+      uCenter: { value: new THREE.Vector2() },
+      uTile: { value: GRASS_TILE },
       uPush: this.pushUniform,
       uBurn: this.burnUniform,
       uBase: { value: new THREE.Color(0.28, 0.22, 0.06) },
@@ -72,6 +75,8 @@ export class Grass {
       defines: { PUSH_N: MAX_PUSH, BURN_N: MAX_BURN },
       vertexShader: /* glsl */ `
         uniform float uTime;
+        uniform vec2 uCenter;
+        uniform float uTile;
         uniform vec4 uPush[PUSH_N];
         uniform vec4 uBurn[BURN_N];
         attribute vec2 aPos;
@@ -81,22 +86,35 @@ export class Grass {
         varying float vHeat;
         varying float vTint;
         varying float vFogDepth;
+        ${REGION_GLSL}
+        float hash12(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), f.x), f.y); }
         void main() {
-          float h = aRand.y * 0.95;
+          // the tile of blades wraps around the player, so a small buffer covers the whole world
+          vec2 rel = mod(aPos - uCenter + uTile * 0.5, uTile) - uTile * 0.5;
+          vec2 wpos = uCenter + rel;
+          vec4 rw = regionW(wpos);
+          float density = (1.0 - max(max(rw.x, rw.y), rw.w)) * (1.0 - smoothstep(4.5, 3.0, riverD(wpos)) * 0.88) * (1.0 - rw.z * 0.8);
+          density *= 0.5 + 0.7 * vn(wpos * 0.07);
+          density *= step(max(abs(wpos.x), abs(wpos.y)), WORLD_HALF_F - 0.5);
+          float edge = smoothstep(uTile * 0.5 - 7.0, uTile * 0.5 - 1.0, max(abs(rel.x), abs(rel.y)));
+          if (hash12(aPos * 1.7) > density) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+          float h = aRand.y * 0.95 * (1.0 - edge);
           float cs = cos(aRand.x), sn = sin(aRand.x);
           float w = 0.085 * (1.0 - position.y * 0.15);
-          vec3 wp = vec3(aPos.x + position.x * w * cs, position.y * h, aPos.y + position.x * w * sn);
+          vec3 wp = vec3(wpos.x + position.x * w * cs, position.y * h, wpos.y + position.x * w * sn);
           float bend = position.y * position.y;
 
           // wind rolls across the field in gusts
-          float gust = sin(uTime * 1.4 + aPos.x * 0.28 + aPos.y * 0.19 + aRand.w * 6.28) * 0.5
-                     + sin(uTime * 0.6 + aPos.x * 0.09 - aPos.y * 0.07) * 0.5;
+          float gust = sin(uTime * 1.4 + wpos.x * 0.28 + wpos.y * 0.19 + aRand.w * 6.28) * 0.5
+                     + sin(uTime * 0.6 + wpos.x * 0.09 - wpos.y * 0.07) * 0.5;
           wp.xz += vec2(gust * 0.55, gust * 0.25) * bend * h;
 
           // anything that moves through the grass parts it
           for (int i = 0; i < PUSH_N; i++) {
             vec4 q = uPush[i];
-            vec2 d = aPos - q.xy;
+            vec2 d = wpos - q.xy;
             float dist = length(d);
             float f = smoothstep(q.z, 0.0, dist) * q.w;
             wp.xz += (d / (dist + 0.0001)) * f * bend * h * 1.5;
@@ -108,7 +126,7 @@ export class Grass {
           float heat = 0.0;
           for (int i = 0; i < BURN_N; i++) {
             vec4 b = uBurn[i];
-            float d = length(aPos - b.xy);
+            float d = length(wpos - b.xy);
             float k = smoothstep(b.z, b.z * 0.45, d);
             burn = max(burn, k * step(0.001, b.w));
             heat = max(heat, k * b.w);
@@ -145,6 +163,11 @@ export class Grass {
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
+  }
+
+  /** Centre the following patch of blades on a point. */
+  setCenter(x: number, z: number): void {
+    (this.uniforms.uCenter.value as THREE.Vector2).set(x, z);
   }
 
   setColors(base: THREE.Color, tip: THREE.Color, fog: THREE.Color, fogDensity: number, desat: number): void {

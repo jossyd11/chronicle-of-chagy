@@ -23,6 +23,8 @@ export const glassShared = {
   uDesat: { value: 0 },
   uFogColor: { value: new THREE.Color(0.36, 0.24, 0.14) },
   uFogDensity: { value: 0.011 },
+  /** 0..1: how dark it is. Windows and neon blaze at night. */
+  uNight: { value: 0 },
 };
 
 const VERT = /* glsl */ `
@@ -49,7 +51,7 @@ const VERT = /* glsl */ `
 `;
 
 const FRAG = /* glsl */ `
-  uniform float uTime, uFlicker, uPulse, uDesat, uWin, uOpacity, uCore, uFade;
+  uniform float uTime, uFlicker, uPulse, uDesat, uWin, uOpacity, uCore, uFade, uNight;
   uniform vec3 uSunDir, uSkyH, uSkyZ, uSunCol, uTint, uFogColor;
   uniform float uFogDensity;
   varying float vFogDepth;
@@ -91,7 +93,7 @@ const FRAG = /* glsl */ `
     float lit = step(0.52, hash(cell + vSeed * 19.0)) * step(0.14, f.x) * step(f.x, 0.8) * step(0.2, f.y) * step(f.y, 0.78);
     float blink = 0.8 + 0.2 * sin(uTime * 2.0 + hash(cell) * 30.0);
     vec3 windowCol = mix(vec3(1.0, 0.82, 0.45), vec3(0.4, 0.95, 0.9), hash(cell + 3.7));
-    col += uWin * side * lit * blink * windowCol * (1.0 - ruined) * 0.9;
+    col += uWin * side * lit * blink * windowCol * (1.0 - ruined) * (0.9 + uNight * 0.35);
 
     // ruined: dark, magenta glitch seams, no windows
     float seam = step(0.96, hash(floor(vec2(vW.y * 0.6, (vW.x + vW.z) * 0.15 + floor(uTime * 3.0)))));

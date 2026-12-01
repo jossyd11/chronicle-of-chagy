@@ -1,9 +1,21 @@
 import * as THREE from 'three';
-import { ARENA_RADIUS, PILLARS, SPIRES } from '../game/constants';
 import { Rng } from '../core/rng';
 import { gradeFor, type Grade, type RGB } from '../core/grade';
+import { DOME, LAIR, WORLD_HALF, type Layout } from '../core/map';
 import { Grass, type Pusher } from './grass';
-import { buildSkyline, glassShared, GlassSpire } from './glass';
+import { glassShared, GlassSpire } from './glass';
+import { WorldProps } from './props';
+import { REGION_GLSL } from './regionGlsl';
+
+/** What the world looks like right now, beyond the colour grade. */
+export interface Env {
+  night: number;
+  wet: number;
+  rain: number;
+  dust: number;
+  /** 0..1: MARU is stirring. Tints the horizon and pulses the sky. */
+  alarm: number;
+}
 
 const col = (c: RGB): THREE.Color => new THREE.Color(c[0], c[1], c[2]);
 
@@ -37,6 +49,8 @@ class LiveGrade {
 }
 
 const RED = new THREE.Color(1.0, 0.16, 0.28);
+const DUST = new THREE.Color(0.55, 0.38, 0.22);
+const RAIN = new THREE.Color(0.18, 0.22, 0.3);
 
 function sunTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -56,9 +70,9 @@ function sunTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Limp City at golden hour: a low molten sun and light shafts over a glass skyline, a savanna of
- * living grass, ancient stone and shatterable crystal spires inside the arena, and the Mend Dome
- * holding the horizon. Everything takes its colour from the current chapter's grade.
+ * The open world's look: a low sun and light shafts, a savanna of living grass that follows the
+ * player, the glass city, the frozen coast and the Mend Dome holding the horizon. Everything takes
+ * its colour from the current grade (time of day blended with the district you stand in).
  */
 export class Stage {
   readonly group = new THREE.Group();
@@ -71,7 +85,8 @@ export class Stage {
   readonly sunWorld = new THREE.Vector3();
   readonly live = new LiveGrade();
   private target: Grade = gradeFor(1);
-  private wave = 1;
+  private alarm = 0;
+  readonly props: WorldProps;
   private readonly fog: THREE.FogExp2;
   private readonly groundMat: THREE.ShaderMaterial;
   private readonly sky: THREE.ShaderMaterial;
@@ -79,12 +94,14 @@ export class Stage {
   private readonly shafts: THREE.Mesh[] = [];
   private readonly signal: THREE.Mesh;
   private readonly signalGlow: THREE.Mesh;
-  private readonly rim: THREE.Mesh;
-  private readonly runes: THREE.MeshBasicMaterial[] = [];
+  private readonly edgeMat: THREE.MeshBasicMaterial;
+  private readonly shadowCatch: THREE.Mesh;
+  private readonly beamMats: THREE.MeshBasicMaterial[] = [];
   private readonly dust: THREE.Points;
   private readonly dome: THREE.Group;
   private readonly domeMat: THREE.ShaderMaterial;
   private readonly domeRings: THREE.Mesh[] = [];
+  private domeWire!: THREE.LineSegments;
   private readonly domeMotes: THREE.ShaderMaterial;
   private readonly floorMat: THREE.MeshStandardMaterial;
   private pulseT = 0;
@@ -93,7 +110,7 @@ export class Stage {
   private pz = 0;
   private sunMat: THREE.SpriteMaterial;
 
-  constructor(scene: THREE.Scene, grassCount = 26000) {
+  constructor(scene: THREE.Scene, layout: Layout, grassCount = 52000) {
     this.live.set(this.target);
     this.fog = new THREE.FogExp2(0x5c3d24, 0.011);
     scene.fog = this.fog;
@@ -106,7 +123,7 @@ export class Stage {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     const sc = this.sun.shadow.camera;
-    sc.left = -28; sc.right = 28; sc.top = 28; sc.bottom = -28; sc.near = 1; sc.far = 80;
+    sc.left = -30; sc.right = 30; sc.top = 30; sc.bottom = -30; sc.near = 1; sc.far = 90;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.04;
     this.lamp = new THREE.PointLight(0x6ff7ff, 14, 14, 1.6);
@@ -118,10 +135,10 @@ export class Stage {
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { uH: { value: new THREE.Color() }, uZ: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(-0.3, 0.06, -1).normalize() }, uSunCol: { value: new THREE.Color() }, uTime: { value: 0 } },
+      uniforms: { uH: { value: new THREE.Color() }, uZ: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(-0.3, 0.06, -1).normalize() }, uSunCol: { value: new THREE.Color() }, uTime: { value: 0 }, uNight: { value: 0 } },
       vertexShader: /* glsl */ `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: /* glsl */ `
-        varying vec3 vD; uniform vec3 uH, uZ, uSunDir, uSunCol; uniform float uTime;
+        varying vec3 vD; uniform vec3 uH, uZ, uSunDir, uSunCol; uniform float uTime, uNight;
         float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164)))*43758.5453); }
         void main(){
           float y = clamp(vD.y, -0.3, 1.0);
@@ -130,7 +147,7 @@ export class Stage {
           col += uSunCol * (pow(s, 6.0) * 0.55 + pow(s, 60.0) * 1.4 + pow(s, 600.0) * 4.0) * (1.0 - smoothstep(0.0, 0.5, y) * 0.5);
           // faint stars high up as dusk deepens
           float st = step(0.9975, h(floor(vD * 210.0))) * smoothstep(0.35, 0.8, y);
-          col += vec3(0.9, 0.95, 1.0) * st * 0.6;
+          col += vec3(0.9, 0.95, 1.0) * st * (0.25 + uNight * 1.6);
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -155,11 +172,10 @@ export class Stage {
       this.group.add(m);
     }
 
-    // ---- savanna earth, neon grid, scorch, dome ripple ----
+    // ---- the ground: savanna earth, dry river, glass-city asphalt, frozen coast, lab concrete ----
     this.floorMat = new THREE.MeshStandardMaterial({ color: 0x2a1a0e, roughness: 1, metalness: 0 });
     const floor = new THREE.Mesh(new THREE.CircleGeometry(300, 48).rotateX(-Math.PI / 2), this.floorMat);
     floor.position.y = -0.08;
-    floor.receiveShadow = true;
     this.group.add(floor);
 
     this.grass = new Grass(grassCount);
@@ -167,32 +183,73 @@ export class Stage {
       transparent: true,
       defines: { BURN_N: 40 },
       uniforms: {
-        uTime: { value: 0 }, uDebt: { value: 0 }, uR: { value: ARENA_RADIUS },
+        uTime: { value: 0 }, uDebt: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 },
         uEarth: { value: new THREE.Color(0.2, 0.12, 0.06) }, uNeon: { value: new THREE.Color(0.1, 0.9, 0.8) }, uGold: { value: new THREE.Color(1.0, 0.7, 0.25) },
-        uBurn: this.grass.burnUniform, uPulseR: { value: 0 }, uPulseA: { value: 0 },
+        uBurn: this.grass.burnUniform, uPulseR: { value: 0 }, uPulseA: { value: 0 }, uPulseC: { value: new THREE.Vector2(DOME.x, DOME.z) },
+        uSky: { value: new THREE.Color(1, 0.6, 0.3) },
       },
       vertexShader: /* glsl */ `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: /* glsl */ `
         varying vec3 vW;
-        uniform float uTime, uDebt, uR, uPulseR, uPulseA;
-        uniform vec3 uEarth, uNeon, uGold;
+        uniform float uTime, uDebt, uNight, uWet, uPulseR, uPulseA;
+        uniform vec2 uPulseC;
+        uniform vec3 uEarth, uNeon, uGold, uSky;
         uniform vec4 uBurn[BURN_N];
+        ${REGION_GLSL}
         float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
         float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
           return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
         void main(){
-          vec2 p = vW.xz; float r = length(p);
+          vec2 p = vW.xz;
+          vec4 rw = regionW(p);
+          vec3 neon = mix(uNeon, vec3(1.0,0.18,0.3), uDebt);
           float n = vnoise(p*0.45)*0.6 + vnoise(p*2.3)*0.4;
           vec3 col = uEarth * (0.55 + n * 1.1);
-          vec3 neon = mix(uNeon, vec3(1.0,0.18,0.3), uDebt);
-          vec2 gp = p / 2.0;
-          vec2 g = abs(fract(gp - 0.5) - 0.5) / fwidth(gp);
-          float line = 1.0 - min(min(g.x, g.y), 1.0);
-          float ring = smoothstep(0.0, 1.0, 1.0 - abs(fract(r/5.5 + 0.5) - 0.5) / max(fwidth(r/5.5)*1.5, 0.0001));
-          float wave = 0.5 + 0.5 * sin(r * 0.55 - uTime * 1.6);
-          col += neon * (line * (0.05 + 0.06 * wave) + ring * 0.3);
-          col += neon * smoothstep(uR - 0.5, uR, r) * 0.9 * (1.0 - smoothstep(uR, uR + 0.35, r));
-          // scorch: lasers and explosions leave charred ground with a glowing rim
+
+          // dry riverbed: pale cracked sand
+          float river = smoothstep(4.6, 2.6, riverD(p));
+          float crackR = 1.0 - smoothstep(0.0, 0.06, abs(vnoise(p * 0.9) - 0.5));
+          col = mix(col, (uEarth * 1.7 + vec3(0.07, 0.05, 0.02)) * (0.75 + 0.5 * vnoise(p * 1.7)) * (1.0 - crackR * 0.35), river);
+
+          // fractured coast: frosted ground with glowing time-cracks
+          float crackC = 1.0 - smoothstep(0.0, 0.05, abs(vnoise(p * 0.55 + 3.0) - 0.5));
+          vec3 ice = vec3(0.3, 0.46, 0.56) * (0.55 + 0.6 * vnoise(p * 0.8));
+          ice += neon * crackC * (0.5 + uNight * 1.2);
+          col = mix(col, ice, rw.z);
+
+          // campus: lab concrete with a panel grid and hazard edges
+          vec2 pg = p / 4.0;
+          vec2 gl = abs(fract(pg - 0.5) - 0.5) / fwidth(pg);
+          float panel = 1.0 - min(min(gl.x, gl.y), 1.0);
+          vec3 conc = vec3(0.3, 0.31, 0.33) * (0.75 + 0.35 * vnoise(p * 0.9));
+          conc += neon * panel * 0.07;
+          col = mix(col, conc, rw.x);
+
+          // the glass city: asphalt streets on the 26 m block grid, lane lines, kerb glow, rain puddles
+          float sx = abs(fract((p.x + 50.0) / 26.0 + 0.5) - 0.5) * 26.0;
+          float sz = abs(fract((p.y + 98.0) / 26.0 + 0.5) - 0.5) * 26.0;
+          float street = max(1.0 - smoothstep(4.6, 5.2, sx), 1.0 - smoothstep(4.6, 5.2, sz));
+          vec3 asph = vec3(0.06, 0.065, 0.08) * (0.8 + 0.4 * vnoise(p * 1.1));
+          vec3 walk = vec3(0.16, 0.16, 0.18) * (0.8 + 0.3 * vnoise(p * 3.0));
+          vec3 city = mix(walk, asph, street);
+          float laneX = (1.0 - smoothstep(0.08, 0.16, sx)) * step(0.5, fract(p.y * 0.2)) * (1.0 - smoothstep(4.0, 4.6, sz));
+          float laneZ = (1.0 - smoothstep(0.08, 0.16, sz)) * step(0.5, fract(p.x * 0.2)) * (1.0 - smoothstep(4.0, 4.6, sx));
+          city += vec3(0.9, 0.75, 0.3) * (laneX + laneZ) * 0.4;
+          float kerb = (smoothstep(0.35, 0.0, abs(sx - 4.9)) * (1.0 - smoothstep(4.0, 5.2, sz)) + smoothstep(0.35, 0.0, abs(sz - 4.9)) * (1.0 - smoothstep(4.0, 5.2, sx)));
+          city += neon * kerb * (0.12 + uNight * 0.7);
+          float puddle = smoothstep(0.52, 0.7, vnoise(p * 0.32 + 7.0)) * uWet;
+          vec3 mir = mix(uSky, vec3(1.0, 0.25, 0.65), 0.5 * vnoise(p * vec2(0.2, 0.05) + 3.0)) * (0.3 + uNight * 1.1);
+          city = mix(city, city * 0.4 + mir * 0.6, puddle * street);
+          city += uWet * 0.05 * uSky;
+          col = mix(col, city, rw.y);
+
+          // Mend Dome district: golden circuitry rings
+          float dd = length(p - vec2(${DOME.x.toFixed(2)}, ${DOME.z.toFixed(2)}));
+          float dring = 1.0 - smoothstep(0.0, 0.14, abs(fract(dd / 4.0 + 0.5) - 0.5) * 4.0);
+          col = mix(col, vec3(0.22, 0.17, 0.08) * (0.8 + 0.3 * n), rw.w);
+          col += uGold * dring * rw.w * (0.22 + 0.12 * sin(dd * 0.4 - uTime * 1.4) + uNight * 0.3);
+
+          // scorch: lasers, wrecks and explosions leave charred ground with a glowing rim
           for (int i = 0; i < BURN_N; i++) {
             vec4 b = uBurn[i];
             float d = length(p - b.xy);
@@ -201,101 +258,77 @@ export class Stage {
             float edge = smoothstep(b.z * 0.45, b.z * 0.8, d) * (1.0 - smoothstep(b.z * 0.8, b.z, d));
             col += vec3(1.5, 0.5, 0.1) * edge * b.w * b.w * step(0.001, b.w);
           }
-          // Mend Dome shockwave rolling out across the city
-          float pr = exp(-pow((r - uPulseR) / 3.2, 2.0)) * uPulseA;
+          // Mend Dome shockwave rolling out across the world
+          float pr = exp(-pow((length(p - uPulseC) - uPulseR) / 3.2, 2.0)) * uPulseA;
           col += uGold * pr * 1.6;
-          float a = 0.97 * (1.0 - smoothstep(uR, uR + 0.5, r));
+          // the edge of the world is a line of neon
+          float e = max(abs(p.x), abs(p.y)) - WORLD_HALF_F;
+          col += neon * (1.0 - smoothstep(0.0, 0.7, abs(e))) * 1.5;
+          col += neon * smoothstep(-6.0, 0.0, e) * (1.0 - smoothstep(0.0, 0.7, e)) * 0.25;
+          float a = 0.97 * (1.0 - smoothstep(0.2, 1.0, e));
           gl_FragColor = vec4(col, a);
         }
       `,
     });
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(ARENA_RADIUS + 0.6, 96).rotateX(-Math.PI / 2), this.groundMat);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_HALF * 2 + 8, WORLD_HALF * 2 + 8).rotateX(-Math.PI / 2), this.groundMat);
     ground.position.y = 0.01;
     this.group.add(ground, this.grass.mesh);
-    const shadowCatch = new THREE.Mesh(new THREE.CircleGeometry(ARENA_RADIUS + 1, 64).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.45 }));
-    shadowCatch.position.y = 0.02;
-    shadowCatch.receiveShadow = true;
-    this.group.add(shadowCatch);
+    this.shadowCatch = new THREE.Mesh(new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.45 }));
+    this.shadowCatch.position.y = 0.02;
+    this.shadowCatch.receiveShadow = true;
+    this.group.add(this.shadowCatch);
 
-    this.rim = new THREE.Mesh(
-      new THREE.TorusGeometry(ARENA_RADIUS + 0.15, 0.1, 8, 128).rotateX(Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(0x19e3c9).multiplyScalar(1.1) }),
-    );
-    this.rim.position.y = 0.1;
-    this.group.add(this.rim);
+    // the edge of the world: a curtain of neon
+    this.edgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x19e3c9).multiplyScalar(1.3), transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const curtain = new THREE.PlaneGeometry(WORLD_HALF * 2, 12);
+    curtain.translate(0, 6, 0);
+    for (const [x, z, ry] of [[0, -WORLD_HALF, 0], [0, WORLD_HALF, 0], [-WORLD_HALF, 0, Math.PI / 2], [WORLD_HALF, 0, Math.PI / 2]] as const) {
+      const w = new THREE.Mesh(curtain, this.edgeMat);
+      w.position.set(x, 0, z);
+      w.rotation.y = ry;
+      this.group.add(w);
+    }
 
-    // ---- ancient stone: the pillars you fight around ----
-    const stone = new THREE.MeshStandardMaterial({ color: 0x6a5a4c, roughness: 0.92, metalness: 0.05 });
+    // ---- solid props: ruins, baobabs, rocks, the glass city, lamps, signs ----
+    this.props = new WorldProps(layout);
+    this.group.add(this.props.group);
     const rng = new Rng(7);
-    for (const p of PILLARS) {
-      const h = 3 + rng.next() * 1.4;
-      const colm = new THREE.Mesh(new THREE.CylinderGeometry(p.r * 0.82, p.r, h, 10), stone);
-      colm.position.set(p.x, h / 2, p.z);
-      colm.castShadow = true;
-      colm.receiveShadow = true;
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(p.r * 2.3, 0.35, p.r * 2.3), stone);
-      cap.position.set(p.x + 0.1, h + 0.1, p.z);
-      cap.rotation.set(0.08, rng.next(), -0.1);
-      cap.castShadow = true;
-      const runeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x19e3c9).multiplyScalar(2) });
-      this.runes.push(runeMat);
-      const rune = new THREE.Mesh(new THREE.BoxGeometry(0.1, h * 0.7, 0.06), runeMat);
-      rune.position.set(p.x, h * 0.5, p.z + p.r * 0.86);
-      const rubble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5, 0), stone);
-      rubble.position.set(p.x + p.r * 1.2, 0.25, p.z + 0.4);
-      rubble.scale.set(1.2, 0.6, 1);
-      this.group.add(colm, cap, rune, rubble);
-    }
-    // standing stones and arches out in the haze
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2 + 0.3;
-      const r = 27 + rng.next() * 6;
-      const h = 4 + rng.next() * 6;
-      const c = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, h, 8), stone);
-      c.position.set(Math.cos(a) * r, h / 2, Math.sin(a) * r);
-      c.rotation.z = (rng.next() - 0.5) * 0.12;
-      c.castShadow = true;
-      this.group.add(c);
-    }
 
     // ---- crystal spires you can shatter ----
-    SPIRES.forEach((sp, i) => {
+    layout.spires.forEach((sp, i) => {
       const spire = new GlassSpire(sp.x, sp.z, 72, 100 + i);
       this.spires.push(spire);
       this.group.add(spire.group);
     });
 
-    // ---- the glass skyline ----
-    this.group.add(buildSkyline(46));
-
     // ---- Mend Dome ----
     this.dome = new THREE.Group();
     this.domeMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-      uniforms: { uTime: { value: 0 }, uPulse: { value: 0 }, uCol: { value: new THREE.Color(1.0, 0.75, 0.3) }, uDesat: { value: 0 } },
+      uniforms: { uTime: { value: 0 }, uPulse: { value: 0 }, uCol: { value: new THREE.Color(1.0, 0.75, 0.3) }, uDesat: { value: 0 }, uInside: { value: 0 } },
       vertexShader: /* glsl */ `varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ vP = position; vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }`,
       fragmentShader: /* glsl */ `
         varying vec3 vN; varying vec3 vV; varying vec3 vP;
-        uniform float uTime, uPulse, uDesat; uniform vec3 uCol;
+        uniform float uTime, uPulse, uDesat, uInside; uniform vec3 uCol;
         void main(){
           float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
           float rings = smoothstep(0.06, 0.0, abs(fract(vP.y * 0.12 - uTime * 0.22) - 0.5) - 0.42);
           float lat = smoothstep(0.96, 1.0, max(abs(sin(vP.x * 0.5 + vP.z * 0.3)), abs(sin(vP.y * 0.45 + vP.x * 0.2))));
           float crack = step(0.985, fract(sin(floor(vP.x * 0.8) * 12.9 + floor(vP.y * 0.8) * 78.2) * 437.5)) * uDesat;
           float a = f * 0.55 + rings * 0.45 + lat * 0.2 + 0.05;
-          a = a * (1.0 - crack) + uPulse * 0.8;
+          a = (a * (1.0 - crack) + uPulse * 0.8) * (1.0 - uInside * 0.92);
           gl_FragColor = vec4(mix(uCol, vec3(0.7), uDesat * 0.7) * (1.0 + uPulse * 2.0) * a, a);
         }
       `,
     });
     const shell = new THREE.Mesh(new THREE.SphereGeometry(20, 40, 24, 0, Math.PI * 2, 0, Math.PI / 2), this.domeMat);
     shell.scale.y = 0.72;
-    const wire = new THREE.LineSegments(
+    this.domeWire = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(20.2, 2), 12),
       new THREE.LineBasicMaterial({ color: new THREE.Color(1.0, 0.75, 0.3).multiplyScalar(1.6), transparent: true, opacity: 0.45, fog: false }),
     );
-    wire.scale.y = 0.72;
-    this.dome.add(shell, wire);
+    this.domeWire.scale.y = 0.72;
+    this.dome.add(shell, this.domeWire);
     for (let i = 0; i < 3; i++) {
       const ring = new THREE.Mesh(
         new THREE.TorusGeometry(21 + i * 1.6, 0.18, 8, 96).rotateX(Math.PI / 2),
@@ -338,7 +371,7 @@ export class Stage {
       fragmentShader: /* glsl */ `varying float vA; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = smoothstep(1.0, 0.0, d) * vA; gl_FragColor = vec4(vec3(1.0, 0.8, 0.4) * a * 2.0, a); }`,
     });
     this.dome.add(new THREE.Points(mg, this.domeMotes));
-    this.dome.position.set(10, 0, -54);
+    this.dome.position.set(DOME.x, 0, DOME.z);
     this.group.add(this.dome);
 
     // ---- MARU's signal on the horizon ----
@@ -346,13 +379,22 @@ export class Stage {
       new THREE.CylinderGeometry(0.8, 2.6, 260, 12, 1, true),
       new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff3b5c).multiplyScalar(2), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
     );
-    this.signal.position.set(-52, 130, -78);
+    this.signal.position.set(LAIR.x, 130, LAIR.z);
     this.signalGlow = new THREE.Mesh(
       new THREE.SphereGeometry(6, 16, 12),
       new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff3b5c).multiplyScalar(2.5), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
     );
-    this.signalGlow.position.set(-52, 3, -78);
+    this.signalGlow.position.set(LAIR.x, 3, LAIR.z);
     this.group.add(this.signal, this.signalGlow);
+
+    // landmarks you can steer by from anywhere: a gold beam over the Dome, a white one over the tallest tower
+    for (const [x, z, c] of [[DOME.x, DOME.z, 0xffc15a], [0, -92, 0xbfefff]] as const) {
+      const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.6), transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 2.2, 240, 10, 1, true), m);
+      beam.position.set(x, 120, z);
+      this.beamMats.push(m);
+      this.group.add(beam);
+    }
 
     // ---- drifting gold dust ----
     const dn = 360;
@@ -367,17 +409,15 @@ export class Stage {
     this.group.add(this.dust);
   }
 
-  /** Which chapter's look to blend toward (waves 1 to 5). */
-  setWave(wave: number): void {
-    this.wave = wave;
-    this.target = gradeFor(wave);
+  /** Blend toward a new look (time of day and district). */
+  setTarget(g: Grade): void {
+    this.target = g;
   }
 
-  /** Snap to a chapter without blending (new run). */
-  snapWave(wave: number): void {
-    this.wave = wave;
-    this.target = gradeFor(wave);
-    this.live.set(this.target);
+  /** Snap to a look without blending (new run). */
+  snapTarget(g: Grade): void {
+    this.target = g;
+    this.live.set(g);
   }
 
   /** The Mend Dome was used: a shockwave rolls across the city. */
@@ -404,9 +444,11 @@ export class Stage {
     this.px = x;
     this.pz = z;
     this.sun.position.set(x - 14, 28, z + 12);
+    this.shadowCatch.position.set(Math.round(x), 0.02, Math.round(z));
+    this.grass.setCenter(x, z - 6);
     this.sun.target.position.set(x, 0, z);
     this.lamp.position.set(x, 3.2, z);
-    this.sunWorld.set(x * 0.9 - 26, 2.8, z - 56);
+    this.sunWorld.set(x - 26, 2.8, z - 56);
     this.sunSprite.position.copy(this.sunWorld);
     // shafts lean from the sun back across the arena
     this.shafts.forEach((m, i) => {
@@ -417,14 +459,15 @@ export class Stage {
     });
   }
 
-  update(dt: number, time: number, debt01: number, stageIdx: number, inst: number, domeUses: number, pushers: readonly Pusher[]): void {
+  update(dt: number, time: number, debt01: number, stageIdx: number, inst: number, domeUses: number, pushers: readonly Pusher[], env: Env): void {
     this.live.toward(this.target, Math.min(1, dt * 0.9));
     const g = this.live;
-    const strobe = this.wave === 5 ? 0.82 + 0.18 * Math.sin(time * 5.5) : 1;
-    const horizon = g.horizon.clone().lerp(RED, debt01 * 0.65).multiplyScalar(strobe);
-    const fogC = g.fog.clone().lerp(new THREE.Color(0.35, 0.05, 0.1), debt01 * 0.6);
+    this.alarm += (env.alarm - this.alarm) * Math.min(1, dt * 1.5);
+    const strobe = 1 - this.alarm * (0.18 - 0.18 * Math.sin(time * 5.5)) ;
+    const horizon = g.horizon.clone().lerp(RED, Math.min(1, debt01 * 0.65 + this.alarm * 0.45)).multiplyScalar(strobe);
+    const fogC = g.fog.clone().lerp(new THREE.Color(0.35, 0.05, 0.1), debt01 * 0.6).lerp(DUST, env.dust * 0.7).lerp(RAIN, env.rain * 0.5);
     this.fog.color.copy(fogC);
-    this.fog.density = 0.0105 + 0.006 * debt01 + 0.004 * inst;
+    this.fog.density = 0.0105 + 0.006 * debt01 + 0.004 * inst + env.dust * 0.016 + env.rain * 0.006;
     (this.group.parent as THREE.Scene | null)?.background && ((this.group.parent as THREE.Scene).background as THREE.Color).copy(fogC);
 
     // sky + sun
@@ -432,6 +475,7 @@ export class Stage {
     this.sky.uniforms.uZ.value.copy(g.zenith);
     this.sky.uniforms.uSunCol.value.copy(g.sun);
     this.sky.uniforms.uTime.value = time;
+    this.sky.uniforms.uNight.value = env.night;
     this.sunMat.color.copy(g.sun).multiplyScalar(1.15 + this.pulseAmount * 1.2);
     this.shafts.forEach((m, i) => {
       (m.material as THREE.MeshBasicMaterial).color.copy(g.sun);
@@ -449,6 +493,7 @@ export class Stage {
 
     // glass
     glassShared.uTime.value = time;
+    glassShared.uNight.value = env.night;
     glassShared.uSkyH.value.copy(horizon);
     glassShared.uSkyZ.value.copy(g.zenith);
     glassShared.uSunCol.value.copy(g.sun);
@@ -463,6 +508,9 @@ export class Stage {
     const ground = this.groundMat.uniforms;
     ground.uTime.value = time;
     ground.uDebt.value = debt01;
+    ground.uNight.value = env.night;
+    ground.uWet.value = env.wet;
+    ground.uSky.value.copy(g.horizon);
     ground.uEarth.value.copy(g.grassBase).multiplyScalar(0.9).add(new THREE.Color(0.1, 0.06, 0.03));
     this.floorMat.color.copy(g.grassBase).multiplyScalar(0.55);
     if (this.pulseOn) {
@@ -474,12 +522,17 @@ export class Stage {
     this.grass.setColors(g.grassBase, g.grassTip, fogC, this.fog.density, Math.min(0.85, domeUses * 0.1 + inst * 0.25));
     this.grass.update(dt, time, pushers);
 
-    // rim and runes
+    // edge curtain, runes, night props
     const rimColor = new THREE.Color(0x19e3c9).lerp(RED, debt01).multiplyScalar(1.1);
-    (this.rim.material as THREE.MeshBasicMaterial).color.copy(rimColor);
-    for (const r of this.runes) r.color.copy(rimColor).multiplyScalar(1.6 + 0.2 * Math.sin(time * 3 + r.id));
+    this.edgeMat.color.copy(rimColor);
+    this.props.update(this.px, this.pz, time, env.night, rimColor);
+    for (const m of this.beamMats) m.opacity = 0.12 + env.night * 0.2 + 0.03 * Math.sin(time * 1.3);
 
     // dome
+    // standing inside the Dome the shell, wire and rings fade, or the whole screen would glow
+    const inside = 1 - Math.min(1, Math.max(0, (Math.hypot(this.px - DOME.x, this.pz - DOME.z) - (DOME.r - 8)) / 10));
+    this.domeMat.uniforms.uInside.value = inside;
+    (this.domeWire.material as THREE.LineBasicMaterial).opacity = 0.45 * (1 - inside * 0.9);
     this.domeMat.uniforms.uTime.value = time;
     this.domeMat.uniforms.uPulse.value = this.pulseAmount;
     this.domeMat.uniforms.uDesat.value = Math.min(1, domeUses * 0.14 + inst * 0.25);
@@ -488,12 +541,11 @@ export class Stage {
       const k = (time * 0.18 + i / 3) % 1;
       r.position.y = k * 13;
       r.scale.setScalar(Math.sqrt(Math.max(0.02, 1 - Math.pow(k * 0.95, 2))) * (1 + this.pulseAmount * 0.15));
-      (r.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.7 * (1 - Math.min(0.6, domeUses * 0.08));
+      (r.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.7 * (1 - Math.min(0.6, domeUses * 0.08)) * (1 - inside * 0.9);
     });
-    this.dome.position.x = 10 + this.px * 0.15;
 
     // MARU's signal sharpens as the world frays
-    (this.signal.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.15 * Math.sin(time * 1.7) + debt01 * 0.2 + (this.wave === 5 ? 0.25 : 0);
+    (this.signal.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.15 * Math.sin(time * 1.7) + debt01 * 0.2 + this.alarm * 0.4;
     this.signalGlow.scale.setScalar(1 + 0.15 * Math.sin(time * 2.1) + debt01 * 0.5);
     this.dust.rotation.y = time * 0.01;
     this.dust.position.y = Math.sin(time * 0.3) * 0.3;

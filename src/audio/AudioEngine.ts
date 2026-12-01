@@ -26,6 +26,18 @@ export class AudioEngine {
   private stage = 0;
   private lowHp = false;
   muted = false;
+  /** 0..1: how open the ground is around the player. Gunfire echoes across the savanna. */
+  openness = 0.5;
+  private engineOsc: OscillatorNode[] = [];
+  private engineGain: GainNode | null = null;
+  private engineFilter: BiquadFilterNode | null = null;
+  private rainGain: GainNode | null = null;
+  private windGain: GainNode | null = null;
+  private windFilter: BiquadFilterNode | null = null;
+  private station = 0;
+  private radioNext = 0;
+  private radioStep = 0;
+  private duckUntil = 0;
 
   /** Must be called from a user gesture. Safe to call repeatedly. */
   unlock(): void {
@@ -130,6 +142,7 @@ export class AudioEngine {
     if (!ctx) return;
     this.stage = stage;
     this.lowHp = lowHp;
+    this.updateRadio();
     this.droneFilter.frequency.setTargetAtTime(220 + stage * 260, ctx.currentTime, 0.4);
     this.dissonance.gain.setTargetAtTime([0, 0.02, 0.08, 0.16][stage], ctx.currentTime, 0.5);
     for (const [i, o] of this.droneOscs.entries()) o.detune.setTargetAtTime((i === 0 ? -7 : i === 1 ? 7 : 0) * (1 + stage * 2.5) - this.riftAmount * 700, ctx.currentTime, 0.4);
@@ -207,10 +220,10 @@ export class AudioEngine {
     o.stop(t + dur + 0.02);
   }
 
-  private noise(dur: number, freq: number, q: number, vol: number, type: BiquadFilterType = 'bandpass', sweepTo?: number, echo = 0.3): void {
+  private noise(dur: number, freq: number, q: number, vol: number, type: BiquadFilterType = 'bandpass', sweepTo?: number, echo = 0.3, delay = 0): void {
     const ctx = this.ctx;
     if (!ctx) return;
-    const t = ctx.currentTime;
+    const t = ctx.currentTime + delay;
     const s = ctx.createBufferSource();
     s.buffer = this.noiseBuf;
     const f = ctx.createBiquadFilter();
@@ -232,6 +245,17 @@ export class AudioEngine {
   }
 
   shoot(id: WeaponId, echo: boolean): void {
+    if (!echo && this.ctx) {
+      // layered gunfire: a sharp crack on top, a body thump under it, and a tail that rolls off
+      // across open ground (a long, late echo) or slaps back between buildings (a short one)
+      const big = id === 'scatter' || id === 'lance';
+      this.noise(0.05, 4200, 0.9, id === 'laser' ? 0.02 : 0.1, 'highpass', undefined, 0);
+      if (id !== 'laser') this.tone(big ? 70 : 110, 38, big ? 0.22 : 0.12, 'sine', big ? 0.34 : 0.2, 0);
+      if (id !== 'laser') {
+        this.noise(0.7, 520, 0.6, 0.05 * this.openness, 'lowpass', 110, 0, 0.32 + 0.3 * this.openness);
+        this.noise(0.2, 1500, 0.8, 0.04 * (1 - this.openness), 'bandpass', undefined, 0, 0.1);
+      }
+    }
     const v = echo ? 0.5 : 1;
     const detune = echo ? 0.5 : 1; // echoes sound an octave-ish lower and hollow
     switch (id) {
@@ -434,4 +458,165 @@ export class AudioEngine {
 
   get currentStage(): number { return this.stage; }
   get isLowHp(): boolean { return this.lowHp; }
+
+  // ---------- the open world ----------
+
+  /** Briefly pull the music down under a big sound, then let it breathe back. */
+  duck(depth = 0.45, secs = 0.6): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.currentTime < this.duckUntil - secs * 0.5) return;
+    this.duckUntil = ctx.currentTime + secs;
+    this.music.gain.cancelScheduledValues(ctx.currentTime);
+    this.music.gain.setTargetAtTime(0.5 * (1 - depth), ctx.currentTime, 0.02);
+    this.music.gain.setTargetAtTime(0.5, ctx.currentTime + secs * 0.6, 0.35);
+  }
+
+  /** The hover-buggy's engine: a whine that climbs with speed, with a growl under it. */
+  engine(on: boolean, speed01: number, boost: boolean): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (!this.engineGain) {
+      this.engineGain = ctx.createGain();
+      this.engineGain.gain.value = 0;
+      this.engineFilter = ctx.createBiquadFilter();
+      this.engineFilter.type = 'lowpass';
+      this.engineFilter.frequency.value = 600;
+      this.engineFilter.connect(this.engineGain).connect(this.sfx);
+      for (const [f, t] of [[48, 'sawtooth'], [96, 'square'], [190, 'triangle']] as const) {
+        const o = ctx.createOscillator();
+        o.type = t;
+        o.frequency.value = f;
+        o.connect(this.engineFilter);
+        o.start();
+        this.engineOsc.push(o);
+      }
+    }
+    const t = ctx.currentTime;
+    this.engineGain.gain.setTargetAtTime(on ? 0.1 + 0.08 * speed01 : 0, t, 0.12);
+    const k = 1 + speed01 * 2.4 + (boost ? 0.5 : 0);
+    this.engineOsc.forEach((o, i) => o.frequency.setTargetAtTime([48, 96, 190][i] * k, t, 0.08));
+    this.engineFilter!.frequency.setTargetAtTime(500 + speed01 * 2600, t, 0.1);
+  }
+
+  crash(power: number): void {
+    this.noise(0.3, 900, 0.7, 0.12 + 0.2 * power, 'lowpass', 120, 0.2);
+    this.tone(120, 40, 0.28, 'square', 0.18 * power, 0.2);
+    this.duck(0.35, 0.5);
+  }
+
+  /** Rain hiss and wind, scaled by the weather where the player stands. */
+  weather(rain: number, dust: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (!this.rainGain) {
+      const mk = (type: BiquadFilterType, f: number, q: number): { g: GainNode; flt: BiquadFilterNode } => {
+        const src = ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        src.loop = true;
+        const flt = ctx.createBiquadFilter();
+        flt.type = type;
+        flt.frequency.value = f;
+        flt.Q.value = q;
+        const g = ctx.createGain();
+        g.gain.value = 0;
+        src.connect(flt).connect(g).connect(this.sfx);
+        src.start();
+        return { g, flt };
+      };
+      this.rainGain = mk('highpass', 3200, 0.5).g;
+      const w = mk('bandpass', 420, 0.8);
+      this.windGain = w.g;
+      this.windFilter = w.flt;
+    }
+    const t = ctx.currentTime;
+    this.rainGain.gain.setTargetAtTime(rain * 0.1, t, 0.4);
+    this.windGain!.gain.setTargetAtTime(dust * 0.16 + 0.015, t, 0.5);
+    this.windFilter!.frequency.setTargetAtTime(300 + dust * 500 + Math.sin(t * 0.4) * 60, t, 0.5);
+  }
+
+  /** 0 off, 1 afrobeat, 2 synthwave, 3 lore broadcast. */
+  setStation(n: number): void {
+    this.station = n;
+    this.radioStep = 0;
+    if (this.ctx) this.radioNext = this.ctx.currentTime + 0.05;
+    if (n > 0) this.noise(0.25, 2400, 0.6, 0.08, 'bandpass', 400, 0);
+  }
+
+  /** Schedule the radio a little ahead of the clock. Call every frame. */
+  updateRadio(): void {
+    const ctx = this.ctx;
+    if (!ctx || this.station === 0) return;
+    const n = this.station;
+    const spb = 60 / (n === 1 ? 104 : n === 2 ? 98 : 70) / 4; // seconds per sixteenth
+    while (this.radioNext < ctx.currentTime + 0.12) {
+      const i = this.radioStep % 16;
+      const bar = Math.floor(this.radioStep / 16) % 4;
+      const at = this.radioNext;
+      const vol = 0.5;
+      if (n === 1) {
+        // afrobeat: syncopated kick, shaker on every step, a bright pentatonic marimba line
+        if ([0, 6, 10].includes(i)) this.sched(at, 120, 45, 0.16, 'sine', vol * 0.9, 0);
+        if (i % 2 === 0) this.schedNoise(at, 0.04, 7000, 0.03 + (i % 4 === 0 ? 0.015 : 0));
+        if ([4, 12].includes(i)) this.schedNoise(at, 0.08, 1800, 0.07);
+        const marimba = [0, 3, 5, 7, 10, 12, 10, 7, 5, 3, 7, 5, 3, 0, 3, 5];
+        if (i % 2 === 0 || i % 5 === 0) this.sched(at, 330 * Math.pow(2, (marimba[(i + bar * 3) % 16] + (bar === 3 ? 2 : 0)) / 12), 0, 0.28, 'triangle', vol * 0.16, 0.25);
+      } else if (n === 2) {
+        // synthwave: pulsing bass, a bright saw arpeggio, a steady gated snare
+        const roots = [41.2, 41.2, 55, 49];
+        if (i % 2 === 0) this.sched(at, roots[bar] * 2, 0, 0.2, 'sawtooth', vol * 0.16, 0);
+        if (i % 4 === 0) this.sched(at, 70, 40, 0.14, 'sine', vol * 0.8, 0);
+        if (i === 4 || i === 12) this.schedNoise(at, 0.16, 2200, 0.1);
+        const arp = [0, 7, 12, 16, 19, 16, 12, 7];
+        this.sched(at, 220 * Math.pow(2, (arp[i % 8] + [0, 0, 5, 3][bar]) / 12), 0, 0.12, 'sawtooth', vol * 0.07, 0.4);
+      } else {
+        // lore broadcast: static, a slow carrier tone and coded beeps between the words
+        if (i % 4 === 0) this.schedNoise(at, 0.12, 3000, 0.035);
+        if (i === 0 && bar % 2 === 0) this.sched(at, 440, 0, 0.5, 'sine', vol * 0.05, 0.3);
+        if ([3, 7].includes(i) && bar === 1) this.sched(at, 1760, 1760, 0.05, 'square', vol * 0.04, 0);
+      }
+      this.radioNext += spb;
+      this.radioStep++;
+    }
+  }
+
+  private sched(at: number, f0: number, f1: number, dur: number, type: OscillatorType, vol: number, echo: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, at);
+    if (f1 > 0) o.frequency.exponentialRampToValueAtTime(f1, at + dur);
+    g.gain.setValueAtTime(vol, at);
+    g.gain.exponentialRampToValueAtTime(0.0005, at + dur);
+    o.connect(g).connect(this.music);
+    if (echo > 0) { const e = ctx.createGain(); e.gain.value = echo; g.connect(e).connect(this.echoSend); }
+    o.start(at);
+    o.stop(at + dur + 0.02);
+  }
+
+  private schedNoise(at: number, dur: number, freq: number, vol: number): void {
+    const ctx = this.ctx!;
+    const s = ctx.createBufferSource();
+    s.buffer = this.noiseBuf;
+    const f = ctx.createBiquadFilter();
+    f.type = 'highpass';
+    f.frequency.value = freq * 0.6;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, at);
+    g.gain.exponentialRampToValueAtTime(0.0005, at + dur);
+    s.connect(f).connect(g).connect(this.music);
+    s.start(at, Math.random());
+    s.stop(at + dur + 0.02);
+  }
+
+  /** A gunship passing overhead: a low rotor throb and a rising roar. */
+  gunship(): void {
+    this.noise(5.5, 120, 0.8, 0.28, 'lowpass', 420, 0.4);
+    for (let i = 0; i < 14; i++) this.tone(58, 40, 0.3, 'sawtooth', 0.14, 0.3, i * 0.38);
+  }
+
+  sparkCrunch(): void { this.noise(0.12, 3000, 1, 0.1, 'bandpass', 800, 0.1); }
+  cache(r: number): void { this.tone(500 + r * 220, 1000 + r * 440, 0.25, 'sine', 0.13); this.tone(900 + r * 300, 1800 + r * 600, 0.3, 'triangle', 0.07, 0.5, 0.08); }
+  scrub(): void { this.tone(900, 120, 0.7, 'sawtooth', 0.12, 0.6); this.noise(0.7, 400, 1.5, 0.12, 'bandpass', 3000); }
+  enterVehicle(): void { this.tone(180, 420, 0.25, 'square', 0.08); this.noise(0.15, 1200, 1, 0.08); }
 }

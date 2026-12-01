@@ -7,6 +7,9 @@ export interface TouchState {
   weapon: WeaponId | null;
   ammo01: number;
   wavesCleared: number;
+  /** Show the drive/exit button, and what it says. */
+  act: string | null;
+  driving: boolean;
   dash01: number;
 }
 
@@ -36,6 +39,8 @@ export class TouchControls {
   private readonly weaponBtns = new Map<WeaponId, HTMLElement>();
   private readonly dashBtn = $('t-dash');
   private readonly dashFill = this.dashBtn.querySelector<HTMLElement>('u');
+  private readonly actBtn = $('t-act');
+  private readonly radioBtn = $('t-radio');
   private visible = false;
 
   constructor(private readonly input: Input) {
@@ -52,6 +57,9 @@ export class TouchControls {
     }
     this.bindButton(this.dashBtn, 'Space');
     this.bindButton($('t-pause'), 'Escape');
+    this.bindButton(this.actBtn, 'KeyE');
+    this.bindButton($('t-scrub'), 'KeyR');
+    this.bindButton(this.radioBtn, 'KeyQ');
 
     // The page must never scroll, zoom or select while playing.
     const stop = (e: Event): void => {
@@ -150,6 +158,10 @@ export class TouchControls {
       const bar = el.querySelector<HTMLElement>('u');
       if (bar) bar.style.transform = `scaleX(${s.weapon === id ? s.ammo01 : 0})`;
     }
+    this.actBtn.hidden = !s.act;
+    if (s.act) this.actBtn.firstElementChild!.textContent = s.act;
+    this.radioBtn.hidden = !s.driving;
+    document.querySelector('.tw-col')?.classList.toggle('dim', s.driving);
     this.dashBtn.classList.toggle('ready', s.dash01 >= 1);
     if (this.dashFill) this.dashFill.style.transform = `scaleY(${s.dash01})`;
   }

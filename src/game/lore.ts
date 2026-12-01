@@ -46,9 +46,30 @@ export const DEBT_HINTS = [
 export const LOSE_TEXT = {
   robots: { title: 'TIME CLAIMED YOU', text: 'The hunters found the limp. The debt is still owed.' },
   collapse: { title: 'TIME COLLAPSED', text: 'You pushed the debt past its limit. Time tampered back.' },
+  retire: { title: 'RUN COMPLETE', text: 'You walked away from the open world, for now. The signal on the coast is still burning.' },
 };
 
 export const WIN_TEXT = {
   title: 'THE DEBT IS PAID',
   text: 'MARU falls silent. The signal on the horizon gutters out. You once tried to rewrite time. Today, you outran it.',
+};
+
+/** Lines the lore station reads out between bursts of static. */
+export const RADIO_LORE: string[] = [
+  'LIMP CITY BROADCAST: the debt is not owed to a bank. It is owed to the hour.',
+  'WITNESSES REPORT: a boy with a limp, and a shadow that arrives half a second late.',
+  'MEND DOME NOTICE: please do not breathe on the Dome more than strictly necessary.',
+  'MARU TRANSMISSION: ... every clock in the glass city agrees with me now ...',
+  'WEATHER: dust over the savanna, rain over the city, and rain frozen mid-air on the coast.',
+  'PIZZAROPHUGES DISPATCH: a slice was seen somewhere out there. Possibly several.',
+];
+
+export const STATION_NAMES = ['RADIO OFF', 'KUMASI GROOVE FM · AFROBEAT', 'NEON MERIDIAN · SYNTHWAVE', 'CHRONICLE LORE · BROADCAST'];
+
+export const REGION_BLURBS: Record<string, string> = {
+  campus: 'Where the time machine fell. Labs, glass and a way out.',
+  savanna: 'Wide, golden and watched. Long sightlines, long shadows.',
+  city: 'A metropolis of glass. Look up, look down, keep moving.',
+  coast: 'Waves frozen mid-fall. Time leaks hardest here.',
+  dome: 'The Mend Dome. Breathe. It remembers every use.',
 };

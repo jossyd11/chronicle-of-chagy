@@ -79,8 +79,6 @@ export class Wreckage {
         p.vx *= 0.55; p.vz *= 0.55;
         if (Math.abs(p.vy) < 0.8 && Math.hypot(p.vx, p.vz) < 0.5) p.live = false;
       }
-      const r = Math.hypot(p.x, p.z);
-      if (r > 22.5) { p.x *= 22.5 / r; p.z *= 22.5 / r; p.vx = p.vz = 0; }
       this.write(i);
       dirty = true;
     }

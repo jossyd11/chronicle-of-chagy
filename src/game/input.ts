@@ -98,6 +98,11 @@ export class Input {
     this.touchAim.active = on;
   }
 
+  /** True while a key is held down. */
+  isHeld(code: string): boolean {
+    return this.keys.has(code);
+  }
+
   /** True once per key press. */
   consume(code: string): boolean {
     return this.pressed.delete(code);
