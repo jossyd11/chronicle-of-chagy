@@ -46,3 +46,12 @@ Written in EARS form. IDs are referenced by `design.md` and `tasks.md`.
 7.6 WHERE the device is touch-first, THE game SHALL default to low graphics, and IF the average frame time stays above about 34 ms on high graphics, THEN THE game SHALL switch to low once and tell the player.
 7.7 THE touch UI SHALL respect device safe areas (notches, home indicator).
 7.8 THE game SHALL be installable (web manifest, icons) and SHALL offer fullscreen where the browser supports it.
+
+## 8. Animation
+8.1 THE character animation SHALL be driven by measured motion, so walking, running, stopping and knockback all look correct without extra hooks.
+8.2 WHILE moving, THE character SHALL blend from walk to run by speed, with stride length tied to speed, bent knees and elbows, pelvis twist, and a counter-rotating chest.
+8.3 WHILE the player aims in one direction and moves in another, THE legs SHALL turn toward the direction of travel and the torso SHALL keep facing the aim. WHEN moving away from the aim direction, THE gait SHALL reverse instead of twisting the spine.
+8.4 THE body height SHALL follow foot contact, so deeper strides lower the hips.
+8.5 WHEN CHAGY fires, draws a weapon, is hit, dashes, is stunned or dies, THE character SHALL react (recoil per weapon, arm flick, flinch, lunge, crouch, collapse).
+8.6 WHEN an enemy is defeated, IT SHALL fall, tumble or break apart before it is removed, and its resources SHALL be freed.
+8.7 Enemy gait phase SHALL advance only with movement.

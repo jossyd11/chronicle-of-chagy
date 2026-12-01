@@ -34,6 +34,15 @@ One `EffectComposer`: RenderPass, Bloom (high only), `HauntPass`, OutputPass. `H
 ## Touch
 `TouchControls` owns the DOM (two half-screen zones, floating sticks, buttons) and feeds `Input`: `setStick('move'|'aim', x, y, active)` and `virtualPress(code)`. `Input.move()` returns analog movement with a dead zone; `Input.aimStick()` returns the aim vector or null. `Game.updatePlayer` uses the stick on touch and the mouse ray on desktop, and applies a mild aim assist (up to 0.24 rad toward the nearest enemy) only for touch.
 
+## Animation
+`src/render/chagy.ts` poses 17 bones from code. The `Rig` applies a model-space rotation per bone on top of the bind pose (`local = bindParent^-1 * totalParent^-1 * total * bindWorld`), so "rotate about X" means the same for every bone regardless of the export's bone axes.
+- Motion is measured from the root's movement each frame (velocity, acceleration), not passed in.
+- Gait: stride = 1.8 (walk) to 3.6 (run) units per cycle, so phase rate = 2*pi*speed/stride. Walk/run blend by speed.
+- Twin-stick: `legYaw` follows the direction of travel (hysteresis at 105 and 75 degrees flips to a backwards cycle); the spine counter-rotates by `-legYaw` so the chest keeps facing the aim.
+- Body height = hip height from the two legs' foot contact (thigh and shin lengths read from the skeleton), plus a hop at run speed.
+- Fighting layers: weapon arm aim blend with per-weapon recoil, draw flick, hit flinch, dash lunge, stun crouch, death collapse.
+- Enemies: gait phase integrates with movement, lean into travel, flinch on hit; defeated enemies play a death motion in `Game.updateCorpses`.
+
 ## Known limits
 - No gamepad support.
 - Touch behaviour was verified with emulated viewports and synthetic pointer events, not on physical devices.

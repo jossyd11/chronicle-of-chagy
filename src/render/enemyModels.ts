@@ -5,7 +5,8 @@ export interface EnemyModel {
   group: THREE.Group;
   /** Materials that blink white when the enemy is hit. */
   flashMats: { mat: THREE.MeshStandardMaterial; color: THREE.Color; intensity: number }[];
-  animate(t: number, moving: number, windup: number): void;
+  /** `t` is world time, `gait` advances only while the enemy moves (so feet do not jitter). */
+  animate(t: number, moving: number, windup: number, gait: number): void;
 }
 
 const RED = 0xff3b5c;
@@ -56,13 +57,16 @@ export function buildEnemyModel(kind: EnemyKind): EnemyModel {
       armR.add(box(0.04, 0.5, 0.22, glow(RED, 1.5), 0, -0.55, 0.12));
       return {
         group, flashMats,
-        animate(t, moving, windup) {
-          const s = Math.sin(t * 11) * moving;
-          legL.rotation.x = s * 0.9;
-          legR.rotation.x = -s * 0.9;
+        animate(_t, moving, windup, gait) {
+          const s = Math.sin(gait) * moving;
+          legL.rotation.x = s * 0.95;
+          legR.rotation.x = -s * 0.95;
           armL.rotation.x = -s * 0.7 - windup * 1.8;
           armR.rotation.x = s * 0.7 - windup * 1.8;
-          body.position.y = 1.05 + Math.abs(s) * 0.05;
+          body.position.y = 1.05 + Math.abs(Math.cos(gait)) * 0.06 * moving;
+          body.rotation.y = s * 0.14;
+          head.rotation.y = -s * 0.1;
+          head.position.y = 1.68 + Math.abs(Math.cos(gait)) * 0.03 * moving;
         },
       };
     }
@@ -107,14 +111,16 @@ export function buildEnemyModel(kind: EnemyKind): EnemyModel {
       armR.add(box(0.7, 0.7, 0.7, plate, 0, -1.3, 0));
       return {
         group, flashMats,
-        animate(t, moving, windup) {
-          const s = Math.sin(t * 5) * moving;
-          legL.rotation.x = s * 0.5;
-          legR.rotation.x = -s * 0.5;
+        animate(_t, moving, windup, gait) {
+          const s = Math.sin(gait) * moving;
+          legL.rotation.x = s * 0.55;
+          legR.rotation.x = -s * 0.55;
           const up = -windup * 2.8;
           armL.rotation.x = windup > 0 ? up : -s * 0.4;
           armR.rotation.x = windup > 0 ? up : s * 0.4;
-          torso.position.y = 2.0 + Math.abs(s) * 0.06;
+          torso.position.y = 2.0 + Math.abs(Math.cos(gait)) * 0.08 * moving;
+          torso.rotation.y = s * 0.1;
+          shoulders.rotation.y = -s * 0.08;
         },
       };
     }

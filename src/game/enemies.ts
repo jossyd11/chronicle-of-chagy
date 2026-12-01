@@ -60,6 +60,9 @@ export class Enemy {
   invuln = 0;
   dead = false;
   moving = 0;
+  gait = 0;
+  stagger = 0;
+  lean = 0;
   strafe: number;
   phase = 1;
   t1 = 2.5;
@@ -241,7 +244,17 @@ export function updateEnemy(e: Enemy, c: EnemyContext, dt: number): void {
   e.group.position.set(e.x, hover, e.z);
   e.group.rotation.y = e.facing;
   const windup01 = e.windup > 0 ? 1 - e.windup / e.windupMax : 0;
-  e.model.animate(c.time + e.x, e.moving, windup01);
+
+  // gait advances with movement, never with position; lean into travel; flinch when hit
+  const cadence = e.kind === 'scrapper' ? 10 : e.kind === 'brute' ? 5.2 : 3;
+  e.gait += dt * cadence * e.moving;
+  e.stagger = Math.max(0, e.stagger - dt * 6);
+  const leanTarget = (e.kind === 'drone' ? 0.3 : e.kind === 'scrapper' ? 0.17 : e.kind === 'brute' ? 0.08 : 0.1) * e.moving - windup01 * (e.kind === 'brute' ? 0.12 : 0.05);
+  e.lean += (leanTarget - e.lean) * damp(9, dt);
+  const flinch = e.stagger * (e.kind === 'brute' ? 0.18 : e.kind === 'maru' ? 0.08 : 0.45);
+  e.model.group.rotation.x = e.lean - flinch;
+  e.model.group.rotation.z = e.kind === 'drone' ? -e.strafe * 0.22 * e.moving + Math.sin(c.time * 1.7 + e.x) * 0.03 : 0;
+  e.model.animate(c.time, e.moving, windup01, e.gait);
   e.applyFlash();
 }
 

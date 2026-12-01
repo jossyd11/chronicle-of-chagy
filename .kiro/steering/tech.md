@@ -27,3 +27,10 @@ inclusion: always
 - Touch devices start on `low` graphics. `Game.watchFrameRate` drops `high` to `low` once if the average frame time is above ~34 ms.
 - Landscape only on phones: a portrait phone shows `#rotate` and the game pauses.
 - Test touch layouts at 844x390 (phone), 667x375 (small phone), 1024x768 (tablet), and portrait 390x844.
+
+## Animation
+- CHAGY has no animation clips. Never add keyframe data for him; extend the procedural rig in `src/render/chagy.ts`.
+- Bone names (`bone_N`) and what they are are listed in the comment above `POSED`. New bones must be added to `POSED` parent-first.
+- Drive animation from measured motion and game events (`shoot`, `draw`, `hit`, `setDead`, `setArmed`), not from per-frame flags passed in by `Game`.
+- Gait phase must advance with movement only, never with world position or wall-clock time.
+- Use `?debug` and `window.__chagy.closeup(true)` for a close-up camera when reviewing poses.

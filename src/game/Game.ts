@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Rng } from '../core/rng';
-import { clamp, damp, distToSegment, lerp, lerpAngle, rayCircle, wrapAngle } from '../core/math';
+import { clamp, damp, distToSegment, lerp, lerpAngle, rayCircle, smoothstep, wrapAngle } from '../core/math';
 import { ReplayBuffer, type Pose } from '../core/replayBuffer';
 import { ECHO_DELAY, EchoEventLog, type EchoEvent } from '../core/echoEvents';
 import { TimeDebt, type DebtStage } from '../core/timeDebt';
@@ -105,6 +105,7 @@ export class Game {
     dashT: 0, dashCd: 0, dashX: 0, dashZ: 1, stun: 0, invuln: 0, dead: false,
   };
   private enemies: Enemy[] = [];
+  private corpses: { e: Enemy; t: number; dur: number }[] = [];
   private bullets: Bullet[] = [];
   private bulletPool: THREE.Mesh[] = [];
   private pickups: Pickup[] = [];
@@ -136,6 +137,7 @@ export class Game {
   private readonly aimPoint = new THREE.Vector3();
   private readonly crosshair = $('crosshair');
   private attractT = 0;
+  private debugCloseup = false;
   private fpsT = 0;
   private fpsN = 0;
   private fpsChecks = 0;
@@ -299,8 +301,10 @@ export class Game {
   }
 
   private resetWorld(): void {
-    for (const e of this.enemies) this.gr.scene.remove(e.group);
+    for (const e of this.enemies) this.retire(e);
     this.enemies = [];
+    for (const c of this.corpses) this.retire(c.e);
+    this.corpses = [];
     for (const b of this.bullets) this.releaseBullet(b);
     this.bullets = [];
     for (const k of this.pickups) this.gr.scene.remove(k.mesh);
@@ -320,6 +324,7 @@ export class Game {
     this.lastStage = 0;
     this.camTarget.set(0, 0, 0);
     this.chagy.root.rotation.set(0, 0, 0);
+    for (const c of [this.chagy, this.echo, this.ghost]) c.resetMotion();
   }
 
   private pause(): void {
@@ -441,6 +446,7 @@ export class Game {
     this.updatePlayer(dt);
     this.updateEcho(dt);
     this.updateEnemies(dt);
+    this.updateCorpses(dt);
     this.updateBullets(dt);
     this.updatePickups(dt);
     this.arsenal.update(dt);
@@ -575,6 +581,7 @@ export class Game {
     const speed = Math.hypot(p.vx + p.kx, p.vz + p.kz);
     this.replay.push(this.time, { x: p.x, z: p.z, facing: p.aim, speed, dashing: p.dashT > 0 });
     this.chagy.place(p.x, p.z, p.aim);
+    this.chagy.setDead(p.dead);
     this.chagy.setArmed(this.arsenal.current !== null && p.dashT <= 0);
     this.chagy.animate(dt, speed, p.dashT > 0, p.stun > 0 && !p.dead);
     if (p.dead) {
@@ -638,6 +645,7 @@ export class Game {
     mesh.position.copy(this.heldOffset());
     this.held = mesh;
     this.materializer.materialize(mesh, 0.45);
+    this.chagy.draw();
     this.audio.materialize(id);
     const col = WEAPONS[id].color;
     this.fx.ring(this.p.x, this.p.z, col, 2.2, 0.5);
@@ -707,6 +715,7 @@ export class Game {
     const ox = x + Math.sin(dir) * 0.95;
     const oz = z + Math.cos(dir) * 0.95;
     this.audio.shoot(id, echo);
+    (echo ? this.echo : this.chagy).shoot(id);
     this.fx.burst(ox, 1.2, oz, echo ? 0x4df3ff : def.color, id === 'laser' ? 1 : 5, 4, 0.18, 0.14, 0, 0.1);
 
     if (def.hitscan) {
@@ -947,11 +956,57 @@ export class Game {
     this.enemies = live.filter((e) => !e.dead);
   }
 
+  /** Remove an enemy from the scene and free its GPU resources. */
+  private retire(e: Enemy): void {
+    this.gr.scene.remove(e.group);
+    e.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.geometry.dispose();
+      const mat = m.material as THREE.Material | THREE.Material[];
+      if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
+      else mat.dispose();
+    });
+  }
+
+  /** Defeated enemies do not vanish: they fall, tumble or break apart first. */
+  private updateCorpses(dt: number): void {
+    const keep: { e: Enemy; t: number; dur: number }[] = [];
+    for (const c of this.corpses) {
+      c.t += dt;
+      const k = Math.min(1, c.t / c.dur);
+      const e = c.e;
+      const ease = 1 - (1 - k) * (1 - k);
+      const m = e.model.group;
+      if (e.kind === 'drone') {
+        m.rotation.z = k * 5.5;
+        m.rotation.x = k * 2.4;
+        e.group.position.y = Math.max(0.15, e.stats.hover * (1 - k * k));
+      } else if (e.kind === 'maru') {
+        m.rotation.y += dt * (3 + 12 * k);
+        e.group.position.y = e.stats.hover + k * 0.8;
+        e.group.position.x = e.x + (Math.random() - 0.5) * 0.25 * (1 - k);
+      } else {
+        m.rotation.x = -ease * 1.35;
+        e.group.position.y = -ease * 0.12;
+        e.group.position.x = e.x + e.kx * 0.04 * ease;
+        e.group.position.z = e.z + e.kz * 0.04 * ease;
+      }
+      e.group.scale.setScalar(1 - smoothstep(0.72, 1, k));
+      e.flash = 1 - k;
+      e.applyFlash();
+      if (k >= 1) this.retire(e);
+      else keep.push(c);
+    }
+    this.corpses = keep;
+  }
+
   private damageEnemy(e: Enemy, dmg: number, dirX: number, dirZ: number, echo: boolean, knock: number): void {
     if (e.dead || e.spawning || e.invuln > 0) return;
     const r = applyDamage(e.hp, dmg);
     e.hp = r.hp;
     e.flash = 1;
+    e.stagger = 1;
     const heavy = e.kind === 'brute' || e.kind === 'maru';
     if (!heavy) { e.kx += dirX * 5 * knock; e.kz += dirZ * 5 * knock; }
     this.fx.spray(e.x, 1.1, e.z, dirX, dirZ, echo ? 0x6ff7ff : 0xffe0a0, 4);
@@ -961,7 +1016,7 @@ export class Game {
 
   private killEnemy(e: Enemy, echo: boolean): void {
     e.dead = true;
-    this.gr.scene.remove(e.group);
+    this.corpses.push({ e, t: 0, dur: e.kind === 'maru' ? 1.4 : e.kind === 'brute' ? 0.8 : 0.55 });
     this.stats.kills++;
     if (echo) this.stats.echoKills++;
     const mult = scoreMultiplier(this.debt.stage());
@@ -985,7 +1040,7 @@ export class Game {
         if (o !== e && !o.dead) {
           o.hp = 0;
           o.dead = true;
-          this.gr.scene.remove(o.group);
+          this.corpses.push({ e: o, t: 0, dur: 0.5 });
           this.fx.burst(o.x, 1, o.z, 0xff3b5c, 16, 8, 0.6, 0.25);
         }
       }
@@ -1064,6 +1119,7 @@ export class Game {
     p.kz += ((p.z - fromZ) / l) * knock * 2;
     this.hurtFx = 1;
     this.chagy.flash = 1;
+    this.chagy.hit();
     this.shakeAmt = Math.max(this.shakeAmt, 0.4);
     this.audio.hurt();
     this.fx.burst(p.x, 1.2, p.z, 0xff3b5c, 10, 5, 0.4, 0.2);
@@ -1184,12 +1240,13 @@ export class Game {
       oy = 3.4;
       this.camTarget.set(-2.4, 0, 0);
     }
+    if (this.debugCloseup && !title) { ox = 3.2; oy = 2.4; oz = 5.6; }
     gr.camera.position.set(
       this.camTarget.x + ox + (Math.random() - 0.5) * shake,
       oy + (Math.random() - 0.5) * shake * 0.6,
       this.camTarget.z + oz + (Math.random() - 0.5) * shake,
     );
-    gr.camera.lookAt(this.camTarget.x, title ? 1.2 : 0.4, this.camTarget.z);
+    gr.camera.lookAt(this.camTarget.x, title ? 1.2 : this.debugCloseup ? 1.0 : 0.4, this.camTarget.z);
 
     // world
     this.stage.follow(p.x, p.z);
@@ -1231,6 +1288,8 @@ export class Game {
       setDebt: (n: number) => { this.debt.value = n; },
       skipTo: (n: number) => { this.wavesCleared = n - 1; this.enemies.forEach((e) => { e.dead = true; this.gr.scene.remove(e.group); }); this.startWave(n); },
       kill: () => this.hurtPlayer(9999, 0, 0, 0, 0),
+      closeup: (v: boolean) => { this.debugCloseup = v; },
+      hurt: () => this.hurtPlayer(5, 0, this.p.x, this.p.z - 2, 2),
       pullBoss: () => { const b = this.enemies.find((e) => e.kind === 'maru'); if (b) { b.x = this.p.x + 1; b.z = this.p.z - 8; } },
       damageBoss: (n: number) => { const b = this.enemies.find((e) => e.kind === 'maru'); if (b) this.damageEnemy(b, n, 0, 1, false, 0); },
       state: () => ({ phase: this.phase, hp: this.p.hp, debt: this.debt.value, enemies: this.enemies.length, wave: this.wave.n, score: this.stats.score, backlashes: this.debt.backlashes, echoShots: this.stats.echoShots, echoStrikes: this.stats.echoStrikes, time: this.time }),

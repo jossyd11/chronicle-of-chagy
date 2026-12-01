@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import chagyUrl from '../assets/chagy.glb?url';
+import { clamp, damp, lerp, smoothstep, wrapAngle, TAU } from '../core/math';
 
 /** Radians added to the facing angle so the model's front lines up with +Z. Tuned by eye. */
 export const MODEL_YAW_OFFSET = 0;
@@ -16,24 +17,130 @@ export function loadChagy(): Promise<GLTF> {
 
 export type CharacterKind = 'player' | 'echo' | 'ghost';
 
-/** A bone we pose in model space on top of its bind pose. */
-interface Limb {
-  bone: THREE.Object3D;
-  base: THREE.Quaternion;
-  parentQ: THREE.Quaternion;
-  parentQInv: THREE.Quaternion;
-  /** +1 for the +X side of the body, -1 for the -X side. */
-  side: 1 | -1;
+// ---------------------------------------------------------------------------
+// Skeleton posing
+// ---------------------------------------------------------------------------
+
+const AX = new THREE.Vector3(1, 0, 0);
+const AY = new THREE.Vector3(0, 1, 0);
+const AZ = new THREE.Vector3(0, 0, 1);
+const qa = new THREE.Quaternion();
+const qb = new THREE.Quaternion();
+const qc = new THREE.Quaternion();
+const IDENT = new THREE.Quaternion();
+const tmpInv = new THREE.Quaternion();
+
+/**
+ * Bones we pose, parents first. Names come from the Meshy export:
+ *  0 pelvis, 1-3 spine, 4 neck, 6/25 clavicles, 7/26 shoulders, 8/27 elbows,
+ *  44/48 hips, 45/49 knees, 46/50 ankles. Odd side (+X) is "right" (side = +1).
+ */
+const POSED = [
+  'bone_0', 'bone_1', 'bone_2', 'bone_3', 'bone_4',
+  'bone_6', 'bone_7', 'bone_8', 'bone_25', 'bone_26', 'bone_27',
+  'bone_44', 'bone_45', 'bone_46', 'bone_48', 'bone_49', 'bone_50',
+] as const;
+
+interface RigBone {
+  obj: THREE.Object3D;
+  parent: RigBone | null;
+  /** Bind-pose world rotation of this bone and (inverse) of its parent object. */
+  bindWorld: THREE.Quaternion;
+  parentBindWorldInv: THREE.Quaternion;
+  /** Pose rotation in model space, applied about this bone's joint after its parent's pose. */
+  delta: THREE.Quaternion;
+  total: THREE.Quaternion;
 }
 
-const AXIS_X = new THREE.Vector3(1, 0, 0);
-const AXIS_Z = new THREE.Vector3(0, 0, 1);
-const tmpA = new THREE.Quaternion();
-const tmpB = new THREE.Quaternion();
+/**
+ * Poses bones in model space on top of the bind pose, so a rotation "about world X" means
+ * the same thing for every bone no matter how the Blender export oriented it.
+ *   total_i = delta_i * total_parent
+ *   local_i = bindWorld_parent^-1 * total_parent^-1 * total_i * bindWorld_i
+ */
+class Rig {
+  private readonly bones: RigBone[] = [];
+  private readonly byName = new Map<string, RigBone>();
+
+  constructor(model: THREE.Object3D) {
+    for (const name of POSED) {
+      const obj = model.getObjectByName(name);
+      if (!obj?.parent) continue;
+      const b: RigBone = {
+        obj,
+        parent: this.byName.get(obj.parent.name) ?? null,
+        bindWorld: obj.getWorldQuaternion(new THREE.Quaternion()),
+        parentBindWorldInv: obj.parent.getWorldQuaternion(new THREE.Quaternion()).invert(),
+        delta: new THREE.Quaternion(),
+        total: new THREE.Quaternion(),
+      };
+      this.bones.push(b);
+      this.byName.set(name, b);
+    }
+  }
+
+  get ready(): boolean {
+    return this.bones.length === POSED.length;
+  }
+
+  reset(): void {
+    for (const b of this.bones) b.delta.identity();
+  }
+
+  /**
+   * Set a bone's rotation (radians about model X, Y, Z).
+   * Default order applies Y first, then X, then Z (hips, spine, head).
+   * `swingLast` applies Z first, then Y, then X (arms: lower the arm, then swing it).
+   */
+  set(name: string, x: number, y = 0, z = 0, swingLast = false): void {
+    const b = this.byName.get(name);
+    if (!b) return;
+    qa.setFromAxisAngle(AX, x);
+    qb.setFromAxisAngle(AY, y);
+    qc.setFromAxisAngle(AZ, z);
+    if (swingLast) b.delta.copy(qa).multiply(qb).multiply(qc);
+    else b.delta.copy(qc).multiply(qa).multiply(qb);
+  }
+
+  add(name: string, x: number, y = 0, z = 0): void {
+    const b = this.byName.get(name);
+    if (!b) return;
+    qa.setFromAxisAngle(AX, x);
+    qb.setFromAxisAngle(AY, y);
+    qc.setFromAxisAngle(AZ, z);
+    b.delta.premultiply(qc.multiply(qa).multiply(qb));
+  }
+
+  apply(): void {
+    for (const b of this.bones) {
+      const pp = b.parent ? b.parent.total : IDENT;
+      b.total.copy(b.delta).multiply(pp);
+      tmpInv.copy(pp).invert();
+      b.obj.quaternion.copy(b.parentBindWorldInv).multiply(tmpInv).multiply(b.total).multiply(b.bindWorld);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Character
+// ---------------------------------------------------------------------------
+
+/** Peak recoil per weapon, 0..1. */
+const RECOIL: Record<string, number> = { pistol: 0.45, scatter: 1, lance: 0.9, laser: 0.18 };
 
 /**
  * CHAGY, his Echo Shadow, and the fainter ghost behind it. The GLB carries a skeleton but no
- * animation clips, so movement is procedural: bob, lean, and a limp that favours the left leg.
+ * clips, so everything is driven from code from the *measured* motion of the character:
+ *
+ *  - Gait: walk to run blend by speed, stride length tied to speed so feet do not skate,
+ *    knee flex, ankle roll, pelvis twist and roll, counter-rotating chest, swinging bent elbows.
+ *  - Twin-stick navigation: legs turn toward the direction of travel while the torso keeps
+ *    aiming. Backing away flips the gait instead of twisting the spine around.
+ *  - Body height comes from foot contact, so deeper strides lower the hips.
+ *  - Lean into acceleration and turns; stop, start and idle are blended, never snapped.
+ *  - Fighting: weapon draw, aim stance, per-weapon recoil, hit flinch, dash lunge, crouch when
+ *    stunned, collapse on death.
+ *  - A limp that favours the left leg (lore), strongest when walking.
  */
 export class Character {
   readonly root = new THREE.Group();
@@ -41,12 +148,37 @@ export class Character {
   private readonly model: THREE.Object3D;
   private readonly mats: THREE.MeshStandardMaterial[] = [];
   private readonly ghostMats: THREE.MeshBasicMaterial[] = [];
+  private readonly rig: Rig;
+  private readonly baseScale: number;
+  private l1 = 0.39;
+  private l2 = 0.41;
+
+  // measured motion
+  private hasPrev = false;
+  private prevX = 0;
+  private prevZ = 0;
+  private vx = 0;
+  private vz = 0;
+  private ax = 0;
+  private az = 0;
+  private heading = 0;
+  private legYaw = 0;
+  private flipped = false;
+
+  // gait and blends
   private phase = 0;
-  private baseScale: number;
-  private readonly arms: Limb[] = [];
-  private readonly legs: Limb[] = [];
+  private clock = 0;
+  private dashBlend = 0;
+  private crouch = 0;
+  private deadBlend = 0;
   private armed = 0;
   private armedTarget = 0;
+  private recoil = 0;
+  private hitT = 0;
+  private drawT = 0;
+  private leanX = 0;
+  private leanZ = 0;
+  private dead = false;
   flash = 0;
 
   constructor(gltf: GLTF, readonly kind: CharacterKind) {
@@ -60,17 +192,17 @@ export class Character {
     this.pivot.add(this.model);
     this.root.add(this.pivot);
 
-    // The GLB has no clips and is in a T-pose, so the shoulders and hips are driven from code.
+    // capture bind-pose joint data before any posing
     this.model.updateWorldMatrix(true, true);
-    const limb = (name: string, side: 1 | -1): Limb | null => {
-      const bone = this.model.getObjectByName(name);
-      if (!bone?.parent) return null;
-      const parentQ = bone.parent.getWorldQuaternion(new THREE.Quaternion());
-      return { bone, base: bone.quaternion.clone(), parentQ, parentQInv: parentQ.clone().invert(), side };
-    };
-    for (const [n, side] of [['bone_6', 1], ['bone_25', -1]] as const) { const l = limb(n, side); if (l) this.arms.push(l); }
-    for (const [n, side] of [['bone_44', 1], ['bone_48', -1]] as const) { const l = limb(n, side); if (l) this.legs.push(l); }
-    this.poseLimbs(0, 0, 0, false);
+    this.rig = new Rig(this.model);
+    const p = (n: string): THREE.Vector3 | null => this.model.getObjectByName(n)?.getWorldPosition(new THREE.Vector3()) ?? null;
+    const hip = p('bone_44');
+    const knee = p('bone_45');
+    const ankle = p('bone_46');
+    if (hip && knee && ankle) {
+      this.l1 = hip.distanceTo(knee);
+      this.l2 = knee.distanceTo(ankle);
+    }
 
     this.model.traverse((o) => {
       const mesh = o as THREE.Mesh;
@@ -97,32 +229,44 @@ export class Character {
         mesh.renderOrder = 2;
       }
     });
+    this.rig.reset();
+    this.rig.apply();
   }
 
-  /** Raise the weapon arm toward the aim direction. */
+  // ---- events from the game --------------------------------------------
+
+  /** Hold a weapon: raise the aiming arm. */
   setArmed(a: boolean): void {
     this.armedTarget = a ? 1 : 0;
   }
 
-  /** local = parent^-1 * R * parent * base, with R = Rx(swing) * Rz(lower) in model space. */
-  private poseLimb(l: Limb, lower: number, swing: number): void {
-    tmpA.setFromAxisAngle(AXIS_Z, -l.side * lower);
-    tmpB.setFromAxisAngle(AXIS_X, swing);
-    tmpB.multiply(tmpA);
-    l.bone.quaternion.copy(l.parentQInv).multiply(tmpB).multiply(l.parentQ).multiply(l.base);
+  /** A shot went off: kick the arm, torso and knees. */
+  shoot(weapon: string): void {
+    this.recoil = Math.max(this.recoil, RECOIL[weapon] ?? 0.4);
   }
 
-  private poseLimbs(walk: number, lSwing: number, dash: number, armedPose: boolean): void {
-    const aim = this.armed;
-    this.arms.forEach((a) => {
-      const isWeaponArm = a.side === 1;
-      let swing = -lSwing * a.side * 0.8 * (1 - aim * (isWeaponArm ? 1 : 0.4)) + dash * 1.0;
-      if (armedPose || aim > 0) swing += -(isWeaponArm ? 1.4 : 0.55) * aim;
-      this.poseLimb(a, 1.2 - aim * (isWeaponArm ? 0.05 : 0), swing);
-    });
-    this.legs.forEach((l) => {
-      this.poseLimb(l, 0, lSwing * l.side * (l.side === -1 ? 0.65 : 1) * (walk > 0 ? 1 : 0));
-    });
+  /** A weapon was materialized: flick the arm up. */
+  draw(): void {
+    this.drawT = 1;
+  }
+
+  /** Took a hit: flinch. */
+  hit(): void {
+    this.hitT = 1;
+  }
+
+  setDead(d: boolean): void {
+    this.dead = d;
+  }
+
+  /** Forget measured velocity (after teleports such as a restart). */
+  resetMotion(): void {
+    this.hasPrev = false;
+    this.vx = this.vz = this.ax = this.az = 0;
+    this.legYaw = 0;
+    this.flipped = false;
+    this.recoil = this.hitT = this.drawT = this.crouch = this.deadBlend = this.dashBlend = 0;
+    this.dead = false;
   }
 
   setOpacity(o: number): void {
@@ -141,21 +285,169 @@ export class Character {
     this.root.rotation.y = facing;
   }
 
-  animate(dt: number, speed: number, dashing: boolean, stunned: boolean): void {
-    const move = Math.min(speed / 6, 1.4);
-    this.phase += dt * (3 + move * 6);
-    const s = Math.sin(this.phase);
-    // limp: the left step is short and heavy, the right is quick
-    const limp = s < 0 ? 1.0 : 0.55;
-    const bob = (Math.abs(s) * 0.07 * limp) * move + Math.sin(performance.now() * 0.002) * 0.012;
-    const lean = move * 0.12 + (dashing ? 0.45 : 0);
-    this.pivot.position.y = bob - (stunned ? 0.12 : 0);
-    this.pivot.rotation.x = lean;
-    this.pivot.rotation.z = -s * 0.1 * move * limp + (stunned ? Math.sin(performance.now() * 0.05) * 0.08 : 0);
-    const stretch = dashing ? 1.18 : 1;
+  // ---- animation -----------------------------------------------------------
+
+  /** `_speed` is ignored: motion is measured from how the root actually moved. */
+  animate(dt: number, _speed: number, dashing: boolean, stunned: boolean): void {
+    if (!(dt > 0) || !this.rig.ready) return;
+    this.clock += dt;
+    const rig = this.rig;
+
+    // ---- measure motion ----
+    const px = this.root.position.x;
+    const pz = this.root.position.z;
+    if (!this.hasPrev) { this.prevX = px; this.prevZ = pz; this.hasPrev = true; }
+    let rvx = (px - this.prevX) / dt;
+    let rvz = (pz - this.prevZ) / dt;
+    this.prevX = px;
+    this.prevZ = pz;
+    if (Math.hypot(rvx, rvz) > 45) { rvx = rvz = 0; this.vx = this.vz = 0; } // teleport, not running
+    const ovx = this.vx;
+    const ovz = this.vz;
+    const kv = damp(14, dt);
+    this.vx += (rvx - this.vx) * kv;
+    this.vz += (rvz - this.vz) * kv;
+    const ka = damp(8, dt);
+    this.ax += ((this.vx - ovx) / dt - this.ax) * ka;
+    this.az += ((this.vz - ovz) / dt - this.az) * ka;
+
+    const spd = Math.hypot(this.vx, this.vz);
+    const facing = this.root.rotation.y;
+    if (spd > 0.5) this.heading = Math.atan2(this.vx, this.vz);
+    const moving = spd > 0.5;
+    const diff = wrapAngle(this.heading - facing);
+
+    // legs follow the direction of travel; backing away flips the cycle (with hysteresis)
+    const ad = Math.abs(diff);
+    if (!this.flipped && ad > 1.83) this.flipped = true;
+    else if (this.flipped && ad < 1.31) this.flipped = false;
+    const legTarget = moving ? (this.flipped ? wrapAngle(diff - Math.sign(diff || 1) * Math.PI) : diff) : 0;
+    this.legYaw += wrapAngle(legTarget - this.legYaw) * damp(moving ? 11 : 5, dt);
+    const dir = this.flipped ? -1 : 1;
+
+    // ---- blends ----
+    const dashT = dashing ? 1 : 0;
+    this.dashBlend += (dashT - this.dashBlend) * damp(dashing ? 30 : 12, dt);
+    this.crouch += ((stunned ? 1 : 0) - this.crouch) * damp(10, dt);
+    this.deadBlend += ((this.dead ? 1 : 0) - this.deadBlend) * damp(6, dt);
+    this.armed += (this.armedTarget - this.armed) * damp(14, dt);
+    this.recoil *= Math.exp(-13 * dt);
+    this.hitT = Math.max(0, this.hitT - dt * 3.6);
+    this.drawT = Math.max(0, this.drawT - dt * 3.2);
+    const d = this.dashBlend;
+    const crouch = this.crouch;
+    const dead = this.deadBlend;
+    const recoil = this.recoil;
+    const hitF = this.hitT * this.hitT;
+    const alive = 1 - dead;
+
+    const moveAmt = smoothstep(0.25, 1.6, spd) * alive;
+    const r = Math.max(smoothstep(2.6, 5.6, spd), d);
+    const stride = lerp(1.8, 3.6, r);
+    const rate = Math.min((TAU * spd) / stride, 21);
+    this.phase += dir * rate * dt;
+    const ph = this.phase;
+    const limp = lerp(1, 0.4, r);
+
+    // gait amplitudes
+    const A = lerp(0.4, 0.82, r) * moveAmt;
+    const K0 = lerp(0.07, 0.2, r) * moveAmt;
+    const K1 = lerp(0.6, 1.4, r) * moveAmt;
+    const Aa = lerp(0.42, 0.95, r) * moveAmt;
+    const T = lerp(0.1, 0.19, r) * moveAmt;
+    const S = lerp(0.03, 0.07, r) * moveAmt;
+    const idle = 1 - moveAmt;
+
+    rig.reset();
+
+    // ---- pelvis, spine, head ----
+    const sinP = Math.sin(ph);
+    const cosP = Math.cos(ph);
+    const roll = -S * cosP + Math.sin(this.clock * 0.7) * 0.014 * idle;
+    rig.set('bone_0', -recoil * 0.02 + 0.14 * crouch + 0.35 * dead, this.legYaw - T * sinP, roll);
+    const counter = -this.legYaw; // keep the chest facing the aim direction
+    const twist = 1.6 * T * sinP;
+    const breathe = Math.sin(this.clock * 1.7) * 0.012 * (0.4 + idle);
+    const recoilBack = -recoil * 0.2;
+    const flinch = -0.32 * hitF;
+    rig.set('bone_1', 0.03 * r + breathe + 0.05 * crouch + 0.15 * dead + recoilBack * 0.4 + flinch * 0.4, counter * 0.45 + twist * 0.5, -roll * 0.7);
+    rig.set('bone_2', 0.02 * r + breathe * 0.6 + 0.08 * crouch + 0.3 * dead + recoilBack * 0.35 + flinch * 0.4, counter * 0.35 + twist * 0.3, -roll * 0.3);
+    rig.set('bone_3', 0.02 + breathe * 0.4 + 0.08 * dead + recoilBack * 0.25 + flinch * 0.2, counter * 0.2 + twist * 0.2, 0);
+
+    // ---- legs, with contact-based body height ----
+    const legs = [
+      { s: 1, hip: 'bone_44', knee: 'bone_45', ank: 'bone_46' },
+      { s: -1, hip: 'bone_48', knee: 'bone_49', ank: 'bone_50' },
+    ] as const;
+    let maxExt = 0;
+    const inward = lerp(0.17, 0.22, r);
+    for (const L of legs) {
+      const th = ph + (L.s === 1 ? 0 : Math.PI);
+      const fwd = Math.sin(th);
+      const left = L.s === -1;
+      let hip = -A * fwd * (left ? 1 - 0.22 * limp : 1);
+      const swing = Math.pow(Math.max(0, Math.cos(th)), 1.15);
+      let knee = K0 + K1 * swing * (left ? 1 - 0.2 * limp : 1);
+      // lunge: leading leg forward, trailing leg back
+      hip = lerp(hip, left ? 0.55 : -0.55, d);
+      knee = lerp(knee, left ? 0.95 : 0.3, d);
+      hip -= 0.22 * crouch + 0.6 * dead + 0.07 * hitF + 0.05 * recoil;
+      knee += 0.45 * crouch + 1.25 * dead + 0.14 * hitF + 0.1 * recoil;
+      rig.set(L.hip, hip, 0, -L.s * inward);
+      rig.set(L.knee, knee);
+      const shin = hip + knee;
+      const toeOff = 0.38 * Math.max(0, -fwd) * moveAmt;
+      rig.set(L.ank, -shin * 0.8 + toeOff);
+      const ext = (this.l1 * Math.cos(hip) + this.l2 * Math.cos(shin)) * Math.cos(inward);
+      if (ext > maxExt) maxExt = ext;
+    }
+    const stand = this.l1 + this.l2;
+    // run: both feet leave the ground at the widest point of the stride
+    const hop = r * 0.07 * moveAmt * (1 - Math.cos(2 * ph)) * 0.5 * (1 - d);
+    const limpDip = 0.05 * limp * moveAmt * Math.max(0, cosP);
+    const bodyY = maxExt - stand + hop - limpDip;
+
+    // ---- arms ----
+    const weapon = this.armed;
+    const draw = Math.sin(this.drawT * Math.PI);
+    for (const s of [1, -1] as const) {
+      const th = ph + (s === 1 ? 0 : Math.PI);
+      const legFwd = Math.sin(th);
+      const shName = s === 1 ? 'bone_7' : 'bone_26';
+      const elName = s === 1 ? 'bone_8' : 'bone_27';
+      // gait: the arm swings opposite to the leg on its own side, with a bent, pumping elbow
+      let sh = Aa * legFwd;
+      let el = (lerp(0.2, 1.2, r) + 0.3 * r * Math.max(0, -legFwd)) * moveAmt + 0.1;
+      let lower = 1.2;
+      sh += Math.sin(this.clock * 1.3 + s) * 0.025 * idle;
+      if (s === 1) {
+        // weapon arm: aim forward, kick back with each shot, flick up when drawing
+        sh = lerp(sh, -1.42 + recoil * 0.55 - draw * 0.5, weapon);
+        el = lerp(el, 0.22 + recoil * 0.45, weapon);
+        lower = 1.2 - 0.05 * weapon;
+      } else {
+        sh = lerp(sh, -0.78 + recoil * 0.2, weapon * 0.85);
+        el = lerp(el, 1.0, weapon * 0.85);
+      }
+      sh = lerp(sh, 1.05, d);
+      el = lerp(el, 0.35, d);
+      sh += 0.45 * hitF + 0.35 * dead;
+      el += 0.3 * hitF + 0.2 * dead;
+      rig.set(shName, sh, 0, -s * lower, true);
+      rig.set(elName, -el);
+    }
+
+    // ---- head: stays level and looks where the body aims ----
+    const pitch = this.applyBody(dt, diff, spd, d, crouch, dead, recoil, hitF, r, moveAmt);
+    rig.set('bone_4', -pitch * 0.6 + 0.3 * hitF + 0.1 * dead, -(0.6 * T * sinP), 0);
+
+    rig.apply();
+
+    // ---- whole body ----
+    this.pivot.position.y = bodyY - 0.05 * crouch - 0.05 * dead;
+    const stretch = 1 + 0.12 * d;
     this.pivot.scale.set(1 / Math.sqrt(stretch), 1, stretch);
-    this.armed += (this.armedTarget - this.armed) * Math.min(1, dt * 14);
-    this.poseLimbs(move, s * 0.75 * Math.min(move, 1), dashing ? 1 : 0, false);
+
     if (this.kind === 'player') {
       this.flash = Math.max(0, this.flash - dt * 5);
       for (const m of this.mats) {
@@ -163,5 +455,22 @@ export class Character {
         m.emissiveIntensity = this.flash * 1.6;
       }
     }
+  }
+
+  /** Lean the whole body into travel and acceleration. Returns the forward pitch applied. */
+  private applyBody(dt: number, diff: number, spd: number, d: number, crouch: number, dead: number, recoil: number, hitF: number, r: number, moveAmt: number): number {
+    // lean toward the direction of travel, plus into acceleration (start leans forward, stop leans back)
+    const h = this.heading;
+    const accelAlong = this.ax * Math.sin(h) + this.az * Math.cos(h);
+    const L = r * 0.14 * moveAmt + clamp(accelAlong * 0.011, -0.1, 0.16) * smoothstep(0.1, 1, spd) + d * 0.32;
+    const targetX = L * Math.cos(diff) * (Math.abs(diff) > 1.8 ? 0.5 : 1);
+    const targetZ = -L * Math.sin(diff);
+    const k = damp(9, dt);
+    this.leanX += (targetX - this.leanX) * k;
+    this.leanZ += (targetZ - this.leanZ) * k;
+    const pitch = this.leanX - recoil * 0.05 + 0.12 * crouch + 0.1 * dead - 0.08 * hitF;
+    this.pivot.rotation.x = pitch;
+    this.pivot.rotation.z = this.leanZ + (crouch > 0.1 ? Math.sin(this.clock * 40) * 0.06 * crouch : 0);
+    return pitch;
   }
 }
