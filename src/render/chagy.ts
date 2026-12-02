@@ -386,7 +386,7 @@ export class Character {
     // lean and bounce, driven by the vehicle's own motion rather than CHAGY's measured velocity
     // (which is slaved to the vehicle and would just repeat the same number back)
     const rollTarget = clamp(-slip * (bike ? 0.09 : 0.05), -0.55, 0.55);
-    const pitchTarget = clamp(-speed * (bike ? 0.012 : 0.007) + (boosting ? -0.1 : 0), -0.4, 0.22);
+    const pitchTarget = clamp(-speed * (bike ? 0.006 : 0.007) + (boosting ? -0.06 : 0), -0.22, 0.22);
     this.rideRoll += (rollTarget - this.rideRoll) * damp(10, dt);
     this.ridePitch += (pitchTarget - this.ridePitch) * damp(8, dt);
     this.rideBounce += dt * (4 + Math.min(10, Math.abs(speed) * 0.5));
@@ -402,13 +402,13 @@ export class Character {
     // under power (both kinds) and a sharper forward crouch for the bike. `m` eases the whole
     // pose in from neutral over the mount transition. The chest counter-rotates toward the
     // aim yaw (like the on-foot gait's `counter`) so firing turns the torso, not the legs.
-    const seat = bike ? 1.15 : 0.85;
+    const seat = bike ? 0.55 : 0.85;
     rig.set('bone_0', m * (0.5 * seat + this.ridePitch * 0.3 + bob), m * yaw * 0.15, m * this.rideRoll * 0.5);
-    rig.set('bone_1', m * (0.08 + this.ridePitch * 0.35 + jolt), m * yaw * 0.35, -m * this.rideRoll * 0.55);
-    rig.set('bone_2', m * (0.06 + this.ridePitch * 0.2), m * yaw * 0.3, -m * this.rideRoll * 0.3);
+    rig.set('bone_1', m * ((bike ? 0.04 : 0.08) + this.ridePitch * (bike ? 0.2 : 0.35) + jolt), m * yaw * 0.35, -m * this.rideRoll * 0.55);
+    rig.set('bone_2', m * ((bike ? 0.02 : 0.06) + this.ridePitch * (bike ? 0.12 : 0.2)), m * yaw * 0.3, -m * this.rideRoll * 0.3);
     rig.set('bone_3', m * 0.04, m * yaw * 0.2, -m * this.rideRoll * 0.15);
     // head stays roughly level, faces forward over the controls, and leads the aim turn
-    rig.set('bone_4', m * (-0.08 - this.ridePitch * 0.15), m * yaw * 0.25, -m * this.rideRoll * 0.2);
+    rig.set('bone_4', m * (-0.08 - this.ridePitch * (bike ? 0.08 : 0.15)), m * yaw * 0.25, -m * this.rideRoll * 0.2);
 
     // legs: buggy sinks into its bucket seat, knees up and together in the footwell; hoverbike
     // straddles the keel astride the seat hump, knees pushed outward and down to the foot pegs.
@@ -418,12 +418,15 @@ export class Character {
       { s: -1, hip: 'bone_48', knee: 'bone_49', ank: 'bone_50' },
     ] as const;
     for (const L of legs) {
-      const hip = bike ? 1.3 : 1.55;
-      const knee = bike ? 1.95 : 2.15;
-      const splay = bike ? 0.5 : 0.16;
+      // the buggy's thighs lie almost flat in a bucket seat (large hip flexion); the bike's
+      // hang down astride a narrow keel, so the hip only needs to come forward a little —
+      // most of the bend happens at the knee, tucking the foot back under to the peg.
+      const hip = bike ? 0.55 : 1.55;
+      const knee = bike ? 1.55 : 2.15;
+      const splay = bike ? 0.22 : 0.16;
       rig.set(L.hip, m * hip, 0, -L.s * splay * m);
       rig.set(L.knee, m * knee);
-      rig.set(L.ank, m * (bike ? 0.55 : 0.7));
+      rig.set(L.ank, m * (bike ? 0.5 : 0.7));
     }
 
     // arms: grip the wheel (buggy, hands forward and down together) or the handlebars
@@ -437,9 +440,9 @@ export class Character {
       let el: number;
       let lower: number;
       if (bike) {
-        sh = -0.65 + this.rideRoll * s * 0.18 - (boosting ? 0.12 : 0);
-        el = 0.85 + Math.abs(this.rideRoll) * 0.2;
-        lower = 1.35;
+        sh = -0.95 + this.rideRoll * s * 0.18 - (boosting ? 0.1 : 0);
+        el = 1.0 + Math.abs(this.rideRoll) * 0.2;
+        lower = 1.3;
       } else {
         sh = -0.85 + this.rideRoll * s * 0.12;
         el = 1.05;
@@ -459,7 +462,7 @@ export class Character {
 
     // sink the hips down onto the seat: a real sitting pose needs the pelvis to drop, not just
     // bend, or he reads as perched on top of the vehicle instead of sitting in/on it
-    this.pivot.position.y = m * (bike ? -0.22 : -0.26);
+    this.pivot.position.y = m * (bike ? -0.06 : -0.26);
     this.pivot.rotation.x = m * this.ridePitch;
     this.pivot.rotation.z = m * this.rideRoll * 0.6;
     this.pivot.rotation.y = m * yaw * 0.08;
