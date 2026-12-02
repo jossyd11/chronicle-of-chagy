@@ -163,7 +163,6 @@ export class TouchControls {
     this.actBtn.hidden = !s.act;
     if (s.act) this.actBtn.firstElementChild!.textContent = s.act;
     this.radioBtn.hidden = !s.driving;
-    document.querySelector('.tw-col')?.classList.toggle('dim', s.driving);
     this.dashBtn.classList.toggle('ready', s.dash01 >= 1);
     if (this.dashFill) this.dashFill.style.transform = `scaleY(${s.dash01})`;
   }

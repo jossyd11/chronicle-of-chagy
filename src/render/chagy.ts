@@ -204,6 +204,10 @@ export class Character {
   private rideRoll = 0;
   private ridePitch = 0;
   private rideBounce = 0;
+  /** Torso twist toward the aim direction while riding, and how far the lead arm has raised
+   *  to point a held weapon, both eased so drawing or re-aiming is a swing, not a snap. */
+  private rideAimYaw = 0;
+  private rideAimArm = 0;
 
   constructor(gltf: GLTF, readonly kind: CharacterKind) {
     this.model = SkeletonUtils.clone(gltf.scene);
@@ -336,7 +340,7 @@ export class Character {
     this.flipped = false;
     this.recoil = this.hitT = this.drawT = this.crouch = this.deadBlend = this.dashBlend = 0;
     this.meleeT = this.parryGuard = 0;
-    this.ridingBlend = this.rideRoll = this.ridePitch = 0;
+    this.ridingBlend = this.rideRoll = this.ridePitch = this.rideAimYaw = this.rideAimArm = 0;
     this.dead = false;
   }
 
@@ -359,13 +363,17 @@ export class Character {
   // ---- animation -----------------------------------------------------------
 
   /**
-   * Pose CHAGY as the rider of a buggy or hoverbike: hands gripping the controls, knees bent
-   * to the vehicle's footwell or straddling its keel, torso banking with the vehicle's lean,
-   * head and spine absorbing bumps from acceleration and drift. Replaces the on-foot gait
-   * entirely while mounted; `mountBlend` eases the switch over on entering/exiting so the
-   * transition is a settle, not a snap.
+   * Pose CHAGY as the rider of a buggy or hoverbike: seated down into the buggy's bucket seat
+   * or straddling the hoverbike's keel, hands on the wheel or handlebars, torso banking with
+   * the vehicle's lean, head and spine absorbing bumps from acceleration and drift. Replaces
+   * the on-foot gait entirely while mounted; `ridingBlend` eases the switch over on
+   * entering/exiting so the transition is a settle, not a snap.
+   *
+   * `aimYaw` (radians, relative to the vehicle's heading) and `armed` let him swing his lead
+   * arm and twist his torso to fire a held weapon without breaking the seated leg pose —
+   * the legs and seat stay locked to the vehicle while the upper body tracks the aim point.
    */
-  animateRiding(dt: number, speed: number, slip: number, boosting: boolean, kind: 'buggy' | 'hoverbike'): void {
+  animateRiding(dt: number, speed: number, slip: number, boosting: boolean, kind: 'buggy' | 'hoverbike', aimYaw = 0, armed = false): void {
     if (!(dt > 0) || !this.rig.ready) return;
     this.clock += dt;
     this.rideKind = kind;
@@ -382,38 +390,46 @@ export class Character {
     this.rideRoll += (rollTarget - this.rideRoll) * damp(10, dt);
     this.ridePitch += (pitchTarget - this.ridePitch) * damp(8, dt);
     this.rideBounce += dt * (4 + Math.min(10, Math.abs(speed) * 0.5));
+    this.rideAimYaw += (clamp(aimYaw, -1.4, 1.4) - this.rideAimYaw) * damp(10, dt);
+    this.rideAimArm += ((armed ? 1 : 0) - this.rideAimArm) * damp(12, dt);
 
     const bob = Math.sin(this.rideBounce) * 0.012 * (0.3 + Math.min(1, Math.abs(speed) / 14));
     const jolt = Math.abs(slip) * 0.01;
+    const aim = this.rideAimArm;
+    const yaw = this.rideAimYaw;
 
     // pelvis and spine: seated and braced, banking with the vehicle, a little forward lean
     // under power (both kinds) and a sharper forward crouch for the bike. `m` eases the whole
-    // pose in from neutral over the mount transition.
-    const seat = bike ? 1.3 : 1.0;
-    rig.set('bone_0', m * (0.5 * seat + this.ridePitch * 0.3 + bob), 0, m * this.rideRoll * 0.5);
-    rig.set('bone_1', m * (0.08 + this.ridePitch * 0.35 + jolt), 0, -m * this.rideRoll * 0.55);
-    rig.set('bone_2', m * (0.06 + this.ridePitch * 0.2), 0, -m * this.rideRoll * 0.3);
-    rig.set('bone_3', m * 0.04, 0, -m * this.rideRoll * 0.15);
-    // head stays roughly level and faces forward over the controls
-    rig.set('bone_4', m * (-0.08 - this.ridePitch * 0.15), 0, -m * this.rideRoll * 0.2);
+    // pose in from neutral over the mount transition. The chest counter-rotates toward the
+    // aim yaw (like the on-foot gait's `counter`) so firing turns the torso, not the legs.
+    const seat = bike ? 1.15 : 0.85;
+    rig.set('bone_0', m * (0.5 * seat + this.ridePitch * 0.3 + bob), m * yaw * 0.15, m * this.rideRoll * 0.5);
+    rig.set('bone_1', m * (0.08 + this.ridePitch * 0.35 + jolt), m * yaw * 0.35, -m * this.rideRoll * 0.55);
+    rig.set('bone_2', m * (0.06 + this.ridePitch * 0.2), m * yaw * 0.3, -m * this.rideRoll * 0.3);
+    rig.set('bone_3', m * 0.04, m * yaw * 0.2, -m * this.rideRoll * 0.15);
+    // head stays roughly level, faces forward over the controls, and leads the aim turn
+    rig.set('bone_4', m * (-0.08 - this.ridePitch * 0.15), m * yaw * 0.25, -m * this.rideRoll * 0.2);
 
-    // legs: buggy tucks knees up and together into a footwell; hoverbike straddles the keel
-    // with knees pushed outward and down, feet trailing back near the foot pegs
+    // legs: buggy sinks into its bucket seat, knees up and together in the footwell; hoverbike
+    // straddles the keel astride the seat hump, knees pushed outward and down to the foot pegs.
+    // these stay locked to the vehicle regardless of aim — only the torso and arms turn to fire.
     const legs = [
       { s: 1, hip: 'bone_44', knee: 'bone_45', ank: 'bone_46' },
       { s: -1, hip: 'bone_48', knee: 'bone_49', ank: 'bone_50' },
     ] as const;
     for (const L of legs) {
-      const hip = bike ? 1.0 : 1.35;
-      const knee = bike ? 1.55 : 1.9;
-      const splay = bike ? 0.42 : 0.14;
+      const hip = bike ? 1.3 : 1.55;
+      const knee = bike ? 1.95 : 2.15;
+      const splay = bike ? 0.5 : 0.16;
       rig.set(L.hip, m * hip, 0, -L.s * splay * m);
       rig.set(L.knee, m * knee);
-      rig.set(L.ank, m * (bike ? 0.3 : 0.5));
+      rig.set(L.ank, m * (bike ? 0.55 : 0.7));
     }
 
     // arms: grip the wheel (buggy, hands forward and down together) or the handlebars
-    // (hoverbike, hands wide and up, elbows out), leaning with roll and bracing on boost
+    // (hoverbike, hands wide and up, elbows out), leaning with roll and bracing on boost.
+    // the off-hand (left) always stays on the controls; the lead hand (right) peels off the
+    // wheel/bars and swings up to aim a held weapon as `aim` rises toward 1.
     for (const s of [1, -1] as const) {
       const shName = s === 1 ? 'bone_7' : 'bone_26';
       const elName = s === 1 ? 'bone_8' : 'bone_27';
@@ -421,23 +437,32 @@ export class Character {
       let el: number;
       let lower: number;
       if (bike) {
-        sh = -0.95 + this.rideRoll * s * 0.18 - (boosting ? 0.12 : 0);
-        el = 0.75 + Math.abs(this.rideRoll) * 0.2;
-        lower = 1.55;
+        sh = -0.65 + this.rideRoll * s * 0.18 - (boosting ? 0.12 : 0);
+        el = 0.85 + Math.abs(this.rideRoll) * 0.2;
+        lower = 1.35;
       } else {
-        sh = -1.1 + this.rideRoll * s * 0.12;
-        el = 0.95;
-        lower = 1.3;
+        sh = -0.85 + this.rideRoll * s * 0.12;
+        el = 1.05;
+        lower = 1.15;
       }
-      rig.set(shName, m * sh, 0, -s * lower * m, true);
+      if (s === 1) {
+        // lead arm: swing off the controls, raise and point toward the aim yaw
+        sh = lerp(sh, -1.35 - yaw * 0.6, aim);
+        el = lerp(el, 0.25, aim);
+        lower = lerp(lower, 1.25, aim);
+      }
+      rig.set(shName, m * sh, m * (s === 1 ? yaw * 0.3 * aim : 0), -s * lower * m, true);
       rig.set(elName, -m * el);
     }
 
     rig.apply();
 
-    this.pivot.position.y = m * (bike ? 0 : -0.02);
+    // sink the hips down onto the seat: a real sitting pose needs the pelvis to drop, not just
+    // bend, or he reads as perched on top of the vehicle instead of sitting in/on it
+    this.pivot.position.y = m * (bike ? -0.22 : -0.26);
     this.pivot.rotation.x = m * this.ridePitch;
     this.pivot.rotation.z = m * this.rideRoll * 0.6;
+    this.pivot.rotation.y = m * yaw * 0.08;
     this.pivot.scale.set(1, 1, 1);
 
     if (this.kind === 'player') {

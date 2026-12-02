@@ -821,13 +821,6 @@ export class Game {
       this.audio.parryReady();
     }
 
-    // materialize
-    if (active) {
-      for (const [i, id] of WEAPON_ORDER.entries()) {
-        if (input.consume(`Digit${i + 1}`) || input.consume(`Numpad${i + 1}`)) this.materialize(id);
-      }
-    }
-
     // fire
     if (active && p.dashT <= 0 && input.firing) {
       if (this.arsenal.canFire()) {
@@ -2201,6 +2194,11 @@ export class Game {
       if (this.driving) this.setStation((this.station + 1) % STATION_NAMES.length);
       else this.hud.toast('GET IN A BUGGY TO TUNE THE RADIO', 1600);
     }
+    // materialize a weapon: available on foot and mounted alike, so CHAGY can draw a gun
+    // without having to stop and dismount first
+    for (const [i, id] of WEAPON_ORDER.entries()) {
+      if (input.consume(`Digit${i + 1}`) || input.consume(`Numpad${i + 1}`)) this.materialize(id);
+    }
   }
 
   private enterVehicle(v: VehicleEnt): void {
@@ -2213,7 +2211,7 @@ export class Game {
     this.audio.enterVehicle();
     this.fx.ring(v.st.x, v.st.z, 0xffb347, 3, 0.4);
     if (this.station === 0) this.setStation(1);
-    this.hud.toast(this.input.touchMode ? 'STEER WITH THE LEFT STICK · DASH BOOSTS' : 'WASD STEER · SPACE BOOST · SHIFT DRIFT · E EXIT · Q RADIO', 4200);
+    this.hud.toast(this.input.touchMode ? 'STEER WITH THE LEFT STICK · AIM STICK TO SHOOT · DASH BOOSTS' : 'WASD STEER · AIM/FIRE WITH MOUSE · SPACE BOOST · SHIFT DRIFT · E EXIT · Q RADIO', 4200);
   }
 
   private exitVehicle(): void {
@@ -2241,6 +2239,41 @@ export class Game {
     const p = this.p;
     const input = this.input;
     const mv = active ? input.move() : { x: 0, z: 0 };
+
+    // aim: same mouse/aim-stick input as on foot, but kept independent of the vehicle's
+    // heading so CHAGY can track and shoot a target while steering somewhere else entirely.
+    // falls back to facing straight ahead when there is no active aim input.
+    if (input.touchMode) {
+      const stick = input.aimStick();
+      if (active && stick) p.aim = Math.atan2(stick.x, stick.z);
+      else if (active) p.aim = lerpAngle(p.aim, st.heading, damp(6, dt));
+    } else if (active) {
+      this.gr.camera.updateMatrixWorld();
+      const ndc = new THREE.Vector2((input.mouseX / window.innerWidth) * 2 - 1, -(input.mouseY / window.innerHeight) * 2 + 1);
+      this.raycaster.setFromCamera(ndc, this.gr.camera);
+      if (this.raycaster.ray.intersectPlane(this.aimPlane, this.aimPoint)) {
+        p.aim = Math.atan2(this.aimPoint.x - st.x, this.aimPoint.z - st.z);
+      }
+    }
+
+    // fire: same gating as on foot (arsenal state, ammo, cooldown); materialize is handled
+    // in handleActions for both on-foot and mounted, since it reads number keys either way.
+    if (active && input.firing) {
+      if (this.arsenal.canFire()) {
+        const over = this.powers.isActive('overclock');
+        const id = this.arsenal.consumeShot(over ? { rate: 0.6, free: true } : {});
+        if (id) {
+          this.stats.shots++;
+          this.fireWeapon(id, st.x, st.z, p.aim, false);
+          if (this.powers.isActive('echo')) this.echoLog.push({ t: this.time, kind: 'fire', x: st.x, z: st.z, dir: p.aim, weapon: id });
+          if (this.arsenal.current === null) this.onWeaponEmpty();
+        }
+      } else if (this.arsenal.current === null && input.consumeClick()) {
+        this.audio.empty();
+        this.hud.toast(`NO WEAPON · ${this.tapWord} 1 TO 6 TO MATERIALIZE`, 1800);
+      }
+    }
+
     let boost = false;
     if (active && p.dashCd <= 0 && input.consume('Space')) {
       boost = true;
@@ -2318,11 +2351,18 @@ export class Game {
     this.aimPoint.set(st.x + Math.sin(st.heading) * 8, 1, st.z + Math.cos(st.heading) * 8);
     this.replay.push(this.time, { x: p.x, z: p.z, facing: p.aim, speed: sp, dashing: st.boost > 0 });
     this.chagy.place(st.x, st.z, st.heading);
-    // the hoverbike's seat sits lower than the buggy's bucket seat (see Hoverbike/Buggy place())
+    // the hoverbike's seat sits lower than the buggy's bucket seat (see Hoverbike/Buggy place());
+    // animateRiding additionally sinks the hips down onto the seat itself
     this.chagy.root.position.y = v.kind === 'hoverbike' ? 0.42 : 0.5;
     this.chagy.setDead(p.dead);
-    this.chagy.setArmed(false);
-    this.chagy.animateRiding(dt, st.speed, st.slip, st.boost > 0, v.kind);
+    const armed = this.arsenal.current !== null;
+    this.chagy.setArmed(armed);
+    // aim yaw relative to the vehicle's own heading, so the torso/arm swing is measured from
+    // "straight ahead on the bike", not from world zero
+    const aimYaw = wrapAngle(p.aim - st.heading);
+    this.chagy.animateRiding(dt, st.speed, st.slip, st.boost > 0, v.kind, aimYaw, armed);
+    // the weapon is parented to the hand bone (see mountWeaponHand) so it is carried by the
+    // riding pose's aim swing automatically, same as on foot
     if (p.dead) this.exitVehicleAfterDeath();
   }
 
