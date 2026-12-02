@@ -197,6 +197,14 @@ export class Character {
   private dead = false;
   flash = 0;
 
+  // riding (buggy/hoverbike): mounting/dismounting a vehicle blends this in/out so the switch
+  // between the on-foot gait and the riding pose is a settle, not a snap.
+  private ridingBlend = 0;
+  private rideKind: 'buggy' | 'hoverbike' = 'buggy';
+  private rideRoll = 0;
+  private ridePitch = 0;
+  private rideBounce = 0;
+
   constructor(gltf: GLTF, readonly kind: CharacterKind) {
     this.model = SkeletonUtils.clone(gltf.scene);
     const box = new THREE.Box3().setFromObject(gltf.scene);
@@ -309,6 +317,8 @@ export class Character {
     this.parryGuard = 1;
   }
 
+
+
   /** Took a hit: flinch. */
   hit(): void {
     this.hitT = 1;
@@ -326,6 +336,7 @@ export class Character {
     this.flipped = false;
     this.recoil = this.hitT = this.drawT = this.crouch = this.deadBlend = this.dashBlend = 0;
     this.meleeT = this.parryGuard = 0;
+    this.ridingBlend = this.rideRoll = this.ridePitch = 0;
     this.dead = false;
   }
 
@@ -347,10 +358,105 @@ export class Character {
 
   // ---- animation -----------------------------------------------------------
 
+  /**
+   * Pose CHAGY as the rider of a buggy or hoverbike: hands gripping the controls, knees bent
+   * to the vehicle's footwell or straddling its keel, torso banking with the vehicle's lean,
+   * head and spine absorbing bumps from acceleration and drift. Replaces the on-foot gait
+   * entirely while mounted; `mountBlend` eases the switch over on entering/exiting so the
+   * transition is a settle, not a snap.
+   */
+  animateRiding(dt: number, speed: number, slip: number, boosting: boolean, kind: 'buggy' | 'hoverbike'): void {
+    if (!(dt > 0) || !this.rig.ready) return;
+    this.clock += dt;
+    this.rideKind = kind;
+    this.ridingBlend += (1 - this.ridingBlend) * damp(14, dt);
+    const m = this.ridingBlend;
+    const rig = this.rig;
+    rig.reset();
+    const bike = this.rideKind === 'hoverbike';
+
+    // lean and bounce, driven by the vehicle's own motion rather than CHAGY's measured velocity
+    // (which is slaved to the vehicle and would just repeat the same number back)
+    const rollTarget = clamp(-slip * (bike ? 0.09 : 0.05), -0.55, 0.55);
+    const pitchTarget = clamp(-speed * (bike ? 0.012 : 0.007) + (boosting ? -0.1 : 0), -0.4, 0.22);
+    this.rideRoll += (rollTarget - this.rideRoll) * damp(10, dt);
+    this.ridePitch += (pitchTarget - this.ridePitch) * damp(8, dt);
+    this.rideBounce += dt * (4 + Math.min(10, Math.abs(speed) * 0.5));
+
+    const bob = Math.sin(this.rideBounce) * 0.012 * (0.3 + Math.min(1, Math.abs(speed) / 14));
+    const jolt = Math.abs(slip) * 0.01;
+
+    // pelvis and spine: seated and braced, banking with the vehicle, a little forward lean
+    // under power (both kinds) and a sharper forward crouch for the bike. `m` eases the whole
+    // pose in from neutral over the mount transition.
+    const seat = bike ? 1.3 : 1.0;
+    rig.set('bone_0', m * (0.5 * seat + this.ridePitch * 0.3 + bob), 0, m * this.rideRoll * 0.5);
+    rig.set('bone_1', m * (0.08 + this.ridePitch * 0.35 + jolt), 0, -m * this.rideRoll * 0.55);
+    rig.set('bone_2', m * (0.06 + this.ridePitch * 0.2), 0, -m * this.rideRoll * 0.3);
+    rig.set('bone_3', m * 0.04, 0, -m * this.rideRoll * 0.15);
+    // head stays roughly level and faces forward over the controls
+    rig.set('bone_4', m * (-0.08 - this.ridePitch * 0.15), 0, -m * this.rideRoll * 0.2);
+
+    // legs: buggy tucks knees up and together into a footwell; hoverbike straddles the keel
+    // with knees pushed outward and down, feet trailing back near the foot pegs
+    const legs = [
+      { s: 1, hip: 'bone_44', knee: 'bone_45', ank: 'bone_46' },
+      { s: -1, hip: 'bone_48', knee: 'bone_49', ank: 'bone_50' },
+    ] as const;
+    for (const L of legs) {
+      const hip = bike ? 1.0 : 1.35;
+      const knee = bike ? 1.55 : 1.9;
+      const splay = bike ? 0.42 : 0.14;
+      rig.set(L.hip, m * hip, 0, -L.s * splay * m);
+      rig.set(L.knee, m * knee);
+      rig.set(L.ank, m * (bike ? 0.3 : 0.5));
+    }
+
+    // arms: grip the wheel (buggy, hands forward and down together) or the handlebars
+    // (hoverbike, hands wide and up, elbows out), leaning with roll and bracing on boost
+    for (const s of [1, -1] as const) {
+      const shName = s === 1 ? 'bone_7' : 'bone_26';
+      const elName = s === 1 ? 'bone_8' : 'bone_27';
+      let sh: number;
+      let el: number;
+      let lower: number;
+      if (bike) {
+        sh = -0.95 + this.rideRoll * s * 0.18 - (boosting ? 0.12 : 0);
+        el = 0.75 + Math.abs(this.rideRoll) * 0.2;
+        lower = 1.55;
+      } else {
+        sh = -1.1 + this.rideRoll * s * 0.12;
+        el = 0.95;
+        lower = 1.3;
+      }
+      rig.set(shName, m * sh, 0, -s * lower * m, true);
+      rig.set(elName, -m * el);
+    }
+
+    rig.apply();
+
+    this.pivot.position.y = m * (bike ? 0 : -0.02);
+    this.pivot.rotation.x = m * this.ridePitch;
+    this.pivot.rotation.z = m * this.rideRoll * 0.6;
+    this.pivot.scale.set(1, 1, 1);
+
+    if (this.kind === 'player') {
+      this.flash = Math.max(0, this.flash - dt * 5);
+      for (const mt of this.mats) {
+        mt.emissive.setRGB(1, 0.15, 0.2);
+        mt.emissiveIntensity = this.flash * 1.6;
+      }
+    }
+  }
+
   /** `_speed` is ignored: motion is measured from how the root actually moved. */
   animate(dt: number, _speed: number, dashing: boolean, stunned: boolean): void {
     if (!(dt > 0) || !this.rig.ready) return;
     this.clock += dt;
+    // settling off a vehicle: ease the leftover riding lean/crouch back to neutral rather
+    // than snapping to the on-foot gait the instant the player steps off
+    this.ridingBlend += (0 - this.ridingBlend) * damp(10, dt);
+    const settle = this.ridingBlend;
     const rig = this.rig;
 
     // ---- measure motion ----
@@ -515,7 +621,7 @@ export class Character {
     rig.apply();
 
     // ---- whole body ----
-    this.pivot.position.y = bodyY - 0.05 * crouch - 0.05 * dead;
+    this.pivot.position.y = bodyY - 0.05 * crouch - 0.05 * dead - 0.02 * settle;
     const stretch = 1 + 0.12 * d;
     this.pivot.scale.set(1 / Math.sqrt(stretch), 1, stretch);
 

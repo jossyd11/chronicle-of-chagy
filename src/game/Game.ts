@@ -110,6 +110,7 @@ interface Ending {
 interface VehicleEnt {
   st: VehicleState;
   mesh: RidableMesh;
+  kind: 'buggy' | 'hoverbike';
   occupied: boolean;
   skidT: number;
   home: { x: number; z: number; heading: number };
@@ -1856,7 +1857,7 @@ export class Game {
       const color = colors[i % colors.length];
       const mesh: RidableMesh = v.kind === 'hoverbike' ? new Hoverbike(color) : new Buggy(color);
       this.gr.scene.add(mesh.group);
-      this.vehicles.push({ st: newVehicle(v.x, v.z, v.heading), mesh, occupied: false, skidT: 0, home: { ...v } });
+      this.vehicles.push({ st: newVehicle(v.x, v.z, v.heading), mesh, kind: v.kind, occupied: false, skidT: 0, home: { ...v } });
     });
 
     const rar = [0xffd27a, 0x6ff7ff, 0xff4da6];
@@ -2317,10 +2318,11 @@ export class Game {
     this.aimPoint.set(st.x + Math.sin(st.heading) * 8, 1, st.z + Math.cos(st.heading) * 8);
     this.replay.push(this.time, { x: p.x, z: p.z, facing: p.aim, speed: sp, dashing: st.boost > 0 });
     this.chagy.place(st.x, st.z, st.heading);
-    this.chagy.root.position.y = 0.5;
+    // the hoverbike's seat sits lower than the buggy's bucket seat (see Hoverbike/Buggy place())
+    this.chagy.root.position.y = v.kind === 'hoverbike' ? 0.42 : 0.5;
     this.chagy.setDead(p.dead);
     this.chagy.setArmed(false);
-    this.chagy.animate(dt, 0, false, false);
+    this.chagy.animateRiding(dt, st.speed, st.slip, st.boost > 0, v.kind);
     if (p.dead) this.exitVehicleAfterDeath();
   }
 
