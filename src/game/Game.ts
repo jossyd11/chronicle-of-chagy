@@ -16,10 +16,11 @@ import { GRADES, type Grade } from '../core/grade';
 import { MAX_SPEED, VEHICLE_RADIUS, crash, newVehicle, stepVehicle, type VehicleState } from '../core/vehicle';
 import { newPed, stepPed, type Alert, type Ped } from '../core/crowd';
 import { TIER_KILLS, ThreatDirector, campSize, composeGroup, maxAlive, tierFor } from '../core/threat';
+import { MissionDirector, missionLine } from '../core/missions';
 import { Weather } from '../core/weather';
 import { GameRenderer, type Quality } from '../render/GameRenderer';
 import { Stage, type Env } from '../render/stage';
-import { Buggy } from '../render/buggy';
+import { Buggy, Hoverbike, type RidableMesh } from '../render/buggy';
 import { Decals } from '../render/decals';
 import { CrowdMesh } from '../render/crowd';
 import { WeatherFx } from '../render/weather';
@@ -45,7 +46,9 @@ import { Enemy, ENEMY_STATS, updateEnemy, type EnemyContext } from './enemies';
 import { ENEMY_NAMES, LOSE_TEXT, RADIO_LORE, REGION_BLURBS, STATION_NAMES, WHISPERS, WIN_TEXT } from './lore';
 import {
   BACKLASH_DAMAGE, DASH_COOLDOWN, DASH_DEBT, DASH_SPEED, DASH_TIME, ECHO_DASH_DEBT,
-  ECHO_STRIKE_DAMAGE, ECHO_STRIKE_RADIUS, ECHO_STRIKE_WINDOW, PLAYER_MAX_HP, PLAYER_RADIUS, PLAYER_SPEED,
+  ECHO_STRIKE_DAMAGE, ECHO_STRIKE_RADIUS, ECHO_STRIKE_WINDOW, MELEE_ANIM_TIME, MELEE_COOLDOWN, MELEE_DAMAGE,
+  MELEE_HALF_ANGLE, MELEE_RANGE, PARRY_COOLDOWN, PARRY_DEBT_RELIEF, PARRY_WINDOW,
+  PLAYER_MAX_HP, PLAYER_RADIUS, PLAYER_SPEED,
 } from './constants';
 
 const PIZZAS_PER_RUN = 6;
@@ -83,6 +86,8 @@ interface Bullet {
   hostile: boolean;
   debt: number;
   r: number;
+  /** Rift Seeker only: steers gently toward the nearest live enemy each tick. */
+  homing?: boolean;
 }
 
 interface Pickup {
@@ -104,7 +109,7 @@ interface Ending {
 
 interface VehicleEnt {
   st: VehicleState;
-  mesh: Buggy;
+  mesh: RidableMesh;
   occupied: boolean;
   skidT: number;
   home: { x: number; z: number; heading: number };
@@ -166,6 +171,7 @@ export class Game {
   private readonly gunship = new Gunship();
   private readonly minimap: Minimap;
   private readonly director2: ThreatDirector;
+  private readonly missions: MissionDirector;
   private vehicles: VehicleEnt[] = [];
   private driving: VehicleEnt | null = null;
   private caches: CacheEnt[] = [];
@@ -237,6 +243,7 @@ export class Game {
   private readonly echo: Character;
   private readonly ghost: Character;
   private readonly hand = new THREE.Group();
+  private readonly visorMount = new THREE.Group();
   private held: THREE.Group | null = null;
 
   // ---- sim state ----
@@ -251,6 +258,7 @@ export class Game {
   private readonly p = {
     x: 0, z: 0, vx: 0, vz: 0, kx: 0, kz: 0, aim: 0, hp: PLAYER_MAX_HP,
     dashT: 0, dashCd: 0, dashX: 0, dashZ: 1, stun: 0, invuln: 0, dead: false,
+    meleeCd: 0, meleeT: 0, parryCd: 0, parryT: 0,
   };
   private enemies: Enemy[] = [];
   private corpses: { e: Enemy; t: number; dur: number }[] = [];
@@ -297,6 +305,7 @@ export class Game {
     this.gr = new GameRenderer(canvas);
     this.stage = new Stage(this.gr.scene, this.layout);
     this.director2 = new ThreatDirector(this.rng);
+    this.missions = new MissionDirector(this.rng);
     this.minimap = new Minimap(this.layout);
     this.gr.scene.add(this.fx.group);
     this.gr.scene.add(this.decals.mesh, this.crowd.mesh, this.weatherFx.rain, this.weatherFx.dust, this.gunship.group, this.muzzle, this.headlight);
@@ -312,8 +321,10 @@ export class Game {
     this.ghost = new Character(gltf, 'ghost');
     this.echo.setOpacity(0.5);
     this.ghost.setOpacity(0);
-    this.chagy.root.add(this.hand);
-    this.hand.position.set(0.4, 1.15, 0.35);
+    // hand-held weapons parent to the real wrist bone, so they inherit the arm's actual aim,
+    // recoil, draw and flinch animation instead of sitting at a fixed offset. The visor laser
+    // is head-mounted by design, so it gets its own anchor on the head/neck bone.
+    this.mountWeaponHand(this.chagy);
     this.gr.scene.add(this.chagy.root, this.echo.root, this.ghost.root);
 
     const q = (STORE.get('quality', '') as Quality) || (this.input.touchMode || window.matchMedia('(max-width: 900px)').matches ? 'low' : 'high');
@@ -486,6 +497,7 @@ export class Game {
     this.weather.reset();
     this.decals.clear();
     this.director2.reset();
+    this.missions.reset();
     this.alerts = [];
     this.strikes = [];
     this.camZoom = 1;
@@ -520,7 +532,7 @@ export class Game {
     this.debt.reset();
     this.replay.clear();
     this.echoLog.clear();
-    Object.assign(this.p, { x: START.x, z: START.z, vx: 0, vz: 0, kx: 0, kz: 0, aim: 0, hp: PLAYER_MAX_HP, dashT: 0, dashCd: 0, stun: 0, invuln: 0, dead: false });
+    Object.assign(this.p, { x: START.x, z: START.z, vx: 0, vz: 0, kx: 0, kz: 0, aim: 0, hp: PLAYER_MAX_HP, dashT: 0, dashCd: 0, stun: 0, invuln: 0, dead: false, meleeCd: 0, meleeT: 0, parryCd: 0, parryT: 0 });
     this.ending = null;
     this.strikeT = 0;
     this.strikeHit.clear();
@@ -726,6 +738,10 @@ export class Game {
     p.stun = Math.max(0, p.stun - dt);
     p.invuln = Math.max(0, p.invuln - dt);
     p.dashCd = Math.max(0, p.dashCd - dt);
+    p.meleeCd = Math.max(0, p.meleeCd - dt);
+    p.meleeT = Math.max(0, p.meleeT - dt);
+    p.parryCd = Math.max(0, p.parryCd - dt);
+    p.parryT = Math.max(0, p.parryT - dt);
     const active = !p.dead && p.stun <= 0 && !this.ending;
     this.handleActions(active);
     if (this.driving) {
@@ -789,6 +805,21 @@ export class Game {
       if (!slip) this.addDebt(DASH_DEBT);
     }
 
+    // melee strike: free, no ammo, fast and close — always available, rewards staying in the fight
+    if (active && p.dashT <= 0 && input.consume('KeyF') && p.meleeCd <= 0) {
+      this.meleeStrike();
+    }
+
+    // parry: a short window that negates damage from a telegraphed hit and counters it.
+    // Landed on cooldown rather than wasted: a parry attempt always starts the cooldown, whether
+    // or not anything was actually blocked, so it stays a read-and-commit skill, not a safety spam.
+    if (active && p.dashT <= 0 && input.consume('KeyC') && p.parryCd <= 0) {
+      p.parryT = PARRY_WINDOW;
+      p.parryCd = PARRY_COOLDOWN;
+      this.chagy.parryStance();
+      this.audio.parryReady();
+    }
+
     // materialize
     if (active) {
       for (const [i, id] of WEAPON_ORDER.entries()) {
@@ -809,7 +840,7 @@ export class Game {
         }
       } else if (this.arsenal.current === null && input.consumeClick()) {
         this.audio.empty();
-        this.hud.toast(`NO WEAPON · ${this.tapWord} 1 TO 4 TO MATERIALIZE`, 1800);
+        this.hud.toast(`NO WEAPON · ${this.tapWord} 1 TO 6 TO MATERIALIZE`, 1800);
       }
     }
 
@@ -823,9 +854,8 @@ export class Game {
     if (p.dead) {
       this.chagy.root.rotation.x = Math.min(this.chagy.root.rotation.x + dt * 2.2, Math.PI / 2 - 0.15);
     }
-    if (this.held) {
-      this.held.position.copy(this.heldOffset());
-    }
+    // the weapon is parented to the hand or visor bone (see mountWeaponHand), so it is already
+    // carried by the rig's animation each frame; nothing to reposition here.
   }
 
   /** Touch aiming is coarse, so nudge toward an enemy that is almost in line. */
@@ -842,8 +872,38 @@ export class Game {
     return ang + wrapAngle(best - ang) * 0.65;
   }
 
-  private heldOffset(): THREE.Vector3 {
-    return this.arsenal.current === 'laser' ? new THREE.Vector3(0, 0.62, -0.1) : new THREE.Vector3(0, 0, 0);
+  /**
+   * Anchor hand-held weapons to CHAGY's real wrist bone and the visor laser to his head bone, so
+   * every weapon tracks the animated rig (aim raise, per-shot recoil, draw flick, hit flinch)
+   * instead of sitting at a fixed offset from the hip that ignored the pose entirely.
+   */
+  private mountWeaponHand(c: Character): void {
+    // bones inherit the model's bind-scale (CHAGY_HEIGHT / raw GLB height), so a weapon parented
+    // to one must counter-scale back to world size, or it renders that many times too big.
+    const counterScale = 1 / c.modelScale;
+    if (c.handBone) {
+      c.handBone.add(this.hand);
+      this.hand.position.copy(c.handGrip.pos);
+      this.hand.quaternion.copy(c.handGrip.quat);
+    } else {
+      c.root.add(this.hand);
+      this.hand.position.set(0.4, 1.15, 0.35);
+    }
+    this.hand.scale.setScalar(counterScale);
+    // the visor sits just in front of the head bone, slightly low and forward like a HUD lens
+    if (c.headBone) {
+      c.headBone.add(this.visorMount);
+      this.visorMount.position.set(0, 0.05, 0.18);
+    } else {
+      c.root.add(this.visorMount);
+      this.visorMount.position.set(0, 1.77, 0.3);
+    }
+    this.visorMount.scale.setScalar(counterScale);
+  }
+
+  /** Which anchor a weapon mounts to: the hand for everything except the head-mounted laser. */
+  private weaponAnchor(id: WeaponId): THREE.Group {
+    return id === 'laser' ? this.visorMount : this.hand;
   }
 
   private moveCircle(o: { x: number; z: number }, dx: number, dz: number, r: number): void {
@@ -865,8 +925,7 @@ export class Game {
     if (!res) return;
     this.removeHeld();
     const mesh = createWeaponMesh(id);
-    this.hand.add(mesh);
-    mesh.position.copy(this.heldOffset());
+    this.weaponAnchor(id).add(mesh);
     mesh.visible = false;
     this.held = mesh;
     this.chagy.draw();
@@ -876,14 +935,15 @@ export class Game {
     // fragments of light stream in from the air, assemble in his hand, and the world dims for a heartbeat
     this.dimT = 0.45;
     this.arsenal.cooldown = Math.max(this.arsenal.cooldown, 0.4);
+    const anchor = this.weaponAnchor(id);
     this.fx.ring(this.p.x, this.p.z, col, 2.6, 0.5);
     this.tmpV.set(this.p.x, 1.3, this.p.z);
-    this.fx.swarm(46, col, this.tmpV, () => this.hand.getWorldPosition(this.handPos), 0.42, 3.6, () => {
+    this.fx.swarm(46, col, this.tmpV, () => anchor.getWorldPosition(this.handPos), 0.42, 3.6, () => {
       if (this.held !== mesh) return;
       mesh.visible = true;
       this.materializer.materialize(mesh, 0.25);
       this.audio.weaponClick();
-      this.hand.getWorldPosition(this.handPos);
+      anchor.getWorldPosition(this.handPos);
       this.fx.ring(this.handPos.x, this.handPos.z, 0xffffff, 1.8, 0.3);
       this.fx.burst(this.handPos.x, this.handPos.y, this.handPos.z, col, 16, 6, 0.4, 0.2, 0, 0.3);
     });
@@ -892,7 +952,7 @@ export class Game {
 
   private removeHeld(): void {
     if (this.held) {
-      this.hand.remove(this.held);
+      this.held.parent?.remove(this.held);
       this.held = null;
     }
   }
@@ -900,7 +960,7 @@ export class Game {
   private onWeaponEmpty(): void {
     const mesh = this.held;
     this.held = null;
-    if (mesh) this.materializer.dematerialize(mesh, () => this.hand.remove(mesh), 0.3);
+    if (mesh) this.materializer.dematerialize(mesh, () => mesh.parent?.remove(mesh), 0.3);
     this.hud.toast('WEAPON DEMATERIALIZED', 1400);
     this.audio.empty();
   }
@@ -954,7 +1014,7 @@ export class Game {
     this.audio.shoot(id, echo);
     (echo ? this.echo : this.chagy).shoot(id);
     if (!echo) {
-      const k = { pistol: 0.12, scatter: 0.42, lance: 0.5, laser: 0.03 }[id];
+      const k = { pistol: 0.12, scatter: 0.42, lance: 0.5, laser: 0.03, hammer: 0.08, seeker: 0.35 }[id];
       this.kickX -= Math.sin(dir) * k;
       this.kickZ -= Math.cos(dir) * k;
     }
@@ -964,30 +1024,56 @@ export class Game {
       this.muzzleT = 1;
       this.muzzle.color.setHex(def.color);
       if (id !== 'laser') this.fx.burst(x + Math.cos(dir) * 0.35, 1.15, z - Math.sin(dir) * 0.35, 0xffd27a, 1, 3.2, 0.7, 0.07, 14, 1.4);
-      this.shakeAmt = Math.max(this.shakeAmt, id === 'scatter' ? 0.2 : id === 'lance' ? 0.28 : id === 'pistol' ? 0.05 : 0.02);
-      this.alerts.push({ x, z, r: id === 'laser' ? 10 : 22 });
+      this.shakeAmt = Math.max(this.shakeAmt, id === 'scatter' ? 0.2 : id === 'lance' ? 0.28 : id === 'pistol' ? 0.05 : id === 'hammer' ? 0.45 : 0.02);
+      this.alerts.push({ x, z, r: id === 'laser' ? 10 : id === 'hammer' ? 14 : 22 });
     }
 
+    if (id === 'hammer') {
+      this.fireHammer(x, z, dir, def.damage * mult, def.range, def.spread, echo);
+      return;
+    }
     if (def.hitscan) {
-      this.fireBeam(def.color, ox, oz, dir, def.damage * mult, echo);
+      this.fireBeam(def.color, ox, oz, dir, def.damage * mult, def.range, echo);
       return;
     }
     for (let i = 0; i < def.pellets; i++) {
       const a = dir + (def.pellets > 1 ? lerp(-def.spread / 2, def.spread / 2, i / (def.pellets - 1)) + (this.rng.next() - 0.5) * 0.06 : (this.rng.next() - 0.5) * def.spread * 2);
-      const mesh = this.acquireBullet(def.color, echo, id === 'lance' ? 1.6 : id === 'scatter' ? 0.7 : 1);
+      const mesh = this.acquireBullet(def.color, echo, id === 'lance' ? 1.6 : id === 'scatter' ? 0.7 : id === 'seeker' ? 1.3 : 1);
       mesh.position.set(ox, 1.2, oz);
       mesh.rotation.y = a;
       this.bullets.push({
         mesh, x: ox, z: oz, vx: Math.sin(a) * def.speed, vz: Math.cos(a) * def.speed, life: def.life,
         dmg: def.damage * mult, pierce: def.pierce, hit: new Set(), echo, hostile: false, debt: 0, r: id === 'lance' ? 0.3 : 0.18,
+        homing: id === 'seeker',
       });
     }
   }
 
-  private fireBeam(color: number, ox: number, oz: number, dir: number, dmg: number, echo: boolean): void {
+  /**
+   * The Fracture Hammer: a close-range shockwave swept through an arc in front of CHAGY. Every
+   * enemy caught inside both the range and the half-angle (`spread`, used as a half-angle here
+   * rather than a projectile spread) takes damage and a heavy knockback, same as a brute's slam.
+   */
+  private fireHammer(x: number, z: number, dir: number, dmg: number, range: number, halfAngle: number, echo: boolean): void {
+    this.fx.ring(x, z, echo ? 0x4df3ff : WEAPONS.hammer.color, range, 0.3);
+    this.stage.grass.addBurn(x, z, range * 0.8, 0.6);
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      const ddx = e.x - x;
+      const ddz = e.z - z;
+      const d = Math.hypot(ddx, ddz);
+      if (d > range + e.radius) continue;
+      const a = Math.atan2(ddx, ddz);
+      if (Math.abs(wrapAngle(a - dir)) > halfAngle) continue;
+      this.damageEnemy(e, dmg, d > 0.01 ? ddx / d : 0, d > 0.01 ? ddz / d : 1, echo, 2.4);
+    }
+    if (!echo) this.audio.slam();
+  }
+
+  private fireBeam(color: number, ox: number, oz: number, dir: number, dmg: number, range: number, echo: boolean): void {
     const dx = Math.sin(dir);
     const dz = Math.cos(dir);
-    let len = WEAPONS.laser.range;
+    let len = range;
     let hitSpire: GlassSpire | null = null;
     const wall = this.grid.rayHit(ox, oz, dx, dz, len);
     if (wall !== null && wall < len) { len = wall; hitSpire = null; }
@@ -1010,12 +1096,34 @@ export class Game {
     }
   }
 
+  /** Rift Seeker: bend velocity gently toward the nearest live enemy within range, each tick. */
+  private steerSeeker(b: Bullet, dt: number): void {
+    let best: Enemy | null = null;
+    let bestD = 11;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning || b.hit.has(e)) continue;
+      const d = Math.hypot(e.x - b.x, e.z - b.z);
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    if (!best) return;
+    const speed = Math.hypot(b.vx, b.vz) || 1;
+    const wantX = (best.x - b.x) / (bestD || 1);
+    const wantZ = (best.z - b.z) / (bestD || 1);
+    const turn = Math.min(1, dt * 5.5);
+    const nx = b.vx / speed + (wantX - b.vx / speed) * turn;
+    const nz = b.vz / speed + (wantZ - b.vz / speed) * turn;
+    const l = Math.hypot(nx, nz) || 1;
+    b.vx = (nx / l) * speed;
+    b.vz = (nz / l) * speed;
+  }
+
   private updateBullets(dt: number, wdt: number): void {
     const p = this.p;
     const remaining: Bullet[] = [];
     for (const b of this.bullets) {
       let alive = true;
       const bdt = b.hostile ? wdt : dt;
+      if (b.homing) this.steerSeeker(b, bdt);
       const dist = Math.hypot(b.vx, b.vz) * bdt;
       const steps = Math.max(1, Math.ceil(dist / 0.45));
       const sdt = bdt / steps;
@@ -1332,6 +1440,7 @@ export class Game {
     this.wreck.add(e.x, e.z, e.kind === 'maru' ? 4 : e.kind === 'brute' ? 2 : 1);
     if (big) this.stage.grass.addBurn(e.x, e.z, e.kind === 'maru' ? 3 : 1.8, 1);
     this.director2.onKill();
+    this.missions.onKill(e.kind);
     this.bumpTier();
     this.alerts.push({ x: e.x, z: e.z, r: 14 });
     this.decals.add('scorch', e.x, e.z, this.rng.next() * 3, big ? 3 : 1.4);
@@ -1586,6 +1695,66 @@ export class Game {
     this.awardFlow();
   }
 
+  /**
+   * Blocked a hit with a correctly timed parry. The attacker nearest the hit's origin is stunned
+   * and shoved back, Time Debt falls a little (the reward mirrors Phase, through a block instead
+   * of a dash), and the streak keeps going rather than breaking as a normal hit would.
+   */
+  private onParry(fromX: number, fromZ: number): void {
+    const p = this.p;
+    this.stats.score += 75;
+    this.audio.parryHit();
+    this.fx.ring(p.x, p.z, 0xffffff, 2.4, 0.3);
+    this.fx.burst(p.x, 1.2, p.z, 0x6ff7ff, 20, 7, 0.45, 0.22);
+    this.hitstop = Math.max(this.hitstop, 0.08);
+    this.hud.toast('PARRY · +75', 1000);
+    this.debt.reduce(PARRY_DEBT_RELIEF);
+    this.awardFlow();
+    let best: Enemy | null = null;
+    let bestD = 6;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      const d = Math.hypot(e.x - fromX, e.z - fromZ);
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    if (best) {
+      best.stun = Math.max(best.stun, best.kind === 'maru' ? 0.4 : 1.1);
+      best.windup = 0;
+      best.pending = null;
+      const l = Math.hypot(best.x - p.x, best.z - p.z) || 1;
+      best.kx += ((best.x - p.x) / l) * 10;
+      best.kz += ((best.z - p.z) / l) * 10;
+      this.fx.burst(best.x, 1.1, best.z, 0xffffff, 14, 6, 0.4, 0.2);
+    }
+  }
+
+  /**
+   * Free melee swing: short arc in front of CHAGY, no ammo, fast cooldown. The skill-expression
+   * option that costs nothing but position and timing, so running dry on ammo is never a dead end.
+   */
+  private meleeStrike(): void {
+    const p = this.p;
+    p.meleeCd = MELEE_COOLDOWN;
+    p.meleeT = MELEE_ANIM_TIME;
+    this.chagy.melee();
+    this.audio.melee();
+    const mult = damageDealtMultiplier(this.debt.stage());
+    const ox = p.x + Math.sin(p.aim) * 0.6;
+    const oz = p.z + Math.cos(p.aim) * 0.6;
+    this.fx.ring(ox, oz, 0x6ff7ff, MELEE_RANGE, 0.22);
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      const dx = e.x - p.x;
+      const dz = e.z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d > MELEE_RANGE + e.radius) continue;
+      const a = Math.atan2(dx, dz);
+      if (Math.abs(wrapAngle(a - p.aim)) > MELEE_HALF_ANGLE) continue;
+      this.damageEnemy(e, MELEE_DAMAGE * mult, d > 0.01 ? dx / d : 0, d > 0.01 ? dz / d : 1, false, 1.6);
+    }
+    this.shakeAmt = Math.max(this.shakeAmt, 0.12);
+  }
+
   // =====================================================================
   // damage, backlash, waves
   // =====================================================================
@@ -1596,6 +1765,13 @@ export class Game {
     if (p.invuln > 0) {
       // dashing through a hit that would have landed is a Phase
       if (p.dashT > 0 && !this.phased) this.onPhase();
+      return;
+    }
+    if (p.parryT > 0) {
+      // perfect block: no damage, no debt, and the attacker is stunned and knocked back for
+      // punishing the read. The window is short, so this only pays off against a real telegraph.
+      p.parryT = 0;
+      this.onParry(fromX, fromZ);
       return;
     }
     let dmg = raw * damageTakenMultiplier(this.debt.stage());
@@ -1677,7 +1853,8 @@ export class Game {
 
     const colors = [0xffb347, 0x19e3c9, 0xff4da6, 0xbfefff, 0xb18cff, 0x6dff9c];
     L.vehicles.forEach((v, i) => {
-      const mesh = new Buggy(colors[i % colors.length]);
+      const color = colors[i % colors.length];
+      const mesh: RidableMesh = v.kind === 'hoverbike' ? new Hoverbike(color) : new Buggy(color);
       this.gr.scene.add(mesh.group);
       this.vehicles.push({ st: newVehicle(v.x, v.z, v.heading), mesh, occupied: false, skidT: 0, home: { ...v } });
     });
@@ -1758,6 +1935,7 @@ export class Game {
     const patrol = this.director2.update(dt, this.enemies.length, this.tier, region, region === 'dome' || !!this.ending || p.dead);
     if (patrol) this.spawnPatrol(patrol);
     this.updateCamps(dt);
+    this.updateMissions(dt, region);
     this.updateBoss(dt);
     this.updateDome(dt);
     this.updateGunship(dt);
@@ -1797,8 +1975,10 @@ export class Game {
 
   private updateCamps(dt: number): void {
     const p = this.p;
-    for (const c of this.camps) {
+    this.camps.forEach((c, i) => {
+      const hadGarrison = c.garrison.length > 0;
       c.garrison = c.garrison.filter((e) => !e.dead && this.enemies.includes(e));
+      if (hadGarrison && c.garrison.length === 0) this.missions.onCampCleared(i);
       c.cool = Math.max(0, c.cool - dt);
       const d = Math.hypot(c.x - p.x, c.z - p.z);
       if (c.garrison.length === 0 && c.cool <= 0 && d < 58 && d > 26 && !this.ending && this.enemies.length < maxAlive(this.tier) + 4) {
@@ -1808,6 +1988,25 @@ export class Game {
         this.decals.add('scorch', c.x, c.z, 0, 5);
         this.stage.grass.addBurn(c.x, c.z, 2.4, 0.55);
       }
+    });
+  }
+
+  private updateMissions(dt: number, region: Region): void {
+    const p = this.p;
+    if (this.ending || p.dead) return;
+    this.missions.update(dt, this.tier, region, p.x, p.z, this.camps.length);
+    const m = this.missions.current;
+    if (m?.def.kind === 'survive' && m.anchor) {
+      this.missions.tickSurvive(dt, Math.hypot(p.x - m.anchor.x, p.z - m.anchor.z));
+    }
+    const reward = this.missions.claim();
+    if (reward) {
+      this.stats.score += reward.scoreAward;
+      this.debt.reduce(reward.debtRelief);
+      this.audio.waveClear();
+      this.hud.toast(`CONTRACT CLEAR · +${reward.scoreAward} · -${reward.debtRelief} DEBT`, 2600);
+      this.fx.ring(p.x, p.z, 0xffd27a, 3, 0.5);
+      if (this.missions.completedCount % 3 === 0) this.earnPower('CONTRACT STREAK');
     }
   }
 
@@ -2271,7 +2470,8 @@ export class Game {
         hp: p.hp, maxHp: PLAYER_MAX_HP, dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1),
         powers: this.powerChips(), flow: this.flow.count >= 2 ? { count: this.flow.count, frac: this.flow.fraction(), mult: this.flow.multiplier() } : null,
         region: REGION_NAMES[this.region], clock: clockLabel(phase), tier: this.tier, hostiles: near, score: this.stats.score,
-        objective: this.objectiveText(), prompt, driving: drv ? { speed: spd, boost01: 0 } : null,
+        objective: this.objectiveText(), mission: this.missions.current ? missionLine(this.missions.current) : null,
+        prompt, driving: drv ? { speed: spd, boost01: 0 } : null,
         radio: drv && this.station > 0 ? (this.station === 3 ? RADIO_LORE[this.radioLine] : STATION_NAMES[this.station]) : null,
         mult: scoreMultiplier(stage), best: Math.max(this.best, this.stats.score), debt: this.debt.value, stage,
         weapon: w, ammo01: w ? this.arsenal.ammo / WEAPONS[w].maxAmmo : 0, wavesCleared: this.wavesCleared,

@@ -51,6 +51,8 @@
           <div class="slot" data-w="scatter"><b>2</b><span class="wname">SCATTER COIL</span><i class="ammo"><u></u></i><em>+12 DEBT</em></div>
           <div class="slot" data-w="lance"><b>3</b><span class="wname">TEMPORAL LANCE</span><i class="ammo"><u></u></i><em>+18 DEBT</em></div>
           <div class="slot locked" data-w="laser"><b>4</b><span class="wname">VISOR LASER</span><i class="ammo"><u></u></i><em>LOCKED</em></div>
+          <div class="slot locked" data-w="hammer"><b>5</b><span class="wname">FRACTURE HAMMER</span><i class="ammo"><u></u></i><em>LOCKED</em></div>
+          <div class="slot locked" data-w="seeker"><b>6</b><span class="wname">RIFT SEEKER</span><i class="ammo"><u></u></i><em>LOCKED</em></div>
         </div>
 
         <div class="hud-bc" id="debt-panel">
@@ -68,6 +70,7 @@
 
         <canvas id="minimap" width="168" height="168"></canvas>
         <div id="objective"></div>
+        <div id="mission" hidden></div>
         <div id="prompt" hidden></div>
         <div id="speedo" hidden><b id="speedo-n">0</b><span>KM/H</span><i><u id="speedo-bar"></u></i></div>
         <div id="radio" hidden></div>
@@ -93,8 +96,12 @@
           <button class="tw" data-w="scatter" aria-label="Scatter Coil"><b>2</b><span>SCATTER</span><em>+12</em><u></u></button>
           <button class="tw" data-w="lance" aria-label="Temporal Lance"><b>3</b><span>LANCE</span><em>+18</em><u></u></button>
           <button class="tw locked" data-w="laser" aria-label="Visor Laser"><b>4</b><span>LASER</span><em>+12</em><u></u></button>
+          <button class="tw locked" data-w="hammer" aria-label="Fracture Hammer"><b>5</b><span>HAMMER</span><em>+16</em><u></u></button>
+          <button class="tw locked" data-w="seeker" aria-label="Rift Seeker"><b>6</b><span>SEEKER</span><em>+20</em><u></u></button>
         </div>
         <button id="t-dash" class="tbtn" aria-label="Dash or boost"><u></u><span>DASH</span></button>
+        <button id="t-melee" class="tbtn small melee" aria-label="Melee strike"><span>MELEE</span></button>
+        <button id="t-parry" class="tbtn small parry" aria-label="Parry"><span>PARRY</span></button>
         <button id="t-act" class="tbtn small act" aria-label="Drive or exit" hidden><span>DRIVE</span></button>
         <button id="t-scrub" class="tbtn small scrub" aria-label="Time scrub"><span>SCRUB</span></button>
         <button id="t-radio" class="tbtn small radio" aria-label="Radio" hidden><span>RADIO</span></button>
@@ -122,15 +129,17 @@
           <div class="controls only-touch">
             <div><kbd>LEFT THUMB</kbd> drag to move</div>
             <div><kbd>RIGHT THUMB</kbd> drag to aim and fire</div>
-            <div><kbd>1</kbd>–<kbd>4</kbd> tap to materialize a weapon</div>
+            <div><kbd>1</kbd>–<kbd>6</kbd> tap to materialize a weapon</div>
             <div><kbd>DASH</kbd> dash, or boost when driving · <kbd>II</kbd> pause</div>
+            <div><kbd>MELEE</kbd> free close strike · <kbd>PARRY</kbd> block and counter a telegraph</div>
             <div><kbd>DRIVE</kbd> hop in a nearby buggy · <kbd>SCRUB</kbd> rewind broken glass</div>
           </div>
           <div class="controls only-kbd">
             <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</div>
             <div><kbd>MOUSE</kbd> aim · hold <kbd>LMB</kbd> fire</div>
-            <div><kbd>1</kbd>–<kbd>4</kbd> materialize weapon</div>
+            <div><kbd>1</kbd>–<kbd>6</kbd> materialize weapon</div>
             <div><kbd>SPACE</kbd> dash, or boost when driving · <kbd>ESC</kbd> pause</div>
+            <div><kbd>F</kbd> free melee strike · <kbd>C</kbd> parry a telegraphed attack</div>
             <div><kbd>E</kbd> drive a buggy · <kbd>R</kbd> time-scrub broken glass · <kbd>Q</kbd> radio</div>
           </div>
           <p class="premise">

@@ -150,6 +150,20 @@ export class Character {
   private readonly ghostMats: THREE.MeshBasicMaterial[] = [];
   private readonly rig: Rig;
   private readonly baseScale: number;
+  /** The weapon-side wrist bone (`bone_9`), so a held weapon can parent to the real, animated
+   *  hand instead of a fixed offset. Null if the GLB's skeleton ever changes shape. */
+  readonly handBone: THREE.Object3D | null;
+  /** The head/neck bone (`bone_4`), for the visor laser, which mounts on the head, not the hand. */
+  readonly headBone: THREE.Object3D | null;
+  /**
+   * Local offset and rotation, in `handBone` space, that puts a weapon's grip (built front = +Z,
+   * origin at the grip, see `createWeaponMesh`) into CHAGY's palm with its barrel pointing along
+   * the forearm. Measured from the bind pose rather than guessed, so it survives any re-export
+   * of the rig. Falls back to a small fixed offset if the expected bones are missing.
+   */
+  readonly handGrip: { pos: THREE.Vector3; quat: THREE.Quaternion };
+  /** The uniform scale applied to the whole GLB hierarchy (CHAGY_HEIGHT / raw model height). */
+  readonly modelScale: number;
   private l1 = 0.39;
   private l2 = 0.41;
 
@@ -176,6 +190,8 @@ export class Character {
   private recoil = 0;
   private hitT = 0;
   private drawT = 0;
+  private meleeT = 0;
+  private parryGuard = 0;
   private leanX = 0;
   private leanZ = 0;
   private dead = false;
@@ -186,6 +202,7 @@ export class Character {
     const box = new THREE.Box3().setFromObject(gltf.scene);
     const h = Math.max(box.max.y - box.min.y, 0.001);
     this.baseScale = CHAGY_HEIGHT / h;
+    this.modelScale = this.baseScale;
     this.model.scale.setScalar(this.baseScale);
     this.model.position.y = -box.min.y * this.baseScale;
     this.model.rotation.y = MODEL_YAW_OFFSET;
@@ -195,6 +212,9 @@ export class Character {
     // capture bind-pose joint data before any posing
     this.model.updateWorldMatrix(true, true);
     this.rig = new Rig(this.model);
+    this.handBone = this.model.getObjectByName('bone_9') ?? null;
+    this.headBone = this.model.getObjectByName('bone_4') ?? null;
+    this.handGrip = this.measureHandGrip();
     const p = (n: string): THREE.Vector3 | null => this.model.getObjectByName(n)?.getWorldPosition(new THREE.Vector3()) ?? null;
     const hip = p('bone_44');
     const knee = p('bone_45');
@@ -233,6 +253,35 @@ export class Character {
     this.rig.apply();
   }
 
+  /**
+   * Work out, from the bind pose, where a weapon's grip should sit in the hand bone's local
+   * space: a little out along the forearm direction and rotated so the weapon's +Z (its barrel)
+   * points the same way the forearm points, not however the bone's own axes happen to be laid
+   * out by the exporter.
+   */
+  private measureHandGrip(): { pos: THREE.Vector3; quat: THREE.Quaternion } {
+    const fallback = { pos: new THREE.Vector3(0.4, 1.15, 0.35), quat: new THREE.Quaternion() };
+    const hand = this.handBone;
+    const elbow = this.model.getObjectByName('bone_8');
+    if (!hand || !elbow) return fallback;
+    const handWorld = hand.getWorldPosition(new THREE.Vector3());
+    const elbowWorld = elbow.getWorldPosition(new THREE.Vector3());
+    const forearm = handWorld.clone().sub(elbowWorld);
+    if (forearm.lengthSq() < 1e-8) return fallback;
+    forearm.normalize();
+
+    // a quaternion that rotates world +Z onto the forearm direction, expressed in the hand
+    // bone's local space (so it survives whatever local axes the exporter gave bone_9)
+    const worldQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), forearm);
+    const handWorldQuat = hand.getWorldQuaternion(new THREE.Quaternion());
+    const localQuat = handWorldQuat.clone().invert().multiply(worldQuat);
+
+    // grip sits a short, measured distance out from the wrist along the forearm, in local space
+    const reach = Math.max(0.08, this.l2 * 0.22);
+    const pos = new THREE.Vector3(0, 0, reach);
+    return { pos, quat: localQuat };
+  }
+
   // ---- events from the game --------------------------------------------
 
   /** Hold a weapon: raise the aiming arm. */
@@ -248,6 +297,16 @@ export class Character {
   /** A weapon was materialized: flick the arm up. */
   draw(): void {
     this.drawT = 1;
+  }
+
+  /** Threw a free melee strike: a fast forward swing of the weapon arm. */
+  melee(): void {
+    this.meleeT = 1;
+  }
+
+  /** Parry window opened: both forearms snap up to brace, holding for the window's duration. */
+  parryStance(): void {
+    this.parryGuard = 1;
   }
 
   /** Took a hit: flinch. */
@@ -266,6 +325,7 @@ export class Character {
     this.legYaw = 0;
     this.flipped = false;
     this.recoil = this.hitT = this.drawT = this.crouch = this.deadBlend = this.dashBlend = 0;
+    this.meleeT = this.parryGuard = 0;
     this.dead = false;
   }
 
@@ -334,6 +394,8 @@ export class Character {
     this.recoil *= Math.exp(-13 * dt);
     this.hitT = Math.max(0, this.hitT - dt * 3.6);
     this.drawT = Math.max(0, this.drawT - dt * 3.2);
+    this.meleeT = Math.max(0, this.meleeT - dt * 4.6);
+    this.parryGuard = Math.max(0, this.parryGuard - dt * 3.2);
     const d = this.dashBlend;
     const crouch = this.crouch;
     const dead = this.deadBlend;
@@ -433,6 +495,15 @@ export class Character {
       el = lerp(el, 0.35, d);
       sh += 0.45 * hitF + 0.35 * dead;
       el += 0.3 * hitF + 0.2 * dead;
+      // melee swing: a fast arc of the lead arm, peaking mid-strike then relaxing
+      if (s === 1) {
+        const swing = Math.sin(this.meleeT * Math.PI);
+        sh -= 1.1 * swing;
+        el += 0.8 * swing;
+      }
+      // parry guard: both forearms snap up to brace, decaying back to normal pose
+      sh = lerp(sh, -0.5, this.parryGuard * 0.9);
+      el = lerp(el, 1.7, this.parryGuard * 0.9);
       rig.set(shName, sh, 0, -s * lower, true);
       rig.set(elName, -el);
     }

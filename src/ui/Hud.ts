@@ -11,6 +11,7 @@ export interface HudState {
   tier: number;
   hostiles: number;
   objective: string;
+  mission: string | null;
   prompt: string | null;
   driving: { speed: number; boost01: number } | null;
   radio: string | null;
@@ -54,6 +55,7 @@ export class Hud {
   private readonly enemyCount = $('enemy-count');
   private readonly clockLabel = $('clock-label');
   private readonly objective = $('objective');
+  private readonly mission = $('mission');
   private readonly prompt = $('prompt');
   private readonly speedo = $('speedo');
   private readonly speedoN = $('speedo-n');
@@ -119,6 +121,8 @@ export class Hud {
     this.set('en', this.enemyCount, `TIER ${s.tier} · ${s.hostiles} HOSTILE${s.hostiles === 1 ? '' : 'S'} NEAR`);
     this.set('clock', this.clockLabel, s.clock);
     this.set('obj', this.objective, s.objective);
+    this.mission.hidden = !s.mission;
+    if (s.mission) this.set('mission', this.mission, s.mission);
     this.prompt.hidden = !s.prompt;
     if (s.prompt) this.set('prompt', this.prompt, s.prompt);
     this.speedo.hidden = !s.driving;

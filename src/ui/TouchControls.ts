@@ -60,6 +60,8 @@ export class TouchControls {
     this.bindButton(this.actBtn, 'KeyE');
     this.bindButton($('t-scrub'), 'KeyR');
     this.bindButton(this.radioBtn, 'KeyQ');
+    this.bindButton($('t-melee'), 'KeyF');
+    this.bindButton($('t-parry'), 'KeyC');
 
     // The page must never scroll, zoom or select while playing.
     const stop = (e: Event): void => {

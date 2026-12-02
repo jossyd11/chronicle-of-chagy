@@ -13,6 +13,18 @@ export const ECHO_STRIKE_RADIUS = 1.9;
 export const ECHO_STRIKE_WINDOW = 0.3;
 export const BACKLASH_DAMAGE = 20;
 
+/** Free melee strike: no ammo, short arc, fast, always available. */
+export const MELEE_RANGE = 1.9;
+export const MELEE_HALF_ANGLE = 0.95;
+export const MELEE_DAMAGE = 18;
+export const MELEE_COOLDOWN = 0.5;
+export const MELEE_ANIM_TIME = 0.22;
+
+/** Parry: a short window that blocks a hit outright and counters it. */
+export const PARRY_WINDOW = 0.25;
+export const PARRY_COOLDOWN = 1.6;
+export const PARRY_DEBT_RELIEF = 6;
+
 export interface Circle {
   x: number;
   z: number;

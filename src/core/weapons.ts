@@ -1,6 +1,6 @@
 import type { TimeDebt } from './timeDebt';
 
-export type WeaponId = 'pistol' | 'scatter' | 'lance' | 'laser';
+export type WeaponId = 'pistol' | 'scatter' | 'lance' | 'laser' | 'hammer' | 'seeker';
 
 export interface WeaponDef {
   id: WeaponId;
@@ -47,9 +47,22 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     fireInterval: 0.07, damage: 5.5, pellets: 1, spread: 0, speed: 0, life: 0, pierce: 99,
     hitscan: true, range: 17, unlockAfterWave: 2, color: 0xff3b6b,
   },
+  // a close-range shockwave hammer: slow, huge knockback, hits everything in an arc. "Ammo" is
+  // really swing charges, each one a short-range shockwave rather than a projectile.
+  hammer: {
+    id: 'hammer', name: 'FRACTURE HAMMER', key: '5', debtCost: 16, echoDebt: 1.4, maxAmmo: 10,
+    fireInterval: 0.75, damage: 46, pellets: 1, spread: 1.15, speed: 0, life: 0, pierce: 99,
+    hitscan: true, range: 3.3, unlockAfterWave: 1, color: 0xff8c3b,
+  },
+  // a slow-launching bolt that leans toward the nearest enemy in flight. Low ammo, high value.
+  seeker: {
+    id: 'seeker', name: 'RIFT SEEKER', key: '6', debtCost: 20, echoDebt: 2, maxAmmo: 6,
+    fireInterval: 0.9, damage: 34, pellets: 1, spread: 0, speed: 20, life: 2.6, pierce: 1,
+    hitscan: false, range: 0, unlockAfterWave: 3, color: 0x7affc0,
+  },
 };
 
-export const WEAPON_ORDER: WeaponId[] = ['pistol', 'scatter', 'lance', 'laser'];
+export const WEAPON_ORDER: WeaponId[] = ['pistol', 'scatter', 'lance', 'laser', 'hammer', 'seeker'];
 
 export function isUnlocked(id: WeaponId, wavesCleared: number): boolean {
   return wavesCleared >= WEAPONS[id].unlockAfterWave;

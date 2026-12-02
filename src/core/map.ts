@@ -70,15 +70,18 @@ export function inWorld(x: number, z: number, margin = 0): boolean {
 }
 
 export interface Prop { x: number; z: number; s: number; rot: number }
+export type BlossomColor = 'pink' | 'yellow' | 'purple';
+export interface FlowerTree extends Prop { color: BlossomColor }
 export interface Building extends BoxDef { rot: number; tower: boolean }
 export interface Cache { x: number; z: number; rarity: 0 | 1 | 2 }
 export interface Camp { x: number; z: number; region: Region }
-export interface VehicleSpawn { x: number; z: number; heading: number }
+export interface VehicleSpawn { x: number; z: number; heading: number; kind: 'buggy' | 'hoverbike' }
 
 export interface Layout {
   pillars: Circle[];
   spires: { x: number; z: number }[];
   baobabs: Prop[];
+  flowerTrees: FlowerTree[];
   rocks: Prop[];
   buildings: Building[];
   lamps: { x: number; z: number }[];
@@ -100,7 +103,7 @@ function clearOf(x: number, z: number, avoid: Circle[], pad: number): boolean {
 export function generateLayout(seed = 2026): Layout {
   const rng = new Rng(seed);
   const out: Layout = {
-    pillars: [], spires: [], baobabs: [], rocks: [], buildings: [], lamps: [], pizzas: [], caches: [], camps: [],
+    pillars: [], spires: [], baobabs: [], flowerTrees: [], rocks: [], buildings: [], lamps: [], pizzas: [], caches: [], camps: [],
     vehicles: [], pedSpawns: [], circles: [],
   };
   const keepClear: Circle[] = [
@@ -156,6 +159,18 @@ export function generateLayout(seed = 2026): Layout {
     out.baobabs.push({ x: p.x, z: p.z, s, rot: rng.next() * 6.28 });
     out.circles.push({ x: p.x, z: p.z, r: 1.5 * s });
   }
+  // ---- flowering trees: green canopies in bloom, scattered through the open savanna
+  //      and clustered a little thicker at the campus fringe, where the labs still water them ----
+  const bloomRng = new Rng(seed + 991);
+  const colors: BlossomColor[] = ['pink', 'yellow', 'purple'];
+  guard = 0;
+  while (out.flowerTrees.length < 46 && guard++ < 3000) {
+    const p = pick();
+    if (!inOpen(p.x, p.z) || regionWeights(p.x, p.z).coast > 0.3 || !clearOf(p.x, p.z, solid(), 5)) continue;
+    const s = bloomRng.range(0.85, 1.4);
+    out.flowerTrees.push({ x: p.x, z: p.z, s, rot: bloomRng.next() * 6.28, color: bloomRng.pick(colors) });
+    out.circles.push({ x: p.x, z: p.z, r: 1.1 * s });
+  }
   guard = 0;
   while (out.rocks.length < 110 && guard++ < 3000) {
     const p = pick();
@@ -197,8 +212,12 @@ export function generateLayout(seed = 2026): Layout {
     if (!clearOf(p.x, p.z, solid(), 2.5)) continue;
     out.pizzas.push(p);
   }
-  const bays: [number, number][] = [[-8, 92], [8, 94], [60, 70], [-62, 56], [30, 20], [-34, -6]];
-  for (const [x, z] of bays) out.vehicles.push({ x, z, heading: rng.range(-0.6, 0.6) });
+  // a mix of four-pad buggies and lean hoverbikes, spread across the start bays
+  const bays: [number, number, 'buggy' | 'hoverbike'][] = [
+    [-8, 92, 'buggy'], [8, 94, 'hoverbike'], [60, 70, 'buggy'],
+    [-62, 56, 'hoverbike'], [30, 20, 'buggy'], [-34, -6, 'hoverbike'],
+  ];
+  for (const [x, z, kind] of bays) out.vehicles.push({ x, z, heading: rng.range(-0.6, 0.6), kind });
   for (let i = 0; i < 54; i++) {
     const city = i < 34;
     const x = city ? rng.range(CITY_BOX.x0 + 6, CITY_BOX.x1 - 6) : CAMPUS.x + rng.range(-22, 22);

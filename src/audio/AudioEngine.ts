@@ -263,6 +263,8 @@ export class AudioEngine {
       case 'scatter': this.noise(0.2, 1400 * detune, 0.8, 0.28 * v); this.tone(150 * detune, 50, 0.18, 'sawtooth', 0.14 * v); break;
       case 'lance': this.tone(300 * detune, 1600 * detune, 0.35, 'sawtooth', 0.11 * v); this.tone(90, 40, 0.4, 'sine', 0.3 * v); break;
       case 'laser': this.tone(1500 * detune, 1100 * detune, 0.07, 'sawtooth', 0.035 * v, 0.2); break;
+      case 'hammer': this.tone(90 * detune, 30, 0.4, 'sine', 0.3 * v, 0.1); this.noise(0.3, 260, 0.6, 0.22 * v, 'lowpass', 90); break;
+      case 'seeker': this.tone(240 * detune, 520 * detune, 0.3, 'sine', 0.12 * v, 0.3); this.noise(0.15, 2200 * detune, 0.9, 0.06 * v); break;
     }
   }
 
@@ -275,9 +277,12 @@ export class AudioEngine {
   spawn(): void { this.tone(120, 400, 0.4, 'sine', 0.05, 0.3); }
   telegraph(): void { this.tone(220, 330, 0.5, 'triangle', 0.07, 0.2); }
   slam(): void { this.tone(80, 28, 0.5, 'sine', 0.5, 0.3); this.noise(0.4, 300, 0.5, 0.3, 'lowpass', 60); }
+  melee(): void { this.noise(0.1, 2600, 1.3, 0.16, 'highpass', undefined, 0.05); this.tone(180, 70, 0.1, 'triangle', 0.14); }
+  parryReady(): void { this.tone(900, 1300, 0.08, 'sine', 0.08, 0.1); }
+  parryHit(): void { this.tone(1800, 300, 0.22, 'square', 0.16, 0.3); this.noise(0.12, 3400, 1.1, 0.14, 'highpass', undefined, 0.05); }
 
   materialize(id: WeaponId): void {
-    const base = { pistol: 520, scatter: 380, lance: 260, laser: 700 }[id];
+    const base = { pistol: 520, scatter: 380, lance: 260, laser: 700, hammer: 180, seeker: 440 }[id];
     this.tone(base, base * 3.2, 0.32, 'sine', 0.13, 0.7);
     this.tone(base * 1.5, base * 5, 0.28, 'triangle', 0.06, 0.5, 0.05);
     this.noise(0.3, 1200, 2, 0.08, 'bandpass', 5000);

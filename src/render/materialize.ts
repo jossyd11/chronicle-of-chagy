@@ -77,6 +77,18 @@ export function createWeaponMesh(id: WeaponId): THREE.Group {
       add(new THREE.BoxGeometry(0.34, 0.07, 0.1), 0, 0, 0.1);
       add(new THREE.BoxGeometry(0.1, 0.1, 0.1), 0, 0, 0.2);
       break;
+    case 'hammer':
+      add(new THREE.CylinderGeometry(0.045, 0.06, 0.7, 8), 0, 0, 0.35, Math.PI / 2);
+      add(new THREE.BoxGeometry(0.32, 0.26, 0.5), 0, 0, 0.95);
+      add(new THREE.TorusGeometry(0.17, 0.035, 6, 14), 0, 0, 0.95);
+      break;
+    case 'seeker':
+      add(new THREE.ConeGeometry(0.1, 0.4, 8), 0, 0, 0.5, Math.PI / 2);
+      add(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 10), 0, 0, 0.1, Math.PI / 2);
+      add(new THREE.TorusGeometry(0.14, 0.03, 6, 16), 0, 0, 0.32);
+      add(new THREE.TorusGeometry(0.1, 0.025, 6, 16), -0.06, 0.06, 0.05);
+      add(new THREE.TorusGeometry(0.1, 0.025, 6, 16), 0.06, -0.06, 0.05);
+      break;
   }
   g.userData.dissolve = [mat];
   return g;

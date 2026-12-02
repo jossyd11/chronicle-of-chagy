@@ -121,6 +121,47 @@ export class WorldProps {
     add(trunk, trunkMat, layout.baobabs.map((b) => ({ x: b.x, y: 0, z: b.z, rot: b.rot, sx: 1.4 * b.s, sy: 6 * b.s, sz: 1.4 * b.s })), { cast: true, receive: true });
     add(canopy, leafMat, layout.baobabs.map((b) => ({ x: b.x, y: 6.4 * b.s, z: b.z, rot: b.rot, sx: 4.6 * b.s, sy: 1.5 * b.s, sz: 4.6 * b.s })), { cast: true });
 
+    // ---- flowering trees: slim trunk, a rounded green canopy, and a scatter of blossom
+    //      puffs tucked into the foliage. Canopy and blossoms are white-base materials so
+    //      InstancedMesh per-instance colour (below) gives the true hue per tree. ----
+    const bloomTrunkMat = new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 1 });
+    const bloomCanopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true });
+    const blossomMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, flatShading: true });
+    const BLOSSOM_HUE: Record<string, THREE.Color> = {
+      pink: new THREE.Color(0xff8fc6),
+      yellow: new THREE.Color(0xffd84d),
+      purple: new THREE.Color(0xb27aff),
+    };
+    const CANOPY_GREEN = new THREE.Color(0x3f7d3a);
+    const bloomTrunk = new THREE.CylinderGeometry(0.28, 0.42, 1, 8);
+    bloomTrunk.translate(0, 0.5, 0);
+    const bloomCanopy = new THREE.IcosahedronGeometry(1, 1);
+    const blossomPuff = new THREE.IcosahedronGeometry(1, 0);
+    const trunkItems: Item[] = [];
+    const canopyItems: Item[] = [];
+    const blossomItems: Item[] = [];
+    // a few fixed offsets around the canopy, scaled with the tree, so blossoms read as
+    // clusters nestled in the foliage rather than a ring floating around it
+    const BLOSSOM_OFFSETS: [number, number, number][] = [
+      [0.95, 0.35, 0], [-0.8, 0.1, 0.55], [0.1, 0.5, -0.9], [-0.35, -0.2, 0.85], [0.6, -0.1, -0.7],
+    ];
+    for (const t of layout.flowerTrees) {
+      const trunkH = 3.4 * t.s;
+      const canopyY = trunkH + 1.1 * t.s;
+      trunkItems.push({ x: t.x, y: 0, z: t.z, rot: t.rot, sx: 1 * t.s, sy: trunkH, sz: 1 * t.s });
+      canopyItems.push({ x: t.x, y: canopyY, z: t.z, rot: t.rot, sx: 1.9 * t.s, sy: 1.6 * t.s, sz: 1.9 * t.s, color: CANOPY_GREEN });
+      const hue = BLOSSOM_HUE[t.color];
+      for (const [ox, oy, oz] of BLOSSOM_OFFSETS) {
+        blossomItems.push({
+          x: t.x + ox * 1.7 * t.s, y: canopyY + oy * 1.4 * t.s, z: t.z + oz * 1.7 * t.s,
+          rot: t.rot, sx: 0.42 * t.s, sy: 0.42 * t.s, sz: 0.42 * t.s, color: hue,
+        });
+      }
+    }
+    add(bloomTrunk, bloomTrunkMat, trunkItems, { cast: true, receive: true });
+    add(bloomCanopy, bloomCanopyMat, canopyItems, { cast: true });
+    add(blossomPuff, blossomMat, blossomItems, { cast: false });
+
     // ---- rocks ----
     const rock = new THREE.DodecahedronGeometry(1, 0);
     add(rock, stone, layout.rocks.map((r) => ({ x: r.x, y: 0.25 * r.s, z: r.z, rot: r.rot, sx: r.s, sy: r.s * 0.62, sz: r.s * 0.85 })), { cast: true, receive: true });
