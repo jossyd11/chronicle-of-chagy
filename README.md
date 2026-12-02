@@ -97,7 +97,7 @@ See [`docs/ASSETS.md`](docs/ASSETS.md).
 ## License
 MIT, see [LICENSE](LICENSE).
 
-## Environment (golden-hour Limp City)
+## Environment (golden-hour Yawa Zone)
 
 - Low molten sun, light shafts and a glass skyline with fake refraction, all procedural (no new assets).
 - Living grass that parts around CHAGY and burns under the visor laser.

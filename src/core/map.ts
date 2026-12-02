@@ -4,14 +4,16 @@ import { clamp } from './math';
 /** The world is a square, 2 * WORLD_HALF metres on a side. */
 export const WORLD_HALF = 130;
 
-export type Region = 'campus' | 'savanna' | 'city' | 'coast' | 'dome';
+export type Region = 'campus' | 'savanna' | 'city' | 'coast' | 'dome' | 'desert' | 'industrial';
 
 export const REGION_NAMES: Record<Region, string> = {
   campus: 'BIOCHEMICAL CAMPUS',
   savanna: 'THE GOLDEN SAVANNA',
-  city: 'LIMP CITY',
+  city: 'YAWA ZONE',
   coast: 'THE FRACTURED COAST',
   dome: 'MEND DOME DISTRICT',
+  desert: 'THE ASHEN DUNES',
+  industrial: 'THE RUSTWORKS',
 };
 
 export interface Circle { x: number; z: number; r: number }
@@ -25,13 +27,26 @@ export const CITY_BOX = { x0: -78, x1: 78, z0: -126, z1: -58 };
 export const COAST_X = 96;
 /** MARU's lair: a red beam on the coast. */
 export const LAIR = { x: 112, z: -62, r: 14 };
+/** The ashen dunes: a sea of sand in the far southwest, away from the city and campus. */
+export const DESERT = { x: -96, z: 96, r: 46 };
+/** The Rustworks: an abandoned refinery district in the northwest. */
+export const INDUSTRIAL_BOX = { x0: -126, x1: -62, z0: -126, z1: -70 };
+/**
+ * The Mesa: a raised plateau between the dunes and the Rustworks, ringed by sheer cliff walls
+ * (solid boxes, same collider as a building) with one open ramp on its southern face. A waterfall
+ * pours off its northern edge into a pool below. Elevation here is set dressing, not a true
+ * heightfield: everything on top of the mesa still simulates on the flat y=0 plane: the plateau
+ * reads as "up" visually (the ground mesh and props sit higher) while collision stays 2D.
+ */
+export const MESA = { x: -92, z: -4, hw: 22, hd: 20, h: 6.5 };
+export const WATERFALL = { x: MESA.x - 4, z: MESA.z - MESA.hd, h: MESA.h };
 
 const sstep = (a: number, b: number, v: number): number => {
   const t = clamp((v - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 };
 
-export interface RegionWeights { campus: number; city: number; coast: number; dome: number }
+export interface RegionWeights { campus: number; city: number; coast: number; dome: number; desert: number; industrial: number }
 
 /** Smooth 0..1 weight of every region at a point. The GLSL in the ground shader mirrors this. */
 export function regionWeights(x: number, z: number): RegionWeights {
@@ -39,11 +54,17 @@ export function regionWeights(x: number, z: number): RegionWeights {
   const cz = (CITY_BOX.z0 + CITY_BOX.z1) / 2;
   const qx = Math.abs(x - cx) - (CITY_BOX.x1 - CITY_BOX.x0) / 2;
   const qz = Math.abs(z - cz) - (CITY_BOX.z1 - CITY_BOX.z0) / 2;
+  const icx = (INDUSTRIAL_BOX.x0 + INDUSTRIAL_BOX.x1) / 2;
+  const icz = (INDUSTRIAL_BOX.z0 + INDUSTRIAL_BOX.z1) / 2;
+  const iqx = Math.abs(x - icx) - (INDUSTRIAL_BOX.x1 - INDUSTRIAL_BOX.x0) / 2;
+  const iqz = Math.abs(z - icz) - (INDUSTRIAL_BOX.z1 - INDUSTRIAL_BOX.z0) / 2;
   return {
     city: 1 - sstep(-2, 6, Math.max(qx, qz)),
     campus: 1 - sstep(CAMPUS.r - 3, CAMPUS.r + 5, Math.hypot(x - CAMPUS.x, z - CAMPUS.z)),
     coast: sstep(COAST_X - 4, COAST_X + 4, x),
     dome: 1 - sstep(DOME.r + 2, DOME.r + 12, Math.hypot(x - DOME.x, z - DOME.z)),
+    desert: 1 - sstep(DESERT.r - 6, DESERT.r + 14, Math.hypot(x - DESERT.x, z - DESERT.z)),
+    industrial: 1 - sstep(-2, 8, Math.max(iqx, iqz)),
   };
 }
 
@@ -53,7 +74,14 @@ export function regionAt(x: number, z: number): Region {
   if (w.campus > 0.5) return 'campus';
   if (w.city > 0.5) return 'city';
   if (w.coast > 0.5) return 'coast';
+  if (w.industrial > 0.5) return 'industrial';
+  if (w.desert > 0.5) return 'desert';
   return 'savanna';
+}
+
+/** Is this point on top of the Mesa plateau? Used for prop placement and the raised ground visual. */
+export function onMesa(x: number, z: number): boolean {
+  return Math.abs(x - MESA.x) < MESA.hw && Math.abs(z - MESA.z) < MESA.hd;
 }
 
 /** A dry riverbed that meanders across the savanna. */
@@ -76,6 +104,12 @@ export interface Building extends BoxDef { rot: number; tower: boolean }
 export interface Cache { x: number; z: number; rarity: 0 | 1 | 2 }
 export interface Camp { x: number; z: number; region: Region }
 export interface VehicleSpawn { x: number; z: number; heading: number; kind: 'buggy' | 'hoverbike' }
+/** A dune ridge in the desert: a long, low, wind-carved mound. */
+export interface Dune extends Prop { len: number }
+/** A refinery pipe run or storage tank in the Rustworks. */
+export interface IndustrialProp extends Prop { kind: 'tank' | 'pipe' | 'girder' }
+/** One sheer wall segment of the Mesa's cliff ring, with a gap left open for the ramp. */
+export interface CliffWall extends BoxDef { rot: number }
 
 export interface Layout {
   pillars: Circle[];
@@ -90,6 +124,9 @@ export interface Layout {
   camps: Camp[];
   vehicles: VehicleSpawn[];
   pedSpawns: { x: number; z: number }[];
+  dunes: Dune[];
+  industrialProps: IndustrialProp[];
+  cliffs: CliffWall[];
   /** Pillars, trunks, rocks: round blockers. Buildings are boxes. */
   circles: Circle[];
 }
@@ -104,7 +141,7 @@ export function generateLayout(seed = 2026): Layout {
   const rng = new Rng(seed);
   const out: Layout = {
     pillars: [], spires: [], baobabs: [], flowerTrees: [], rocks: [], buildings: [], lamps: [], pizzas: [], caches: [], camps: [],
-    vehicles: [], pedSpawns: [], circles: [],
+    vehicles: [], pedSpawns: [], circles: [], dunes: [], industrialProps: [], cliffs: [],
   };
   const keepClear: Circle[] = [
     { x: START.x, z: START.z, r: 9 },
@@ -141,7 +178,7 @@ export function generateLayout(seed = 2026): Layout {
   const solid = (): Circle[] => [...keepClear, ...out.circles];
   const inOpen = (x: number, z: number): boolean => {
     const w = regionWeights(x, z);
-    return w.city < 0.2 && w.campus < 0.2 && w.dome < 0.2 && !inRiver(x, z);
+    return w.city < 0.2 && w.campus < 0.2 && w.dome < 0.2 && w.desert < 0.2 && w.industrial < 0.2 && !inRiver(x, z) && !onMesa(x, z);
   };
   let guard = 0;
   while (out.pillars.length < 44 && guard++ < 2000) {
@@ -171,10 +208,54 @@ export function generateLayout(seed = 2026): Layout {
     out.flowerTrees.push({ x: p.x, z: p.z, s, rot: bloomRng.next() * 6.28, color: bloomRng.pick(colors) });
     out.circles.push({ x: p.x, z: p.z, r: 1.1 * s });
   }
+  // ---- the Mesa: a sheer cliff ring (solid boxes, same collider as a building) around the
+  //      plateau between the dunes and the Rustworks, with one gap left open on the south face
+  //      for a ramp up. The waterfall pours off the opposite (north) face. ----
+  {
+    const t = 2.2; // wall thickness
+    const gapHalf = 6; // ramp opening, centred on the south wall
+    // north wall is solid (the waterfall falls over it); south wall has the ramp gap either side
+    out.cliffs.push({ x: MESA.x, z: MESA.z - MESA.hd, hw: MESA.hw, hd: t, h: MESA.h, rot: 0 });
+    out.cliffs.push({ x: MESA.x - (MESA.hw + gapHalf) / 2, z: MESA.z + MESA.hd, hw: (MESA.hw - gapHalf) / 2, hd: t, h: MESA.h, rot: 0 });
+    out.cliffs.push({ x: MESA.x + (MESA.hw + gapHalf) / 2, z: MESA.z + MESA.hd, hw: (MESA.hw - gapHalf) / 2, hd: t, h: MESA.h, rot: 0 });
+    out.cliffs.push({ x: MESA.x - MESA.hw, z: MESA.z, hw: t, hd: MESA.hd, h: MESA.h, rot: 0 });
+    out.cliffs.push({ x: MESA.x + MESA.hw, z: MESA.z, hw: t, hd: MESA.hd, h: MESA.h, rot: 0 });
+    for (const c of out.cliffs) out.buildings.push({ ...c, tower: false });
+  }
+
+  // ---- desert dunes: long low ridges, mostly perpendicular to the prevailing wind ----
+  const duneRng = new Rng(seed + 2210);
+  guard = 0;
+  while (out.dunes.length < 30 && guard++ < 2000) {
+    const a = duneRng.next() * Math.PI * 2;
+    const r = Math.sqrt(duneRng.next()) * (DESERT.r + 10);
+    const x = DESERT.x + Math.cos(a) * r;
+    const z = DESERT.z + Math.sin(a) * r;
+    if (!inWorld(x, z, 6) || !clearOf(x, z, solid(), 3)) continue;
+    const s = duneRng.range(0.7, 1.6);
+    out.dunes.push({ x, z, s, rot: duneRng.next() * 6.28, len: duneRng.range(5, 11) });
+  }
+
+  // ---- the Rustworks: storage tanks, pipe runs and bare girders among the rubble ----
+  const indRng = new Rng(seed + 3310);
+  guard = 0;
+  while (out.industrialProps.length < 44 && guard++ < 2000) {
+    const x = indRng.range(INDUSTRIAL_BOX.x0 + 6, INDUSTRIAL_BOX.x1 - 6);
+    const z = indRng.range(INDUSTRIAL_BOX.z0 + 6, INDUSTRIAL_BOX.z1 - 6);
+    if (!clearOf(x, z, solid(), 3) || onMesa(x, z)) continue;
+    const r = indRng.next();
+    const kind: IndustrialProp['kind'] = r < 0.35 ? 'tank' : r < 0.7 ? 'pipe' : 'girder';
+    const s = indRng.range(0.8, 1.5);
+    const c = { x, z, s, rot: indRng.next() * 6.28, kind };
+    out.industrialProps.push(c);
+    if (kind === 'tank') out.circles.push({ x, z, r: 1.6 * s });
+  }
+
   guard = 0;
   while (out.rocks.length < 110 && guard++ < 3000) {
     const p = pick();
-    if (regionWeights(p.x, p.z).city > 0.2 || regionWeights(p.x, p.z).campus > 0.2 || !clearOf(p.x, p.z, solid(), 1.5)) continue;
+    const rw = regionWeights(p.x, p.z);
+    if (rw.city > 0.2 || rw.campus > 0.2 || rw.desert > 0.2 || rw.industrial > 0.2 || onMesa(p.x, p.z) || !clearOf(p.x, p.z, solid(), 1.5)) continue;
     const s = rng.range(0.6, 2.1);
     out.rocks.push({ x: p.x, z: p.z, s, rot: rng.next() * 6.28 });
     if (s > 1.1) out.circles.push({ x: p.x, z: p.z, r: 0.85 * s });
@@ -183,7 +264,7 @@ export function generateLayout(seed = 2026): Layout {
   while (out.spires.length < 26 && guard++ < 3000) {
     const p = pick();
     const w = regionWeights(p.x, p.z);
-    if (w.dome > 0.2 || inRiver(p.x, p.z) || !clearOf(p.x, p.z, solid(), 3)) continue;
+    if (w.dome > 0.2 || w.desert > 0.2 || w.industrial > 0.2 || onMesa(p.x, p.z) || inRiver(p.x, p.z) || !clearOf(p.x, p.z, solid(), 3)) continue;
     // spires gather toward the city and coast, where time is thinner
     if (w.city < 0.2 && w.coast < 0.2 && w.campus < 0.2 && rng.chance(0.55)) continue;
     out.spires.push({ x: p.x, z: p.z });

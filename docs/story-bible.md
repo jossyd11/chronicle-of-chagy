@@ -1,8 +1,8 @@
-# LIMP CITY: The Chronicle of CHAGY
+# YAWA ZONE: The Chronicle of CHAGY
 Story bible · Draft 1
 
 ## Logline
-A self-proclaimed mad scientist reaches for the one invention that should never exist: a time machine. The universe sends something to collect. Wounded and hunted by the villain MARU, CHAGY flees into Limp City, a place built on borrowed time, with one goal: heal, survive, and live long enough to face what he broke.
+A self-proclaimed mad scientist reaches for the one invention that should never exist: a time machine. The universe sends something to collect. Wounded and hunted by the villain MARU, CHAGY flees into the Yawa Zone, a place built on borrowed time, with one goal: heal, survive, and live long enough to face what he broke.
 
 ## Core Theme
 Time is not a tool. It is a debt. Every shortcut CHAGY takes leaves a consequence he never calculated. Genius without humility starts the disaster, and recovery is how he learns. The whole saga is built on one idea: you can't tamper with time without time tampering back.
@@ -31,9 +31,9 @@ He escapes with one thing: his visor, the lens from his earliest prototype, stil
 ## Chapter 4: The Run
 Night across the savanna. MARU's hunters track him by the same signal he created. Every limping step costs him strength, and every rest costs him distance. Ships streak across the sky, and he can no longer tell whether they are rescue or pursuit.
 
-On the horizon, a beacon: glass towers glowing teal against the dark. He has heard of the place only as a rumor. Limp City.
+On the horizon, a beacon: glass towers glowing teal against the dark. He has heard of the place only as a rumor. The Yawa Zone.
 
-## Chapter 5: Limp City
+## Chapter 5: The Yawa Zone
 A city of survivors, built from scrap, scaffolding and second chances. Everyone here carries a fracture, a wound left by time itself. Ancient stone ruins stand beside crystalline towers because, in this place, eras bleed into each other. The land remembers. The future is being built on top of it.
 
 At the heart of the city is the Mend Dome, an unfinished geodesic sanctuary still wrapped in scaffolding, where the broken are healed.
@@ -62,7 +62,7 @@ He once tried to rewrite time. Now he has to outrun it.
 - MARU didn't come for the machine. MARU came for him.
 
 ## Campaign Plan
-Each chapter is one post or panel, released in order with the key art as the header. Chapters 1 to 3 build the mystery, chapters 4 and 5 build the world, and chapter 6 closes on the dilemma and the call to enter Limp City.
+Each chapter is one post or panel, released in order with the key art as the header. Chapters 1 to 3 build the mystery, chapters 4 and 5 build the world, and chapter 6 closes on the dilemma and the call to enter the Yawa Zone.
 
 ## Where the Game Fits
 The playable game can pick up after the Mend: CHAGY at full strength, materializing weapons from thin air, with visor lasers as an upgrade grown from his surviving prototype lens. If MARU's hunters are machines, they become the bridge into the robot apocalypse, so the marketing saga and the game tell one continuous story.

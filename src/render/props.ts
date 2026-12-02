@@ -167,9 +167,39 @@ export class WorldProps {
     add(rock, stone, layout.rocks.map((r) => ({ x: r.x, y: 0.25 * r.s, z: r.z, rot: r.rot, sx: r.s, sy: r.s * 0.62, sz: r.s * 0.85 })), { cast: true, receive: true });
 
     // ---- glass buildings ----
+    // the Mesa's cliff walls are also pushed into layout.buildings (for the same box collider),
+    // so skip them here and give them a rock face instead, below.
+    const cliffKeys = new Set(layout.cliffs.map((c) => `${c.x.toFixed(2)},${c.z.toFixed(2)}`));
     const box = new THREE.BoxGeometry(1, 1, 1);
     box.translate(0, 0.5, 0);
-    add(box, makeGlassMaterial({ windows: true, transparent: false }), layout.buildings.map((b) => ({ x: b.x, y: 0, z: b.z, rot: b.rot, sx: b.hw * 2, sy: b.h, sz: b.hd * 2 })));
+    const glassBuildings = layout.buildings.filter((b) => !cliffKeys.has(`${b.x.toFixed(2)},${b.z.toFixed(2)}`));
+    add(box, makeGlassMaterial({ windows: true, transparent: false }), glassBuildings.map((b) => ({ x: b.x, y: 0, z: b.z, rot: b.rot, sx: b.hw * 2, sy: b.h, sz: b.hd * 2 })));
+
+    // ---- the Mesa's cliff ring: sheer sandstone walls, striated and sun-baked ----
+    // pale sandstone, lit well above the dark savanna dirt so a sheer wall reads as a wall
+    // even from near-top-down, with a warm sunset-coloured emissive rim to sell "cliff face"
+    const cliffMat = new THREE.MeshStandardMaterial({ color: 0xcaa876, emissive: 0x6b4420, emissiveIntensity: 0.35, roughness: 0.92, flatShading: true });
+    add(box, cliffMat, layout.cliffs.map((c) => ({ x: c.x, y: 0, z: c.z, rot: c.rot, sx: c.hw * 2, sy: c.h, sz: c.hd * 2 })), { cast: true, receive: true });
+
+    // ---- desert dunes: long low ridges, a lighter sand-coloured mound sunk slightly into
+    //      the ground so it reads as a rise rather than a floating rock ----
+    const duneMat = new THREE.MeshStandardMaterial({ color: 0xcf9f5e, emissive: 0x4a3012, emissiveIntensity: 0.25, roughness: 1, flatShading: true });
+    const dune = new THREE.SphereGeometry(1, 10, 6);
+    add(dune, duneMat, layout.dunes.map((d) => ({ x: d.x, y: -0.4 * d.s, z: d.z, rot: d.rot, sx: d.len * d.s, sy: 1.1 * d.s, sz: 3.2 * d.s })), { cast: true, receive: true });
+
+    // ---- the Rustworks: storage tanks, pipe runs and bare girders ----
+    const rustMat = new THREE.MeshStandardMaterial({ color: 0x8a5a32, emissive: 0x5a2c10, emissiveIntensity: 0.3, roughness: 0.8, metalness: 0.5, flatShading: true });
+    const girderMat = new THREE.MeshStandardMaterial({ color: 0x4a443a, emissive: 0x19e3c9, emissiveIntensity: 0.05, roughness: 0.7, metalness: 0.6, flatShading: true });
+    const tankGeo = new THREE.CylinderGeometry(1, 1, 1, 14);
+    const pipeGeo = new THREE.CylinderGeometry(1, 1, 1, 8);
+    const girderGeo = new THREE.BoxGeometry(1, 1, 1);
+    girderGeo.translate(0, 0.5, 0);
+    const tanks = layout.industrialProps.filter((p) => p.kind === 'tank');
+    const pipes = layout.industrialProps.filter((p) => p.kind === 'pipe');
+    const girders = layout.industrialProps.filter((p) => p.kind === 'girder');
+    add(tankGeo, rustMat, tanks.map((t) => ({ x: t.x, y: 2.8 * t.s, z: t.z, rot: t.rot, sx: 1.8 * t.s, sy: 5.6 * t.s, sz: 1.8 * t.s })), { cast: true, receive: true });
+    add(pipeGeo, girderMat, pipes.map((t) => ({ x: t.x, y: 1.1 * t.s, z: t.z, rot: Math.PI / 2, sx: 0.5 * t.s, sy: 5.5 * t.s, sz: 0.5 * t.s })), { cast: true });
+    add(girderGeo, girderMat, girders.map((t) => ({ x: t.x, y: 0, z: t.z, rot: t.rot, sx: 0.4 * t.s, sy: 3 + 2 * t.s, sz: 0.4 * t.s })), { cast: true, receive: true });
 
     // ---- neon signs on building faces (blaze at night) ----
     this.signMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });

@@ -7,7 +7,7 @@ export interface Circle2 {
 }
 
 /**
- * How unstable Limp City is, 0..1. It rises with Time Debt, with every time power used, and
+ * How unstable the Yawa Zone is, 0..1. It rises with Time Debt, with every time power used, and
  * with every use of the Mend Dome. CHAGY stays at full strength while the world pays the price.
  */
 export function instability(debt01: number, powersUsed: number, domeUses: number): number {

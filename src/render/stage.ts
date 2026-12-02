@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import { gradeFor, type Grade, type RGB } from '../core/grade';
-import { DOME, LAIR, WORLD_HALF, type Layout } from '../core/map';
+import { DOME, LAIR, MESA, WATERFALL, WORLD_HALF, type Layout } from '../core/map';
 import { Grass, type Pusher } from './grass';
 import { glassShared, GlassSpire } from './glass';
 import { WorldProps } from './props';
@@ -94,6 +94,8 @@ export class Stage {
   private readonly shafts: THREE.Mesh[] = [];
   private readonly signal: THREE.Mesh;
   private readonly signalGlow: THREE.Mesh;
+  private readonly waterfallMat: THREE.ShaderMaterial;
+  private readonly waterfallMist: THREE.Points;
   private readonly edgeMat: THREE.MeshBasicMaterial;
   private readonly shadowCatch: THREE.Mesh;
   private readonly beamMats: THREE.MeshBasicMaterial[] = [];
@@ -243,6 +245,34 @@ export class Stage {
           city += uWet * 0.05 * uSky;
           col = mix(col, city, rw.y);
 
+          // the Ashen Dunes and the Rustworks
+          vec2 rw2 = regionW2(p);
+          // desert: pale wind-rippled sand, long low ridges running across the prevailing wind
+          float ripple = vnoise(p * vec2(0.06, 0.22)) * 0.5 + vnoise(p * vec2(0.5, 1.8)) * 0.18;
+          vec3 sand = mix(vec3(0.58, 0.44, 0.26), vec3(0.74, 0.58, 0.34), ripple + 0.5 * n);
+          sand *= 0.8 + 0.3 * vnoise(p * 0.05);
+          col = mix(col, sand, rw2.x);
+
+          // the Rustworks: dark rusted decking, rivet grid, oxide streaks
+          vec2 pgi = p / 2.6;
+          vec2 gli = abs(fract(pgi - 0.5) - 0.5) / fwidth(pgi);
+          float grate = 1.0 - min(min(gli.x, gli.y), 1.0);
+          vec3 rust = vec3(0.16, 0.1, 0.07) * (0.7 + 0.4 * vnoise(p * 1.4));
+          float oxide = smoothstep(0.55, 0.85, vnoise(p * 0.2 + 11.0));
+          rust = mix(rust, vec3(0.42, 0.22, 0.08), oxide * 0.6);
+          rust += vec3(0.05, 0.03, 0.01) * grate;
+          col = mix(col, rust, rw2.y);
+
+          // the Mesa: a raised plateau between the dunes and the Rustworks. There is no true
+          // heightfield, so "raised" is sold with shading: a brighter sunlit cap, a dark cliff
+          // skirt that reads as shadow under an overhang, and a warm rim light at the cliff edge
+          float mesaIn = step(abs(p.x - ${MESA.x.toFixed(2)}), ${MESA.hw.toFixed(2)}) * step(abs(p.y - ${MESA.z.toFixed(2)}), ${MESA.hd.toFixed(2)});
+          col = mix(col, col * 1.22 + vec3(0.05, 0.04, 0.02), mesaIn);
+          float mesaEdge = 1.0 - smoothstep(0.0, 2.6, min(${MESA.hw.toFixed(2)} - abs(p.x - ${MESA.x.toFixed(2)}), ${MESA.hd.toFixed(2)} - abs(p.y - ${MESA.z.toFixed(2)})));
+          col += vec3(0.9, 0.5, 0.15) * mesaEdge * mesaIn * 0.35;
+          float mesaSkirt = 1.0 - smoothstep(0.0, 5.0, min(abs(p.x - ${MESA.x.toFixed(2)}) - ${MESA.hw.toFixed(2)}, abs(p.y - ${MESA.z.toFixed(2)}) - ${MESA.hd.toFixed(2)}));
+          col = mix(col, col * 0.4, clamp(mesaSkirt, 0.0, 1.0) * (1.0 - mesaIn));
+
           // Mend Dome district: golden circuitry rings
           float dd = length(p - vec2(${DOME.x.toFixed(2)}, ${DOME.z.toFixed(2)}));
           float dring = 1.0 - smoothstep(0.0, 0.14, abs(fract(dd / 4.0 + 0.5) - 0.5) * 4.0);
@@ -386,6 +416,51 @@ export class Stage {
     );
     this.signalGlow.position.set(LAIR.x, 3, LAIR.z);
     this.group.add(this.signal, this.signalGlow);
+
+    // ---- the Mesa's waterfall: a sheet of falling water off the north cliff into a pool ----
+    this.waterfallMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+      uniforms: { uTime: { value: 0 }, uCol: { value: new THREE.Color(0x6fd7ff) } },
+      vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: /* glsl */ `
+        varying vec2 vUv; uniform float uTime; uniform vec3 uCol;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+        void main(){
+          vec2 uv = vUv;
+          float flow = fract(uv.y * 3.0 - uTime * 1.6);
+          float streak = hash(vec2(floor(uv.x * 40.0), floor(flow * 18.0)));
+          float body = 0.55 + 0.35 * step(0.6, streak) + 0.15 * sin(uv.y * 40.0 - uTime * 6.0);
+          float edge = smoothstep(0.0, 0.08, uv.x) * smoothstep(1.0, 0.92, uv.x);
+          float foam = smoothstep(0.0, 0.1, uv.y) * 0.6;
+          vec3 col = uCol * body + vec3(1.0) * foam;
+          gl_FragColor = vec4(col, (0.55 + 0.3 * body) * edge);
+        }
+      `,
+    });
+    const fallH = WATERFALL.h + 1;
+    const fall = new THREE.Mesh(new THREE.PlaneGeometry(8, fallH), this.waterfallMat);
+    fall.position.set(WATERFALL.x, fallH / 2, WATERFALL.z);
+    this.group.add(fall);
+    // pool at the base, a calm ring of the same water colour
+    const pool = new THREE.Mesh(
+      new THREE.CircleGeometry(7, 24).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x3f8aa8, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
+    );
+    pool.position.set(WATERFALL.x, 0.05, WATERFALL.z - 3);
+    this.group.add(pool);
+    // mist drifting up off the base of the fall
+    const mn = 60;
+    const mp2 = new Float32Array(mn * 3);
+    const mrA = new Rng(913);
+    for (let i = 0; i < mn; i++) {
+      mp2[i * 3] = WATERFALL.x + (mrA.next() - 0.5) * 7;
+      mp2[i * 3 + 1] = mrA.next() * 3;
+      mp2[i * 3 + 2] = WATERFALL.z + (mrA.next() - 0.5) * 5;
+    }
+    const mg2 = new THREE.BufferGeometry();
+    mg2.setAttribute('position', new THREE.BufferAttribute(mp2, 3));
+    this.waterfallMist = new THREE.Points(mg2, new THREE.PointsMaterial({ color: 0xcdf3ff, size: 0.5, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.group.add(this.waterfallMist);
 
     // landmarks you can steer by from anywhere: a gold beam over the Dome, a white one over the tallest tower
     for (const [x, z, c] of [[DOME.x, DOME.z, 0xffc15a], [0, -92, 0xbfefff]] as const) {
@@ -551,5 +626,15 @@ export class Stage {
     this.dust.position.y = Math.sin(time * 0.3) * 0.3;
     this.dust.position.x = this.px;
     this.dust.position.z = this.pz;
+
+    // the Mesa's waterfall: flowing streaks and drifting mist
+    this.waterfallMat.uniforms.uTime.value = time;
+    const mp = this.waterfallMist.geometry.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < mp.count; i++) {
+      let y = mp.getY(i) + dt * 0.4;
+      if (y > 3) y -= 3;
+      mp.setY(i, y);
+    }
+    mp.needsUpdate = true;
   }
 }

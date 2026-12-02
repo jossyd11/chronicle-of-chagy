@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
+import { MESA } from '../core/map';
 import { REGION_GLSL } from './regionGlsl';
 
 /** Side of the square patch of grass that follows the player. */
@@ -95,7 +96,11 @@ export class Grass {
           vec2 rel = mod(aPos - uCenter + uTile * 0.5, uTile) - uTile * 0.5;
           vec2 wpos = uCenter + rel;
           vec4 rw = regionW(wpos);
+          vec2 rw2 = regionW2(wpos);
           float density = (1.0 - max(max(rw.x, rw.y), rw.w)) * (1.0 - smoothstep(4.5, 3.0, riverD(wpos)) * 0.88) * (1.0 - rw.z * 0.8);
+          density *= (1.0 - rw2.x) * (1.0 - rw2.y);
+          float onMesa = step(abs(wpos.x - ${MESA.x.toFixed(2)}), ${MESA.hw.toFixed(2)}) * step(abs(wpos.y - ${MESA.z.toFixed(2)}), ${MESA.hd.toFixed(2)});
+          density *= (1.0 - onMesa);
           density *= 0.5 + 0.7 * vn(wpos * 0.07);
           density *= step(max(abs(wpos.x), abs(wpos.y)), WORLD_HALF_F - 0.5);
           float edge = smoothstep(uTile * 0.5 - 7.0, uTile * 0.5 - 1.0, max(abs(rel.x), abs(rel.y)));

@@ -6,7 +6,7 @@ The Kiroween rules require disclosure of anything not built during the submissio
 | Item | What it is | How it is used |
 |---|---|---|
 | CHAGY 3D model | Generated in Meshy AI | Player character and Echo Shadow |
-| Story bible "LIMP CITY: The Chronicle of CHAGY" (Draft 1) | Written lore, 6 chapters | Lore steering doc, UI text |
+| Story bible "YAWA ZONE: The Chronicle of CHAGY" (Draft 1) | Written lore, 6 chapters | Lore steering doc, UI text |
 | Xand3dmachine (fork of Sandflow-ai/sand3d) | 3D effect code | Weapon materialization VFX (if integrated). **Check its licence is compatible before including.** |
 | CHAGY character and brand | Mascot of @chasingjiggy | Protagonist |
 

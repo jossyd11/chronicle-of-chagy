@@ -443,7 +443,7 @@ export class Game {
   setReady(): void {
     const b = $('btn-start') as HTMLButtonElement;
     b.disabled = false;
-    b.textContent = 'ENTER LIMP CITY';
+    b.textContent = 'ENTER YAWA ZONE';
     $('title-best').textContent = this.best > 0 ? `BEST SCORE ${this.best.toLocaleString()}` : '';
   }
 
@@ -1907,6 +1907,8 @@ export class Game {
     g = mixGrade(g, GRADES[3], w.city * 0.3);
     g = mixGrade(g, GRADES[2], w.coast * 0.45);
     g = mixGrade(g, GRADES[4], w.dome * 0.22);
+    g = mixGrade(g, GRADES[1], w.desert * 0.4);
+    g = mixGrade(g, GRADES[5], w.industrial * 0.22);
     return g;
   }
 
@@ -1928,7 +1930,7 @@ export class Game {
     }
     this.weather.update(dt, this.dayClock, regionWeights(p.x, p.z));
     if (this.debugWeather) { this.weather.rain = this.debugWeather.rain; this.weather.dust = this.debugWeather.dust; this.weather.wet = this.debugWeather.wet; }
-    this.audio.openness = region === 'savanna' || region === 'coast' ? 1 : region === 'city' ? 0.15 : 0.5;
+    this.audio.openness = region === 'savanna' || region === 'coast' || region === 'desert' ? 1 : region === 'city' || region === 'industrial' ? 0.15 : 0.5;
     this.scrubCd = Math.max(0, this.scrubCd - dt);
     this.scrubT = Math.max(0, this.scrubT - dt);
 

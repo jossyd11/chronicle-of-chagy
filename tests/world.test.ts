@@ -133,8 +133,8 @@ describe('P18 weather', () => {
     const city = new Weather();
     const sav = new Weather();
     for (let i = 0; i < 600; i++) {
-      city.update(0.1, 210 * 0.75, { campus: 0, city: 1, coast: 0, dome: 0 });
-      sav.update(0.1, 210 * 0.75, { campus: 0, city: 0, coast: 0, dome: 0 });
+      city.update(0.1, 210 * 0.75, { campus: 0, city: 1, coast: 0, dome: 0, desert: 0, industrial: 0 });
+      sav.update(0.1, 210 * 0.75, { campus: 0, city: 0, coast: 0, dome: 0, desert: 0, industrial: 0 });
     }
     expect(city.rain).toBeGreaterThan(0.8);
     expect(city.dust).toBeLessThan(0.05);

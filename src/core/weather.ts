@@ -20,9 +20,9 @@ export class Weather {
 
   update(dt: number, seconds: number, w: RegionWeights): void {
     const storm = stormAt(seconds);
-    const wetZone = clamp(w.city + w.coast * 0.9, 0, 1);
+    const wetZone = clamp(w.city + w.coast * 0.9 + w.industrial * 0.2, 0, 1);
     const rainT = storm * wetZone;
-    const dustT = storm * (1 - wetZone) * (1 - w.dome * 0.7) * (1 - w.campus * 0.5);
+    const dustT = storm * (1 - wetZone) * (1 - w.dome * 0.7) * (1 - w.campus * 0.5) * (1 + w.desert * 1.4);
     this.rain += (rainT - this.rain) * clamp(dt * 0.8, 0, 1);
     this.dust += (dustT - this.dust) * clamp(dt * 0.8, 0, 1);
     this.wet = clamp(this.wet + (this.rain > 0.25 ? dt / 20 : -dt / 90), 0, 1);

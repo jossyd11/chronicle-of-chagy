@@ -19,8 +19,8 @@ export function composeGroup(rng: Rng, tier: number, region: Region, size: numbe
   const out: EnemyKind[] = [];
   for (let i = 0; i < size; i++) {
     const r = rng.next();
-    const droneP = (region === 'city' ? 0.4 : region === 'campus' ? 0.25 : 0.14) + tier * 0.04;
-    const bruteP = tier >= 2 ? (region === 'coast' ? 0.3 : 0.1) + (tier - 2) * 0.06 : 0;
+    const droneP = (region === 'city' ? 0.4 : region === 'campus' ? 0.25 : region === 'desert' ? 0.34 : 0.14) + tier * 0.04;
+    const bruteP = tier >= 2 ? (region === 'coast' || region === 'industrial' ? 0.3 : 0.1) + (tier - 2) * 0.06 : 0;
     if (r < bruteP) out.push('brute');
     else if (tier >= 1 && r < bruteP + droneP) out.push('drone');
     else out.push('scrapper');

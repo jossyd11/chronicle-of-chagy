@@ -4,7 +4,7 @@ import type { EnemyKind } from '../core/waves';
 export const WAVE_TITLES: Record<number, { title: string; sub: string }> = {
   1: { title: 'THE FIRST RIPPLE', sub: 'A signal crossed time. Something heard it.' },
   2: { title: 'THE RUN', sub: 'Every step costs strength. Every rest costs distance.' },
-  3: { title: 'LIMP CITY', sub: 'No one enters whole. No one leaves the same.' },
+  3: { title: 'YAWA ZONE', sub: 'No one enters whole. No one leaves the same.' },
   4: { title: 'THE MEND', sub: 'The cure runs on the same force that broke him.' },
   5: { title: 'MARU', sub: "MARU didn't come for the machine. MARU came for him." },
 };
@@ -56,7 +56,7 @@ export const WIN_TEXT = {
 
 /** Lines the lore station reads out between bursts of static. */
 export const RADIO_LORE: string[] = [
-  'LIMP CITY BROADCAST: the debt is not owed to a bank. It is owed to the hour.',
+  'YAWA ZONE BROADCAST: the debt is not owed to a bank. It is owed to the hour.',
   'WITNESSES REPORT: a boy with a limp, and a shadow that arrives half a second late.',
   'MEND DOME NOTICE: please do not breathe on the Dome more than strictly necessary.',
   'MARU TRANSMISSION: ... every clock in the glass city agrees with me now ...',
@@ -72,4 +72,6 @@ export const REGION_BLURBS: Record<string, string> = {
   city: 'A metropolis of glass. Look up, look down, keep moving.',
   coast: 'Waves frozen mid-fall. Time leaks hardest here.',
   dome: 'The Mend Dome. Breathe. It remembers every use.',
+  desert: 'The Ashen Dunes. Wind-carved and empty. Nothing to hide behind, nowhere to hide.',
+  industrial: 'The Rustworks. Tanks, pipe and rebar. The Mesa looms over all of it.',
 };

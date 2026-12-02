@@ -1,4 +1,4 @@
-import { CAMPUS, CITY_BOX, COAST_X, DOME, WORLD_HALF } from '../core/map';
+import { CAMPUS, CITY_BOX, COAST_X, DESERT, DOME, INDUSTRIAL_BOX, WORLD_HALF } from '../core/map';
 
 const f = (n: number): string => n.toFixed(3);
 
@@ -17,4 +17,13 @@ export const REGION_GLSL = /* glsl */ `
   }
   float riverD(vec2 p){ return abs(p.y - (38.0 + 11.0 * sin(p.x * 0.045) + 4.0 * sin(p.x * 0.11 + 1.3))); }
   const float WORLD_HALF_F = ${f(WORLD_HALF)};
+  // x desert, y industrial. Kept separate from regionW's vec4 so existing callers (grass density)
+  // do not have to change when a region is added.
+  vec2 regionW2(vec2 p){
+    float desert = 1.0 - sstep(${f(DESERT.r - 6)}, ${f(DESERT.r + 14)}, length(p - vec2(${f(DESERT.x)}, ${f(DESERT.z)})));
+    vec2 icc = vec2(${f((INDUSTRIAL_BOX.x0 + INDUSTRIAL_BOX.x1) / 2)}, ${f((INDUSTRIAL_BOX.z0 + INDUSTRIAL_BOX.z1) / 2)});
+    vec2 iq = abs(p - icc) - vec2(${f((INDUSTRIAL_BOX.x1 - INDUSTRIAL_BOX.x0) / 2)}, ${f((INDUSTRIAL_BOX.z1 - INDUSTRIAL_BOX.z0) / 2)});
+    float industrial = 1.0 - sstep(-2.0, 8.0, max(iq.x, iq.y));
+    return vec2(desert, industrial);
+  }
 `;
