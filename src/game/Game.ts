@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Rng } from '../core/rng';
-import { clamp, damp, distToSegment, lerp, lerpAngle, rayCircle, smoothstep, wrapAngle } from '../core/math';
+import { clamp, damp, distToSegment, lerp, lerpAngle, rayCircle, smoothstep, wrapAngle, type Vec2 } from '../core/math';
 import { instability, insideAny, type Circle2 } from '../core/world';
 import { ReplayBuffer, type Pose } from '../core/replayBuffer';
 import { ECHO_DELAY, EchoEventLog, type EchoEvent } from '../core/echoEvents';
@@ -31,12 +31,15 @@ import { Character, loadChagy } from '../render/chagy';
 import { SquirrelActor, loadSquirrel } from '../render/SquirrelActor';
 import { SQUIRREL_VARIANTS, type SquirrelVariantId } from '../core/squad/squirrelVariants';
 import type { CompanionState } from '../core/companion/companion';
+import { SquadManager } from '../core/squad/squadManager';
+import { RiftCage } from '../core/rift/riftCage';
+import { SpawnDirector, type Anchor } from '../core/rift/spawnDirector';
 import { DissolveMaterialize, createWeaponMesh, type MaterializeEffect } from '../render/materialize';
 import { PowerUps, DropDirector, POWERUPS, SHIELD_HP, type PowerUpId } from '../core/powerups';
 import { Flow } from '../core/flow';
 import { buildOrb, ShieldBubble, type Orb } from '../render/powerupModels';
 import { AudioEngine } from '../audio/AudioEngine';
-import { Hud, type PowerChip } from '../ui/Hud';
+import { Hud, type PowerChip, type SquadChip } from '../ui/Hud';
 import { RiftVisual } from '../render/rift';
 import { Wreckage } from '../render/wreckage';
 import { buildPizzaSlice } from '../render/pizza';
@@ -46,7 +49,7 @@ import { MAX_RIFT_FX, type HauntParams } from '../render/haunt';
 import { TouchControls } from '../ui/TouchControls';
 import { Input } from './input';
 import { Enemy, ENEMY_STATS, updateEnemy, type EnemyContext } from './enemies';
-import { ENEMY_NAMES, LOSE_TEXT, RADIO_LORE, REGION_BLURBS, STATION_NAMES, WHISPERS, WIN_TEXT } from './lore';
+import { ENEMY_NAMES, LOSE_TEXT, RADIO_LORE, REGION_BLURBS, STATION_NAMES, WHISPERS, WIN_TEXT, WIN_TEXT_SQUAD } from './lore';
 import {
   BACKLASH_DAMAGE, DASH_COOLDOWN, DASH_DEBT, DASH_SPEED, DASH_TIME, ECHO_DASH_DEBT,
   ECHO_STRIKE_DAMAGE, ECHO_STRIKE_RADIUS, ECHO_STRIKE_WINDOW, MELEE_ANIM_TIME, MELEE_COOLDOWN, MELEE_DAMAGE,
@@ -136,6 +139,34 @@ interface CampEnt {
   garrison: Enemy[];
 }
 
+/** A Rift Cage placed in the world: the pure state machine plus everything the render layer
+ *  needs to draw bars/shield/ring and know when to free the squirrel inside. */
+interface CageEnt {
+  anchorId: string;
+  variantId: SquirrelVariantId;
+  cage: RiftCage;
+  x: number;
+  z: number;
+  obj: THREE.Group;
+  bars: THREE.Mesh[];
+  shield: THREE.Mesh;
+  shieldMat: THREE.MeshBasicMaterial;
+  ring: THREE.Mesh;
+  ringMat: THREE.MeshBasicMaterial;
+}
+
+/** Hand-authored Rift Cage spots (Addendum A.4: never raycast at runtime), one per region so
+ *  cages are spread across the map. Validated against the collider grid at spawn time, not
+ *  just trusted blindly, since the generated layout can place a building near any fixed point. */
+const RIFT_CAGE_ANCHORS: Anchor[] = [
+  { id: 'dome-east', x: 14, y: 0, z: -22 },
+  { id: 'dome-west', x: -14, y: 0, z: -22 },
+  { id: 'savanna-east', x: 50, z: 20, y: 0 },
+  { id: 'savanna-west', x: -40, z: 20, y: 0 },
+  { id: 'coast', x: 104, z: 8, y: 0 },
+  { id: 'mesa', x: -92, z: -4, y: 0 },
+];
+
 const STORE = {
   get(key: string, fallback: string): string {
     try { return localStorage.getItem(`chagy.${key}`) ?? fallback; } catch { return fallback; }
@@ -149,8 +180,8 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 
 export class Game {
   static async create(canvas: HTMLCanvasElement): Promise<Game> {
-    const gltf = await loadChagy();
-    return new Game(canvas, gltf);
+    const [gltf, squirrelGltf] = await Promise.all([loadChagy(), loadSquirrel()]);
+    return new Game(canvas, gltf, squirrelGltf);
   }
 
   // ---- systems ----
@@ -203,6 +234,7 @@ export class Game {
   private gunshipTo = new THREE.Vector3();
   private strikes: { x: number; z: number; t: number }[] = [];
   private nearVehicle: VehicleEnt | null = null;
+  private nearCage: CageEnt | null = null;
   private driftHold = 0;
   private ramCd = new Map<Enemy, number>();
   private debugTimeLock = false;
@@ -248,6 +280,24 @@ export class Game {
   private readonly ghost: Character;
   // ---- squirrel debug harness (visual verification only; real squad wiring comes later) ----
   private debugSquirrels: { actor: SquirrelActor; state: CompanionState; moving: boolean }[] = [];
+
+  // ---- Hedonistic Squirrel arc: rift cages + squad (see docs/blueprint-squirrel-arc.md) ----
+  private readonly squad = new SquadManager('high');
+  private readonly squadActors = new Map<string, SquirrelActor>();
+  /** Last known world position per roster member, used to derive heading/moving for the actor
+   *  since `Companion` only outputs a position, not a velocity. */
+  private readonly squadLastPos = new Map<string, { x: number; z: number }>();
+  private readonly spawnDirector = new SpawnDirector({
+    seed: 1337,
+    maxActive: 2,
+    totalToSpawn: 4,
+    minDistanceFromPlayer: 22,
+    respawnDelaySeconds: 45,
+    anchors: RIFT_CAGE_ANCHORS,
+  });
+  private cages: CageEnt[] = [];
+  private freedCount = 0;
+  private readonly hackCd = { t: 0 };
   private readonly hand = new THREE.Group();
   private readonly visorMount = new THREE.Group();
   private held: THREE.Group | null = null;
@@ -307,7 +357,7 @@ export class Game {
   private readonly bulletGeo = new THREE.BoxGeometry(0.14, 0.14, 0.8);
   private readonly bulletMats = new Map<string, THREE.MeshBasicMaterial>();
 
-  private constructor(canvas: HTMLCanvasElement, gltf: GLTF) {
+  private constructor(canvas: HTMLCanvasElement, gltf: GLTF, private readonly squirrelGltf: GLTF) {
     this.gr = new GameRenderer(canvas);
     this.stage = new Stage(this.gr.scene, this.layout);
     this.director2 = new ThreatDirector(this.rng);
@@ -376,6 +426,7 @@ export class Game {
     this.fx.setDensity(q === 'high' ? 1 : 0.5);
     this.stage.grass.setDensity(q === 'high' ? 1 : 0.36);
     this.fx.setCameraScale(window.innerHeight * this.gr.renderer.getPixelRatio(), this.gr.camera.fov);
+    this.squad.setQuality(q === 'high' ? 'high' : 'low');
     STORE.set('quality', q);
     this.refreshToggleLabels();
   }
@@ -587,7 +638,7 @@ export class Game {
       this.best = this.stats.score;
       STORE.set('best', String(this.best));
     }
-    const text = e.cause === 'retire' ? LOSE_TEXT.retire : e.win ? WIN_TEXT : LOSE_TEXT[e.cause];
+    const text = e.cause === 'retire' ? LOSE_TEXT.retire : e.win ? (this.freedCount > 0 ? WIN_TEXT_SQUAD : WIN_TEXT) : LOSE_TEXT[e.cause];
     const panel = document.querySelector('#end .panel') as HTMLElement;
     panel.classList.toggle('win', e.win);
     panel.classList.toggle('lose', !e.win);
@@ -607,6 +658,7 @@ export class Game {
       ['PIZZA SLICES', `${this.pizzaFound}/${PIZZAS_PER_RUN}`],
       ['MARU', this.bossState === 'down' || this.stats.maruDown ? 'DEFEATED' : 'AT LARGE'],
       ['TIER', String(this.tier)],
+      ['SQUIRRELS FREED', `${this.freedCount}/4`],
       ['CACHES OPENED', String(this.stats.caches)],
       ['GLASS SCRUBBED', String(this.stats.scrubs)],
       ['POWER-UPS', String(this.stats.powerups)],
@@ -692,6 +744,8 @@ export class Game {
     this.updatePlayer(dt);
     this.updateEcho(dt);
     this.updateEnemies(wdt);
+    this.updateRiftCages(dt);
+    this.updateSquad(dt);
     this.updateCorpses(wdt);
     this.updateBullets(dt, wdt);
     this.updatePickups(dt);
@@ -1904,6 +1958,222 @@ export class Game {
     const spawns = this.layout.pedSpawns;
     this.peds.forEach((q, i) => { q.x = q.tx = spawns[i].x; q.z = q.tz = spawns[i].z; q.fleeT = 0; });
     this.audio.engine(false, 0, false);
+    this.resetSquadAndCages();
+  }
+
+  // =====================================================================
+  // the Hedonistic Squirrel arc: rift cages, unbinding, and the squad fighting with CHAGY
+  // =====================================================================
+
+  /** Builds one cage's visuals at an anchor: bars, a hex-ish shield shell, and a ground ring
+   *  that will show unbind progress once the player holds interact in range. Violet/magenta,
+   *  never cyan, so it never reads as CHAGY's own colour language. */
+  private buildCageMesh(x: number, z: number): { obj: THREE.Group; bars: THREE.Mesh[]; shield: THREE.Mesh; shieldMat: THREE.MeshBasicMaterial; ring: THREE.Mesh; ringMat: THREE.MeshBasicMaterial } {
+    const obj = new THREE.Group();
+    const col = 0xb24ae0;
+    const bars: THREE.Mesh[] = [];
+    const barMat = new THREE.MeshBasicMaterial({ color: col });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6), barMat);
+      bar.position.set(Math.cos(a) * 0.9, 1.1, Math.sin(a) * 0.9);
+      obj.add(bar);
+      bars.push(bar);
+    }
+    const shieldMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    const shield = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15, 1), shieldMat);
+    shield.position.y = 1.1;
+    obj.add(shield);
+    const ringMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, depthWrite: false, fog: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.3, 1.5, 32, 1, 0, 0.001), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.05;
+    obj.add(ring);
+    obj.position.set(x, 0, z);
+    return { obj, bars, shield, shieldMat, ring, ringMat };
+  }
+
+  /** Places a new cage from a `SpawnedCage` decision and adds it to the scene. */
+  private spawnCageAt(anchorId: string, variantId: SquirrelVariantId): void {
+    const anchor = RIFT_CAGE_ANCHORS.find((a) => a.id === anchorId);
+    if (!anchor) return;
+    // Anchors are hand-picked map coordinates, not generated from the layout, so a procedural
+    // building could in principle land on top of one. Nudge clear of any blocker before placing
+    // the mesh so the cage never spawns inside a wall.
+    const spot = { x: anchor.x, z: anchor.z };
+    this.grid.resolve(spot, 1.8);
+    const { obj, bars, shield, shieldMat, ring, ringMat } = this.buildCageMesh(spot.x, spot.z);
+    this.gr.scene.add(obj);
+    const cage = new RiftCage(variantId === 'prime' ? 2.4 : 1.6);
+    cage.open();
+    cage.openDone();
+    this.cages.push({ anchorId, variantId, cage, x: spot.x, z: spot.z, obj, bars, shield, shieldMat, ring, ringMat });
+    this.fx.ring(spot.x, spot.z, 0xb24ae0, 3, 0.8);
+  }
+
+  /** Runs the Spawn Director, animates every active cage, drives the hold-to-unbind ring from
+   *  player input, and frees the squirrel into the squad the instant a cage's progress hits 1. */
+  private updateRiftCages(dt: number): void {
+    const p = this.p;
+    const spawned = this.spawnDirector.update(dt, p);
+    if (spawned) this.spawnCageAt(spawned.anchorId, spawned.variantId);
+
+    this.nearCage = null;
+    let bestD = 3.2;
+    for (const c of this.cages) {
+      const d = Math.hypot(c.x - p.x, c.z - p.z);
+      if (c.cage.snapshot().state !== 'FREED' && d < bestD) { bestD = d; this.nearCage = c; }
+    }
+
+    const active = !this.p.dead && this.p.stun <= 0 && !this.ending && !this.driving;
+    for (const c of this.cages) {
+      const snap = c.cage.snapshot();
+      if (snap.state === 'FREED') continue;
+      const d = Math.hypot(c.x - p.x, c.z - p.z);
+      const heldInRange = active && c === this.nearCage && d < bestD + 0.001 && this.input.isHeld('KeyE');
+      c.cage.tick(heldInRange, dt);
+      const next = c.cage.snapshot();
+
+      c.obj.rotation.y += dt * 0.4;
+      c.shield.rotation.y -= dt * 0.6;
+      c.shieldMat.opacity = 0.14 + next.progress * 0.1 + Math.sin(this.clock * 3) * 0.03;
+      c.ringMat.opacity = next.progress > 0 ? 0.95 : 0.55 + Math.sin(this.clock * 2) * 0.15;
+      (c.ring.geometry as THREE.RingGeometry).dispose();
+      c.ring.geometry = new THREE.RingGeometry(1.3, 1.5, 32, 1, 0, Math.max(0.001, next.progress * Math.PI * 2));
+
+      if (next.state === 'FREED') this.onCageFreed(c);
+    }
+  }
+
+  /** The Unbinding: a trimmed but real version (dissolve + shockwave + one burst of motes),
+   *  shorter for Paradox copies than it would be for a full cinematic Prime sequence, per
+   *  Addendum A.3 — the squirrel then actually joins the fight as a squad member. */
+  private onCageFreed(c: CageEnt): void {
+    this.gr.scene.remove(c.obj);
+    c.shieldMat.dispose();
+    c.ringMat.dispose();
+    this.spawnDirector.markFreed(c.anchorId);
+    this.freedCount++;
+
+    this.fx.ring(c.x, c.z, 0xffffff, 1.6, 0.5);
+    this.fx.ring(c.x, c.z, 0xb24ae0, 3.4, 0.9);
+    this.fx.burst(c.x, 1, c.z, 0xb24ae0, 36, 9, 0.9, 0.22);
+    this.audio.cache(2);
+
+    const member = this.squad.free(c.variantId, { x: c.x, z: c.z });
+    const actor = new SquirrelActor(this.squirrelGltf, SQUIRREL_VARIANTS[c.variantId]);
+    actor.place(c.x, c.z, 0);
+    this.gr.scene.add(actor.root);
+    this.squadActors.set(member.rosterId, actor);
+    this.squadLastPos.set(member.rosterId, { x: c.x, z: c.z });
+
+    const label = SQUIRREL_VARIANTS[c.variantId].label;
+    this.hud.toast(`RIFT CAGE UNBOUND · ${label.toUpperCase()} JOINED THE SQUAD`, 2600);
+    this.hud.showBanner('THE UNBINDING', `${label} is free.`, false, 2200);
+  }
+
+  /** One frame of the whole squad: steps every roster member's state machine (leash, engage,
+   *  reboot), resolves Zap Drone / Hack Pulse hits against real enemies, and keeps each
+   *  `SquirrelActor` in formation and animated to match. Runs on the gameplay `dt` (not
+   *  `raw`), so the squad pauses and slows with the rest of the world, same as enemies. */
+  private updateSquad(dt: number): void {
+    const p = this.p;
+    this.hackCd.t = Math.max(0, this.hackCd.t - dt);
+    const nearest = this.nearestEnemyTo(p.x, p.z, 20);
+    // one active Hacker-capable member casts Hack Pulse automatically when off cooldown and
+    // something is in range; keeps the ability alive without needing a dedicated keybind yet
+    let hackCasterId: string | null = null;
+    if (this.hackCd.t <= 0 && nearest) {
+      const caster = this.squad.getActiveFollowers().find((m) => SQUIRREL_VARIANTS[m.variantId].abilities.includes('hackPulse'));
+      if (caster) hackCasterId = caster.rosterId;
+    }
+
+    const outputs = this.squad.step(p, nearest, hackCasterId, dt);
+    if (hackCasterId && outputs.get(hackCasterId)?.hackAt) this.hackCd.t = 6;
+
+    for (const member of this.squad.getRoster()) {
+      const out = outputs.get(member.rosterId);
+      const actor = this.squadActors.get(member.rosterId);
+      if (!actor) continue;
+
+      if (out?.fireAt) {
+        const target = this.enemyById(out.fireAt);
+        if (target) {
+          const dx = target.x - member.companion.getPosition().x;
+          const dz = target.z - member.companion.getPosition().z;
+          const d = Math.hypot(dx, dz) || 1;
+          this.damageEnemy(target, 7, dx / d, dz / d, false, 0.35);
+          this.fx.beam(member.companion.getPosition().x, member.companion.getPosition().z, target.x, target.z, 0xb24ae0, 0.05, 0.15);
+        }
+      }
+      if (out?.hackAt) {
+        const target = this.enemyById(out.hackAt);
+        if (target) {
+          target.stun = Math.max(target.stun, target.kind === 'maru' || target.kind === 'brute' ? 1.2 : 3);
+          this.fx.ring(target.x, target.z, 0x9a5be0, 1.6, 0.6);
+        }
+      }
+
+      let pos = member.companion.getPosition();
+      if (member.active) {
+        const slot = this.squad.formationSlot(member);
+        const a = p.aim;
+        const sx = p.x + slot.x * Math.cos(a) - slot.z * Math.sin(a);
+        const sz = p.z - slot.x * Math.sin(a) - slot.z * Math.cos(a);
+        // nudge the companion's own leash position toward its formation slot so active
+        // members spread out instead of stacking on the single leash line Companion computes
+        pos = { x: pos.x + (sx - pos.x) * Math.min(1, dt * 4), z: pos.z + (sz - pos.z) * Math.min(1, dt * 4) };
+      }
+      this.grid.resolve(pos, 0.5);
+
+      const last = this.squadLastPos.get(member.rosterId) ?? pos;
+      const moveDist = Math.hypot(pos.x - last.x, pos.z - last.z);
+      const moving = moveDist > 0.002;
+      const heading = moving ? Math.atan2(pos.x - last.x, pos.z - last.z) : actor.root.rotation.y;
+      this.squadLastPos.set(member.rosterId, pos);
+
+      actor.place(pos.x, pos.z, heading);
+      actor.update(dt, out?.state ?? member.companion.getState(), moving);
+    }
+  }
+
+  /** Nearest live, non-spawning enemy to a point, in the `{x,z,id}` shape `Companion` needs.
+   *  Enemies have no stable id of their own, so one is derived from the array index each call
+   *  and resolved back through `enemyById` the same frame — cheap since the squad only needs
+   *  this once per tick, not per companion. */
+  private nearestEnemyTo(x: number, z: number, maxD: number): (Vec2 & { id: string }) | null {
+    let best: Enemy | null = null;
+    let bestI = -1;
+    let bestD = maxD;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.dead || e.spawning) continue;
+      const d = Math.hypot(e.x - x, e.z - z);
+      if (d < bestD) { bestD = d; best = e; bestI = i; }
+    }
+    if (!best) return null;
+    return { x: best.x, z: best.z, id: `e${bestI}` };
+  }
+
+  private enemyById(id: string): Enemy | null {
+    const i = Number(id.slice(1));
+    const e = this.enemies[i];
+    return e && !e.dead ? e : null;
+  }
+
+  private resetSquadAndCages(): void {
+    for (const c of this.cages) {
+      this.gr.scene.remove(c.obj);
+      c.shieldMat.dispose();
+      c.ringMat.dispose();
+    }
+    this.cages = [];
+    for (const actor of this.squadActors.values()) this.gr.scene.remove(actor.root);
+    this.squadActors.clear();
+    this.squadLastPos.clear();
+    this.squad.clear();
+    this.freedCount = 0;
+    this.nearCage = null;
   }
 
   /** Time of day blended with the district you stand in. */
@@ -2200,6 +2470,10 @@ export class Game {
     if (!active) return;
     if (input.consume('KeyE')) {
       if (this.driving) this.exitVehicle();
+      // a nearby Rift Cage takes priority over mounting a vehicle, since unbinding is a
+      // hold-to-fill action read via isHeld elsewhere; consuming the press here just keeps a
+      // vehicle from being entered on the same tap when both happen to be in range
+      else if (this.nearCage) { /* handled by updateRiftCages via isHeld */ }
       else if (this.nearVehicle) this.enterVehicle(this.nearVehicle);
     }
     if (input.consume('KeyR')) this.scrub();
@@ -2420,7 +2694,8 @@ export class Game {
     const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
     const ang = Math.atan2(dx, -dz);
     const dir = dirs[((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8];
-    return `${toLair ? 'MARU' : 'MEND DOME'} · ${dir} · ${Math.round(d)} M`;
+    const base = `${toLair ? 'MARU' : 'MEND DOME'} · ${dir} · ${Math.round(d)} M`;
+    return this.nearCage || this.freedCount > 0 ? `${base} · SQUIRRELS FREED ${this.freedCount}/4` : base;
   }
 
   // =====================================================================
@@ -2522,7 +2797,16 @@ export class Game {
       this.radioT += raw;
       if (this.station === 3 && this.radioT > 11) { this.radioT = 0; this.radioLine = (this.radioLine + 1) % RADIO_LORE.length; }
       const near = this.enemies.filter((e) => Math.hypot(e.x - p.x, e.z - p.z) < 45).length;
-      const prompt = !drv && this.nearVehicle && !this.input.touchMode ? 'E · DRIVE BUGGY' : null;
+      const prompt = this.nearCage && !this.input.touchMode ? 'HOLD E · UNBIND RIFT CAGE' : !drv && this.nearVehicle && !this.input.touchMode ? 'E · DRIVE BUGGY' : null;
+      const squadChips: SquadChip[] = this.squad.getRoster()
+        .filter((m) => m.active || m.companion.getState() === 'REBOOT')
+        .map((m) => ({
+          id: m.rosterId,
+          label: SQUIRREL_VARIANTS[m.variantId].label,
+          hp01: m.companion.getHealth() / SQUIRREL_VARIANTS[m.variantId].maxHealth,
+          state: m.companion.getState(),
+          color: SQUIRREL_VARIANTS[m.variantId].glow !== '#00000000' ? SQUIRREL_VARIANTS[m.variantId].glow : '#b24ae0',
+        }));
       this.hud.update({
         hp: p.hp, maxHp: PLAYER_MAX_HP, dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1),
         powers: this.powerChips(), flow: this.flow.count >= 2 ? { count: this.flow.count, frac: this.flow.fraction(), mult: this.flow.multiplier() } : null,
@@ -2533,6 +2817,7 @@ export class Game {
         mult: scoreMultiplier(stage), best: Math.max(this.best, this.stats.score), debt: this.debt.value, stage,
         weapon: w, ammo01: w ? this.arsenal.ammo / WEAPONS[w].maxAmmo : 0, wavesCleared: this.wavesCleared,
         boss: boss ? { name: ENEMY_NAMES.maru, hp01: boss.hp / boss.maxHp } : null,
+        squad: squadChips.length ? squadChips : null, freed: this.freedCount,
       });
       this.minimap.draw({
         px: p.x, pz: p.z, heading: p.aim,
@@ -2540,6 +2825,8 @@ export class Game {
         vehicles: this.vehicles.filter((v) => !v.occupied).map((v) => ({ x: v.st.x, z: v.st.z })),
         caches: this.caches.filter((c) => c.respawn <= 0 && Math.hypot(c.x - p.x, c.z - p.z) < 60).map((c) => ({ x: c.x, z: c.z, rarity: c.rarity })),
         bossAlive: !!boss, night,
+        cages: this.cages.filter((c) => c.cage.snapshot().state !== 'FREED').map((c) => ({ x: c.x, z: c.z })),
+        squad: this.squad.getActiveFollowers().map((m) => m.companion.getPosition()),
       });
       this.hud.setHurt(this.hurtFx * 0.9 + (p.hp < 30 ? 0.25 + 0.15 * Math.sin(this.clock * 7) : 0));
       this.hud.setBacklash(this.backlashFx);

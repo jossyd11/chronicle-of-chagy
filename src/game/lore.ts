@@ -54,6 +54,13 @@ export const WIN_TEXT = {
   text: 'MARU falls silent. The signal on the horizon gutters out. You once tried to rewrite time. Today, you outran it.',
 };
 
+/** Shown instead of WIN_TEXT when at least one Hedonistic Squirrel was freed and fought
+ *  alongside CHAGY this run (Addendum A, task 9). */
+export const WIN_TEXT_SQUAD = {
+  title: 'THE DEBT IS PAID',
+  text: 'Time was owed. Together, they paid it. MARU falls silent, and a small cybernetic squad stands over the wreckage beside you.',
+};
+
 /** Lines the lore station reads out between bursts of static. */
 export const RADIO_LORE: string[] = [
   'YAWA ZONE BROADCAST: the debt is not owed to a bank. It is owed to the hour.',

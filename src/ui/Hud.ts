@@ -26,6 +26,18 @@ export interface HudState {
   boss: { name: string; hp01: number } | null;
   powers: PowerChip[];
   flow: { count: number; frac: number; mult: number } | null;
+  /** Active squad followers for the companion strip, or null to hide it entirely. */
+  squad: SquadChip[] | null;
+  /** Total squirrels freed so far this run. */
+  freed: number;
+}
+
+export interface SquadChip {
+  id: string;
+  label: string;
+  hp01: number;
+  state: string;
+  color: string;
 }
 
 export interface PowerChip {
@@ -86,6 +98,8 @@ export class Hud {
   private readonly flowM = $('flow-m');
   private readonly flowBar = $('flow-bar');
   private readonly chips = new Map<string, { el: HTMLElement; bar: HTMLElement; note: HTMLElement }>();
+  private readonly squadStrip = $('squad');
+  private readonly squadChips = new Map<string, { el: HTMLElement; bar: HTMLElement }>();
   private lastFlow = 0;
   private cache = new Map<string, string>();
   private bannerTimer = 0;
@@ -152,6 +166,7 @@ export class Hud {
 
     this.updatePowers(s.powers);
     this.updateFlow(s.flow);
+    this.updateSquad(s.squad);
 
     for (const [id, el] of this.slots) {
       const def = WEAPONS[id];
@@ -197,6 +212,38 @@ export class Hud {
       if (!seen.has(id)) {
         c.el.remove();
         this.chips.delete(id);
+      }
+    }
+  }
+
+  /** Bottom-left companion strip: one chip per active squirrel follower, portrait colour plus
+   *  a health bar and a small state label (FOLLOW/ATTACK/HACK/REBOOT). */
+  private updateSquad(list: SquadChip[] | null): void {
+    const squad = list ?? [];
+    this.squadStrip.hidden = squad.length === 0;
+    const seen = new Set<string>();
+    for (const s of squad) {
+      seen.add(s.id);
+      let c = this.squadChips.get(s.id);
+      if (!c) {
+        const el = document.createElement('div');
+        el.className = 'schip';
+        el.style.setProperty('--c', s.color);
+        el.innerHTML = `<b></b><i><u></u></i>`;
+        this.squadStrip.appendChild(el);
+        c = { el, bar: el.querySelector('u') as HTMLElement };
+        this.squadChips.set(s.id, c);
+      }
+      c.bar.style.transform = `scaleX(${Math.max(0, s.hp01)})`;
+      c.el.classList.toggle('reboot', s.state === 'REBOOT');
+      const label = c.el.querySelector('b') as HTMLElement;
+      const text = `${s.label} · ${s.state}`;
+      if (label.textContent !== text) label.textContent = text;
+    }
+    for (const [id, c] of this.squadChips) {
+      if (!seen.has(id)) {
+        c.el.remove();
+        this.squadChips.delete(id);
       }
     }
   }
@@ -264,6 +311,9 @@ export class Hud {
     this.lastWeapon = undefined;
     for (const c of this.chips.values()) c.el.remove();
     this.chips.clear();
+    for (const c of this.squadChips.values()) c.el.remove();
+    this.squadChips.clear();
+    this.squadStrip.hidden = true;
     this.flowEl.hidden = true;
     this.lastFlow = 0;
   }

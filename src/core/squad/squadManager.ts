@@ -60,6 +60,12 @@ export class SquadManager {
     return this.roster.filter((m) => m.active);
   }
 
+  /** Empties the whole roster. Used when a run restarts, so freed squirrels from the
+   *  previous run do not persist into the next one. */
+  clear(): void {
+    this.roster.length = 0;
+  }
+
   /** Add a newly-freed squirrel to the roster (S3). Activates it immediately if there is a
    *  free slot under the cap; otherwise it stays in the roster as an idle reserve. */
   free(variantId: SquirrelVariantId, startPosition: Vec2): RosterMember {

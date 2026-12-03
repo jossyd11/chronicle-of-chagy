@@ -9,6 +9,9 @@ export interface MinimapState {
   caches: readonly { x: number; z: number; rarity: number }[];
   bossAlive: boolean;
   night: number;
+  /** Active, unbound Rift Cages — drawn as a pulsing violet marker (the Paradox radar). */
+  cages: readonly { x: number; z: number }[];
+  squad: readonly { x: number; z: number }[];
 }
 
 /** The whole 260 m world on a small canvas: districts, streets, and what is near you. */
@@ -90,6 +93,22 @@ export class Minimap {
     }
     g.fillStyle = '#6ff7ff';
     for (const v of s.vehicles) g.fillRect(this.tx(v.x) - 3, this.tx(v.z) - 3, 6, 6);
+    // Paradox radar: active cages pulse so they always stand out from the static map
+    const pulse = 3 + Math.sin(this.frame * 0.15) * 1.2;
+    for (const cg of s.cages) {
+      g.strokeStyle = '#b24ae0';
+      g.fillStyle = 'rgba(178,74,224,0.35)';
+      g.beginPath();
+      g.arc(this.tx(cg.x), this.tx(cg.z), pulse + 3, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
+    g.fillStyle = '#e04ab2';
+    for (const q of s.squad) {
+      g.beginPath();
+      g.arc(this.tx(q.x), this.tx(q.z), 2.2, 0, Math.PI * 2);
+      g.fill();
+    }
     for (const e of s.enemies) {
       g.fillStyle = e.boss ? '#ff3b5c' : '#ff6a4d';
       g.beginPath();
