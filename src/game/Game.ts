@@ -141,6 +141,21 @@ interface CampEnt {
 
 /** A Rift Cage placed in the world: the pure state machine plus everything the render layer
  *  needs to draw bars/shield/ring and know when to free the squirrel inside. */
+/** The title screen's looping rescue-and-fight vignette: one cage, the squirrel it frees (once
+ *  freed), and the scrapper puppets it fights alongside CHAGY. Separate from the real
+ *  `CageEnt`/`SquadManager`/`enemies` machinery, which all depend on a live player — this runs
+ *  purely on a script clock while `phase === 'title'`. */
+interface TitleScene {
+  t: number;
+  cage: RiftCage;
+  mesh: { obj: THREE.Group; bars: THREE.Mesh[]; shield: THREE.Mesh; shieldMat: THREE.MeshBasicMaterial; ring: THREE.Mesh; ringMat: THREE.MeshBasicMaterial };
+  squirrel: SquirrelActor | null;
+  freedThisCycle: boolean;
+  enemiesOut: boolean;
+  enemies: Enemy[];
+  nextStrike: number;
+}
+
 interface CageEnt {
   anchorId: string;
   variantId: SquirrelVariantId;
@@ -347,7 +362,7 @@ export class Game {
   private readonly aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1);
   private readonly aimPoint = new THREE.Vector3();
   private readonly crosshair = $('crosshair');
-  private attractT = 0;
+  private titleScene: TitleScene | null = null;
   private debugCloseup = false;
   private fpsT = 0;
   private fpsN = 0;
@@ -517,6 +532,7 @@ export class Game {
 
   startRun(): void {
     this.audio.unlock();
+    this.teardownTitleScene();
     this.resetWorld();
     this.stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: this.time, powerups: 0, phases: 0, reflected: 0, shattered: 0, pizzas: 0, caches: 0, scrubs: 0, maruDown: false, rammed: 0 };
     this.phase = 'playing';
@@ -779,21 +795,179 @@ export class Game {
     }
   }
 
+  /** Title screen: CHAGY frees a Hedonistic Squirrel from a Rift Cage, then the two of them
+   *  fight off a couple of Maru's scrappers together, looping. Replaces the old attract mode
+   *  (CHAGY wandering with a trailing echo ghost) with a scripted preview of the game's real
+   *  rescue-and-fight-alongside hook, built from the same actors as live gameplay: the real
+   *  `RiftCage` state machine, the real `SquirrelActor`, and real `Enemy` instances — just
+   *  driven by a timer instead of player input, and never touching `this.enemies`/`this.p`. */
   private attract(raw: number): void {
-    this.attractT += raw;
-    const t = this.attractT;
-    const x = TITLE.x + Math.sin(t * 0.5) * 2.7;
-    const z = TITLE.z + Math.sin(t * 1.0) * 1.8 - 0.5;
-    const nx = TITLE.x + Math.sin((t + 0.01) * 0.5) * 2.7;
-    const nz = TITLE.z + Math.sin((t + 0.01) * 1.0) * 1.8 - 0.5;
-    const heading = Math.atan2(nx - x, nz - z);
-    const speed = Math.hypot(nx - x, nz - z) / 0.01;
+    this.titleScene ??= this.buildTitleScene();
+    const s = this.titleScene;
+    s.t += raw;
     this.time += raw;
-    this.p.x = x; this.p.z = z; this.p.aim = heading; this.p.vx = (nx - x) / 0.01; this.p.vz = (nz - z) / 0.01;
-    this.replay.push(this.time, { x, z, facing: heading, speed, dashing: false });
+
+    const CAGE_X = TITLE.x - 3.5;
+    const CAGE_Z = TITLE.z + 1.5;
+    const FIGHT_X = TITLE.x + 2.5;
+    const FIGHT_Z = TITLE.z - 1;
+
+    // Phase lengths (seconds): approach + unbind, the free moment, the scrap, a short rest.
+    const T_APPROACH = 4.2;
+    const T_FREE = 1.4;
+    const T_FIGHT = 8.5;
+    const T_REST = 2.2;
+    const CYCLE = T_APPROACH + T_FREE + T_FIGHT + T_REST;
+    const ct = s.t % CYCLE;
+
+    let x: number;
+    let z: number;
+    let heading: number;
+    let moving = true;
+
+    // Each branch below also "catches up" any step it should have already done by this point
+    // (free the squirrel, release the enemies, reset for the next lap) rather than relying on
+    // catching the exact frame a threshold is crossed. A big raf delta — a backgrounded tab, a
+    // dropped frame, or a debug time-jump — can otherwise skip a one-shot transition entirely
+    // and leave a stale cage or squad member stuck in the scene.
+    if (ct < T_APPROACH) {
+      if (s.freedThisCycle) this.titleResetCycle(s);
+      // walk up to the cage and hold the unbind key the whole way once in range
+      const p0 = ct / T_APPROACH;
+      x = lerp(TITLE.x + 6, CAGE_X + 1.1, clamp(p0 * 1.3, 0, 1));
+      z = lerp(TITLE.z + 3, CAGE_Z, clamp(p0 * 1.3, 0, 1));
+      heading = Math.atan2(CAGE_X - x, CAGE_Z - z);
+      const inRange = Math.hypot(x - CAGE_X, z - CAGE_Z) < 2;
+      s.cage.tick(inRange, raw);
+      moving = p0 < 0.95;
+      if (s.cage.snapshot().state === 'FREED') this.titleFreeSquirrel(s, CAGE_X, CAGE_Z);
+    } else if (ct < T_APPROACH + T_FREE) {
+      if (!s.freedThisCycle) this.titleFreeSquirrel(s, CAGE_X, CAGE_Z);
+      x = CAGE_X + 1.1; z = CAGE_Z; heading = Math.atan2(CAGE_X - x, CAGE_Z - z); moving = false;
+    } else if (ct < T_APPROACH + T_FREE + T_FIGHT) {
+      if (!s.freedThisCycle) this.titleFreeSquirrel(s, CAGE_X, CAGE_Z);
+      if (!s.enemiesOut) this.titleReleaseEnemies(s, FIGHT_X, FIGHT_Z);
+      const ft = ct - T_APPROACH - T_FREE;
+      x = lerp(CAGE_X + 1.1, FIGHT_X, clamp(ft / 1.5, 0, 1));
+      z = lerp(CAGE_Z, FIGHT_Z + 1.5, clamp(ft / 1.5, 0, 1));
+      const orbit = ft * 0.7;
+      x += Math.sin(orbit) * 2.1;
+      z += Math.cos(orbit) * 1.4;
+      heading = Math.atan2(Math.sin(orbit + 1.4), Math.cos(orbit + 1.4));
+      this.titleRunFight(s, raw, FIGHT_X, FIGHT_Z);
+    } else {
+      // rest: enemies are gone, squirrel idles by CHAGY, everyone resets for the next loop
+      if (!s.freedThisCycle) this.titleFreeSquirrel(s, CAGE_X, CAGE_Z);
+      const rt = ct - T_APPROACH - T_FREE - T_FIGHT;
+      x = lerp(FIGHT_X, TITLE.x + 6, clamp(rt / T_REST, 0, 1));
+      z = lerp(FIGHT_Z, TITLE.z + 3, clamp(rt / T_REST, 0, 1));
+      heading = Math.atan2(TITLE.x - x, TITLE.z - z);
+      moving = true;
+      if (rt > T_REST * 0.5) this.titleResetCycle(s);
+    }
+
+    const speed = moving ? 2.6 : 0;
     this.chagy.place(x, z, heading);
     this.chagy.animate(raw, speed, false, false);
-    this.updateEchoVisual(raw, true);
+    this.updateEchoVisual(raw, false);
+
+    if (s.squirrel) {
+      const state: CompanionState = ct >= T_APPROACH + T_FREE && ct < T_APPROACH + T_FREE + T_FIGHT ? 'ATTACK' : 'FOLLOW';
+      const sx = x + Math.sin(heading + 2.3) * 1.6;
+      const sz = z + Math.cos(heading + 2.3) * 1.6;
+      s.squirrel.place(sx, sz, heading);
+      s.squirrel.update(raw, state, state === 'FOLLOW');
+    }
+  }
+
+  /** Lazily builds the title screen's cage, and leaves the squirrel/enemies to spawn in as
+   *  the script reaches them. Called once, the first time the title screen plays. */
+  private buildTitleScene(): TitleScene {
+    const cageX = TITLE.x - 3.5;
+    const cageZ = TITLE.z + 1.5;
+    const mesh = this.buildCageMesh(cageX, cageZ);
+    this.gr.scene.add(mesh.obj);
+    const cage = new RiftCage(0.9);
+    cage.open();
+    cage.openDone();
+    return { t: 0, cage, mesh, squirrel: null, freedThisCycle: false, enemiesOut: false, enemies: [], nextStrike: 0 };
+  }
+
+  private titleFreeSquirrel(s: TitleScene, x: number, z: number): void {
+    s.freedThisCycle = true;
+    this.gr.scene.remove(s.mesh.obj);
+    this.fx.ring(x, z, 0xffffff, 1.6, 0.5);
+    this.fx.ring(x, z, 0xb24ae0, 3.4, 0.9);
+    this.fx.burst(x, 1, z, 0xb24ae0, 28, 8, 0.8, 0.2);
+    s.squirrel = new SquirrelActor(this.squirrelGltf, SQUIRREL_VARIANTS.rookie);
+    s.squirrel.place(x, z, 0);
+    this.gr.scene.add(s.squirrel.root);
+  }
+
+  private titleReleaseEnemies(s: TitleScene, fx: number, fz: number): void {
+    s.enemiesOut = true;
+    for (let i = 0; i < 2; i++) {
+      const a = (i / 2) * Math.PI * 2;
+      // close enough in that they visibly reach CHAGY and the squirrel well within the fight
+      // window, instead of spending most of it drifting in from off-screen
+      const e = new Enemy('scrapper', fx + Math.cos(a) * 4, fz + Math.sin(a) * 4, 1, this.rng);
+      this.gr.scene.add(e.group);
+      s.enemies.push(e);
+    }
+  }
+
+  /** Hand-animates the two scrapper puppets closing in and flinching on a beat, and has CHAGY
+   *  and the squirrel throw a scripted strike every couple of seconds — cosmetic only, no real
+   *  damage or AI, so it never touches the real `enemies` array or combat resolution. */
+  private titleRunFight(s: TitleScene, raw: number, fx: number, fz: number): void {
+    s.nextStrike -= raw;
+    const strike = s.nextStrike <= 0;
+    if (strike) { s.nextStrike = 1.1 + this.rng.next() * 0.6; this.chagy.melee(); }
+    for (const e of s.enemies) {
+      const toward = Math.atan2(fx - e.x, fz - e.z);
+      const hover = ENEMY_STATS.scrapper.hover;
+      const orbitR = 1.8 + Math.sin(this.clock * 0.6 + e.x) * 0.5;
+      const d = Math.hypot(e.x - fx, e.z - fz);
+      // close in briskly until in striking range, then just circle rather than crowding CHAGY
+      if (d > orbitR + 0.3) { e.x += Math.sin(toward) * raw * 1.8; e.z += Math.cos(toward) * raw * 1.8; }
+      e.facing = toward + Math.PI;
+      e.moving = 1;
+      e.gait += raw * 8;
+      e.group.position.set(e.x, hover, e.z);
+      e.group.rotation.y = e.facing;
+      e.model.animate(this.clock, 1, 0, e.gait);
+      if (strike && Math.hypot(e.x - fx, e.z - fz) < orbitR + 4) {
+        e.flash = 1;
+        this.fx.burst(e.x, 1, e.z, 0xff3b5c, 10, 5, 0.5, 0.18);
+      }
+      e.flash = Math.max(0, e.flash - raw * 3);
+      e.applyFlash();
+    }
+  }
+
+  private titleResetCycle(s: TitleScene): void {
+    if (s.squirrel) { this.gr.scene.remove(s.squirrel.root); s.squirrel = null; }
+    for (const e of s.enemies) this.gr.scene.remove(e.group);
+    s.enemies = [];
+    s.enemiesOut = false;
+    s.freedThisCycle = false;
+    s.cage = new RiftCage(0.9);
+    s.cage.open();
+    s.cage.openDone();
+    this.gr.scene.add(s.mesh.obj);
+  }
+
+  /** Tears down the title vignette's actors so they stop rendering/ticking once a real run
+   *  starts, and rebuilds fresh next time the title screen comes back. */
+  private teardownTitleScene(): void {
+    const s = this.titleScene;
+    if (!s) return;
+    this.gr.scene.remove(s.mesh.obj);
+    if (s.squirrel) this.gr.scene.remove(s.squirrel.root);
+    for (const e of s.enemies) this.gr.scene.remove(e.group);
+    s.mesh.shieldMat.dispose();
+    s.mesh.ringMat.dispose();
+    this.titleScene = null;
   }
 
   // =====================================================================
@@ -2745,11 +2919,14 @@ export class Game {
     let oz = CAMERA_BASE.oz * this.camZoom * lerp(1, 0.85, this.cine);
     let oy = CAMERA_BASE.oy * this.camZoom * lerp(1, 0.68, this.cine);
     if (title) {
-      const a = this.clock * 0.15;
-      ox = Math.sin(a) * 2.5 + 2.4;
-      oz = 8.5;
-      oy = 3.4;
-      this.camTarget.set(TITLE.x - 2.4, 0, TITLE.z);
+      // wide enough to hold the cage, the squirrel's rescue, and the scrap against the
+      // scrappers in frame together, since the vignette now moves across ~9 m instead of
+      // CHAGY idling in place
+      const a = this.clock * 0.1;
+      ox = Math.sin(a) * 3 + 1.2;
+      oz = 11.5;
+      oy = 4.6;
+      this.camTarget.set(TITLE.x - 0.5, 0, TITLE.z);
     }
     if (this.debugCloseup && !title) { ox = 3.2; oy = 2.4; oz = 5.6; }
     gr.camera.position.set(
