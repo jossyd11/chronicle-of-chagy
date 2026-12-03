@@ -1,0 +1,220 @@
+import * as THREE from 'three';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import squirrelUrl from '../assets/squirrel.glb?url';
+import type { CompanionState } from '../core/companion/companion';
+import type { SquirrelVariant } from '../core/squad/squirrelVariants';
+import { clamp, damp } from '../core/math';
+
+/** World-space height of CHAGY, for scale reference (see docs/blueprint-squirrel-arc.md 7.1:
+ *  the Squirrel stands roughly 0.6x CHAGY's height). */
+const CHAGY_HEIGHT = 1.95;
+export const SQUIRREL_HEIGHT = CHAGY_HEIGHT * 0.6;
+
+let template: Promise<GLTF> | null = null;
+/** Loads the squirrel GLB once; every `SquirrelActor` clones the cached template's scene and
+ *  skeleton via SkeletonUtils so textures/geometry are shared across the whole squad. */
+export function loadSquirrel(): Promise<GLTF> {
+  template ??= new GLTFLoader().loadAsync(squirrelUrl);
+  return template;
+}
+
+/**
+ * Names of the clips actually baked into squirrel.glb (Mixamo export — see
+ * docs/blueprint-squirrel-arc.md 7.1). Unlike CHAGY's rig, this model ships real animation
+ * data, so SquirrelActor drives an AnimationMixer instead of hand-posing bones. There is no
+ * dedicated idle clip, so idle is a small procedural sway layered on top of a held walk pose
+ * (see `update`).
+ */
+const CLIP = {
+  walk: 'Walking',
+  run: 'Running',
+  hack: 'Boxing_Guard_Step_Knee_Strike',
+  attack: 'Weapon_Combo',
+  reboot: 'Crouch_and_Step_Back',
+  hit: 'Face_Punch_Reaction_2',
+  land: 'Dive_Down_and_Land_1',
+} as const;
+
+/** Base emissive intensity per cyber level, shared by `applyVariantColors` and the per-frame
+ *  hit-flash update so the two never disagree. Capped so even cyberLevel 3 (white glow) stays
+ *  under the bloom pass's threshold (~1.05, see GameRenderer.setBloom) — otherwise the glow
+ *  blooms into a flat flare that swallows the model's silhouette instead of reading as a lit
+ *  port/eye/spine. */
+function baseEmissiveIntensity(cyberLevel: number): number {
+  return cyberLevel > 0 ? 0.35 + cyberLevel * 0.2 : 0;
+}
+
+/** Isolates the metalness channel (B, per the glTF metallicRoughnessTexture convention) of
+ *  `src` into its own single-channel-driven texture, so it can drive `emissiveMap` without the
+ *  (often near-white/unused) R and G channels flooding the glow across the whole mesh. Baked
+ *  once per texture and cached, since every clone of a given variant shares the same source. */
+const emissiveMaskCache = new Map<THREE.Texture, THREE.Texture>();
+function metalnessToEmissiveMask(src: THREE.Texture): THREE.Texture | null {
+  const cached = emissiveMaskCache.get(src);
+  if (cached) return cached;
+  const img = src.image as HTMLImageElement | ImageBitmap | undefined;
+  if (!img || !img.width || !img.height) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.drawImage(img as CanvasImageSource, 0, 0);
+  const data = ctx.getImageData(0, 0, img.width, img.height);
+  const px = data.data;
+  for (let i = 0; i < px.length; i += 4) {
+    const metal = px[i + 2]; // B channel = metalness
+    px[i] = metal;
+    px[i + 1] = metal;
+    px[i + 2] = metal;
+  }
+  ctx.putImageData(data, 0, 0);
+  const mask = new THREE.CanvasTexture(canvas);
+  mask.colorSpace = src.colorSpace;
+  mask.wrapS = src.wrapS;
+  mask.wrapT = src.wrapT;
+  emissiveMaskCache.set(src, mask);
+  return mask;
+}
+
+/**
+ * One Hedonistic Squirrel in the scene: the shared GLB cloned per instance, a per-variant
+ * tint/glow applied to its cybernetic parts, and an AnimationMixer crossfading between the
+ * model's real Mixamo clips based on the `CompanionState` driving it. Mirrors `Character`'s
+ * public shape (`root`, per-frame `update`) closely enough to slot into the same render loop,
+ * but stays its own class since the animation strategy (real clips vs hand-posed FK) differs.
+ */
+export class SquirrelActor {
+  readonly root = new THREE.Group();
+  private readonly model: THREE.Object3D;
+  private readonly mixer: THREE.AnimationMixer;
+  private readonly actions = new Map<string, THREE.AnimationAction>();
+  private readonly mats: THREE.MeshStandardMaterial[] = [];
+  private current: THREE.AnimationAction | null = null;
+  private clock = 0;
+  private bob = 0;
+  /** 0..1, eases REBOOT's slump in/out so it is a settle, not a snap. */
+  private rebootBlend = 0;
+  private hitFlash = 0;
+
+  constructor(gltf: GLTF, readonly variant: SquirrelVariant) {
+    this.model = SkeletonUtils.clone(gltf.scene);
+    const box = new THREE.Box3().setFromObject(gltf.scene);
+    const h = Math.max(box.max.y - box.min.y, 0.001);
+    const scale = SQUIRREL_HEIGHT / h;
+    this.model.scale.setScalar(scale);
+    this.model.position.y = -box.min.y * scale;
+    this.root.add(this.model);
+
+    this.applyVariantColors();
+
+    this.mixer = new THREE.AnimationMixer(this.model);
+    for (const clip of gltf.animations) {
+      const action = this.mixer.clipAction(clip, this.model);
+      action.enabled = true;
+      this.actions.set(clip.name, action);
+    }
+    this.play(CLIP.walk, 0);
+  }
+
+  /** Tints the fur and lights up the cybernetic parts per variant (Section 4.1 / Addendum A.2):
+   *  CHAGY owns cyan, the Squirrel owns warm fur + violet/magenta cyber glow, so the two never
+   *  read as the same silhouette, and each variant reads as visibly distinct on screen. */
+  private applyVariantColors(): void {
+    const tint = new THREE.Color(this.variant.tint);
+    const glow = new THREE.Color(this.variant.glow);
+    const hasGlow = this.variant.cyberLevel > 0;
+    this.model.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const src = mesh.material as THREE.MeshStandardMaterial;
+      const mat = src.clone();
+      mat.color.copy(tint);
+      // cybernetic parts are the model's metallic region (the baked metalnessMap's blue
+      // channel already marks them, and covers only a small fraction of the UV space — the
+      // rest is plain fur). A single-channel mask built from that texture confines the glow
+      // to those pixels; without it, a flat emissiveIntensity (or reusing the raw RGB
+      // metallicRoughness texture, whose R/G channels are not the mask) lights the whole mesh
+      // evenly and washes out the base colour texture into a flat silhouette.
+      const mask = src.metalnessMap ? metalnessToEmissiveMask(src.metalnessMap) : null;
+      if (hasGlow && mask) {
+        mat.emissive.copy(glow);
+        mat.emissiveMap = mask;
+        mat.emissiveIntensity = baseEmissiveIntensity(this.variant.cyberLevel);
+      } else {
+        mat.emissiveIntensity = 0;
+      }
+      mesh.material = mat;
+      this.mats.push(mat);
+      mesh.castShadow = true;
+    });
+  }
+
+  private play(name: string, fade = 0.25): void {
+    const next = this.actions.get(name);
+    if (!next || next === this.current) return;
+    next.reset().setEffectiveWeight(1).fadeIn(fade).play();
+    this.current?.fadeOut(fade);
+    this.current = next;
+  }
+
+  setOpacity(v: number): void {
+    for (const m of this.mats) {
+      m.transparent = v < 1;
+      m.opacity = v;
+    }
+  }
+
+  place(x: number, z: number, heading: number): void {
+    this.root.position.set(x, 0, z);
+    this.root.rotation.y = heading;
+  }
+
+  /** Flash the fur white briefly on taking damage, same visual language as CHAGY's hit flash. */
+  flashHit(): void {
+    this.hitFlash = 1;
+  }
+
+  /**
+   * Advances the mixer and picks a clip from the companion state, plus a small idle sway
+   * (no dedicated idle clip exists in the GLB) and a slump/dim while rebooting.
+   */
+  update(dt: number, state: CompanionState, moving: boolean): void {
+    if (!(dt > 0)) return;
+    this.clock += dt;
+    this.hitFlash = Math.max(0, this.hitFlash - dt * 4);
+    const rebootTarget = state === 'REBOOT' ? 1 : 0;
+    this.rebootBlend += (rebootTarget - this.rebootBlend) * damp(6, dt);
+
+    if (state === 'REBOOT') {
+      this.play(CLIP.reboot);
+      this.mixer.timeScale = 0; // hold the crouch pose rather than looping it while down
+    } else if (state === 'HACK') {
+      this.mixer.timeScale = 1;
+      this.play(CLIP.hack);
+    } else if (state === 'ATTACK') {
+      this.mixer.timeScale = 1;
+      this.play(CLIP.attack);
+    } else if (moving) {
+      this.mixer.timeScale = 1;
+      this.play(CLIP.run);
+    } else {
+      this.mixer.timeScale = 0.35; // slow the walk clip into a lazy idle-ish sway
+      this.play(CLIP.walk);
+    }
+    this.mixer.update(dt);
+
+    // idle breathing/tail-sway bob on top of the clip (root-level, so it never fights the
+    // clip's own pelvis motion), and a slump while rebooting
+    this.bob = Math.sin(this.clock * 2.2) * 0.02 * (moving ? 0.3 : 1);
+    this.root.position.y = -this.rebootBlend * 0.22 + this.bob * (1 - this.rebootBlend);
+    this.root.rotation.z = this.rebootBlend * 0.18 * Math.sign(Math.sin(this.clock * 0.6) || 1);
+
+    for (const m of this.mats) {
+      const glowBoost = this.hitFlash * 1.6;
+      m.emissiveIntensity = clamp(baseEmissiveIntensity(this.variant.cyberLevel) + glowBoost, 0, 3);
+      if (this.hitFlash > 0) m.emissive.lerp(new THREE.Color(1, 0.2, 0.25), this.hitFlash * 0.7);
+    }
+  }
+}

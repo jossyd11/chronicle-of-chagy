@@ -28,6 +28,9 @@ import { Gunship } from '../render/gunship';
 import { Minimap } from '../ui/Minimap';
 import { Fx } from '../render/fx';
 import { Character, loadChagy } from '../render/chagy';
+import { SquirrelActor, loadSquirrel } from '../render/SquirrelActor';
+import { SQUIRREL_VARIANTS, type SquirrelVariantId } from '../core/squad/squirrelVariants';
+import type { CompanionState } from '../core/companion/companion';
 import { DissolveMaterialize, createWeaponMesh, type MaterializeEffect } from '../render/materialize';
 import { PowerUps, DropDirector, POWERUPS, SHIELD_HP, type PowerUpId } from '../core/powerups';
 import { Flow } from '../core/flow';
@@ -243,6 +246,8 @@ export class Game {
   private readonly chagy: Character;
   private readonly echo: Character;
   private readonly ghost: Character;
+  // ---- squirrel debug harness (visual verification only; real squad wiring comes later) ----
+  private debugSquirrels: { actor: SquirrelActor; state: CompanionState; moving: boolean }[] = [];
   private readonly hand = new THREE.Group();
   private readonly visorMount = new THREE.Group();
   private held: THREE.Group | null = null;
@@ -641,9 +646,17 @@ export class Game {
       this.materializer.update(raw);
     }
     this.visuals(raw);
+    this.updateDebugSquirrels(raw);
     this.gr.render();
     this.input.endFrame();
   };
+
+  /** Visual-verification harness only (see debugApi().spawnSquirrel): animates any
+   *  debug-spawned SquirrelActors so screenshots can confirm the model/clips/tint look right
+   *  before the real squad system drives them. Not part of the shipped companion loop. */
+  private updateDebugSquirrels(dt: number): void {
+    for (const s of this.debugSquirrels) s.actor.update(dt, s.state, s.moving);
+  }
 
   /** If the device cannot hold ~30 fps on high, drop to low once and say so. */
   private watchFrameRate(raw: number): void {
@@ -2800,6 +2813,24 @@ export class Game {
       scrub: () => this.scrub(),
       closeup: (v: boolean) => { this.debugCloseup = v; },
       hurt: () => this.hurtPlayer(5, 0, this.p.x, this.p.z - 2, 2),
+      // visual-verification harness for the Squirrel model/animations (see SquirrelActor);
+      // not the real companion system, just a way to look at the asset in-scene
+      spawnSquirrel: async (variantId: SquirrelVariantId = 'prime', dx = 2.5, dz = -2, state: CompanionState = 'FOLLOW', moving = false) => {
+        const gltf = await loadSquirrel();
+        const actor = new SquirrelActor(gltf, SQUIRREL_VARIANTS[variantId]);
+        actor.place(this.p.x + dx, this.p.z + dz, 0);
+        this.gr.scene.add(actor.root);
+        this.debugSquirrels.push({ actor, state, moving });
+        return this.debugSquirrels.length - 1;
+      },
+      setSquirrelState: (i: number, state: CompanionState, moving = false) => {
+        const s = this.debugSquirrels[i];
+        if (s) { s.state = state; s.moving = moving; }
+      },
+      clearSquirrels: () => {
+        for (const s of this.debugSquirrels) this.gr.scene.remove(s.actor.root);
+        this.debugSquirrels = [];
+      },
       pullBoss: () => { const b = this.enemies.find((e) => e.kind === 'maru'); if (b) { b.x = this.p.x + 1; b.z = this.p.z - 8; } },
       damageBoss: (n: number) => { const b = this.enemies.find((e) => e.kind === 'maru'); if (b) this.damageEnemy(b, n, 0, 1, false, 0); },
       state: () => ({ phase: this.phase, hp: this.p.hp, debt: this.debt.value, enemies: this.enemies.length, tier: this.tier, kills: this.stats.kills, region: this.region, day: +phaseAt(this.dayClock).toFixed(3), driving: !!this.driving, speed: this.driving ? +Math.hypot(this.driving.st.vx, this.driving.st.vz).toFixed(1) : 0, x: +this.p.x.toFixed(1), z: +this.p.z.toFixed(1), score: this.stats.score, backlashes: this.debt.backlashes, time: this.time, powers: this.powers.active(), flow: this.flow.count, shield: Math.round(this.shield), powerups: this.stats.powerups, orbs: this.orbCount(), rifts: this.rifts.length, riftIn: +this.riftIn.toFixed(2), inst: +this.inst.toFixed(2), domeUses: this.domeUses, spires: this.stage.spires.filter((q) => !q.solid).length, shattered: this.stats.shattered, pizza: this.pizzaFound, boss: this.bossState, caches: this.stats.caches, rain: +this.weather.rain.toFixed(2), dust: +this.weather.dust.toFixed(2), rammed: this.stats.rammed, scrubs: this.stats.scrubs }),
