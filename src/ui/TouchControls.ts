@@ -94,7 +94,10 @@ export class TouchControls {
       this.input.virtualPress(code);
       navigator.vibrate?.(8);
     });
-    const up = (): void => el.classList.remove('down');
+    const up = (): void => {
+      el.classList.remove('down');
+      this.input.virtualRelease(code);
+    };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
     el.addEventListener('pointerleave', up);

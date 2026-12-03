@@ -2470,10 +2470,14 @@ export class Game {
     if (!active) return;
     if (input.consume('KeyE')) {
       if (this.driving) this.exitVehicle();
-      // a nearby Rift Cage takes priority over mounting a vehicle, since unbinding is a
-      // hold-to-fill action read via isHeld elsewhere; consuming the press here just keeps a
-      // vehicle from being entered on the same tap when both happen to be in range
-      else if (this.nearCage) { /* handled by updateRiftCages via isHeld */ }
+      // A Rift Cage and a vehicle can both be in range at once (e.g. a bike parked near a cage
+      // inside Mend Dome). Unbinding is a hold-to-fill action read via isHeld elsewhere, so a
+      // cage only needs to "win" the tap when it's actually the closer of the two — otherwise a
+      // cage sitting nearby would silently swallow every E press and the vehicle could never be
+      // entered at all.
+      else if (this.nearCage && (!this.nearVehicle || this.cageDist(this.nearCage) <= this.vehicleDist(this.nearVehicle))) {
+        /* handled by updateRiftCages via isHeld */
+      }
       else if (this.nearVehicle) this.enterVehicle(this.nearVehicle);
     }
     if (input.consume('KeyR')) this.scrub();
@@ -2486,6 +2490,14 @@ export class Game {
     for (const [i, id] of WEAPON_ORDER.entries()) {
       if (input.consume(`Digit${i + 1}`) || input.consume(`Numpad${i + 1}`)) this.materialize(id);
     }
+  }
+
+  private cageDist(c: CageEnt): number {
+    return Math.hypot(c.x - this.p.x, c.z - this.p.z);
+  }
+
+  private vehicleDist(v: VehicleEnt): number {
+    return Math.hypot(v.st.x - this.p.x, v.st.z - this.p.z);
   }
 
   private enterVehicle(v: VehicleEnt): void {
@@ -2797,7 +2809,8 @@ export class Game {
       this.radioT += raw;
       if (this.station === 3 && this.radioT > 11) { this.radioT = 0; this.radioLine = (this.radioLine + 1) % RADIO_LORE.length; }
       const near = this.enemies.filter((e) => Math.hypot(e.x - p.x, e.z - p.z) < 45).length;
-      const prompt = this.nearCage && !this.input.touchMode ? 'HOLD E · UNBIND RIFT CAGE' : !drv && this.nearVehicle && !this.input.touchMode ? 'E · DRIVE BUGGY' : null;
+      const cageIsCloser = this.nearCage && (!this.nearVehicle || this.cageDist(this.nearCage) <= this.vehicleDist(this.nearVehicle));
+      const prompt = this.nearCage && cageIsCloser && !this.input.touchMode ? 'HOLD E · UNBIND RIFT CAGE' : !drv && this.nearVehicle && !this.input.touchMode ? 'E · DRIVE BUGGY' : null;
       const squadChips: SquadChip[] = this.squad.getRoster()
         .filter((m) => m.active || m.companion.getState() === 'REBOOT')
         .map((m) => ({
@@ -2832,7 +2845,7 @@ export class Game {
       this.hud.setBacklash(this.backlashFx);
       const empty = !this.arsenal.current;
       this.crosshair.classList.toggle('empty', empty);
-      this.touch.update({ weapon: w, ammo01: w ? this.arsenal.ammo / WEAPONS[w].maxAmmo : 0, wavesCleared: this.wavesCleared, dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1), act: drv ? 'EXIT' : this.nearVehicle ? 'DRIVE' : null, driving: !!drv });
+      this.touch.update({ weapon: w, ammo01: w ? this.arsenal.ammo / WEAPONS[w].maxAmmo : 0, wavesCleared: this.wavesCleared, dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1), act: drv ? 'EXIT' : this.nearCage && cageIsCloser ? 'UNBIND' : this.nearVehicle ? 'DRIVE' : null, driving: !!drv });
       this.audio.update(stage, p.hp < 30);
       this.audio.engine(!!drv && this.phase === 'playing' && !p.dead, clamp(spd / 26, 0, 1), !!drv && drv.st.boost > 0);
       this.audio.weather(this.phase === 'playing' ? env.rain : 0, this.phase === 'playing' ? env.dust : 0);

@@ -78,9 +78,17 @@ export class Input {
     this.touchAim.active = false;
   }
 
-  /** Called by touch buttons: behaves like a key press for exactly one frame. */
+  /** Called by touch buttons on press: behaves like a key press for exactly one frame, and
+   *  also marks the key held so `isHeld` works for press-and-hold actions (e.g. unbinding a
+   *  Rift Cage), which a one-shot `pressed` flag alone can't drive. Paired with `virtualRelease`. */
   virtualPress(code: string): void {
     this.pressed.add(code);
+    this.keys.add(code);
+  }
+
+  /** Called by touch buttons on release/cancel: clears the held state set by `virtualPress`. */
+  virtualRelease(code: string): void {
+    this.keys.delete(code);
   }
 
   /** Called by the virtual sticks. Values are in screen space, each axis -1..1, y down. */
