@@ -95,6 +95,9 @@ export class Hud {
   private readonly bannerSub = $('banner-sub');
   private readonly toastEl = $('toast');
   private readonly whisperEl = $('whisper');
+  private readonly dialogueEl = $('dialogue');
+  private readonly dialogueWho = $('dialogue-who');
+  private readonly dialogueLine = $('dialogue-line');
   private readonly hurt = $('fx-hurt');
   private readonly backlash = $('fx-backlash');
   private readonly weaponList = new WeaponList($('weapons'));
@@ -259,6 +262,17 @@ export class Hud {
     this.toastEl.classList.add('show');
     window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), ms);
+  }
+
+  /** Shows a spoken line (speaker name above it) as a subtitle, or hides it with null. The
+   *  caller owns the timing, so subtitles follow game time and pause with the game. */
+  setDialogue(line: { speaker: string; text: string } | null): void {
+    if (!line) { this.dialogueEl.classList.remove('show'); return; }
+    if (this.dialogueLine.textContent !== line.text) {
+      this.dialogueWho.textContent = line.speaker;
+      this.dialogueLine.textContent = line.text;
+    }
+    this.dialogueEl.classList.add('show');
   }
 
   whisper(text: string, stage: number): void {

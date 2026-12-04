@@ -173,6 +173,20 @@ describe('squad behaviour with PAKO', () => {
     }));
   });
 
+  it('PAKO thawed into a full squad still fights: the newest squirrel stands down for him', () => {
+    fc.assert(fc.property(fc.constantFrom<QualityTier>('low', 'medium', 'high'), fc.integer({ min: 0, max: 8 }), (q, extra) => {
+      const squad = new SquadManager(q);
+      for (let i = 0; i < MAX_ACTIVE_FOLLOWERS[q] + extra; i++) squad.free('rookie', START);
+      const pako = squad.free('pako', START);
+      expect(pako.active).toBe(true);
+      expect(squad.getActiveFollowers().length).toBe(MAX_ACTIVE_FOLLOWERS[q]);
+      // dropping the cap never benches PAKO while a squirrel could stand down instead
+      squad.setQuality('low');
+      expect(pako.active).toBe(true);
+      expect(squad.getActiveFollowers().length).toBe(MAX_ACTIVE_FOLLOWERS.low);
+    }));
+  });
+
   it('PAKO reboots at zero health and always returns, like every ally (requirement L1)', () => {
     const squad = new SquadManager('high');
     const pako = squad.free('pako', START);

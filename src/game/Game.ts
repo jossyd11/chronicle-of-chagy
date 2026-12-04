@@ -36,8 +36,11 @@ import { Minimap } from '../ui/Minimap';
 import { Fx } from '../render/fx';
 import { Character, RIDE_STRIKE_TIME, loadChagy } from '../render/chagy';
 import { SquirrelActor, loadSquirrel } from '../render/SquirrelActor';
-import type { AllyAsset } from '../render/loadAlly';
-import { PakoActor, createPako } from '../render/ally/PakoActor';
+import { loadAllyAsset, type AllyAsset } from '../render/loadAlly';
+import { PakoActor, STASIS_DOME_RADIUS, createPako } from '../render/ally/PakoActor';
+import { StasisBubble } from '../core/rift/stasisBubble';
+import { StasisShield } from '../core/allies/stasisShield';
+import { THAW_DURATION, THAW_HOLD_SECONDS, THAW_JOIN_AT, thawLineAt } from '../core/allies/pakoThaw';
 import { SQUIRREL_VARIANTS, type SquirrelVariantId } from '../core/squad/squirrelVariants';
 import { ALLIES } from '../core/allies/allyDefinitions';
 import { AirState, type LandingEvent } from '../core/movement/airMovement';
@@ -196,6 +199,29 @@ interface CageEnt {
   captive: SquirrelActor;
 }
 
+/** PAKO's stasis bubble and the thaw that follows it (story bible, Chapter 7). */
+interface PakoEnt {
+  bubble: StasisBubble;
+  x: number;
+  z: number;
+  obj: THREE.Group;
+  mats: THREE.Material[];
+  shards: THREE.InstancedMesh;
+  ring: THREE.Mesh;
+  ringMat: THREE.MeshBasicMaterial;
+  actor: PakoActor;
+  /** Seconds since the bubble broke; null while PAKO is still frozen. */
+  thawT: number | null;
+  /** Set once PAKO has joined the squad. */
+  rosterId: string | null;
+}
+
+/** Where PAKO is frozen: the Yawa Zone, on the city's southern edge facing the dome. Validated
+ *  against the collider grid at spawn time, like the Rift Cage anchors. */
+const PAKO_BUBBLE_SPOT = { x: 0, z: -61 };
+/** How close CHAGY must stand to thaw the bubble. */
+const PAKO_THAW_REACH = 3.8;
+
 /** Hand-authored Rift Cage spots (Addendum A.4: never raycast at runtime), one per region so
  *  cages are spread across the map. Validated against the collider grid at spawn time, not
  *  just trusted blindly, since the generated layout can place a building near any fixed point. */
@@ -223,8 +249,8 @@ export class Game {
   static async create(canvas: HTMLCanvasElement): Promise<Game> {
     // load the GLB enemies for the tier this device will most likely pick, so the first spawn is already textured
     const stored = parseQuality(STORE.get('quality', ''), window.matchMedia('(max-width: 900px)').matches || 'ontouchstart' in window ? 'low' : 'high');
-    const [gltf, squirrelGltf] = await Promise.all([loadChagy(), loadSquirrel(), preloadEnemyGlbs(QUALITY_TIERS[stored].modelLod)]);
-    return new Game(canvas, gltf, squirrelGltf);
+    const [gltf, squirrelGltf, pakoAsset] = await Promise.all([loadChagy(), loadSquirrel(), loadAllyAsset('pako'), preloadEnemyGlbs(QUALITY_TIERS[stored].modelLod)]);
+    return new Game(canvas, gltf, squirrelGltf, pakoAsset);
   }
 
   // ---- systems ----
@@ -345,7 +371,13 @@ export class Game {
 
   // ---- Hedonistic Squirrel arc: rift cages + squad (see docs/blueprint-squirrel-arc.md) ----
   private readonly squad = new SquadManager('high');
-  private readonly squadActors = new Map<string, SquirrelActor>();
+  private readonly squadActors = new Map<string, SquirrelActor | PakoActor>();
+  /** PAKO frozen in his stasis bubble, then thawing; null once the thaw sequence is over. */
+  private pako: PakoEnt | null = null;
+  /** True while CHAGY stands close enough to the bubble to thaw it. */
+  private nearPako = false;
+  /** Stasis Shield per PAKO roster member. */
+  private readonly pakoShields = new Map<string, StasisShield>();
   /** Last known world position per roster member, used to derive heading/moving for the actor
    *  since `Companion` only outputs a position, not a velocity. */
   private readonly squadLastPos = new Map<string, { x: number; z: number }>();
@@ -436,7 +468,7 @@ export class Game {
   private readonly bulletGeo = new THREE.BoxGeometry(0.14, 0.14, 0.8);
   private readonly bulletMats = new Map<string, THREE.MeshBasicMaterial>();
 
-  private constructor(canvas: HTMLCanvasElement, gltf: GLTF, private readonly squirrelGltf: AllyAsset) {
+  private constructor(canvas: HTMLCanvasElement, gltf: GLTF, private readonly squirrelGltf: AllyAsset, private readonly pakoAsset: AllyAsset) {
     this.gr = new GameRenderer(canvas);
     this.stage = new Stage(this.gr.scene, this.layout);
     this.director2 = new ThreatDirector(this.rng);
@@ -945,6 +977,7 @@ export class Game {
     this.updateEcho(dt);
     this.updateEnemies(wdt);
     this.updateRiftCages(dt);
+    this.updatePakoBubble(dt);
     this.updateSquad(dt);
     this.updateCorpses(wdt);
     this.updateBullets(dt, wdt);
@@ -2429,6 +2462,9 @@ export class Game {
       return;
     }
     let dmg = raw * damageTakenMultiplier(this.debt.stage());
+    // standing inside PAKO's Stasis Shield: the dome soaks the hit first
+    dmg = this.coverAbsorb(p.x, p.z, dmg, null, fromX, fromZ);
+    if (dmg <= 0.01) { p.invuln = 0.25; return; }
     if (this.shield > 0) {
       const soak = Math.min(this.shield, dmg);
       this.shield -= soak;
@@ -2741,6 +2777,10 @@ export class Game {
       const mpos = member.companion.getPosition();
       if (out?.teleported) this.fx.ring(mpos.x, mpos.z, 0xb24ae0, 2.2, 0.35);
 
+      const isPako = actor instanceof PakoActor;
+      if (isPako) this.tickPakoShield(member, actor, dt);
+      let faceX: number | null = null;
+      let faceZ = 0;
       if (out?.fireAt) {
         const target = this.enemyById(out.fireAt);
         if (target) {
@@ -2748,7 +2788,11 @@ export class Game {
           const dz = target.z - mpos.z;
           const d = Math.hypot(dx, dz) || 1;
           this.damageEnemy(target, variant.zapDamage, dx / d, dz / d, false, 0.35, member.rosterId);
-          this.fx.beam(mpos.x, mpos.z, target.x, target.z, 0xb24ae0, 0.05, 0.15);
+          // PAKO's Merc Barrage is a gold tracer; the squirrels' Zap Drone stays violet
+          this.fx.beam(mpos.x, mpos.z, target.x, target.z, isPako ? 0xffc857 : 0xb24ae0, 0.05, 0.15);
+          if (isPako) actor.fire();
+          faceX = target.x;
+          faceZ = target.z;
         }
       }
       if (out?.meleeAt) {
@@ -2793,7 +2837,10 @@ export class Game {
       const last = this.squadLastPos.get(member.rosterId) ?? pos;
       const moveDist = Math.hypot(pos.x - last.x, pos.z - last.z);
       const moving = moveDist > 0.002;
-      const heading = moving ? Math.atan2(pos.x - last.x, pos.z - last.z) : actor.root.rotation.y;
+      // face the target on the frame an ally shoots, so shots never leave its back
+      const heading = faceX !== null && !moving
+        ? Math.atan2(faceX - pos.x, faceZ - pos.z)
+        : moving ? Math.atan2(pos.x - last.x, pos.z - last.z) : actor.root.rotation.y;
       this.squadLastPos.set(member.rosterId, pos);
 
       actor.place(pos.x, pos.z, heading);
@@ -2831,7 +2878,9 @@ export class Game {
       const until = this.squirrelStrikeCd.get(e) ?? 0;
       if (this.time < until) continue;
       this.squirrelStrikeCd.set(e, this.time + STRIKE_INTERVAL);
-      member.companion.takeDamage(STRIKE_DAMAGE);
+      const dmg = this.coverAbsorb(pos.x, pos.z, STRIKE_DAMAGE, e, e.x, e.z);
+      if (dmg <= 0.01) continue;
+      member.companion.takeDamage(dmg);
       this.squadActors.get(member.rosterId)?.flashHit();
       this.fx.spray(pos.x, 1.1, pos.z, (pos.x - e.x) / (d || 1), (pos.z - e.z) / (d || 1), 0xff6a80, 4);
     }
@@ -2859,6 +2908,242 @@ export class Game {
     this.squad.clear();
     this.freedCount = 0;
     this.nearCage = null;
+    this.removePakoBubble();
+    this.pakoShields.clear();
+    this.spawnPakoBubble();
+  }
+
+  // =====================================================================
+  // PAKO: frozen in the Yawa Zone, thawed by CHAGY, then fighting behind his Stasis Shield
+  // =====================================================================
+
+  /** Builds the stasis bubble with PAKO frozen inside it, mid-reach, wrapped in the BIGBANG blast
+   *  his machine's failsafe froze (a ring of hot shards that hang still in the air). */
+  private spawnPakoBubble(): void {
+    const spot = this.openSpotNear(PAKO_BUBBLE_SPOT.x, PAKO_BUBBLE_SPOT.z, 7, 30);
+    const obj = new THREE.Group();
+    obj.position.set(spot.x, 0, spot.z);
+    const mats: THREE.Material[] = [];
+
+    const shellMat = new THREE.MeshBasicMaterial({ color: 0xffc857, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(1.9, 40, 20), shellMat);
+    shell.position.y = 1.15;
+    obj.add(shell);
+    const latticeMat = new THREE.MeshBasicMaterial({ color: 0x3ee08a, wireframe: true, transparent: true, opacity: 0.28, depthWrite: false, fog: false });
+    const lattice = new THREE.Mesh(new THREE.IcosahedronGeometry(1.95, 2), latticeMat);
+    lattice.position.y = 1.15;
+    lattice.name = 'lattice';
+    obj.add(lattice);
+    mats.push(shellMat, latticeMat);
+
+    // the frozen detonation: shards stopped mid-flight on a shell around him
+    const shardMat = new THREE.MeshBasicMaterial({ color: 0xff8a3c, toneMapped: false, fog: false });
+    mats.push(shardMat);
+    const N = 46;
+    const shards = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.07, 0), shardMat, N);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const col = new THREE.Color();
+    for (let i = 0; i < N; i++) {
+      const u = this.rng.next() * 2 - 1;
+      const th = this.rng.next() * Math.PI * 2;
+      const r = 1.0 + this.rng.next() * 0.75;
+      const sx = Math.sqrt(1 - u * u) * Math.cos(th) * r;
+      const sz = Math.sqrt(1 - u * u) * Math.sin(th) * r;
+      const sy = 1.15 + u * r * 0.85;
+      e.set(this.rng.next() * 3, this.rng.next() * 3, this.rng.next() * 3);
+      q.setFromEuler(e);
+      const len = 1 + this.rng.next() * 3;
+      m.compose(new THREE.Vector3(sx, Math.max(0.1, sy), sz), q, new THREE.Vector3(1, len, 1));
+      shards.setMatrixAt(i, m);
+      shards.setColorAt(i, col.setHSL(0.06 + this.rng.next() * 0.08, 1, 0.55 + this.rng.next() * 0.2));
+    }
+    obj.add(shards);
+
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xffc857, transparent: true, opacity: 0.6, depthWrite: false, fog: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.45, 48, 1, 0, 0.001), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.05;
+    obj.add(ring);
+    mats.push(ringMat);
+    this.gr.scene.add(obj);
+
+    const actor = new PakoActor(this.pakoAsset);
+    actor.place(spot.x, spot.z, 0); // facing south, towards the dome
+    actor.setFrozen(true);
+    this.gr.scene.add(actor.root);
+
+    // BIGBANG's temporal anchors are not built yet, so nothing holds the bubble shut: the
+    // anchor count is zero and the thaw is open as soon as CHAGY reaches him
+    const bubble = new StasisBubble(THAW_HOLD_SECONDS, () => 0);
+    bubble.open();
+    bubble.openDone();
+    this.pako = { bubble, x: spot.x, z: spot.z, obj, mats, shards, ring, ringMat, actor, thawT: null, rosterId: null };
+  }
+
+  /** Nearest point to (x, z), still inside the Yawa Zone, with nothing solid within `clear`
+   *  metres and an open view to the south, searched on rings out to `maxR`; falls back to a
+   *  plain push-out. Keeps the thaw out in the open where the
+   *  gameplay camera can actually see it, instead of wedged against a tower. */
+  private openSpotNear(x: number, z: number, clear: number, maxR: number): { x: number; z: number } {
+    for (let r = 0; r <= maxR; r += 2) {
+      const n = r === 0 ? 1 : Math.ceil((Math.PI * 2 * r) / 2);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const cx = x + Math.cos(a) * r;
+        const cz = z + Math.sin(a) * r;
+        if (regionAt(cx, cz) !== 'city' || this.grid.blocked(cx, cz, clear)) continue;
+        // the gameplay camera sits behind and above CHAGY to the south (+z): keep that line of
+        // sight open so the thaw is never played out behind a tower
+        if ([-2.5, 0, 2.5].some((ox) => (this.grid.rayHit(cx + ox, cz, 0, 1, 20) ?? Infinity) < 20)) continue;
+        return { x: cx, z: cz };
+      }
+    }
+    const spot = { x, z };
+    this.grid.resolve(spot, 3);
+    return spot;
+  }
+
+  private removePakoBubble(): void {
+    const k = this.pako;
+    this.pako = null;
+    this.nearPako = false;
+    this.hud.setDialogue(null);
+    if (!k) return;
+    this.removePakoBubbleMesh(k);
+    // once he has joined, his actor belongs to the squad and is removed with it
+    if (!k.rosterId) { this.gr.scene.remove(k.actor.root); k.actor.dispose(); }
+  }
+
+  private removePakoBubbleMesh(k: PakoEnt): void {
+    if (!k.obj.parent) return;
+    this.gr.scene.remove(k.obj);
+    k.obj.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (g) g.dispose(); });
+    for (const m of k.mats) m.dispose();
+  }
+
+  /** Drives the hold-to-thaw ring while PAKO is frozen, then the thaw beats once it breaks. */
+  private updatePakoBubble(dt: number): void {
+    const k = this.pako;
+    this.nearPako = false;
+    if (!k) return;
+    const p = this.p;
+
+    if (k.thawT === null) {
+      const d = Math.hypot(k.x - p.x, k.z - p.z);
+      const active = !p.dead && p.stun <= 0 && !this.ending && !this.driving;
+      this.nearPako = active && d < PAKO_THAW_REACH;
+      k.bubble.tick(this.nearPako && this.input.isHeld('KeyG'), dt);
+      const snap = k.bubble.snapshot();
+      const lattice = k.obj.getObjectByName('lattice');
+      if (lattice) { lattice.rotation.y += dt * 0.25; lattice.rotation.x = Math.sin(this.clock * 0.4) * 0.08; }
+      k.shards.rotation.y = Math.sin(this.clock * 0.3) * 0.02; // barely moving: time is stopped in there
+      k.ringMat.opacity = snap.progress > 0 ? 0.95 : 0.45 + Math.sin(this.clock * 2) * 0.15;
+      (k.ring.geometry as THREE.RingGeometry).dispose();
+      k.ring.geometry = new THREE.RingGeometry(2.2, 2.45, 48, 1, 0, Math.max(0.001, snap.progress * Math.PI * 2));
+      // the shell strains and brightens as the thaw climbs
+      (k.mats[0] as THREE.MeshBasicMaterial).opacity = 0.13 + snap.progress * 0.25 + Math.sin(this.clock * (3 + snap.progress * 14)) * 0.03 * (snap.progress > 0 ? 1 : 0.3);
+      k.actor.update(dt, 'IDLE', false);
+      if (snap.state === 'FREED') this.breakPakoBubble(k);
+      return;
+    }
+
+    k.thawT += dt;
+    this.hud.setDialogue(thawLineAt(k.thawT));
+    if (!k.rosterId && k.thawT >= THAW_JOIN_AT) this.pakoJoins(k);
+    if (!k.rosterId) {
+      // between the break and joining he is on his own: the startled hop plays out in place
+      k.actor.place(k.x, k.z, k.actor.root.rotation.y);
+      k.actor.update(dt, 'IDLE', false);
+    }
+    if (k.thawT >= THAW_DURATION) { this.hud.setDialogue(null); this.pako = null; }
+  }
+
+  /** The bubble shatters: the frozen blast finally lets go, harmlessly, in a gold-emerald flash. */
+  private breakPakoBubble(k: PakoEnt): void {
+    this.removePakoBubbleMesh(k);
+    k.thawT = 0;
+    this.nearPako = false;
+    k.actor.thaw();
+    this.fx.ring(k.x, k.z, 0xffffff, 1.8, 0.45);
+    this.fx.ring(k.x, k.z, 0xffc857, 4.2, 0.9);
+    this.fx.ring(k.x, k.z, 0x3ee08a, 6, 1.2);
+    this.fx.burst(k.x, 1.2, k.z, 0xff8a3c, 48, 11, 0.9, 0.24);
+    this.fx.burst(k.x, 1.2, k.z, 0x3ee08a, 28, 7, 1.1, 0.2);
+    this.shakeAmt = Math.max(this.shakeAmt, 0.5);
+    this.audio.cache(3);
+    this.hud.showBanner('THE THAW', 'PAKO is free.', false, 2600);
+  }
+
+  /** PAKO joins the squad with his Stasis Shield already up. The same actor carries on, so
+   *  there is no swap or pop between the thaw and the fight. */
+  private pakoJoins(k: PakoEnt): void {
+    const member = this.squad.free('pako', { x: k.x, z: k.z });
+    k.rosterId = member.rosterId;
+    this.squadActors.set(member.rosterId, k.actor);
+    this.squadLastPos.set(member.rosterId, { x: k.x, z: k.z });
+    const shield = new StasisShield();
+    shield.raise();
+    this.pakoShields.set(member.rosterId, shield);
+    k.actor.setShield(true, 1);
+    this.fx.ring(k.x, k.z, 0x3ee08a, STASIS_DOME_RADIUS, 0.6);
+    this.hud.toast('PAKO JOINED THE SQUAD · STASIS SHIELD ONLINE', 3200);
+  }
+
+  /** Per frame for each PAKO: tick the shield, drop it while he is down, and raise it again the
+   *  moment it is off cooldown, so the shield is up whenever he is fighting. */
+  private tickPakoShield(member: RosterMember, actor: PakoActor, dt: number): void {
+    let shield = this.pakoShields.get(member.rosterId);
+    if (!shield) { shield = new StasisShield(); this.pakoShields.set(member.rosterId, shield); }
+    shield.tick(dt);
+    const down = member.companion.getState() === 'REBOOT';
+    if (down) shield.lower();
+    else if (shield.ready && shield.raise()) this.fx.ring(member.companion.getPosition().x, member.companion.getPosition().z, 0x3ee08a, STASIS_DOME_RADIUS, 0.5);
+    actor.setShield(shield.active, shield.value / shield.capacity);
+  }
+
+  /**
+   * Damage aimed at a point inside a raised Stasis Shield dome is soaked by the shield first,
+   * and a small pulse is reflected at the attacker (the given enemy, or whoever is nearest the
+   * hit's origin). Returns the damage that got through.
+   */
+  private coverAbsorb(x: number, z: number, dmg: number, attacker: Enemy | null, fromX: number, fromZ: number): number {
+    if (!(dmg > 0)) return dmg;
+    for (const member of this.squad.getActiveFollowers()) {
+      const shield = this.pakoShields.get(member.rosterId);
+      if (!shield?.active) continue;
+      const c = member.companion.getPosition();
+      if (Math.hypot(x - c.x, z - c.z) > STASIS_DOME_RADIUS) continue;
+      const r = shield.absorb(dmg);
+      if (r.absorbed <= 0) continue;
+      const actor = this.squadActors.get(member.rosterId);
+      if (actor instanceof PakoActor) actor.shieldHit();
+      this.fx.burst(x, 1.2, z, 0x3ee08a, 8, 5, 0.3, 0.14);
+      const target = attacker && !attacker.dead ? attacker : this.nearestEnemyTo(fromX, fromZ, 5);
+      if (target && r.reflected > 0) {
+        const dx = target.x - c.x;
+        const dz = target.z - c.z;
+        const d = Math.hypot(dx, dz) || 1;
+        this.damageEnemy(target, r.reflected, dx / d, dz / d, false, 0.8, member.rosterId);
+        this.fx.beam(c.x, c.z, target.x, target.z, 0x3ee08a, 0.06, 0.18);
+      }
+      if (!shield.active) this.hud.toast('STASIS SHIELD BROKEN · RECHARGING', 1600);
+      dmg = r.remaining;
+      if (dmg <= 0.01) return 0;
+    }
+    return dmg;
+  }
+
+  private nearestEnemyTo(x: number, z: number, maxD: number): Enemy | null {
+    let best: Enemy | null = null;
+    let bd = maxD;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      const d = Math.hypot(e.x - x, e.z - z);
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
   }
 
   /** Time of day blended with the district you stand in. */
@@ -3627,6 +3912,7 @@ export class Game {
       const prompt = !this.input.touchMode
         ? [
             this.nearCage ? 'HOLD G · UNBIND RIFT CAGE' : null,
+            this.nearPako ? 'HOLD G · THAW PAKO' : null,
             !drv && this.nearVehicle ? 'E · DRIVE BUGGY' : null,
           ].filter(Boolean).join('   ') || null
         : null;
@@ -3637,7 +3923,7 @@ export class Game {
           label: ALLIES[m.variantId].label,
           hp01: m.companion.getHealth() / ALLIES[m.variantId].maxHealth,
           state: m.companion.getState(),
-          color: ALLIES[m.variantId].cyberLevel > 0 ? ALLIES[m.variantId].glow : '#b24ae0',
+          color: ALLIES[m.variantId].cyberLevel > 0 || m.variantId === 'pako' ? ALLIES[m.variantId].glow : '#b24ae0',
         }));
       this.hud.update({
         hp: p.hp, maxHp: PLAYER_MAX_HP, dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1),
@@ -3658,7 +3944,10 @@ export class Game {
         vehicles: this.vehicles.filter((v) => !v.occupied).map((v) => ({ x: v.st.x, z: v.st.z })),
         caches: this.caches.filter((c) => c.respawn <= 0 && Math.hypot(c.x - p.x, c.z - p.z) < 60).map((c) => ({ x: c.x, z: c.z, rarity: c.rarity })),
         bossAlive: !!boss, night,
-        cages: this.cages.filter((c) => c.cage.snapshot().state !== 'FREED').map((c) => ({ x: c.x, z: c.z })),
+        cages: [
+          ...this.cages.filter((c) => c.cage.snapshot().state !== 'FREED').map((c) => ({ x: c.x, z: c.z })),
+          ...(this.pako && this.pako.thawT === null ? [{ x: this.pako.x, z: this.pako.z }] : []),
+        ],
         squad: this.squad.getActiveFollowers().map((m) => m.companion.getPosition()),
       });
       this.hud.setHurt(this.hurtFx * 0.9 + (p.hp < 30 ? 0.25 + 0.15 * Math.sin(this.clock * 7) : 0));
@@ -3669,7 +3958,7 @@ export class Game {
         weapon: w, ammo01: w ? this.arsenal.ammo / WEAPONS[w].maxAmmo : 0, wavesCleared: this.wavesCleared,
         dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1),
         act: drv ? 'EXIT' : this.nearVehicle ? 'DRIVE' : null,
-        unbind: !drv && !!this.nearCage,
+        unbind: !drv && (!!this.nearCage || this.nearPako),
         driving: !!drv,
         hop01: 1 - clamp(p.hopCd / BOOST_HOP_COOLDOWN, 0, 1),
         lev01: this.air.energy,
@@ -3981,6 +4270,11 @@ export class Game {
         this.debugPakos.push({ actor, state, moving });
         return this.debugPakos.length - 1;
       },
+      // PAKO: stand next to his bubble, or skip the hold and break it now
+      pakoGo: (dz = 3.3) => { const k = this.pako; if (k) { this.p.x = k.x; this.p.z = k.z + dz; this.camTarget.set(this.p.x, 0, this.p.z); } return !!k; },
+      thawPako: () => { const k = this.pako; if (k && k.thawT === null) { this.breakPakoBubble(k); return true; } return false; },
+      pakoState: () => { const k = this.pako; return k ? { x: +k.x.toFixed(1), z: +k.z.toFixed(1), near: this.nearPako, thawT: k.thawT, joined: !!k.rosterId, ...k.bubble.snapshot() } : null; },
+      pakoShield: () => [...this.pakoShields.values()].map((sh) => ({ active: sh.active, value: Math.round(sh.value) })),
       pullBoss: () => { const b = this.enemies.find((e) => e.kind === 'maru'); if (b) { b.x = this.p.x + 1; b.z = this.p.z - 8; } },
       damageBoss: (n: number) => { const b = this.enemies.find((e) => e.kind === 'maru'); if (b) this.damageEnemy(b, n, 0, 1, false, 0); },
       state: () => ({ phase: this.phase, hp: this.p.hp, debt: this.debt.value, enemies: this.enemies.length, tier: this.tier, kills: this.stats.kills, region: this.region, day: +phaseAt(this.dayClock).toFixed(3), driving: !!this.driving, speed: this.driving ? +Math.hypot(this.driving.st.vx, this.driving.st.vz).toFixed(1) : 0, x: +this.p.x.toFixed(1), z: +this.p.z.toFixed(1), score: this.stats.score, backlashes: this.debt.backlashes, time: this.time, powers: this.powers.active(), flow: this.flow.count, shield: Math.round(this.shield), powerups: this.stats.powerups, orbs: this.orbCount(), rifts: this.rifts.length, riftIn: +this.riftIn.toFixed(2), inst: +this.inst.toFixed(2), domeUses: this.domeUses, spires: this.stage.spires.filter((q) => !q.solid).length, shattered: this.stats.shattered, pizza: this.pizzaFound, boss: this.bossState, caches: this.stats.caches, rain: +this.weather.rain.toFixed(2), dust: +this.weather.dust.toFixed(2), rammed: this.stats.rammed, scrubs: this.stats.scrubs }),
