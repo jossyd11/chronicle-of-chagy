@@ -1,5 +1,6 @@
 import { WEAPONS, WEAPON_ORDER, isUnlocked, type WeaponId } from '../core/weapons';
 import type { Input } from '../game/input';
+import { weaponCssColor, weaponHighlight, weaponIconSvg } from './weaponIcons';
 
 const STICK_RADIUS = 58;
 
@@ -65,6 +66,11 @@ export class TouchControls {
       this.weaponBtns.set(id, btn);
       const em = btn.querySelector('em');
       if (em) em.textContent = `+${WEAPONS[id].debtCost}`;
+      // the weapon's own icon and colour replace the plain text name
+      const label = btn.querySelector('span');
+      if (label) label.innerHTML = weaponIconSvg(id);
+      btn.style.setProperty('--wc', weaponCssColor(id));
+      btn.style.setProperty('--wc-hi', weaponHighlight(id));
       this.bindButton(btn, `Digit${WEAPONS[id].key}`);
     }
     this.bindButton(this.dashBtn, 'Space');
