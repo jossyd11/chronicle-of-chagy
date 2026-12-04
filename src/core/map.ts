@@ -111,6 +111,27 @@ export interface IndustrialProp extends Prop { kind: 'tank' | 'pipe' | 'girder' 
 /** One sheer wall segment of the Mesa's cliff ring, with a gap left open for the ramp. */
 export interface CliffWall extends BoxDef { rot: number }
 
+/**
+ * A scattered, collidable GLB building: a cosy pumpkin cottage or a walking steampunk tower.
+ * `rank` is its order within its kind. Lower quality tiers draw only the first few, so the same
+ * seed always gives the same world and the nearest-to-everything ones stay on every device.
+ */
+export interface Landmark {
+  kind: 'cottage' | 'tower';
+  x: number;
+  z: number;
+  rot: number;
+  /** Real height in world units. */
+  height: number;
+  /** Footprint radius for collision. */
+  r: number;
+  rank: number;
+}
+
+/** Footprint width as a fraction of height, measured from the models. */
+export const LANDMARK_ASPECT: Record<Landmark['kind'], number> = { cottage: 1.0, tower: 0.58 };
+export const LANDMARK_COUNT: Record<Landmark['kind'], number> = { cottage: 12, tower: 3 };
+
 export interface Layout {
   pillars: Circle[];
   spires: { x: number; z: number }[];
@@ -127,6 +148,7 @@ export interface Layout {
   dunes: Dune[];
   industrialProps: IndustrialProp[];
   cliffs: CliffWall[];
+  landmarks: Landmark[];
   /** Pillars, trunks, rocks: round blockers. Buildings are boxes. */
   circles: Circle[];
 }
@@ -141,7 +163,7 @@ export function generateLayout(seed = 2026): Layout {
   const rng = new Rng(seed);
   const out: Layout = {
     pillars: [], spires: [], baobabs: [], flowerTrees: [], rocks: [], buildings: [], lamps: [], pizzas: [], caches: [], camps: [],
-    vehicles: [], pedSpawns: [], circles: [], dunes: [], industrialProps: [], cliffs: [],
+    vehicles: [], pedSpawns: [], circles: [], dunes: [], industrialProps: [], cliffs: [], landmarks: [],
   };
   const keepClear: Circle[] = [
     { x: START.x, z: START.z, r: 9 },
@@ -305,5 +327,29 @@ export function generateLayout(seed = 2026): Layout {
     const z = city ? rng.range(CITY_BOX.z0 + 6, CITY_BOX.z1 - 6) : CAMPUS.z + rng.range(-22, 22);
     out.pedSpawns.push({ x, z });
   }
+
+  // ---- landmark buildings: their own random stream, so the rest of the world is unchanged ----
+  const lrng = new Rng(seed + 4410);
+  const lmSpacing: Record<Landmark['kind'], number> = { tower: 62, cottage: 24 };
+  const awayFromPoints = (x: number, z: number, r: number): boolean =>
+    out.camps.every((c) => Math.hypot(c.x - x, c.z - z) > r + 10) &&
+    out.caches.every((c) => Math.hypot(c.x - x, c.z - z) > r + 2) &&
+    out.pizzas.every((c) => Math.hypot(c.x - x, c.z - z) > r + 2) &&
+    out.vehicles.every((v) => Math.hypot(v.x - x, v.z - z) > r + 6);
+  const placeLandmarks = (kind: Landmark['kind'], hLo: number, hHi: number): void => {
+    let tries = 0;
+    let rank = 0;
+    while (rank < LANDMARK_COUNT[kind] && tries++ < 4000) {
+      const x = lrng.range(-(WORLD_HALF - 16), WORLD_HALF - 16);
+      const z = lrng.range(-(WORLD_HALF - 16), WORLD_HALF - 16);
+      const height = lrng.range(hLo, hHi);
+      const r = height * LANDMARK_ASPECT[kind] * 0.5 * 0.92;
+      if (!inOpen(x, z) || !clearOf(x, z, solid(), r + 3) || !awayFromPoints(x, z, r)) continue;
+      if (out.landmarks.some((l) => Math.hypot(l.x - x, l.z - z) < (l.kind === kind ? lmSpacing[kind] : 20) + r)) continue;
+      out.landmarks.push({ kind, x, z, rot: lrng.next() * Math.PI * 2, height, r, rank: rank++ });
+    }
+  };
+  placeLandmarks('tower', 16, 21);
+  placeLandmarks('cottage', 6.2, 8.4);
   return out;
 }

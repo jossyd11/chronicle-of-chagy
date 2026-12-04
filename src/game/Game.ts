@@ -9,7 +9,7 @@ import { TimeDebt, type DebtStage } from '../core/timeDebt';
 import { Arsenal, WEAPONS, WEAPON_ORDER, isUnlocked, type WeaponId } from '../core/weapons';
 import { ECHO_DAMAGE_MULT, applyDamage, damageDealtMultiplier, damageTakenMultiplier, scoreMultiplier } from '../core/combat';
 import type { EnemyKind } from '../core/waves';
-import { CAMPUS, CITY_BOX, DOME, LAIR, START, REGION_NAMES, WORLD_HALF, generateLayout, inWorld, regionAt, regionWeights, type Layout, type Region } from '../core/map';
+import { CAMPUS, CITY_BOX, LANDMARK_COUNT, DOME, LAIR, START, REGION_NAMES, WORLD_HALF, generateLayout, inWorld, regionAt, regionWeights, type Layout, type Region } from '../core/map';
 import { ColliderGrid } from '../core/colliders';
 import { DAY_LENGTH, clockLabel, gradeAtPhase, mixGrade, nightness, phaseAt } from '../core/daynight';
 import { GRADES, type Grade } from '../core/grade';
@@ -19,6 +19,8 @@ import { TIER_KILLS, ThreatDirector, campSize, composeGroup, maxAlive, tierFor }
 import { MissionDirector, missionLine } from '../core/missions';
 import { Weather } from '../core/weather';
 import { GameRenderer } from '../render/GameRenderer';
+import { Landmarks } from '../render/landmarks';
+import { preloadEnemyGlbs, setEnemyLod } from '../render/enemyGlb';
 import { GRASS_BASE_COUNT, QUALITY_TIERS, nextLowerQuality, nextQualityInCycle, parseQuality, type Quality } from '../render/qualityConfig';
 import { Stage, type Env } from '../render/stage';
 import { Buggy, Hoverbike, type RidableMesh } from '../render/buggy';
@@ -68,7 +70,9 @@ import {
 } from './constants';
 
 const PIZZAS_PER_RUN = 6;
-const ENEMY_RADIUS: Record<EnemyKind, number> = { scrapper: ENEMY_STATS.scrapper.radius, drone: ENEMY_STATS.drone.radius, brute: ENEMY_STATS.brute.radius, maru: ENEMY_STATS.maru.radius };
+const ENEMY_RADIUS = Object.fromEntries(Object.entries(ENEMY_STATS).map(([k, v]) => [k, v.radius])) as Record<EnemyKind, number>;
+/** Heavy kinds shrug off knockback and fall slowly. */
+const isHeavy = (k: EnemyKind): boolean => k === 'brute' || k === 'maru' || k === 'colossus';
 const CAMERA_BASE = { oy: 12.5, oz: 18.5 };
 /** Where the title screen's cinematic camera looks: a quiet stretch of savanna under the Dome. */
 const TITLE = { x: 26, z: -2 };
@@ -209,7 +213,9 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 
 export class Game {
   static async create(canvas: HTMLCanvasElement): Promise<Game> {
-    const [gltf, squirrelGltf] = await Promise.all([loadChagy(), loadSquirrel()]);
+    // load the GLB enemies for the tier this device will most likely pick, so the first spawn is already textured
+    const stored = parseQuality(STORE.get('quality', ''), window.matchMedia('(max-width: 900px)').matches || 'ontouchstart' in window ? 'low' : 'high');
+    const [gltf, squirrelGltf] = await Promise.all([loadChagy(), loadSquirrel(), preloadEnemyGlbs(QUALITY_TIERS[stored].modelLod)]);
     return new Game(canvas, gltf, squirrelGltf);
   }
 
@@ -227,6 +233,7 @@ export class Game {
   // ---- world ----
   private readonly layout: Layout = generateLayout();
   private readonly grid = new ColliderGrid();
+  private readonly landmarks = new Landmarks(this.layout.landmarks);
   private readonly wreck = new Wreckage();
   private readonly decals = new Decals();
   private readonly crowd = new CrowdMesh(64);
@@ -485,6 +492,15 @@ export class Game {
     this.fx.setDensity(cfg.fxDensity);
     this.stage.grass.setDensity(cfg.grassBlades / GRASS_BASE_COUNT);
     this.stage.setTreeQuality(cfg.trees);
+    setEnemyLod(cfg.modelLod);
+    void preloadEnemyGlbs(cfg.modelLod);
+    void this.landmarks.build({
+      counts: { cottage: LANDMARK_COUNT.cottage, tower: LANDMARK_COUNT.tower },
+      maxDetail: q === 'low' ? 1 : 0,
+      nearDist: cfg.landmarkNear,
+      farDist: cfg.landmarkFar,
+      castShadow: q === 'high',
+    });
     this.fx.setCameraScale(window.innerHeight * this.gr.renderer.getPixelRatio(), this.gr.camera.fov);
     this.squad.setQuality(cfg.squad);
     STORE.set('quality', q);
@@ -1647,6 +1663,7 @@ export class Game {
     },
     shake: (a) => { this.shakeAmt = Math.max(this.shakeAmt, a); },
     playerDistanceTo: (x, z) => Math.hypot(this.p.x - x, this.p.z - z),
+    blocked: (x, z, r) => this.grid.blocked(x, z, r),
   };
 
   private spawnEnemy(kind: EnemyKind, x?: number, z?: number, mode: 'patrol' | 'hunt' = 'hunt'): Enemy {
@@ -1697,8 +1714,8 @@ export class Game {
         const min = (a.radius + b.radius) * 0.85;
         if (d < min && d > 0.0001) {
           const push = ((min - d) / 2) * Math.min(1, dt * 10);
-          const wa = a.kind === 'maru' ? 0 : a.kind === 'brute' ? 0.3 : 1;
-          const wb = b.kind === 'maru' ? 0 : b.kind === 'brute' ? 0.3 : 1;
+          const wa = a.kind === 'maru' ? 0 : isHeavy(a.kind) ? 0.3 : 1;
+          const wb = b.kind === 'maru' ? 0 : isHeavy(b.kind) ? 0.3 : 1;
           a.x -= (dx / d) * push * wa; a.z -= (dz / d) * push * wa;
           b.x += (dx / d) * push * wb; b.z += (dz / d) * push * wb;
         }
@@ -1724,7 +1741,8 @@ export class Game {
     e.group.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
-      m.geometry.dispose();
+      // GLB enemies share one geometry between all their clones, so only their own materials are freed
+      if (!m.userData.sharedGeometry) m.geometry.dispose();
       const mat = m.material as THREE.Material | THREE.Material[];
       if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
       else mat.dispose();
@@ -1769,7 +1787,7 @@ export class Game {
     e.hp = r.hp;
     e.flash = 1;
     e.stagger = 1;
-    const heavy = e.kind === 'brute' || e.kind === 'maru';
+    const heavy = isHeavy(e.kind);
     if (!heavy) { e.kx += dirX * 5 * knock; e.kz += dirZ * 5 * knock; }
     this.fx.spray(e.x, 1.1, e.z, dirX, dirZ, echo ? 0x6ff7ff : 0xffe0a0, 4);
     if (this.time - this.lastHitSound > 0.04) { this.audio.hit(); this.lastHitSound = this.time; }
@@ -1782,7 +1800,7 @@ export class Game {
    *  combo — they are the squad's own tally, not credited to CHAGY. */
   private killEnemy(e: Enemy, echo: boolean, source: 'player' | string = 'player'): void {
     e.dead = true;
-    this.corpses.push({ e, t: 0, dur: e.kind === 'maru' ? 1.4 : e.kind === 'brute' ? 0.8 : 0.55 });
+    this.corpses.push({ e, t: 0, dur: e.kind === 'maru' ? 1.4 : isHeavy(e.kind) ? 0.8 : 0.55 });
     const bySquirrel = source !== 'player';
     if (bySquirrel) this.stats.squirrelKills++;
     this.stats.kills++;
@@ -1793,8 +1811,8 @@ export class Game {
       this.stats.score += Math.round(e.stats.score * mult * (echo ? 1.25 : 1));
     }
     this.audio.kill();
-    const big = e.kind === 'brute' || e.kind === 'maru';
-    this.wreck.add(e.x, e.z, e.kind === 'maru' ? 4 : e.kind === 'brute' ? 2 : 1);
+    const big = isHeavy(e.kind);
+    this.wreck.add(e.x, e.z, e.kind === 'maru' ? 4 : isHeavy(e.kind) ? 2 : 1);
     if (big) this.stage.grass.addBurn(e.x, e.z, e.kind === 'maru' ? 3 : 1.8, 1);
     this.director2.onKill();
     this.missions.onKill(e.kind);
@@ -1815,9 +1833,9 @@ export class Game {
     if (big) { this.shakeAmt = Math.max(this.shakeAmt, 0.5); this.hitstop = Math.max(this.hitstop, 0.08); }
 
     // drops: shards pay the debt down, repair cells heal
-    const shardChance = e.kind === 'brute' ? 1 : e.kind === 'drone' ? 0.4 : 0.22;
+    const shardChance = e.kind === 'brute' || e.kind === 'colossus' ? 1 : e.kind === 'drone' ? 0.4 : e.kind === 'sentinel' || e.kind === 'tracker' ? 0.3 : 0.22;
     if (this.rng.chance(shardChance)) this.dropPickup('shard', e.x, e.z);
-    if (this.rng.chance(e.kind === 'brute' ? 0.7 : 0.08)) this.dropPickup('heal', e.x + 0.6, e.z);
+    if (this.rng.chance(e.kind === 'brute' || e.kind === 'colossus' ? 0.7 : 0.08)) this.dropPickup('heal', e.x + 0.6, e.z);
     const power = this.director.onKill(e.kind, this.time, this.tier + 1, this.orbCount());
     if (power) this.dropPower(power, e.x, e.z, true);
 
@@ -2373,6 +2391,9 @@ export class Game {
     const L = this.layout;
     for (const c of L.circles) this.grid.addCircle(c);
     for (const b of L.buildings) this.grid.addBox(b);
+    // the scattered GLB buildings are solid, at every quality tier, so the world plays the same everywhere
+    for (const l of L.landmarks) this.grid.addCircle({ x: l.x, z: l.z, r: l.r });
+    this.gr.scene.add(this.landmarks.group);
 
     const colors = [0xffb347, 0x19e3c9, 0xff4da6, 0xbfefff, 0xb18cff, 0x6dff9c];
     L.vehicles.forEach((v, i) => {
@@ -2631,7 +2652,7 @@ export class Game {
       if (out?.hackAt) {
         const target = this.enemyById(out.hackAt);
         if (target) {
-          target.stun = Math.max(target.stun, target.kind === 'maru' || target.kind === 'brute' ? 1.2 : 3);
+          target.stun = Math.max(target.stun, target.kind === 'maru' || isHeavy(target.kind) ? 1.2 : 3);
           this.fx.ring(target.x, target.z, 0x9a5be0, 1.6, 0.6);
         }
       }
@@ -3186,7 +3207,7 @@ export class Game {
         if (e.dead || e.spawning) continue;
         if (Math.hypot(e.x - st.x, e.z - st.z) < e.radius + 1.55 && (this.ramCd.get(e) ?? 0) <= this.time) {
           this.ramCd.set(e, this.time + 0.45);
-          const heavy = e.kind === 'brute' || e.kind === 'maru';
+          const heavy = isHeavy(e.kind);
           this.stats.rammed++;
           this.damageEnemy(e, sp * (heavy ? 2.2 : 4.2), st.vx / hl, st.vz / hl, false, heavy ? 0.5 : 3);
           this.fx.burst(e.x, 0.9, e.z, 0xffd27a, 12, 8, 0.4, 0.14);
@@ -3414,6 +3435,7 @@ export class Game {
     env.dust = this.weather.dust;
     env.alarm = this.enemies.some((e) => e.kind === 'maru' && !e.dead) ? 1 : Math.max(0, 1 - Math.hypot(p.x - LAIR.x, p.z - LAIR.z) / 70) * 0.5;
     this.stage.update(raw, this.clock, this.displayDebt, stage, this.inst, this.domeUses, this.collectPushers(), env);
+    this.landmarks.update(this.gr.camera);
     this.weatherFx.update(this.clock, this.camTarget.x, this.camTarget.z, env.rain, env.dust);
     this.crowd.setLook(this.stage.live.hemiSky, this.stage.live.hemiGround, this.stage.live.fog, 0.0105 + env.dust * 0.016, night);
     this.crowd.sync(this.peds, this.camTarget.x, this.camTarget.z);

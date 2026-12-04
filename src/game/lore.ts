@@ -34,6 +34,10 @@ export const ENEMY_NAMES: Record<EnemyKind, string> = {
   drone: 'HUNTER DRONE',
   brute: 'BRUTE',
   maru: 'MARU',
+  trooper: 'TROOPER',
+  sentinel: 'SENTINEL',
+  tracker: 'CRAB TRACKER',
+  colossus: 'COLOSSUS',
 };
 
 export const DEBT_HINTS = [

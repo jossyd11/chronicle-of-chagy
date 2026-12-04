@@ -23,12 +23,17 @@ export interface QualityTierConfig {
   bloom: boolean;
   /** Squad follower cap tier (see `MAX_ACTIVE_FOLLOWERS`). */
   squad: QualityTier;
+  /** Detail of the GLB enemy and building meshes: 0 = full (about 10k triangles), 1 = reduced (about 4-6k). */
+  modelLod: 0 | 1;
+  /** GLB buildings: the full mesh is used inside `near`, nothing is drawn past `far`. */
+  landmarkNear: number;
+  landmarkFar: number;
 }
 
 export const QUALITY_TIERS: Record<Quality, QualityTierConfig> = {
-  high: { pixelRatioCap: 2, shadowMapSize: 2048, trees: 'high', grassBlades: 30000, fxDensity: 1, bloom: true, squad: 'high' },
-  medium: { pixelRatioCap: 1.5, shadowMapSize: 1024, trees: 'medium', grassBlades: 12000, fxDensity: 0.75, bloom: true, squad: 'medium' },
-  low: { pixelRatioCap: 1, shadowMapSize: 0, trees: 'low', grassBlades: 4000, fxDensity: 0.5, bloom: false, squad: 'low' },
+  high: { pixelRatioCap: 2, shadowMapSize: 2048, trees: 'high', grassBlades: 30000, fxDensity: 1, bloom: true, squad: 'high', modelLod: 0, landmarkNear: 70, landmarkFar: 200 },
+  medium: { pixelRatioCap: 1.5, shadowMapSize: 1024, trees: 'medium', grassBlades: 12000, fxDensity: 0.75, bloom: true, squad: 'medium', modelLod: 1, landmarkNear: 36, landmarkFar: 135 },
+  low: { pixelRatioCap: 1, shadowMapSize: 0, trees: 'low', grassBlades: 4000, fxDensity: 0.5, bloom: false, squad: 'low', modelLod: 1, landmarkNear: 0, landmarkFar: 90 },
 };
 
 /** Bloom settings from the quality bar: threshold 0.85, strength 0.6. */

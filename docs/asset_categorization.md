@@ -20,10 +20,10 @@ No two files have the same SHA-256. Each `shaded` GLB has the same geometry as i
 
 | Folder | What it is | Tris | Textures | Role suggestion |
 |---|---|---|---|---|
-| A | Slender black and gold humanoid robot | 20,322 | 3 x 2048 | Fast melee or ranged grunt |
-| B | Heavy dark brute robot with glowing orange seams | 20,467 | 3 x 2048 | Tank / mini-boss |
-| C | Blue tracked crab walker with rope-wrapped claws | 60,351 | 3 x 2048 | Mid-size ranged or siege unit |
-| D | White humanoid robot | 18,896 | 3 x 2048 | Standard soldier. In the side view the head looks detached from the torso, so check before using. |
+| A | Heavy dark brute robot with glowing orange seams and big shoulder pads | 20,322 | 3 x 2048 | Tank / mini-boss |
+| B | White humanoid robot, hunched with head forward | 20,467 | 3 x 2048 | Standard soldier |
+| C | Blue tracked crab walker with rope-wrapped claws | 60,351 | 3 x 2048 | Mid-size ranged unit |
+| D | Slender black and gold humanoid robot | 18,896 | 3 x 2048 | Fast duelist |
 
 The roles are my suggestions from silhouette only. They are not in the files.
 
@@ -31,6 +31,8 @@ Facts that affect integration:
 - None of the four has a skeleton or animation. The game's enemies must be moved by code (bob, lean, procedural limb-free motion), or the models need rigging in a tool outside this repo.
 - Folder C is 60k triangles, about 3x the others. It needs decimation to fit the draw/triangle budget (current high tier is 356k triangles total).
 - Every model is normalized to about 1.9 units tall or wide (Meshy export). Real in-game scale has to be set per asset in config.
+
+Correction (later review): the first version of this table had folders A, B and D mixed up. A is the brute, B the white robot and D the gold robot. Triangle counts above are from the files themselves.
 
 ## Buildings
 
@@ -70,3 +72,24 @@ Questions:
 1. Do you agree with the enemy roles above, or do you have your own?
 2. Do you want enemies animated by code only, or should I look for another way to rig them?
 3. Which of the two buildings should be first in game?
+
+## Integrated (enemies and buildings)
+
+Runtime files are built by `node scripts/build-assets.mjs` from `assets_incoming/` into `src/assets/world/` (git-tracked, 12 files, about 4.2 MB in total). Each model has `_lod0` (about 10k triangles, 1024 px textures) and `_lod1` (about 4-6k triangles, 512 px textures), Meshopt-compressed with WebP textures.
+
+| Source | Game kind | Runtime name | Notes |
+|---|---|---|---|
+| folder_b (white robot) | `trooper` | `enemy_humanoid_white_a` | Holds a firing line, fires three-round bursts, backs away when crowded. |
+| folder_d (gold robot) | `sentinel` | `enemy_humanoid_gold_a` | Circles, telegraphs, then dashes through the player. Chains a second dash 40% of the time. |
+| folder_c (blue crab) | `tracker` | `enemy_tracker_blue_a` | Keeps 15 m away. Fires 3-shot fans, and a 7-shot barrage every third volley. |
+| folder_a (brute) | `colossus` | `enemy_brute_dark_a` | Marches, then charges in a line. Slams a shockwave when close. A wall stops the charge and leaves it stunned. |
+| Pumpkin Cottage | landmark `cottage` | `bld_shared_cottage_pumpkin_a` | 12 placed, 6.2-8.4 m tall, solid. |
+| Castle Tower | landmark `tower` | `bld_shared_tower_walker_a` | 3 placed, 16-21 m tall, solid. |
+
+How it works:
+- **Motion without a rig.** The meshes have no skeleton, so a vertex shader (`src/render/enemyGlb.ts`) swings legs and arms about the hip and shoulder, twists the torso, raises arms on a windup, and snaps the crab's claws. Shadows are cast from the undeformed mesh, so they do not follow the swing.
+- **Navigation.** All ground enemies (the new four plus scrapper and brute) probe ahead and steer round buildings, pillars and rocks (`steerAround` in `src/game/enemies.ts`). There is still no pathfinding, so a large wall can trap one.
+- **Buildings.** Placed in `generateLayout` from their own random stream (`seed + 4410`), so the rest of the world is unchanged. Collision circles are registered for all of them on every tier. Drawn as instanced meshes, near and far mesh chosen by distance each frame, off-screen ones skipped (`src/render/landmarks.ts`).
+- **Quality tiers.** `modelLod`, `landmarkNear` and `landmarkFar` in `src/render/qualityConfig.ts`. Low uses only the reduced meshes and draws buildings out to 90 m.
+
+Caveat on the first table in this document: the file-to-model mapping for folders A, B and D was wrong in the first version and has been corrected above.

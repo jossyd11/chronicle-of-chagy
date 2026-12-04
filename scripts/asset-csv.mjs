@@ -8,14 +8,14 @@ const man = JSON.parse(readFileSync(join(INC, '_manifest.json'), 'utf8'))
 
 // Decisions from visual inspection of assets_incoming/_thumbs (4-view sheets).
 const CAT = {
-  'folder_a/base_basic_pbr.glb': ['enemy', 'humanoid_robot_gold', 'enemy_humanoid_gold_a', 'use: runtime source', 'static A-pose mesh, no rig'],
-  'folder_a/base_basic_shaded.glb': ['enemy', 'humanoid_robot_gold', 'enemy_humanoid_gold_a_shaded', 'skip: baked-lighting duplicate of pbr', 'same geometry as pbr, 1 baked texture'],
-  'folder_b/base_basic_pbr.glb': ['enemy', 'heavy_brute_robot', 'enemy_brute_dark_a', 'use: runtime source', 'static mesh, no rig'],
-  'folder_b/base_basic_shaded.glb': ['enemy', 'heavy_brute_robot', 'enemy_brute_dark_a_shaded', 'skip: baked-lighting duplicate of pbr', ''],
+  'folder_a/base_basic_pbr.glb': ['enemy', 'heavy_brute_robot', 'enemy_brute_dark_a', 'use: runtime source', 'static A-pose mesh, no rig, wide shoulder pads'],
+  'folder_a/base_basic_shaded.glb': ['enemy', 'heavy_brute_robot', 'enemy_brute_dark_a_shaded', 'skip: baked-lighting duplicate of pbr', 'same geometry as pbr, 1 baked texture'],
+  'folder_b/base_basic_pbr.glb': ['enemy', 'humanoid_robot_white', 'enemy_humanoid_white_a', 'use: runtime source', 'static mesh, no rig, hunched pose with head forward'],
+  'folder_b/base_basic_shaded.glb': ['enemy', 'humanoid_robot_white', 'enemy_humanoid_white_a_shaded', 'skip: baked-lighting duplicate of pbr', ''],
   'folder_c/base_basic_pbr.glb': ['enemy', 'tracked_crab_walker_blue', 'enemy_tracker_blue_a', 'use: runtime source (decimate, 60k tris)', 'static mesh, no rig; blue tracked crab, not the red vehicle'],
   'folder_c/base_basic_shaded.glb': ['enemy', 'tracked_crab_walker_blue', 'enemy_tracker_blue_a_shaded', 'skip: baked-lighting duplicate of pbr', ''],
-  'folder_d/base_basic_pbr.glb': ['enemy', 'humanoid_robot_white', 'enemy_humanoid_white_a', 'use: runtime source', 'static mesh, no rig; head appears detached from the torso in the side view, check before use'],
-  'folder_d/base_basic_shaded.glb': ['enemy', 'humanoid_robot_white', 'enemy_humanoid_white_a_shaded', 'skip: baked-lighting duplicate of pbr', ''],
+  'folder_d/base_basic_pbr.glb': ['enemy', 'humanoid_robot_gold', 'enemy_humanoid_gold_a', 'use: runtime source', 'static mesh, no rig, slender black and gold'],
+  'folder_d/base_basic_shaded.glb': ['enemy', 'humanoid_robot_gold', 'enemy_humanoid_gold_a_shaded', 'skip: baked-lighting duplicate of pbr', ''],
   'loose/Meshy_AI_SciFi_Castle_Tower_Remesh_10k_20261203_texture_remesh_tri.glb': ['building', 'walking_tower', 'bld_shared_tower_walker_a', 'use: landmark', 'steampunk tower on mechanical legs; 59.6 MB from textures'],
   'loose/Pumpkin_Cottage_Remeshed_10k_20261203_texture_remesh_tri.glb': ['building', 'pumpkin_cottage', 'bld_shared_cottage_pumpkin_a', 'use: prop building (instance)', 'warm orange palette'],
   'loose/Robotic_Crab_Vehicle_Red_20261204_animate.glb': ['vehicle', 'crab_vehicle_red', 'veh_shared_crab_red_a', 'use: Phase 7', 'skinned, 24 joints, 0 animation clips despite "animate" in file name'],

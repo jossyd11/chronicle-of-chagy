@@ -125,7 +125,7 @@ export const MAX_ORBS = 3;
 /** Kills in wave 1 before the first Echo Shadow is handed out. */
 export const FIRST_ECHO_KILLS = 4;
 
-const DROP_CHANCE: Record<EnemyKind, number> = { scrapper: 0.045, drone: 0.12, brute: 1, maru: 1 };
+const DROP_CHANCE: Record<EnemyKind, number> = { scrapper: 0.045, drone: 0.12, brute: 1, maru: 1, trooper: 0.1, sentinel: 0.15, tracker: 0.15, colossus: 1 };
 
 /**
  * Decides when enemies drop power-ups. Random drops are rare, so skill rewards (streaks,
