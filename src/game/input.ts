@@ -16,6 +16,7 @@ export class Input {
   mouseY = 0;
   mouseDown = false;
   private mousePressed = false;
+  private wheel = 0;
   touchMode = false;
   private forcedTouch = new URLSearchParams(location.search).has('touch');
   private readonly touchMove = { x: 0, y: 0 };
@@ -54,6 +55,14 @@ export class Input {
       if (e.button === 0 && e.pointerType !== 'touch') this.mouseDown = false;
     });
     window.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('wheel', (e) => { this.wheel += e.deltaY; }, { passive: true });
+  }
+
+  /** Wheel movement since the last call (positive scrolls down). Reading it clears it. */
+  consumeWheel(): number {
+    const w = this.wheel;
+    this.wheel = 0;
+    return w;
   }
 
   private setTouchMode(on: boolean): void {

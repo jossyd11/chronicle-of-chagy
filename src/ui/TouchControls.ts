@@ -88,6 +88,7 @@ export class TouchControls {
     // tap to jump, hold to levitate (the same key the parry used to take)
     this.bindButton(this.jumpBtn, 'KeyC');
     this.bindButton($('t-punch'), 'KeyX');
+    this.bindButton($('t-cam'), 'KeyB'); // swap the camera shoulder
     this.bindButton(this.hopBtn, 'KeyZ');
     // visor is hold-to-charge: bindButton already maps pointerdown/up to virtualPress/Release,
     // which sets and clears the held state, so isHeld('KeyV') works for touch as well as keyboard

@@ -50,6 +50,12 @@ export const VISOR_RANGE = 24;
 export const VISOR_COOLDOWN = 3.2;
 export const VISOR_DEBT = 5;
 
+/** Seated melee from a vehicle: reach from the bike's centre, the arc around the aim, and how much
+ *  speed adds to the damage (a strike at full speed hits about twice as hard as one at a standstill). */
+export const RIDE_STRIKE_RANGE = 2.9;
+export const RIDE_STRIKE_HALF_ANGLE = 1.0;
+export const RIDE_STRIKE_SPEED_BONUS = 0.9;
+
 /** Jump and levitate: combat payoffs. (Height, meter and timings live in core/movement/airMovement.ts.) */
 export const POUND_RADIUS = 3.4;
 export const POUND_DAMAGE = 18;

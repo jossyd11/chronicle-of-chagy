@@ -28,13 +28,14 @@ import { WeatherFx } from '../render/weather';
 import { Gunship } from '../render/gunship';
 import { Minimap } from '../ui/Minimap';
 import { Fx } from '../render/fx';
-import { Character, loadChagy } from '../render/chagy';
+import { Character, RIDE_STRIKE_TIME, loadChagy } from '../render/chagy';
 import { SquirrelActor, loadSquirrel } from '../render/SquirrelActor';
 import type { AllyAsset } from '../render/loadAlly';
 import { PakoActor, createPako } from '../render/ally/PakoActor';
 import { SQUIRREL_VARIANTS, type SquirrelVariantId } from '../core/squad/squirrelVariants';
 import { ALLIES } from '../core/allies/allyDefinitions';
 import { AirState, type LandingEvent } from '../core/movement/airMovement';
+import { CameraRig, combatEngage, orbitOffset, screenToWorld, type CameraSide } from '../core/camera/cameraRig';
 import type { CompanionState } from '../core/companion/companion';
 import { SquadManager, type RosterMember } from '../core/squad/squadManager';
 import { RiftCage } from '../core/rift/riftCage';
@@ -59,6 +60,7 @@ import {
   BACKLASH_DAMAGE, DASH_COOLDOWN, DASH_DEBT, DASH_SPEED, DASH_TIME, ECHO_DASH_DEBT,
   ECHO_STRIKE_DAMAGE, ECHO_STRIKE_RADIUS, ECHO_STRIKE_WINDOW, MELEE_ANIM_TIME, MELEE_COOLDOWN, MELEE_DAMAGE,
   MELEE_HALF_ANGLE, MELEE_RANGE, POUND_DAMAGE, POUND_RADIUS, AIR_MELEE_DAMAGE_MULT, AIR_MELEE_RANGE_BONUS,
+  RIDE_STRIKE_RANGE, RIDE_STRIKE_HALF_ANGLE, RIDE_STRIKE_SPEED_BONUS,
   PLAYER_MAX_HP, PLAYER_RADIUS, PLAYER_SPEED,
   PUNCH_RANGE, PUNCH_HALF_ANGLE, PUNCH_DAMAGE, PUNCH_COOLDOWN, PUNCH_ANIM_TIME,
   BOOST_HOP_TIME, BOOST_HOP_HEIGHT, BOOST_HOP_SPEED, BOOST_HOP_COOLDOWN, BOOST_HOP_DEBT,
@@ -244,6 +246,15 @@ export class Game {
   private dayClock = 0;
   private tier = 0;
   private camZoom = 1;
+  /** The follow camera's shoulder side, smoothed orbit, zoom and impulses (core/camera/cameraRig.ts). */
+  private readonly cam = new CameraRig();
+  /** Where CHAGY is really aiming while riding (p.aim is reset to the heading each frame). */
+  private rideAim = 0;
+  /** 0..1 eased: how tightly the camera is framing a fight right now. */
+  private engage = 0;
+  /** Seated melee: seconds until the swing connects (negative when none is pending), and its side. */
+  private rideHitIn = -1;
+  private rideHitSide: 1 | -1 = 1;
   private muzzleT = 0;
   private readonly muzzle = new THREE.PointLight(0xffffff, 0, 12, 1.8);
   private scrubCd = 0;
@@ -390,6 +401,8 @@ export class Game {
   private readonly crosshair = $('crosshair');
   private titleScene: TitleScene | null = null;
   private debugCloseup = false;
+  /** Orbit angle of the debug close-up camera (0.52 is the original three-quarter view). */
+  private debugCloseupYaw = 0.52;
   /** True when the OS asks for reduced motion: camera shake is disabled (requirement G7). */
   private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private fpsT = 0;
@@ -1057,11 +1070,11 @@ export class Game {
       return;
     }
 
-    const mv = active ? input.move() : { x: 0, z: 0 };
+    const mv = active ? this.screenMove() : { x: 0, z: 0 };
 
     // aim: the mouse on desktop, the right stick on touch
     if (input.touchMode) {
-      const st = input.aimStick();
+      const st = this.screenAimStick();
       if (active && st) {
         p.aim = this.assistAim(Math.atan2(st.x, st.z));
         const sx = Math.sin(p.aim);
@@ -2065,6 +2078,7 @@ export class Game {
     this.stage.grass.addBurn(p.x, p.z, POUND_RADIUS * 0.7, 0.5);
     this.audio.slam();
     this.shakeAmt = Math.max(this.shakeAmt, 0.3);
+    this.kickCamera(2.5, 0);
     let hit = false;
     for (const e of this.enemies) {
       if (e.dead || e.spawning) continue;
@@ -2115,6 +2129,7 @@ export class Game {
     const ox = p.x + Math.sin(p.aim) * 0.6;
     const oz = p.z + Math.cos(p.aim) * 0.6;
     this.fx.ring(ox, oz, aerial ? 0xffd27a : 0x6ff7ff, reach, 0.22);
+    let landed = false;
     for (const e of this.enemies) {
       if (e.dead || e.spawning) continue;
       const dx = e.x - p.x;
@@ -2124,7 +2139,10 @@ export class Game {
       const a = Math.atan2(dx, dz);
       if (Math.abs(wrapAngle(a - p.aim)) > MELEE_HALF_ANGLE) continue;
       this.damageEnemy(e, MELEE_DAMAGE * mult, d > 0.01 ? dx / d : 0, d > 0.01 ? dz / d : 1, false, 1.6);
+      landed = true;
     }
+    // a landed swing pushes the camera in a hair, leaning toward the side it was thrown to
+    if (landed) this.kickCamera(aerial ? -3 : -2, Math.sign(wrapAngle(p.aim)) * 0.01);
     this.shakeAmt = Math.max(this.shakeAmt, 0.12);
   }
 
@@ -2260,6 +2278,7 @@ export class Game {
     this.kickX -= dx * (0.1 + charge01 * 0.5);
     this.kickZ -= dz * (0.1 + charge01 * 0.5);
     this.shakeAmt = Math.max(this.shakeAmt, 0.05 + charge01 * 0.35);
+    this.kickCamera(charge01 * 3.5, 0);
     this.alerts.push({ x: p.x, z: p.z, r: 16 });
     if (hits > 0) this.hitstop = Math.max(this.hitstop, 0.02 + charge01 * 0.04);
     // fully-charged shots cost more debt than a weak tap — the power is not free
@@ -2987,6 +3006,25 @@ export class Game {
 
   // ---- vehicles ----
 
+  /** Movement input rotated to the camera's current orbit, so up is always up the screen. */
+  private screenMove(): { x: number; z: number } {
+    const m = this.input.move();
+    return screenToWorld(m.x, m.z, this.cam.yaw);
+  }
+
+  /** Aim-stick direction rotated the same way (touch aiming). Null when the stick is idle. */
+  private screenAimStick(): { x: number; z: number } | null {
+    const st = this.input.aimStick();
+    return st ? screenToWorld(st.x, st.z, this.cam.yaw) : null;
+  }
+
+  /** A short camera kick (field of view and roll). Skipped entirely under reduced motion. */
+  private kickCamera(fov: number, roll: number): void {
+    if (!this.reducedMotion) this.cam.impulse(fov, roll);
+  }
+
+  private static readonly SIDE_NAMES: Record<CameraSide, string> = { left: 'LEFT SHOULDER', center: 'CENTER', right: 'RIGHT SHOULDER' };
+
   private handleActions(active: boolean): void {
     const input = this.input;
     const p = this.p;
@@ -2999,6 +3037,11 @@ export class Game {
       }
       this.nearVehicle = best;
     } else this.nearVehicle = null;
+    // camera: B swaps shoulders (works on foot and while riding), N recenters, the wheel zooms
+    if (input.consume('KeyB')) this.hud.toast(`CAMERA · ${Game.SIDE_NAMES[this.cam.swap()]}`, 800);
+    if (input.consume('KeyN')) { this.cam.recenter(); this.hud.toast('CAMERA · CENTER', 800); }
+    const wheel = input.consumeWheel();
+    if (wheel !== 0) this.cam.nudgeZoom(wheel * 0.0007);
     if (!active) return;
     // E is vehicle enter/exit only now — Unbinding has its own key (G, see updateRiftCages),
     // so a nearby cage no longer needs to "win" the press against a nearby vehicle.
@@ -3028,7 +3071,7 @@ export class Game {
     this.audio.enterVehicle();
     this.fx.ring(v.st.x, v.st.z, 0xffb347, 3, 0.4);
     if (this.station === 0) this.setStation(1);
-    this.hud.toast(this.input.touchMode ? 'STEER WITH THE LEFT STICK · AIM STICK TO SHOOT · DASH BOOSTS' : 'WASD STEER · AIM/FIRE WITH MOUSE · SPACE BOOST · SHIFT DRIFT · E EXIT · Q RADIO', 4200);
+    this.hud.toast(this.input.touchMode ? 'STEER WITH THE LEFT STICK · AIM STICK TO SHOOT · DASH BOOSTS' : 'WASD STEER · AIM/FIRE WITH MOUSE · F STRIKE · SPACE BOOST · SHIFT DRIFT · B CAMERA · E EXIT', 4200);
   }
 
   private exitVehicle(): void {
@@ -3055,13 +3098,14 @@ export class Game {
     const st = v.st;
     const p = this.p;
     const input = this.input;
-    const mv = active ? input.move() : { x: 0, z: 0 };
+    const mv = active ? this.screenMove() : { x: 0, z: 0 };
+    p.aim = this.rideAim; // the real aim from last frame (p.aim is reset to the heading below)
 
     // aim: same mouse/aim-stick input as on foot, but kept independent of the vehicle's
     // heading so CHAGY can track and shoot a target while steering somewhere else entirely.
     // falls back to facing straight ahead when there is no active aim input.
     if (input.touchMode) {
-      const stick = input.aimStick();
+      const stick = this.screenAimStick();
       if (active && stick) p.aim = Math.atan2(stick.x, stick.z);
       else if (active) p.aim = lerpAngle(p.aim, st.heading, damp(6, dt));
     } else if (active) {
@@ -3089,6 +3133,13 @@ export class Game {
         this.audio.empty();
         this.hud.toast(`NO WEAPON · ${this.tapWord} 1 TO 6 TO MATERIALIZE`, 1800);
       }
+    }
+
+    // seated melee: F throws a swing from the saddle at whatever is on that side of the bike
+    if (active && p.meleeCd <= 0 && input.consume('KeyF')) this.rideStrike(v);
+    if (this.rideHitIn >= 0) {
+      this.rideHitIn -= dt;
+      if (this.rideHitIn < 0) this.landRideStrike(v);
     }
 
     let boost = false;
@@ -3163,24 +3214,69 @@ export class Game {
       if (st.boost > 0) this.fx.mote(st.x - fx * 1.7, 0.45, st.z - fz * 1.7, 0x6ff7ff, 0.32, 0.45);
     }
 
+    this.rideAim = p.aim;
     // CHAGY rides along: the world sees him where the buggy is
     p.x = st.x; p.z = st.z; p.vx = st.vx; p.vz = st.vz; p.aim = st.heading;
-    this.aimPoint.set(st.x + Math.sin(st.heading) * 8, 1, st.z + Math.cos(st.heading) * 8);
+    // the camera leads toward the REAL aim point (mouse), not the vehicle's heading
+    if (input.touchMode) this.aimPoint.set(st.x + Math.sin(this.rideAim) * 8, 1, st.z + Math.cos(this.rideAim) * 8);
     this.replay.push(this.time, { x: p.x, z: p.z, facing: p.aim, speed: sp, dashing: st.boost > 0 });
     this.chagy.place(st.x, st.z, st.heading);
     // the hoverbike's seat sits lower than the buggy's bucket seat (see Hoverbike/Buggy place());
     // animateRiding additionally sinks the hips down onto the seat itself
-    this.chagy.root.position.y = v.kind === 'hoverbike' ? 0.42 : 0.5;
+    this.chagy.root.position.y = v.kind === 'hoverbike' ? 0.23 : 0.5;
     this.chagy.setDead(p.dead);
     const armed = this.arsenal.current !== null;
     this.chagy.setArmed(armed);
     // aim yaw relative to the vehicle's own heading, so the torso/arm swing is measured from
     // "straight ahead on the bike", not from world zero
-    const aimYaw = wrapAngle(p.aim - st.heading);
-    this.chagy.animateRiding(dt, st.speed, st.slip, st.boost > 0, v.kind, aimYaw, armed);
+    const aimYaw = wrapAngle(this.rideAim - st.heading);
+    this.chagy.animateRiding(dt, st.speed, st.slip, st.boost > 0, v.kind, armed ? aimYaw : 0, armed);
     // the weapon is parented to the hand bone (see mountWeaponHand) so it is carried by the
     // riding pose's aim swing automatically, same as on foot
     if (p.dead) this.exitVehicleAfterDeath();
+  }
+
+  /**
+   * Starts a swing from the saddle. The side is whichever side of the bike CHAGY is aiming at, and
+   * the damage lands partway through the animation (when the arm whips through), not instantly.
+   */
+  private rideStrike(v: VehicleEnt): void {
+    const p = this.p;
+    p.meleeCd = MELEE_COOLDOWN;
+    const side: 1 | -1 = wrapAngle(this.rideAim - v.st.heading) >= 0 ? 1 : -1;
+    this.rideHitSide = side;
+    this.rideHitIn = RIDE_STRIKE_TIME * 0.4;
+    this.chagy.rideStrike(side);
+    this.audio.melee();
+    this.kickCamera(1.6, side * 0.012); // a small pull back as he winds up
+  }
+
+  /** The swing connects: damage everything in the arc, harder the faster the bike is moving. */
+  private landRideStrike(v: VehicleEnt): void {
+    const st = v.st;
+    const side = this.rideHitSide;
+    const speed01 = clamp(Math.hypot(st.vx, st.vz) / MAX_SPEED, 0, 1.4);
+    const mult = damageDealtMultiplier(this.debt.stage()) * (1.15 + RIDE_STRIKE_SPEED_BONUS * speed01);
+    const ox = st.x + Math.sin(this.rideAim) * 0.8;
+    const oz = st.z + Math.cos(this.rideAim) * 0.8;
+    this.fx.ring(ox, oz, 0xffd27a, RIDE_STRIKE_RANGE, 0.25);
+    let landed = false;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      const dx = e.x - st.x;
+      const dz = e.z - st.z;
+      const d = Math.hypot(dx, dz);
+      if (d > RIDE_STRIKE_RANGE + e.radius) continue;
+      if (Math.abs(wrapAngle(Math.atan2(dx, dz) - this.rideAim)) > RIDE_STRIKE_HALF_ANGLE) continue;
+      this.damageEnemy(e, MELEE_DAMAGE * mult, d > 0.01 ? dx / d : 0, d > 0.01 ? dz / d : 1, false, 2.4);
+      this.fx.burst(e.x, 1.1, e.z, 0xffe0a0, 10, 7, 0.4, 0.18);
+      landed = true;
+    }
+    this.shakeAmt = Math.max(this.shakeAmt, landed ? 0.25 : 0.08);
+    if (landed) {
+      this.hitstop = Math.max(this.hitstop, 0.06);
+      this.kickCamera(-3.8, -side * 0.03); // punch in as it connects
+    }
   }
 
   private exitVehicleAfterDeath(): void {
@@ -3245,8 +3341,22 @@ export class Game {
 
     // camera: top-down, pulling out and leading the car when driving; tilting up for the gunship
     const title = this.phase === 'title';
-    const zoomT = drv ? 1.28 + 0.5 * clamp(spd / MAX_SPEED, 0, 1.4) : 1;
-    this.camZoom += (zoomT - this.camZoom) * damp(2.4, raw);
+    let zoomT = drv ? 1.28 + 0.5 * clamp(spd / MAX_SPEED, 0, 1.4) : 1;
+    // combat framing: as hunters close in, the camera eases in and lowers so the fight fills the view
+    let nearest = Infinity;
+    if (!title && this.phase === 'playing') {
+      const fx = drv ? drv.st.x : p.x;
+      const fz = drv ? drv.st.z : p.z;
+      for (const e of this.enemies) if (!e.dead && !e.spawning && e.mode === 'hunt') nearest = Math.min(nearest, Math.hypot(e.x - fx, e.z - fz));
+    }
+    this.engage += (combatEngage(nearest) - this.engage) * damp(3, raw);
+    // riding is framed much tighter than walking (the default is pulled far back for speed), so a
+    // fight from the saddle fills the screen instead of being a few pixels wide
+    zoomT = lerp(zoomT, drv ? 0.68 : 0.9, this.engage * (drv ? 0.92 : 0.5));
+    // while riding, the camera leans toward where CHAGY is aiming so you can see what you shoot
+    const aimLean = drv && this.arsenal.current !== null ? clamp(wrapAngle(this.rideAim - drv.st.heading) / (Math.PI / 2), -1, 1) : 0;
+    this.cam.update(raw, aimLean, zoomT, this.reducedMotion || title);
+    this.camZoom = this.cam.zoom;
     const cineT = this.gunshipT >= 0 ? Math.sin(Math.min(1, this.gunshipT) * Math.PI) : 0;
     this.cine += (cineT - this.cine) * damp(2.5, raw);
     let tx = p.x;
@@ -3259,9 +3369,10 @@ export class Game {
     this.camTarget.x += (tx - this.camTarget.x) * damp(drv ? 4 : 5, raw);
     this.camTarget.z += (tz - this.camTarget.z) * damp(drv ? 4 : 5, raw);
     const shake = this.reducedMotion ? 0 : this.shakeAmt * 0.45 + (stage >= 3 ? 0.04 : 0);
-    let ox = 0;
-    let oz = CAMERA_BASE.oz * this.camZoom * lerp(1, 0.85, this.cine);
-    let oy = CAMERA_BASE.oy * this.camZoom * lerp(1, 0.68, this.cine);
+    const orbit = orbitOffset(title ? 0 : this.cam.yaw, CAMERA_BASE.oz * this.camZoom * lerp(1, 0.85, this.cine));
+    let ox = orbit.x;
+    let oz = orbit.z;
+    let oy = CAMERA_BASE.oy * this.camZoom * lerp(1, 0.68, this.cine) * lerp(1, drv ? 0.78 : 0.85, this.engage * (drv ? 1 : 0.4));
     if (title) {
       // wide enough to hold the cage, the squirrel's rescue, and the scrap against the
       // scrappers in frame together, since the vignette now moves across ~9 m instead of
@@ -3272,7 +3383,10 @@ export class Game {
       oy = 4.6;
       this.camTarget.set(TITLE.x - 0.5, 0, TITLE.z);
     }
-    if (this.debugCloseup && !title) { ox = 3.2; oy = 2.4; oz = 5.6; }
+    if (this.debugCloseup && !title) {
+      const cu = orbitOffset(this.debugCloseupYaw + this.cam.yaw, 6.45);
+      ox = cu.x; oy = 2.4; oz = cu.z;
+    }
     gr.camera.position.set(
       this.camTarget.x + ox + (Math.random() - 0.5) * shake,
       oy + (Math.random() - 0.5) * shake * 0.6,
@@ -3283,6 +3397,9 @@ export class Game {
       (title ? 1.2 : this.debugCloseup ? 1.0 : 0.5) + this.cine * 8,
       this.camTarget.z - (title || this.debugCloseup ? 0 : 0.5) - this.cine * 6,
     );
+    // a touch of roll: the camera banks into a hard turn and carries any hit impulse
+    const bank = drv && !this.reducedMotion ? clamp(-drv.st.slip * 0.006, -0.05, 0.05) : 0;
+    if (bank + this.cam.roll !== 0) gr.camera.rotateZ(bank + this.cam.roll);
     gr.camera.updateMatrixWorld();
 
     // world
@@ -3317,7 +3434,7 @@ export class Game {
     this.pushHaunt(Math.min(glitch, 0.9));
     this.shieldFx.update(raw, this.clock, p.x, p.z, this.shield > 0 && this.phase !== 'title', this.shield / SHIELD_HP);
     // the camera widens with speed and tightens when time slows
-    const fovTarget = 50 + (this.powers.isActive('slipstream') ? 5 : 0) + (p.dashT > 0 ? 3 : 0) + (drv ? 7 * clamp(spd / MAX_SPEED, 0, 1.4) : 0) - this.dilateFx * 3;
+    const fovTarget = 50 + (this.powers.isActive('slipstream') ? 5 : 0) + (p.dashT > 0 ? 3 : 0) + (drv ? 7 * clamp(spd / MAX_SPEED, 0, 1.4) : 0) - this.dilateFx * 3 + this.cam.fov;
     if (Math.abs(gr.camera.fov - fovTarget) > 0.02) {
       gr.camera.fov += (fovTarget - gr.camera.fov) * damp(7, raw);
       gr.camera.updateProjectionMatrix();
@@ -3650,7 +3767,7 @@ export class Game {
       gunship: () => { this.gunshipCd = 0; this.region = 'city'; this.tier = Math.max(1, this.tier); this.gunshipT = -1; },
       gunshipAt: (t: number) => { this.gunshipCd = 99999; this.gunshipT = t; this.gunshipFrom.set(this.p.x - 65, 8, this.p.z - 11); this.gunshipTo.set(this.p.x + 65, 7.5, this.p.z - 13); },
       scrub: () => this.scrub(),
-      closeup: (v: boolean) => { this.debugCloseup = v; },
+      closeup: (v: boolean, yaw = 0.52) => { this.debugCloseup = v; this.debugCloseupYaw = yaw; },
       hurt: () => this.hurtPlayer(5, 0, this.p.x, this.p.z - 2, 2),
       // visual-verification harness for the Squirrel model/animations (see SquirrelActor);
       // not the real companion system, just a way to look at the asset in-scene

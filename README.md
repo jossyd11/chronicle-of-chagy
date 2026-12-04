@@ -23,6 +23,9 @@ that repeats his moves half a second late.
 | `V` (hold, release) | Charge the visor beam, then fire it. A tap fires a weak shot, a full charge hits hard |
 | `G` (hold) | Unbind a Rift Cage |
 | `E` | Enter or leave a buggy or hoverbike |
+| `F` (on a vehicle) | Swing from the saddle at whatever is on the side you are aiming. It hits harder the faster you are going |
+| `B` | Swap the camera between the left and right shoulder, on foot or riding |
+| `N` / mouse wheel | Recenter the camera / zoom it |
 | `R` / `Q` | Time-scrub broken glass / radio (while driving) |
 | `Esc` / `P` | Pause |
 
@@ -62,6 +65,13 @@ Orbs drop from enemies and glow with a light beam you can see across the arena. 
 - **Brutes** always drop one. Drones and scrappers sometimes do, and a pity timer guarantees one every 28 s of kills.
 - **Wave clears** and **each MARU phase** drop one.
 - Your first Echo Shadow is guaranteed by your 4th kill in wave 1.
+
+## Riding the hoverbike
+The hoverbike has a proper saddle with a backrest and footboards, and CHAGY sits in it. Aim with the mouse and he lets go of
+the bars with his weapon hand and twists his torso toward the target while steering continues. Press `F` to throw a melee
+swing from the saddle: he winds up, whips through toward the side you are aiming, and the damage lands as the arm
+connects. The camera eases in and lowers as hunters close on you, so a fight from the saddle fills the screen. Press `B` to
+swap shoulders; the camera glides across and steering stays screen-relative, so "up" is always up the screen.
 
 ## Jumping and levitating
 Tap `C` to jump. Slams and lunges are ground attacks, so they pass underneath you: dodge one in the air and it scores

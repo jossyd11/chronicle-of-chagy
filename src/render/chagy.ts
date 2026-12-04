@@ -8,6 +8,8 @@ import { clamp, damp, lerp, smoothstep, wrapAngle, TAU } from '../core/math';
 export const MODEL_YAW_OFFSET = 0;
 /** World-space height of CHAGY in game units. */
 export const CHAGY_HEIGHT = 1.95;
+/** Seconds a seated melee swing lasts: wind-up, whip, recovery. The hit lands about 40% in. */
+export const RIDE_STRIKE_TIME = 0.55;
 
 let template: Promise<GLTF> | null = null;
 export function loadChagy(): Promise<GLTF> {
@@ -194,6 +196,9 @@ export class Character {
   private punchT = 0;
   private punchSide: 1 | -1 = 1;
   /** CHAGY's height above the ground, and whether he is levitating (set by the game each frame). */
+  /** Seated melee: 1 at the start of a swing, easing to 0, and which arm (+1 weapon side, -1 other) throws it. */
+  private rideStrikeT = 0;
+  private rideStrikeSide: 1 | -1 = 1;
   private airY = 0;
   private levitating = false;
   /** 0..1 eased blends for the airborne pose (a jump tuck) and the levitating pose (loose hover). */
@@ -355,6 +360,12 @@ export class Character {
     this.visorCharge = clamp(charge01, 0, 1);
   }
 
+  /** Throws a melee swing from the saddle at a target on the given side (+1 is the weapon-arm side). */
+  rideStrike(side: 1 | -1): void {
+    this.rideStrikeT = 1;
+    this.rideStrikeSide = side;
+  }
+
   /** Height above the ground and whether he is hovering; drives the jump tuck and levitation pose. */
   setAirborne(y: number, levitating: boolean): void {
     this.airY = Math.max(0, y);
@@ -381,6 +392,7 @@ export class Character {
     this.recoil = this.hitT = this.drawT = this.crouch = this.deadBlend = this.dashBlend = 0;
     this.meleeT = this.punchT = this.hopT = this.visorCharge = 0;
     this.airY = this.airBlend = this.levBlend = 0;
+    this.rideStrikeT = 0;
     this.levitating = false;
     this.ridingBlend = this.rideRoll = this.ridePitch = this.rideAimYaw = this.rideAimArm = 0;
     this.dead = false;
@@ -438,7 +450,14 @@ export class Character {
     const bob = Math.sin(this.rideBounce) * 0.012 * (0.3 + Math.min(1, Math.abs(speed) / 14));
     const jolt = Math.abs(slip) * 0.01;
     const aim = this.rideAimArm;
-    const yaw = this.rideAimYaw;
+    // seated melee: wind up (arm back, torso turning away), whip through toward the target, recover.
+    this.rideStrikeT = Math.max(0, this.rideStrikeT - dt / RIDE_STRIKE_TIME);
+    const striking = this.rideStrikeT > 0;
+    const sp = 1 - this.rideStrikeT;
+    const windup = striking ? smoothstep(0, 0.28, sp) * (1 - smoothstep(0.28, 0.42, sp)) : 0;
+    const whip = striking ? smoothstep(0.28, 0.46, sp) * (1 - smoothstep(0.62, 1, sp)) : 0;
+    const strikeSide = this.rideStrikeSide;
+    const yaw = this.rideAimYaw + strikeSide * (-0.55 * windup + 0.9 * whip);
 
     // pelvis and spine: seated and braced, banking with the vehicle, a little forward lean
     // under power (both kinds) and a sharper forward crouch for the bike. `m` eases the whole
@@ -463,9 +482,12 @@ export class Character {
       // the buggy's thighs lie almost flat in a bucket seat (large hip flexion); the bike's
       // hang down astride a narrow keel, so the hip only needs to come forward a little —
       // most of the bend happens at the knee, tucking the foot back under to the peg.
-      const hip = bike ? 0.55 : 1.55;
-      const knee = bike ? 1.55 : 2.15;
-      const splay = bike ? 0.22 : 0.16;
+      // the hoverbike's saddle sits him with thighs forward and boots on the footboards
+      // NOTE the rig's convention: a thigh swinging FORWARD is a NEGATIVE hip angle (crouch and the
+      // hop tuck both subtract from the hip)
+      const hip = bike ? -1.25 : 1.55;
+      const knee = bike ? 1.45 : 2.15;
+      const splay = bike ? 0.2 : 0.16;
       rig.set(L.hip, m * hip, 0, -L.s * splay * m);
       rig.set(L.knee, m * knee);
       rig.set(L.ank, m * (bike ? 0.5 : 0.7));
@@ -482,21 +504,30 @@ export class Character {
       let el: number;
       let lower: number;
       if (bike) {
-        sh = -0.95 + this.rideRoll * s * 0.18 - (boosting ? 0.1 : 0);
-        el = 1.0 + Math.abs(this.rideRoll) * 0.2;
+        // reaching forward and slightly down to bars about 0.7 m ahead and 0.4 m below the shoulder
+        sh = -1.0 + this.rideRoll * s * 0.18 - (boosting ? 0.1 : 0);
+        el = 0.15 + Math.abs(this.rideRoll) * 0.2;
         lower = 1.3;
       } else {
         sh = -0.85 + this.rideRoll * s * 0.12;
         el = 1.05;
         lower = 1.15;
       }
-      if (s === 1) {
-        // lead arm: swing off the controls, raise and point toward the aim yaw
-        sh = lerp(sh, -1.35 - yaw * 0.6, aim);
-        el = lerp(el, 0.25, aim);
+      if (s === 1 && !(striking && strikeSide === 1)) {
+        // lead arm: lets go of the bar and holds level, pointing along the torso. The TORSO twist
+        // does the turning, so the arm stays out in front instead of being thrown overhead when
+        // aiming off to one side.
+        sh = lerp(sh, -1.45, aim);
+        el = lerp(el, 0.15, aim);
         lower = lerp(lower, 1.25, aim);
       }
-      rig.set(shName, m * sh, m * (s === 1 ? yaw * 0.3 * aim : 0), -s * lower * m, true);
+      if (striking && s === strikeSide) {
+        // the swinging arm: cocked back, then thrown forward and out so it clears the bike
+        sh = lerp(lerp(sh, 0.9, windup), -1.6, whip);
+        el = lerp(lerp(el, 1.3, windup), 0.1, whip);
+        lower = lerp(lower, 0.5, Math.max(windup, whip));
+      }
+      rig.set(shName, m * sh, 0, -s * lower * m, true);
       rig.set(elName, -m * el);
     }
 
@@ -506,7 +537,8 @@ export class Character {
     // bend, or he reads as perched on top of the vehicle instead of sitting in/on it
     this.pivot.position.y = m * (bike ? -0.06 : -0.26);
     this.pivot.rotation.x = m * this.ridePitch;
-    this.pivot.rotation.z = m * this.rideRoll * 0.6;
+    // the whole body leans into a swing, then settles
+    this.pivot.rotation.z = m * (this.rideRoll * 0.6 + strikeSide * (0.16 * whip - 0.08 * windup));
     this.pivot.rotation.y = m * yaw * 0.08;
     this.pivot.scale.set(1, 1, 1);
 

@@ -73,6 +73,13 @@ New `src/ui/WeaponList.ts` and `src/ui/weaponIcons.ts`: six original SVG weapon 
 ## Jump and levitate (replaced the parry)
 `C` is now jump (tap) and levitate (hold). Rules are pure and tested in `src/core/movement/airMovement.ts` (height never below ground, meter within 0..1, one landing per airtime, jump height independent of frame rate, a quick tap is never cut short). In the game: ground slams and lunges miss an airborne player (scored like a Phase), melee from the air hits harder, a fall from hover height is a ground-pound shockwave. Verified through the real keyboard path in headless Chromium, measured in game time: tap apex 1.40 m and a 0.65 s airtime, hold reaches the 2.4 m hover and drains the meter. Not done: the Echo Shadow does not replay height; bullets still hit airborne (by design); collisions stay 2D, so CHAGY cannot jump onto props.
 
+## Hoverbike, seated combat and camera (post-Phase H addition)
+- **Camera** (`src/core/camera/cameraRig.ts`, tested): left/center/right shoulder with a critically damped glide (no overshoot, same settle time at any frame rate), a lean toward the aim while riding, wheel zoom, capped FOV and roll impulses for hits, and movement input rotated to the camera so up stays up the screen. Combat framing eases the camera in and lowers it as hunters close in (riding is framed to about 0.7x at full engagement).
+- **Bug fixed:** `updateDriving` overwrote `p.aim` with the heading every frame, so the riding aim twist always received zero. The torso twist and weapon-arm aim in the riding pose never worked before this.
+- **Hoverbike:** rebuilt with a sculpted saddle, backrest, side pads, footboards, side pods and a reachable handlebar stem; merged by material so draw calls are unchanged.
+- **Rig:** seated pose with thighs forward (the rig's hip sign is negative for forward), torso twist toward the aim, the weapon arm holds level, and a three-beat seated melee swing (wind-up, whip, recovery) whose damage lands at the whip.
+- **Verified in the running game:** W moves exactly up the screen on the right shoulder; the shoulder swap is monotonic with no overshoot; the seated strike hit a scrapper on each aimed side. Not verified: the exact hand-on-bar grip (the weapon arm may point a little high), the buggy's seated pose (not touched, looks reclined), touch-device feel of the CAM button, and any of it on a real GPU.
+
 ## Known issues
 - **Touch layout is crowded** at 844x390: SCRUB overlaps the weapon list, HOP and JUMP sit over the hint toast, and VISOR takes space from the aim area. All buttons work; the layout needs a designed pass.
 - **Grass reads silver-blue** near the Mend Dome even though the chapter grades define golden grass. Root cause not investigated.

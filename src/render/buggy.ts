@@ -107,55 +107,73 @@ export class Hoverbike implements RidableMesh {
   constructor(color = 0x6ff7ff) {
     const hull = new THREE.MeshStandardMaterial({ color, metalness: 0.65, roughness: 0.3, flatShading: true });
     const dark = new THREE.MeshStandardMaterial({ color: 0x11141b, metalness: 0.7, roughness: 0.45, flatShading: true });
+    // the saddle: dark padded leather with glowing amber piping, so the seat reads as the bike's centrepiece
+    const leather = new THREE.MeshStandardMaterial({ color: 0x1d1511, metalness: 0.15, roughness: 0.62, flatShading: true });
+    const piping = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.55, 0.18).multiplyScalar(2.4) });
+    const glass = new THREE.MeshStandardMaterial({ color: 0x0b1118, metalness: 0.9, roughness: 0.1, transparent: true, opacity: 0.85 });
+    const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.95, 0.8).multiplyScalar(2.4) });
     this.rim = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x19e3c9).multiplyScalar(2.2) });
     this.thruster = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.55, 0.2).multiplyScalar(2.6), transparent: true, opacity: 0.85 });
 
-    // keel: a low, narrow running board along the belly — the thing the lift fans and
-    // thruster actually mount to, kept thin so it reads as an undercarriage, not the body
-    const keel = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 2.6), hull);
-    keel.position.y = 0.3;
-    // tapered nose fairing, swept forward and down like a bike's front cowl
+    const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, rx = 0): THREE.Mesh => {
+      const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+      o.position.set(x, y, z);
+      o.rotation.x = rx;
+      return o;
+    };
+    const statics: THREE.Mesh[] = [];
+
+    // ---- chassis: a wider keel with side pods, so the bike has real mass under the rider ----
+    statics.push(box(0.5, 0.16, 2.7, hull, 0, 0.3, 0));
+    for (const sx of [-1, 1]) {
+      statics.push(box(0.14, 0.16, 1.4, hull, sx * 0.3, 0.3, 0.1));
+      // footboards sit just outboard of the pods; the rider's boots rest on these
+      statics.push(box(0.34, 0.04, 0.5, dark, sx * 0.46, 0.33, 0.42));
+      statics.push(box(0.34, 0.012, 0.012, piping, sx * 0.46, 0.356, 0.67));
+    }
+    // tapered nose fairing swept forward and down like a bike's front cowl
     const nose = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.15, 6), hull);
     nose.rotation.x = Math.PI / 2 + 0.3;
-    nose.position.set(0, 0.42, 1.5);
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.4), new THREE.MeshStandardMaterial({ color: 0x0b1118, metalness: 0.9, roughness: 0.1, transparent: true, opacity: 0.85 }));
-    visor.position.set(0, 0.6, 0.95);
-    visor.rotation.x = -0.4;
-    // raised seat hump, tall enough that the rider visibly sits up and astride it.
-    // CHAGY's feet are planted at a fixed y=0.5 on any vehicle (see Game.ts), so the seat
-    // top sits just below that — he reads as straddling it, not standing on the hull.
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.85), dark);
-    seat.position.set(0, 0.52, -0.25);
-    const seatCap = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.9), hull);
-    seatCap.position.set(0, 0.68, -0.25);
-    // tall single tail fin, well clear of the seat so it reads against the sky
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.85, 0.5), dark);
-    fin.position.set(0, 0.95, -1.35);
-    fin.rotation.x = 0.22;
-    // front lift fan, slung low under the nose
+    nose.position.set(0, 0.42, 1.55);
+    statics.push(nose);
+    // windscreen and headlamps
+    const screen = box(0.34, 0.2, 0.05, glass, 0, 0.92, 0.95, -0.55);
+    statics.push(screen);
+    for (const sx of [-1, 1]) statics.push(box(0.12, 0.09, 0.05, lampMat, sx * 0.14, 0.4, 2.05));
+
+    // ---- the saddle: padded base, cushion, backrest and amber piping ----
+    statics.push(box(0.5, 0.22, 0.95, dark, 0, 0.5, 0));
+    statics.push(box(0.46, 0.12, 0.88, leather, 0, 0.66, 0));
+    // raised front and rear swells so he sits IN the seat, not on top of it
+    statics.push(box(0.46, 0.08, 0.14, leather, 0, 0.74, 0.38));
+    statics.push(box(0.5, 0.34, 0.1, leather, 0, 0.82, -0.52, -0.22)); // backrest, raked back
+    for (const sx of [-1, 1]) {
+      statics.push(box(0.025, 0.02, 0.9, piping, sx * 0.235, 0.725, 0)); // side piping
+      statics.push(box(0.025, 0.3, 0.025, piping, sx * 0.25, 0.82, -0.52)); // backrest piping
+      statics.push(box(0.05, 0.22, 0.3, dark, sx * 0.3, 0.55, -0.28)); // side pads gripping the thighs
+    }
+    statics.push(box(0.48, 0.02, 0.02, piping, 0, 0.995, -0.585, -0.22)); // backrest top piping
+
+    // ---- steering: a stem rising from the nose to bars the rider can actually reach ----
+    statics.push(box(0.08, 0.5, 0.08, dark, 0, 0.62, 0.68));
+    for (const sx of [-1, 1]) {
+      const bar = box(0.3, 0.06, 0.06, dark, sx * 0.18, 0.9, 0.7);
+      bar.rotation.z = sx * -0.12;
+      statics.push(bar);
+      statics.push(box(0.1, 0.075, 0.075, leather, sx * 0.36, 0.93, 0.7)); // grips
+    }
+    // tall single tail fin, well clear of the backrest so it reads against the sky
+    statics.push(box(0.06, 0.85, 0.5, dark, 0, 0.95, -1.35, 0.22));
+
+    // ---- the only moving parts: the front lift fan and the rear thruster ----
     this.frontFan = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.38, 0.14, 14), this.rim);
     this.frontFan.position.set(0, 0.06, 1.25);
-    const fanSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.09, 14), dark);
-    fanSkirt.position.set(0, 0.14, 1.25);
-    // handlebars: swept up and forward from the nose, at roughly hand height for a seated rider
-    const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.95, 0.8).multiplyScalar(2.4) });
-    const statics: THREE.Mesh[] = [keel, nose, visor, seat, seatCap, fin, fanSkirt];
-    for (const sx of [-1, 1]) {
-      const riser = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.32, 0.07), dark);
-      riser.position.set(sx * 0.1, 0.72, 1.3);
-      riser.rotation.z = sx * 0.18;
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.07, 0.07), dark);
-      bar.position.set(sx * 0.35, 0.86, 1.3);
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.09, 0.05), lampMat);
-      lamp.position.set(sx * 0.14, 0.4, 2.05);
-      statics.push(riser, bar, lamp);
-    }
-    // rear thruster cone, the bike's only propulsion glow
+    statics.push(new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.09, 14), dark));
+    statics[statics.length - 1].position.set(0, 0.14, 1.25);
     const thrusterMesh = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.65, 10, 1, true).rotateX(-Math.PI / 2), this.thruster);
     thrusterMesh.position.set(0, 0.32, -1.65);
 
-    // static parts merge per material; the spinning front fan and the thruster stay separate
-    for (const m of mergeStaticByMaterial(statics, [hull, dark])) this.body.add(m);
+    for (const m of mergeStaticByMaterial(statics, [hull, dark, leather])) this.body.add(m);
     this.body.add(this.frontFan, thrusterMesh);
     this.group.add(this.body);
 

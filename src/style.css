@@ -339,6 +339,7 @@ body.touch #whisper { font-size: 17px; }
 #t-scrub { right: calc(14px + var(--sr)); bottom: calc(104px + var(--sb)); }
 #t-radio { right: calc(78px + var(--sr)); bottom: calc(184px + var(--sb)); }
 #t-melee { right: calc(174px + var(--sr)); bottom: calc(16px + var(--sb)); border-color: var(--amber); }
+#t-cam { left: calc(214px + var(--sl)); top: calc(12px + var(--st)); width: 46px; height: 46px; border-color: #ffd27a; }
 #t-jump { right: calc(174px + var(--sr)); bottom: calc(78px + var(--sb)); border-color: #b7f7ff; }
 #t-jump u { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: rgba(183,247,255,0.28); transform: scaleY(0); transform-origin: bottom; text-decoration: none; }
 #t-jump span { position: relative; }
