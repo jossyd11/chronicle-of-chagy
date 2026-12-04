@@ -38,9 +38,12 @@ describe('weapon list data', () => {
 
   it('the bars reflect the real weapon numbers, not hand-set values', () => {
     const stats = computeWeaponStats();
-    // the laser fires fastest, the lance and scatter hit hardest per pull, the hammer reaches least
+    // the laser fires fastest, the Horizon Rail hits hardest and reaches furthest, then the
+    // lance; the hammer reaches least
     expect(stats.laser.rate).toBe(1);
-    expect(stats.lance.damage).toBe(1);
+    expect(stats.sniper.damage).toBe(1);
+    expect(stats.sniper.reach).toBe(1);
+    expect(stats.lance.damage).toBeGreaterThan(stats.scatter.damage);
     expect(stats.scatter.damage).toBeGreaterThan(stats.pistol.damage);
     expect(Math.min(...WEAPON_ORDER.map((id) => stats[id].reach))).toBe(stats.hammer.reach);
     expect(WEAPONS.laser.fireInterval).toBeLessThan(WEAPONS.pistol.fireInterval);

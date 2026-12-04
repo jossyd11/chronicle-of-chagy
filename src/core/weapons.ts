@@ -1,6 +1,6 @@
 import type { TimeDebt } from './timeDebt';
 
-export type WeaponId = 'pistol' | 'scatter' | 'lance' | 'laser' | 'hammer' | 'seeker';
+export type WeaponId = 'pistol' | 'scatter' | 'lance' | 'laser' | 'hammer' | 'seeker' | 'sniper';
 
 export interface WeaponDef {
   id: WeaponId;
@@ -60,9 +60,16 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     fireInterval: 0.9, damage: 34, pellets: 1, spread: 0, speed: 20, life: 2.6, pierce: 1,
     hitscan: false, range: 0, unlockAfterWave: 3, color: 0x7affc0,
   },
+  // a long rail rifle for the high ground: one heavy, near-instant round that punches through a
+  // body, slow to cycle. Hold right mouse (or aim with the stick on touch) to scope out.
+  sniper: {
+    id: 'sniper', name: 'HORIZON RAIL', key: '7', debtCost: 15, echoDebt: 1.6, maxAmmo: 8,
+    fireInterval: 1.15, damage: 85, pellets: 1, spread: 0, speed: 130, life: 0.72, pierce: 1,
+    hitscan: false, range: 0, unlockAfterWave: 1, color: 0xfff1a8,
+  },
 };
 
-export const WEAPON_ORDER: WeaponId[] = ['pistol', 'scatter', 'lance', 'laser', 'hammer', 'seeker'];
+export const WEAPON_ORDER: WeaponId[] = ['pistol', 'scatter', 'lance', 'laser', 'hammer', 'seeker', 'sniper'];
 
 export function isUnlocked(id: WeaponId, wavesCleared: number): boolean {
   return wavesCleared >= WEAPONS[id].unlockAfterWave;

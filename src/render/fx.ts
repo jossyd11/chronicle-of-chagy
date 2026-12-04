@@ -223,16 +223,25 @@ export class Fx {
     r.mesh.scale.setScalar(0.01);
   }
 
-  beam(ax: number, az: number, bx: number, bz: number, color: number, width: number, dur: number, y = 1.2): void {
+  /** A straight beam. Heights are `y` above the ground, unless absolute end heights `ay` and
+   *  `by` are given, in which case the beam slopes between them (a shot down a mountain). */
+  beam(ax: number, az: number, bx: number, bz: number, color: number, width: number, dur: number, y = 1.2, ay?: number, by?: number): void {
     const b = this.beams.find((q) => !q.active);
     if (!b) return;
     const dx = bx - ax, dz = bz - az;
-    const len = Math.hypot(dx, dz);
+    const flat = Math.hypot(dx, dz);
     b.active = true; b.t = 0; b.dur = dur; b.radius = width;
     b.mesh.visible = true;
-    b.mesh.position.set((ax + bx) / 2, y + Math.max(groundY(ax, az), groundY(bx, bz)), (az + bz) / 2);
-    b.mesh.rotation.set(0, Math.atan2(dx, dz), 0);
-    b.mesh.scale.set(width, width, len);
+    b.mesh.rotation.order = 'YXZ';
+    if (ay !== undefined && by !== undefined) {
+      b.mesh.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
+      b.mesh.rotation.set(-Math.atan2(by - ay, flat), Math.atan2(dx, dz), 0);
+      b.mesh.scale.set(width, width, Math.hypot(flat, by - ay));
+    } else {
+      b.mesh.position.set((ax + bx) / 2, y + Math.max(groundY(ax, az), groundY(bx, bz)), (az + bz) / 2);
+      b.mesh.rotation.set(0, Math.atan2(dx, dz), 0);
+      b.mesh.scale.set(width, width, flat);
+    }
     (b.mesh.material as THREE.MeshBasicMaterial).color.setHex(color).multiplyScalar(2.2);
   }
 

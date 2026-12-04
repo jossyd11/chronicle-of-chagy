@@ -90,6 +90,15 @@ export function createWeaponMesh(id: WeaponId): THREE.Group {
       add(new THREE.TorusGeometry(0.1, 0.025, 6, 16), -0.06, 0.06, 0.05);
       add(new THREE.TorusGeometry(0.1, 0.025, 6, 16), 0.06, -0.06, 0.05);
       break;
+    case 'sniper':
+      // long barrel, receiver, scope tube with lens rings, stock
+      add(new THREE.CylinderGeometry(0.03, 0.035, 1.05, 8), 0, 0, 0.62, Math.PI / 2);
+      add(new THREE.BoxGeometry(0.1, 0.13, 0.42), 0, 0, 0.05);
+      add(new THREE.CylinderGeometry(0.045, 0.045, 0.34, 10), 0, 0.12, 0.12, Math.PI / 2);
+      add(new THREE.TorusGeometry(0.05, 0.015, 6, 14), 0, 0.12, 0.29);
+      add(new THREE.TorusGeometry(0.05, 0.015, 6, 14), 0, 0.12, -0.05);
+      add(new THREE.BoxGeometry(0.07, 0.16, 0.3), 0, -0.04, -0.3);
+      break;
   }
   g.userData.dissolve = [mat];
   return g;

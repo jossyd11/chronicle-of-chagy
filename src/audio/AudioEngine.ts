@@ -265,6 +265,8 @@ export class AudioEngine {
       case 'laser': this.tone(1500 * detune, 1100 * detune, 0.07, 'sawtooth', 0.035 * v, 0.2); break;
       case 'hammer': this.tone(90 * detune, 30, 0.4, 'sine', 0.3 * v, 0.1); this.noise(0.3, 260, 0.6, 0.22 * v, 'lowpass', 90); break;
       case 'seeker': this.tone(240 * detune, 520 * detune, 0.3, 'sine', 0.12 * v, 0.3); this.noise(0.15, 2200 * detune, 0.9, 0.06 * v); break;
+      // a hard crack, a rail whine and a long rolling tail that carries across the valley
+      case 'sniper': this.noise(0.09, 3600 * detune, 1.1, 0.34 * v, 'highpass'); this.tone(1900 * detune, 260 * detune, 0.22, 'sawtooth', 0.08 * v, 0.4); this.noise(1.4, 380, 0.6, 0.16 * v, 'lowpass', 70, 0.4, 0.04); break;
     }
   }
 
@@ -297,7 +299,7 @@ export class AudioEngine {
   land(): void { this.tone(140, 70, 0.12, 'sine', 0.12, 0.18); this.noise(0.1, 520, 0.9, 0.12, 'lowpass', undefined, 0.03); }
 
   materialize(id: WeaponId): void {
-    const base = { pistol: 520, scatter: 380, lance: 260, laser: 700, hammer: 180, seeker: 440 }[id];
+    const base = { pistol: 520, scatter: 380, lance: 260, laser: 700, hammer: 180, seeker: 440, sniper: 330 }[id];
     this.tone(base, base * 3.2, 0.32, 'sine', 0.13, 0.7);
     this.tone(base * 1.5, base * 5, 0.28, 'triangle', 0.06, 0.5, 0.05);
     this.noise(0.3, 1200, 2, 0.08, 'bandpass', 5000);
