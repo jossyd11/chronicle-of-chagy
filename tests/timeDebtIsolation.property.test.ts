@@ -48,7 +48,7 @@ describe('Time Debt isolation (C4, S6)', () => {
 
           for (const op of ops) {
             if (op.kind === 'free') squad.free(pickRandomVariant(Math.random, false), START);
-            else if (op.kind === 'step') squad.step(START, null, null, (op as { dt: number }).dt);
+            else if (op.kind === 'step') squad.step(START, [], null, (op as { dt: number }).dt);
             else if (op.kind === 'damage') {
               const roster = squad.getRoster();
               if (roster.length) roster[0].companion.takeDamage((op as { amount: number }).amount);

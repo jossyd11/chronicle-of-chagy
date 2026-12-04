@@ -70,7 +70,7 @@ export class SquadManager {
    *  free slot under the cap; otherwise it stays in the roster as an idle reserve. */
   free(variantId: SquirrelVariantId, startPosition: Vec2): RosterMember {
     const variant = SQUIRREL_VARIANTS[variantId];
-    const config = { ...DEFAULT_COMPANION_CONFIG, maxHealth: variant.maxHealth };
+    const config = { ...DEFAULT_COMPANION_CONFIG, maxHealth: variant.maxHealth, moveSpeed: variant.moveSpeed };
     const member: RosterMember = {
       rosterId: `sq-${this.nextId++}`,
       variantId,
@@ -79,6 +79,12 @@ export class SquadManager {
     };
     this.roster.push(member);
     return member;
+  }
+
+  /** World-space collision/attack-reach radius for a roster member, matching the Squirrel's
+   *  human-scale model (see SQUIRREL_SCALE_VS_CHAGY) rather than the old fixed sidekick size. */
+  radiusOf(_member: RosterMember): number {
+    return DEFAULT_COMPANION_CONFIG.radius;
   }
 
   /** Formation slot offset for an active follower, stable across frames by active-list index
@@ -90,8 +96,10 @@ export class SquadManager {
 
   /** Advance every active follower one tick, then rotate in an idle roster member for any
    *  active slot that just went into REBOOT and freed up headroom (S4, S5). Returns each
-   *  active member's CompanionOutput for this tick, keyed by rosterId. */
-  step(playerPos: Vec2, nearestEnemy: (Vec2 & { id: string }) | null, hackCasterId: string | null, dt: number): Map<string, CompanionOutput> {
+   *  active member's CompanionOutput for this tick, keyed by rosterId. Each companion picks
+   *  its own nearest target out of `enemies` (see companion.ts), so passing the full list
+   *  rather than one shared nearest-enemy lets the squad spread across several targets. */
+  step(playerPos: Vec2, enemies: readonly (Vec2 & { id: string })[], hackCasterId: string | null, dt: number): Map<string, CompanionOutput> {
     this.enforceCap();
     const outputs = new Map<string, CompanionOutput>();
     for (const member of this.roster) {
@@ -100,11 +108,14 @@ export class SquadManager {
       // rebootT); everyone else only ticks while holding an active slot
       const rebooting = member.companion.getState() === 'REBOOT';
       if (!member.active && !rebooting) continue;
+      const abilities = SQUIRREL_VARIANTS[member.variantId].abilities;
       const input: CompanionInput = {
         player: playerPos,
-        nearestEnemy,
+        enemies,
         active: member.active,
         wantsHack: member.active && hackCasterId === member.rosterId,
+        canMelee: abilities.includes('dashSlash'),
+        canZap: abilities.includes('zapDrone'),
       };
       const out = member.companion.step(input, dt);
       if (member.active) outputs.set(member.rosterId, out);

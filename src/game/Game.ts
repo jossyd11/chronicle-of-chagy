@@ -31,10 +31,10 @@ import { Character, loadChagy } from '../render/chagy';
 import { SquirrelActor, loadSquirrel } from '../render/SquirrelActor';
 import { SQUIRREL_VARIANTS, type SquirrelVariantId } from '../core/squad/squirrelVariants';
 import type { CompanionState } from '../core/companion/companion';
-import { SquadManager } from '../core/squad/squadManager';
+import { SquadManager, type RosterMember } from '../core/squad/squadManager';
 import { RiftCage } from '../core/rift/riftCage';
 import { SpawnDirector, type Anchor } from '../core/rift/spawnDirector';
-import { DissolveMaterialize, createWeaponMesh, type MaterializeEffect } from '../render/materialize';
+import { DissolveMaterialize, createWeaponMesh, createVisorMesh, setVisorGlow, type MaterializeEffect } from '../render/materialize';
 import { PowerUps, DropDirector, POWERUPS, SHIELD_HP, type PowerUpId } from '../core/powerups';
 import { Flow } from '../core/flow';
 import { buildOrb, ShieldBubble, type Orb } from '../render/powerupModels';
@@ -55,6 +55,9 @@ import {
   ECHO_STRIKE_DAMAGE, ECHO_STRIKE_RADIUS, ECHO_STRIKE_WINDOW, MELEE_ANIM_TIME, MELEE_COOLDOWN, MELEE_DAMAGE,
   MELEE_HALF_ANGLE, MELEE_RANGE, PARRY_COOLDOWN, PARRY_DEBT_RELIEF, PARRY_WINDOW,
   PLAYER_MAX_HP, PLAYER_RADIUS, PLAYER_SPEED,
+  PUNCH_RANGE, PUNCH_HALF_ANGLE, PUNCH_DAMAGE, PUNCH_COOLDOWN, PUNCH_ANIM_TIME,
+  BOOST_HOP_TIME, BOOST_HOP_HEIGHT, BOOST_HOP_SPEED, BOOST_HOP_COOLDOWN, BOOST_HOP_DEBT,
+  VISOR_CHARGE_TIME, VISOR_MIN_DAMAGE, VISOR_MAX_DAMAGE, VISOR_RANGE, VISOR_COOLDOWN, VISOR_DEBT,
 } from './constants';
 
 const PIZZAS_PER_RUN = 6;
@@ -302,6 +305,9 @@ export class Game {
   /** Last known world position per roster member, used to derive heading/moving for the actor
    *  since `Companion` only outputs a position, not a velocity. */
   private readonly squadLastPos = new Map<string, { x: number; z: number }>();
+  /** Per-enemy cooldown (a sim-time deadline) before that enemy may land another proximity
+   *  strike against an engaged Squirrel, so a crowd cannot shred one every frame. */
+  private readonly squirrelStrikeCd = new Map<Enemy, number>();
   private readonly spawnDirector = new SpawnDirector({
     seed: 1337,
     maxActive: 2,
@@ -316,6 +322,10 @@ export class Game {
   private readonly hand = new THREE.Group();
   private readonly visorMount = new THREE.Group();
   private held: THREE.Group | null = null;
+  /** The visor-charge ability's own eye-covering visor mesh, parented to visorMount alongside
+   *  (and independent of) whatever weapon is equipped. Always present once mounted; its glow
+   *  tracks the current charge level each frame. */
+  private readonly visorGear = createVisorMesh();
 
   // ---- sim state ----
   phase: Phase = 'title';
@@ -330,13 +340,16 @@ export class Game {
     x: 0, z: 0, vx: 0, vz: 0, kx: 0, kz: 0, aim: 0, hp: PLAYER_MAX_HP,
     dashT: 0, dashCd: 0, dashX: 0, dashZ: 1, stun: 0, invuln: 0, dead: false,
     meleeCd: 0, meleeT: 0, parryCd: 0, parryT: 0,
+    punchCd: 0,
+    hopT: 0, hopCd: 0, hopX: 0, hopZ: 1,
+    visorCd: 0, visorCharge: 0, visorCharging: false,
   };
   private enemies: Enemy[] = [];
   private corpses: { e: Enemy; t: number; dur: number }[] = [];
   private bullets: Bullet[] = [];
   private bulletPool: THREE.Mesh[] = [];
   private pickups: Pickup[] = [];
-  private stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: 0, powerups: 0, phases: 0, reflected: 0, shattered: 0, pizzas: 0, caches: 0, scrubs: 0, maruDown: false, rammed: 0 };
+  private stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: 0, powerups: 0, phases: 0, reflected: 0, shattered: 0, pizzas: 0, caches: 0, scrubs: 0, maruDown: false, rammed: 0, squirrelKills: 0 };
   private best = Number(STORE.get('best', '0')) || 0;
   private ending: Ending | null = null;
   private get wavesCleared(): number {
@@ -535,7 +548,7 @@ export class Game {
     this.audio.unlock();
     this.teardownTitleScene();
     this.resetWorld();
-    this.stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: this.time, powerups: 0, phases: 0, reflected: 0, shattered: 0, pizzas: 0, caches: 0, scrubs: 0, maruDown: false, rammed: 0 };
+    this.stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: this.time, powerups: 0, phases: 0, reflected: 0, shattered: 0, pizzas: 0, caches: 0, scrubs: 0, maruDown: false, rammed: 0, squirrelKills: 0 };
     this.phase = 'playing';
     document.body.classList.add('playing');
     for (const id of ['title', 'pause', 'end']) $(id).hidden = true;
@@ -606,7 +619,10 @@ export class Game {
     this.debt.reset();
     this.replay.clear();
     this.echoLog.clear();
-    Object.assign(this.p, { x: START.x, z: START.z, vx: 0, vz: 0, kx: 0, kz: 0, aim: 0, hp: PLAYER_MAX_HP, dashT: 0, dashCd: 0, stun: 0, invuln: 0, dead: false, meleeCd: 0, meleeT: 0, parryCd: 0, parryT: 0 });
+    Object.assign(this.p, {
+      x: START.x, z: START.z, vx: 0, vz: 0, kx: 0, kz: 0, aim: 0, hp: PLAYER_MAX_HP, dashT: 0, dashCd: 0, stun: 0, invuln: 0, dead: false,
+      meleeCd: 0, meleeT: 0, parryCd: 0, parryT: 0, punchCd: 0, hopT: 0, hopCd: 0, visorCd: 0, visorCharge: 0, visorCharging: false,
+    });
     this.ending = null;
     this.strikeT = 0;
     this.strikeHit.clear();
@@ -667,6 +683,7 @@ export class Game {
       ['SCORE', this.stats.score.toLocaleString()],
       ['BEST', this.best.toLocaleString()],
       ['HOSTILES DOWN', String(this.stats.kills)],
+      ['SQUIRREL KILLS', String(this.stats.squirrelKills)],
       ['ECHO KILLS', String(this.stats.echoKills)],
       ['ECHO STRIKES', String(this.stats.echoStrikes)],
       ['ECHO SHOTS', String(this.stats.echoShots)],
@@ -985,9 +1002,19 @@ export class Game {
     p.meleeT = Math.max(0, p.meleeT - dt);
     p.parryCd = Math.max(0, p.parryCd - dt);
     p.parryT = Math.max(0, p.parryT - dt);
+    p.punchCd = Math.max(0, p.punchCd - dt);
+    p.hopCd = Math.max(0, p.hopCd - dt);
+    p.hopT = Math.max(0, p.hopT - dt);
+    p.visorCd = Math.max(0, p.visorCd - dt);
     const active = !p.dead && p.stun <= 0 && !this.ending;
     this.handleActions(active);
     if (this.driving) {
+      // mounting a vehicle mid-charge cancels the visor charge and any hop in flight, so
+      // neither can resume or fire from a stale held state the moment CHAGY steps back off
+      if (p.visorCharging) { p.visorCharging = false; p.visorCharge = 0; }
+      p.hopT = 0;
+      this.chagy.setVisorCharge(0);
+      setVisorGlow(this.visorGear, 0);
       this.updateDriving(dt, active);
       return;
     }
@@ -1021,6 +1048,14 @@ export class Game {
       p.vx = p.dashX * DASH_SPEED;
       p.vz = p.dashZ * DASH_SPEED;
       if (this.rng.chance(0.9)) this.fx.mote(p.x + (this.rng.next() - 0.5) * 0.5, 0.3 + this.rng.next() * 1.4, p.z + (this.rng.next() - 0.5) * 0.5, 0x6ff7ff, 0.18, 0.5);
+    } else if (p.hopT > 0) {
+      // boost-hop: a committed forward-and-up leap — direction is locked at launch like a
+      // dash, but slower and longer, and the vertical arc is carried by the rig's lift
+      // (see Character.boostHop) rather than a physics-y y-position, since the world is flat
+      // and the camera/colliders all assume ground-level movement
+      p.vx = p.hopX * BOOST_HOP_SPEED;
+      p.vz = p.hopZ * BOOST_HOP_SPEED;
+      if (this.rng.chance(0.7)) this.fx.mote(p.x + (this.rng.next() - 0.5) * 0.6, 0.2 + this.rng.next() * 0.6, p.z + (this.rng.next() - 0.5) * 0.6, 0xb7f7ff, 0.2, 0.45);
     } else {
       const k = damp(active ? 18 : 8, dt);
       const sp = PLAYER_SPEED * (this.powers.isActive('slipstream') ? 1.35 : 1);
@@ -1062,6 +1097,24 @@ export class Game {
       this.chagy.parryStance();
       this.audio.parryReady();
     }
+
+    // punch: a quick jab on its own cooldown (separate from the melee swing's), alternating
+    // hands. Free like melee, so the two together give a faster combined strike rate than
+    // either alone: tap F for the wide swing, X for the fast jab.
+    if (active && p.dashT <= 0 && p.hopT <= 0 && input.consume('KeyX') && p.punchCd <= 0) {
+      this.punchStrike();
+    }
+
+    // boost-hop: a forward-and-up leap — the "fly-like" move. Locks direction at launch
+    // (movement input, or aim if standing still), grants dash-style invulnerability for its
+    // length so it doubles as an evasive hop, and costs a little Time Debt like a dash does.
+    if (active && p.dashT <= 0 && p.hopT <= 0 && input.consume('KeyZ') && p.hopCd <= 0) {
+      this.startBoostHop(mv);
+    }
+
+    // visor charge shot: hold V to charge a beam from the eye-covering visor, release to fire.
+    // A quick tap still fires a weak shot (minimum charge) so the button is never a dead press.
+    this.updateVisorCharge(dt, active && p.dashT <= 0 && p.hopT <= 0);
 
     // fire
     if (active && p.dashT <= 0 && input.firing) {
@@ -1135,6 +1188,11 @@ export class Game {
       this.visorMount.position.set(0, 1.77, 0.3);
     }
     this.visorMount.scale.setScalar(counterScale);
+    // the visor-charge ability's own eye-covering band sits a touch further forward and lower
+    // than the laser weapon mesh/visorMount origin, so it reads as covering the eyes rather
+    // than floating at the same spot as whatever weapon mesh is also parented here
+    this.visorMount.add(this.visorGear);
+    this.visorGear.position.set(0, -0.03, 0.02);
   }
 
   /** Which anchor a weapon mounts to: the hand for everything except the head-mounted laser. */
@@ -1650,7 +1708,7 @@ export class Game {
     this.corpses = keep;
   }
 
-  private damageEnemy(e: Enemy, dmg: number, dirX: number, dirZ: number, echo: boolean, knock: number): void {
+  private damageEnemy(e: Enemy, dmg: number, dirX: number, dirZ: number, echo: boolean, knock: number, source: 'player' | string = 'player'): void {
     if (e.dead || e.spawning || e.invuln > 0) return;
     const r = applyDamage(e.hp, dmg);
     e.hp = r.hp;
@@ -1660,17 +1718,25 @@ export class Game {
     if (!heavy) { e.kx += dirX * 5 * knock; e.kz += dirZ * 5 * knock; }
     this.fx.spray(e.x, 1.1, e.z, dirX, dirZ, echo ? 0x6ff7ff : 0xffe0a0, 4);
     if (this.time - this.lastHitSound > 0.04) { this.audio.hit(); this.lastHitSound = this.time; }
-    if (e.hp <= 0) this.killEnemy(e, echo);
+    if (e.hp <= 0) this.killEnemy(e, echo, source);
   }
 
-  private killEnemy(e: Enemy, echo: boolean): void {
+  /** `source` is `'player'` for the player's own weapons/melee/echo, or a squad roster id
+   *  (e.g. `sq-2`) when a Squirrel's Dash Slash or Zap Drone landed the kill. Squirrel kills
+   *  are tallied separately (`squirrelKills`) and do not touch the player's score or Flow
+   *  combo — they are the squad's own tally, not credited to CHAGY. */
+  private killEnemy(e: Enemy, echo: boolean, source: 'player' | string = 'player'): void {
     e.dead = true;
     this.corpses.push({ e, t: 0, dur: e.kind === 'maru' ? 1.4 : e.kind === 'brute' ? 0.8 : 0.55 });
+    const bySquirrel = source !== 'player';
+    if (bySquirrel) this.stats.squirrelKills++;
     this.stats.kills++;
     if (echo) this.stats.echoKills++;
-    this.awardFlow();
-    const mult = scoreMultiplier(this.debt.stage()) * this.flow.multiplier();
-    this.stats.score += Math.round(e.stats.score * mult * (echo ? 1.25 : 1));
+    if (!bySquirrel) {
+      this.awardFlow();
+      const mult = scoreMultiplier(this.debt.stage()) * this.flow.multiplier();
+      this.stats.score += Math.round(e.stats.score * mult * (echo ? 1.25 : 1));
+    }
     this.audio.kill();
     const big = e.kind === 'brute' || e.kind === 'maru';
     this.wreck.add(e.x, e.z, e.kind === 'maru' ? 4 : e.kind === 'brute' ? 2 : 1);
@@ -1991,6 +2057,144 @@ export class Game {
     this.shakeAmt = Math.max(this.shakeAmt, 0.12);
   }
 
+  /**
+   * Punch: a quick jab with a tighter arc and shorter reach than the melee swing, but a
+   * faster cooldown, and it steps CHAGY slightly into the hit so a flurry of jabs closes
+   * distance on a retreating enemy instead of whiffing at the edge of reach.
+   */
+  private punchStrike(): void {
+    const p = this.p;
+    p.punchCd = PUNCH_COOLDOWN;
+    this.chagy.punch();
+    this.audio.melee();
+    const mult = damageDealtMultiplier(this.debt.stage());
+    // lunge a step into the jab along the aim direction (small, so it is a nudge not a dash)
+    this.moveCircle(p, Math.sin(p.aim) * 0.35, Math.cos(p.aim) * 0.35, PLAYER_RADIUS);
+    const ox = p.x + Math.sin(p.aim) * 0.5;
+    const oz = p.z + Math.cos(p.aim) * 0.5;
+    this.fx.ring(ox, oz, 0xffd27a, PUNCH_RANGE, PUNCH_ANIM_TIME);
+    let landed = false;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      const dx = e.x - p.x;
+      const dz = e.z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d > PUNCH_RANGE + e.radius) continue;
+      const a = Math.atan2(dx, dz);
+      if (Math.abs(wrapAngle(a - p.aim)) > PUNCH_HALF_ANGLE) continue;
+      this.damageEnemy(e, PUNCH_DAMAGE * mult, d > 0.01 ? dx / d : 0, d > 0.01 ? dz / d : 1, false, 1.1);
+      landed = true;
+    }
+    this.shakeAmt = Math.max(this.shakeAmt, landed ? 0.14 : 0.05);
+    if (landed) this.hitstop = Math.max(this.hitstop, 0.025);
+  }
+
+  /**
+   * Boost-hop: lock a direction (movement input, or aim if standing still) and commit to a
+   * short, fast leap. Invulnerable for its length like a dash, so a well-timed hop out of a
+   * telegraphed hit lands a Phase the same way a dash does. The vertical arc is carried by the
+   * rig's lift (Character.boostHop), not by a physical y position, since the world is flat
+   * and the camera and colliders all assume ground-level movement.
+   */
+  private startBoostHop(mv: { x: number; z: number }): void {
+    const p = this.p;
+    const ml = Math.hypot(mv.x, mv.z);
+    p.hopX = ml > 0.1 ? mv.x / ml : Math.sin(p.aim);
+    p.hopZ = ml > 0.1 ? mv.z / ml : Math.cos(p.aim);
+    p.hopT = BOOST_HOP_TIME;
+    p.hopCd = BOOST_HOP_COOLDOWN;
+    this.phased = false;
+    p.invuln = Math.max(p.invuln, BOOST_HOP_TIME * 0.85);
+    this.chagy.boostHop(BOOST_HOP_TIME, BOOST_HOP_HEIGHT * 0.35);
+    this.audio.dash();
+    this.fx.ring(p.x, p.z, 0xb7f7ff, 2.8, 0.4);
+    this.fx.burst(p.x, 0.4, p.z, 0xb7f7ff, 14, 5, 0.4, 0.2);
+    this.addDebt(BOOST_HOP_DEBT);
+  }
+
+  /**
+   * Visor charge shot. While V is held, charge builds toward `VISOR_CHARGE_TIME`; the visor's
+   * slit glows brighter and the lead arm raises as it climbs. On release, a beam fires with
+   * damage interpolated between `VISOR_MIN_DAMAGE` (a quick tap) and `VISOR_MAX_DAMAGE`
+   * (fully charged), at a width that also scales with charge. The shot has its own cooldown
+   * and costs Time Debt on release, independent of whatever weapon is equipped.
+   */
+  private updateVisorCharge(dt: number, canAct: boolean): void {
+    const p = this.p;
+    const held = canAct && this.input.isHeld('KeyV') && p.visorCd <= 0;
+    if (held) {
+      if (!p.visorCharging) {
+        p.visorCharging = true;
+        p.visorCharge = 0;
+        this.audio.telegraph();
+      }
+      p.visorCharge = Math.min(1, p.visorCharge + dt / VISOR_CHARGE_TIME);
+      // a rising glint at the eyes as the charge climbs, and a ground ring that tightens
+      // toward the player so the charge level reads from a distance, not only on the visor
+      if (this.rng.chance(0.3 + p.visorCharge * 0.5)) {
+        this.fx.mote(p.x + Math.sin(p.aim) * 0.3, 1.65, p.z + Math.cos(p.aim) * 0.3, 0xff6a80, 0.12, 0.35);
+      }
+    } else if (p.visorCharging) {
+      // released (or interrupted): fire if we were actually able to act, otherwise fizzle
+      const charge = p.visorCharge;
+      p.visorCharging = false;
+      p.visorCharge = 0;
+      if (canAct) this.fireVisorShot(charge);
+    }
+    this.chagy.setVisorCharge(p.visorCharging ? p.visorCharge : 0);
+    setVisorGlow(this.visorGear, p.visorCharging ? p.visorCharge : 0);
+  }
+
+  private fireVisorShot(charge01: number): void {
+    const p = this.p;
+    p.visorCd = VISOR_COOLDOWN;
+    const mult = damageDealtMultiplier(this.debt.stage());
+    const dmg = lerp(VISOR_MIN_DAMAGE, VISOR_MAX_DAMAGE, charge01) * mult;
+    const width = lerp(0.16, 0.55, charge01);
+    // from the eyes: a little forward and up from the root, not the hip-height weapon muzzle
+    const ox = p.x + Math.sin(p.aim) * 0.5;
+    const oz = p.z + Math.cos(p.aim) * 0.5;
+    const dx = Math.sin(p.aim);
+    const dz = Math.cos(p.aim);
+    let len = VISOR_RANGE;
+    const wall = this.grid.rayHit(ox, oz, dx, dz, len);
+    if (wall !== null && wall < len) len = wall;
+    let hitSpire: GlassSpire | null = null;
+    for (const sp of this.stage.spires) {
+      if (!sp.solid) continue;
+      const t = rayCircle({ x: ox, z: oz }, { x: dx, z: dz }, { x: sp.x, z: sp.z }, SPIRE_RADIUS);
+      if (t !== null && t < len) { len = t; hitSpire = sp; }
+    }
+    const ex = ox + dx * len;
+    const ez = oz + dz * len;
+    // a bright, wide beam from eye height, with a white-hot core overlaid on the red outer
+    // glow so it reads as a laser rather than another tracer round
+    this.fx.beam(ox, oz, ex, ez, 0xff3b6b, width, 0.22, 1.65);
+    this.fx.beam(ox, oz, ex, ez, 0xffffff, width * 0.4, 0.18, 1.65);
+    for (let d = 1.4; d < len; d += 1.4) this.stage.grass.addBurn(ox + dx * d, oz + dz * d, 0.6 + charge01 * 0.6, 0.92);
+    this.fx.burst(ox, 1.65, oz, 0xff6a80, 6 + Math.round(charge01 * 14), 6, 0.3, 0.2, 0, 0.1);
+    if (hitSpire) this.shatterSpire(hitSpire, ex, ez, dx, dz);
+    // wider than the weapon beams' ~0.15 m skin, scaled by charge so a full-power shot is
+    // forgiving to land, while a tap still needs decent aim
+    let hits = 0;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      if (distToSegment(e, { x: ox, z: oz }, { x: ex, z: ez }) < e.radius + width * 0.5) {
+        this.damageEnemy(e, dmg, dx, dz, false, 0.6 + charge01);
+        hits++;
+      }
+    }
+    this.chagy.shoot('laser');
+    this.audio.shoot('laser', false);
+    this.kickX -= dx * (0.1 + charge01 * 0.5);
+    this.kickZ -= dz * (0.1 + charge01 * 0.5);
+    this.shakeAmt = Math.max(this.shakeAmt, 0.05 + charge01 * 0.35);
+    this.alerts.push({ x: p.x, z: p.z, r: 16 });
+    if (hits > 0) this.hitstop = Math.max(this.hitstop, 0.02 + charge01 * 0.04);
+    // fully-charged shots cost more debt than a weak tap — the power is not free
+    this.addDebt(VISOR_DEBT * (0.4 + charge01 * 0.6));
+  }
+
   // =====================================================================
   // damage, backlash, waves
   // =====================================================================
@@ -2205,7 +2409,9 @@ export class Game {
       const snap = c.cage.snapshot();
       if (snap.state === 'FREED') continue;
       const d = Math.hypot(c.x - p.x, c.z - p.z);
-      const heldInRange = active && c === this.nearCage && d < bestD + 0.001 && this.input.isHeld('KeyE');
+      // Unbinding has its own key (G), so it never has to "win" a shared press against
+      // vehicle entry (KeyE) — the two actions no longer compete for the same input at all.
+      const heldInRange = active && c === this.nearCage && d < bestD + 0.001 && this.input.isHeld('KeyG');
       c.cage.tick(heldInRange, dt);
       const next = c.cage.snapshot();
 
@@ -2254,31 +2460,47 @@ export class Game {
   private updateSquad(dt: number): void {
     const p = this.p;
     this.hackCd.t = Math.max(0, this.hackCd.t - dt);
-    const nearest = this.nearestEnemyTo(p.x, p.z, 20);
+    // every live, non-spawning enemy within engage range of the player, in the {x,z,id} shape
+    // Companion needs — each companion picks its own nearest out of this shared list, so the
+    // squad spreads across different targets instead of every member dog-piling one enemy
+    const nearby = this.enemiesNear(p.x, p.z, 20);
     // one active Hacker-capable member casts Hack Pulse automatically when off cooldown and
     // something is in range; keeps the ability alive without needing a dedicated keybind yet
     let hackCasterId: string | null = null;
-    if (this.hackCd.t <= 0 && nearest) {
+    if (this.hackCd.t <= 0 && nearby.length) {
       const caster = this.squad.getActiveFollowers().find((m) => SQUIRREL_VARIANTS[m.variantId].abilities.includes('hackPulse'));
       if (caster) hackCasterId = caster.rosterId;
     }
 
-    const outputs = this.squad.step(p, nearest, hackCasterId, dt);
+    const outputs = this.squad.step(p, nearby, hackCasterId, dt);
     if (hackCasterId && outputs.get(hackCasterId)?.hackAt) this.hackCd.t = 6;
 
     for (const member of this.squad.getRoster()) {
       const out = outputs.get(member.rosterId);
       const actor = this.squadActors.get(member.rosterId);
       if (!actor) continue;
+      const variant = SQUIRREL_VARIANTS[member.variantId];
+      const mpos = member.companion.getPosition();
 
       if (out?.fireAt) {
         const target = this.enemyById(out.fireAt);
         if (target) {
-          const dx = target.x - member.companion.getPosition().x;
-          const dz = target.z - member.companion.getPosition().z;
+          const dx = target.x - mpos.x;
+          const dz = target.z - mpos.z;
           const d = Math.hypot(dx, dz) || 1;
-          this.damageEnemy(target, 7, dx / d, dz / d, false, 0.35);
-          this.fx.beam(member.companion.getPosition().x, member.companion.getPosition().z, target.x, target.z, 0xb24ae0, 0.05, 0.15);
+          this.damageEnemy(target, variant.zapDamage, dx / d, dz / d, false, 0.35, member.rosterId);
+          this.fx.beam(mpos.x, mpos.z, target.x, target.z, 0xb24ae0, 0.05, 0.15);
+        }
+      }
+      if (out?.meleeAt) {
+        const target = this.enemyById(out.meleeAt);
+        if (target) {
+          const dx = target.x - mpos.x;
+          const dz = target.z - mpos.z;
+          const d = Math.hypot(dx, dz) || 1;
+          this.damageEnemy(target, variant.meleeDamage, dx / d, dz / d, false, 1.4, member.rosterId);
+          this.fx.spray(target.x, 1.1, target.z, dx / d, dz / d, 0xe04ab2, 5);
+          this.audio.melee();
         }
       }
       if (out?.hackAt) {
@@ -2289,8 +2511,9 @@ export class Game {
         }
       }
 
-      let pos = member.companion.getPosition();
-      if (member.active) {
+      let pos = mpos;
+      const engaged = out?.state === 'CHASE' || out?.state === 'ATTACK' || out?.state === 'MELEE';
+      if (member.active && !engaged) {
         const slot = this.squad.formationSlot(member);
         const a = p.aim;
         const sx = p.x + slot.x * Math.cos(a) - slot.z * Math.sin(a);
@@ -2299,7 +2522,14 @@ export class Game {
         // members spread out instead of stacking on the single leash line Companion computes
         pos = { x: pos.x + (sx - pos.x) * Math.min(1, dt * 4), z: pos.z + (sz - pos.z) * Math.min(1, dt * 4) };
       }
-      this.grid.resolve(pos, 0.5);
+      const radius = this.squad.radiusOf(member);
+      this.grid.resolve(pos, radius);
+
+      // let nearby hunting enemies actually threaten an engaged squirrel: a squad member that
+      // closed into melee or ranged combat can get hurt back, with the same lunge-style melee
+      // hit every enemy kind already uses against the player, scaled down to a fair trade
+      // against a 40-80 HP companion rather than a 100 HP player
+      if (engaged) this.strikeSquirrelFromNearbyEnemies(member, pos, radius, dt);
 
       const last = this.squadLastPos.get(member.rosterId) ?? pos;
       const moveDist = Math.hypot(pos.x - last.x, pos.z - last.z);
@@ -2312,22 +2542,40 @@ export class Game {
     }
   }
 
-  /** Nearest live, non-spawning enemy to a point, in the `{x,z,id}` shape `Companion` needs.
-   *  Enemies have no stable id of their own, so one is derived from the array index each call
-   *  and resolved back through `enemyById` the same frame — cheap since the squad only needs
-   *  this once per tick, not per companion. */
-  private nearestEnemyTo(x: number, z: number, maxD: number): (Vec2 & { id: string }) | null {
-    let best: Enemy | null = null;
-    let bestI = -1;
-    let bestD = maxD;
+  /** Every live, non-spawning enemy within `maxD` of a point, in the `{x,z,id}` shape
+   *  `Companion` needs. Enemies have no stable id of their own, so one is derived from the
+   *  array index each call and resolved back through `enemyById` the same frame. */
+  private enemiesNear(x: number, z: number, maxD: number): (Vec2 & { id: string })[] {
+    const out: (Vec2 & { id: string })[] = [];
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
       if (e.dead || e.spawning) continue;
-      const d = Math.hypot(e.x - x, e.z - z);
-      if (d < bestD) { bestD = d; best = e; bestI = i; }
+      if (Math.hypot(e.x - x, e.z - z) <= maxD) out.push({ x: e.x, z: e.z, id: `e${i}` });
     }
-    if (!best) return null;
-    return { x: best.x, z: best.z, id: `e${bestI}` };
+    return out;
+  }
+
+  /** Any live, non-spawning, hunting enemy standing close enough to an engaged Squirrel gets a
+   *  simple proximity strike against it — the same close-range exposure the player risks in
+   *  melee, but scaled down so it is a fair trade against a companion's smaller health pool
+   *  rather than a one-shot. Throttled per-enemy (`squirrelStrikeCd`) so a crowd cannot shred
+   *  a squirrel every single frame. */
+  private strikeSquirrelFromNearbyEnemies(member: RosterMember, pos: Vec2, radius: number, dt: number): void {
+    void dt;
+    const STRIKE_RANGE = 1.5;
+    const STRIKE_DAMAGE = 9;
+    const STRIKE_INTERVAL = 0.5;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning || e.mode !== 'hunt' || e.stun > 0) continue;
+      const d = Math.hypot(e.x - pos.x, e.z - pos.z);
+      if (d > STRIKE_RANGE + radius + e.radius) continue;
+      const until = this.squirrelStrikeCd.get(e) ?? 0;
+      if (this.time < until) continue;
+      this.squirrelStrikeCd.set(e, this.time + STRIKE_INTERVAL);
+      member.companion.takeDamage(STRIKE_DAMAGE);
+      this.squadActors.get(member.rosterId)?.flashHit();
+      this.fx.spray(pos.x, 1.1, pos.z, (pos.x - e.x) / (d || 1), (pos.z - e.z) / (d || 1), 0xff6a80, 4);
+    }
   }
 
   private enemyById(id: string): Enemy | null {
@@ -2346,6 +2594,7 @@ export class Game {
     for (const actor of this.squadActors.values()) this.gr.scene.remove(actor.root);
     this.squadActors.clear();
     this.squadLastPos.clear();
+    this.squirrelStrikeCd.clear();
     this.squad.clear();
     this.freedCount = 0;
     this.nearCage = null;
@@ -2643,16 +2892,10 @@ export class Game {
       this.nearVehicle = best;
     } else this.nearVehicle = null;
     if (!active) return;
+    // E is vehicle enter/exit only now — Unbinding has its own key (G, see updateRiftCages),
+    // so a nearby cage no longer needs to "win" the press against a nearby vehicle.
     if (input.consume('KeyE')) {
       if (this.driving) this.exitVehicle();
-      // A Rift Cage and a vehicle can both be in range at once (e.g. a bike parked near a cage
-      // inside Mend Dome). Unbinding is a hold-to-fill action read via isHeld elsewhere, so a
-      // cage only needs to "win" the tap when it's actually the closer of the two — otherwise a
-      // cage sitting nearby would silently swallow every E press and the vehicle could never be
-      // entered at all.
-      else if (this.nearCage && (!this.nearVehicle || this.cageDist(this.nearCage) <= this.vehicleDist(this.nearVehicle))) {
-        /* handled by updateRiftCages via isHeld */
-      }
       else if (this.nearVehicle) this.enterVehicle(this.nearVehicle);
     }
     if (input.consume('KeyR')) this.scrub();
@@ -2665,14 +2908,6 @@ export class Game {
     for (const [i, id] of WEAPON_ORDER.entries()) {
       if (input.consume(`Digit${i + 1}`) || input.consume(`Numpad${i + 1}`)) this.materialize(id);
     }
-  }
-
-  private cageDist(c: CageEnt): number {
-    return Math.hypot(c.x - this.p.x, c.z - this.p.z);
-  }
-
-  private vehicleDist(v: VehicleEnt): number {
-    return Math.hypot(v.st.x - this.p.x, v.st.z - this.p.z);
   }
 
   private enterVehicle(v: VehicleEnt): void {
@@ -2987,8 +3222,14 @@ export class Game {
       this.radioT += raw;
       if (this.station === 3 && this.radioT > 11) { this.radioT = 0; this.radioLine = (this.radioLine + 1) % RADIO_LORE.length; }
       const near = this.enemies.filter((e) => Math.hypot(e.x - p.x, e.z - p.z) < 45).length;
-      const cageIsCloser = this.nearCage && (!this.nearVehicle || this.cageDist(this.nearCage) <= this.vehicleDist(this.nearVehicle));
-      const prompt = this.nearCage && cageIsCloser && !this.input.touchMode ? 'HOLD E · UNBIND RIFT CAGE' : !drv && this.nearVehicle && !this.input.touchMode ? 'E · DRIVE BUGGY' : null;
+      // Unbinding (G) and vehicle entry (E) are independent keys now, so both prompts can show
+      // at once if a cage and a buggy both happen to be in range.
+      const prompt = !this.input.touchMode
+        ? [
+            this.nearCage ? 'HOLD G · UNBIND RIFT CAGE' : null,
+            !drv && this.nearVehicle ? 'E · DRIVE BUGGY' : null,
+          ].filter(Boolean).join('   ') || null
+        : null;
       const squadChips: SquadChip[] = this.squad.getRoster()
         .filter((m) => m.active || m.companion.getState() === 'REBOOT')
         .map((m) => ({
@@ -3023,7 +3264,16 @@ export class Game {
       this.hud.setBacklash(this.backlashFx);
       const empty = !this.arsenal.current;
       this.crosshair.classList.toggle('empty', empty);
-      this.touch.update({ weapon: w, ammo01: w ? this.arsenal.ammo / WEAPONS[w].maxAmmo : 0, wavesCleared: this.wavesCleared, dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1), act: drv ? 'EXIT' : this.nearCage && cageIsCloser ? 'UNBIND' : this.nearVehicle ? 'DRIVE' : null, driving: !!drv });
+      this.touch.update({
+        weapon: w, ammo01: w ? this.arsenal.ammo / WEAPONS[w].maxAmmo : 0, wavesCleared: this.wavesCleared,
+        dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1),
+        act: drv ? 'EXIT' : this.nearVehicle ? 'DRIVE' : null,
+        unbind: !drv && !!this.nearCage,
+        driving: !!drv,
+        hop01: 1 - clamp(p.hopCd / BOOST_HOP_COOLDOWN, 0, 1),
+        visor01: p.visorCharging ? p.visorCharge : 1 - clamp(p.visorCd / VISOR_COOLDOWN, 0, 1),
+        visorCharging: p.visorCharging,
+      });
       this.audio.update(stage, p.hp < 30);
       this.audio.engine(!!drv && this.phase === 'playing' && !p.dead, clamp(spd / 26, 0, 1), !!drv && drv.st.boost > 0);
       this.audio.weather(this.phase === 'playing' ? env.rain : 0, this.phase === 'playing' ? env.dust : 0);

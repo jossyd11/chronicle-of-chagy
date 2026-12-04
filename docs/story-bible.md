@@ -71,3 +71,7 @@ The playable game can pick up after the Mend: CHAGY at full strength, materializ
 - What MARU actually is: a hunter from a future CHAGY created, or something older that time was keeping sealed?
 - Whether CHAGY heals fully, or keeps a trace of the limp for good.
 - Whether MARU's forces are machines, which would link directly to the game's robot apocalypse.
+
+## The Squirrel's growth
+
+MARU's experiment on the Hedonistic Squirrel did more than bind it in a Rift Cage. It grew the Squirrel to roughly adult human height, a hair under CHAGY's. In the game it is no longer a small sidekick underfoot: it has a human-sized hitbox, moves at a combatant's pace, and fights MARU's soldiers beside CHAGY with Dash Slash (melee) and Zap Drone (ranged), depending on its variant. Squirrel kills are tallied separately from CHAGY's score.

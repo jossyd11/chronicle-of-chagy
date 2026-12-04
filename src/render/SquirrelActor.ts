@@ -5,11 +5,13 @@ import squirrelUrl from '../assets/squirrel.glb?url';
 import type { CompanionState } from '../core/companion/companion';
 import type { SquirrelVariant } from '../core/squad/squirrelVariants';
 import { clamp, damp } from '../core/math';
+import { SQUIRREL_SCALE_VS_CHAGY } from '../game/constants';
 
-/** World-space height of CHAGY, for scale reference (see docs/blueprint-squirrel-arc.md 7.1:
- *  the Squirrel stands roughly 0.6x CHAGY's height). */
+/** World-space height of CHAGY, for scale reference. MARU's experiment grew the Squirrel from
+ *  a small sidekick to roughly CHAGY's own size (a hair under, so CHAGY still reads as the
+ *  lead) — see docs/story-bible.md. */
 const CHAGY_HEIGHT = 1.95;
-export const SQUIRREL_HEIGHT = CHAGY_HEIGHT * 0.6;
+export const SQUIRREL_HEIGHT = CHAGY_HEIGHT * SQUIRREL_SCALE_VS_CHAGY;
 
 let template: Promise<GLTF> | null = null;
 /** Loads the squirrel GLB once; every `SquirrelActor` clones the cached template's scene and
@@ -193,10 +195,12 @@ export class SquirrelActor {
     } else if (state === 'HACK') {
       this.mixer.timeScale = 1;
       this.play(CLIP.hack);
-    } else if (state === 'ATTACK') {
-      this.mixer.timeScale = 1;
+    } else if (state === 'ATTACK' || state === 'MELEE') {
+      // MELEE (Dash Slash) uses the same combo clip as the ranged zap; there is no separate
+      // slash clip in the GLB, and the combo reads fine for both
+      this.mixer.timeScale = state === 'MELEE' ? 1.4 : 1;
       this.play(CLIP.attack);
-    } else if (moving) {
+    } else if (state === 'CHASE' || moving) {
       this.mixer.timeScale = 1;
       this.play(CLIP.run);
     } else {

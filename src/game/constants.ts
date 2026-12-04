@@ -20,10 +20,51 @@ export const MELEE_DAMAGE = 18;
 export const MELEE_COOLDOWN = 0.5;
 export const MELEE_ANIM_TIME = 0.22;
 
+/** Punch: a second, faster hand strike. Shorter reach and a tighter arc than the melee swing
+ *  so it reads as a quick jab rather than the same move twice, with its own cooldown so the
+ *  two can be alternated for a faster combined rate of attacks than either alone. */
+export const PUNCH_RANGE = 1.5;
+export const PUNCH_HALF_ANGLE = 0.6;
+export const PUNCH_DAMAGE = 11;
+export const PUNCH_COOLDOWN = 0.32;
+export const PUNCH_ANIM_TIME = 0.16;
+
+/** Boost-hop: a short airborne burst (the "fly-like" ability) — a forward+upward leap that
+ *  carries CHAGY clear of ground hazards and over short gaps, then lands under his own weight.
+ *  Grants the same dash-style invulnerability window as a dash so a desperate hop out of a
+ *  telegraphed hit can also land a Phase. */
+export const BOOST_HOP_TIME = 0.6;
+export const BOOST_HOP_HEIGHT = 2.6;
+export const BOOST_HOP_SPEED = 11;
+export const BOOST_HOP_COOLDOWN = 2.2;
+export const BOOST_HOP_DEBT = 4;
+
+/** Visor charge shot: hold to charge a beam behind an eye-covering visor, release to fire.
+ *  Fully charged, it hits far harder than the equipped weapon's own beam, as a cost for the
+ *  hold-still commitment and its own long cooldown; a quick tap still fires a weak shot so the
+ *  button is never a dead press. */
+export const VISOR_CHARGE_TIME = 1.1;
+export const VISOR_MIN_DAMAGE = 10;
+export const VISOR_MAX_DAMAGE = 70;
+export const VISOR_RANGE = 24;
+export const VISOR_COOLDOWN = 3.2;
+export const VISOR_DEBT = 5;
+
 /** Parry: a short window that blocks a hit outright and counters it. */
 export const PARRY_WINDOW = 0.25;
 export const PARRY_COOLDOWN = 1.6;
 export const PARRY_DEBT_RELIEF = 6;
+
+/** How the Squirrel scaled after MARU's experiment: once a small sidekick, now built out to
+ *  stand alongside CHAGY as a real combatant — matching his height, reach and footprint
+ *  instead of a 0.6x companion underfoot. See docs/story-bible.md for the in-fiction reason. */
+export const SQUIRREL_SCALE_VS_CHAGY = 0.96;
+/** Squirrel melee (Dash Slash): close range, a fast lunge-strike. */
+export const SQUIRREL_MELEE_RANGE = 2.1;
+export const SQUIRREL_MELEE_DAMAGE = 16;
+export const SQUIRREL_MELEE_COOLDOWN = 1.1;
+/** Squirrel ranged (Zap Drone): longer cooldown than CHAGY's beam, scaled by variant below. */
+export const SQUIRREL_ZAP_DAMAGE = 14;
 
 export interface Circle {
   x: number;

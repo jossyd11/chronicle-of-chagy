@@ -191,7 +191,14 @@ export class Character {
   private hitT = 0;
   private drawT = 0;
   private meleeT = 0;
+  private punchT = 0;
+  private punchSide: 1 | -1 = 1;
   private parryGuard = 0;
+  /** Boost-hop (the "fly-like" ability): 0..1 over the hop's airtime, driving an arc of lift
+   *  plus a tucked, forward-leaning pose. Set by `boostHop()`, decayed in `animate`. */
+  private hopT = 0;
+  /** 0..1, how charged the visor beam is. Set every frame by `setVisorCharge`, not a timer. */
+  private visorCharge = 0;
   private leanX = 0;
   private leanZ = 0;
   private dead = false;
@@ -316,6 +323,33 @@ export class Character {
     this.meleeT = 1;
   }
 
+  /** Threw a punch: a quick, tight jab, alternating hands each call so a flurry of punches
+   *  reads as a real one-two rather than the same arm snapping twice. */
+  punch(): void {
+    this.punchT = 1;
+    this.punchSide = this.punchSide === 1 ? -1 : 1;
+  }
+
+  private hopDuration = 0.6;
+  private boostHopHeight = 0.9;
+
+  /** Launched a boost-hop: tucks into an airborne arc for `durationSeconds` (the caller's
+   *  BOOST_HOP_TIME) that peaks at `heightMetres` (the caller's BOOST_HOP_HEIGHT, scaled down
+   *  for the pose since the full gameplay arc already lifts the root), so the pose decays and
+   *  peaks in sync with the gameplay airtime. */
+  boostHop(durationSeconds: number, heightMetres = 0.9): void {
+    this.hopT = 1;
+    this.hopDuration = Math.max(0.05, durationSeconds);
+    this.boostHopHeight = heightMetres;
+  }
+
+  /** 0..1 how charged the held visor shot is; 0 when not charging. Drives a raised,
+   *  head-guarding arm and a forward brace rather than a one-shot timer, since the charge
+   *  tracks however long the player holds the button. */
+  setVisorCharge(charge01: number): void {
+    this.visorCharge = clamp(charge01, 0, 1);
+  }
+
   /** Parry window opened: both forearms snap up to brace, holding for the window's duration. */
   parryStance(): void {
     this.parryGuard = 1;
@@ -339,7 +373,7 @@ export class Character {
     this.legYaw = 0;
     this.flipped = false;
     this.recoil = this.hitT = this.drawT = this.crouch = this.deadBlend = this.dashBlend = 0;
-    this.meleeT = this.parryGuard = 0;
+    this.meleeT = this.parryGuard = this.punchT = this.hopT = this.visorCharge = 0;
     this.ridingBlend = this.rideRoll = this.ridePitch = this.rideAimYaw = this.rideAimArm = 0;
     this.dead = false;
   }
@@ -529,6 +563,8 @@ export class Character {
     this.hitT = Math.max(0, this.hitT - dt * 3.6);
     this.drawT = Math.max(0, this.drawT - dt * 3.2);
     this.meleeT = Math.max(0, this.meleeT - dt * 4.6);
+    this.punchT = Math.max(0, this.punchT - dt * 8.5); // snappier than the melee swing
+    this.hopT = Math.max(0, this.hopT - dt / this.hopDuration);
     this.parryGuard = Math.max(0, this.parryGuard - dt * 3.2);
     const d = this.dashBlend;
     const crouch = this.crouch;
@@ -536,6 +572,7 @@ export class Character {
     const recoil = this.recoil;
     const hitF = this.hitT * this.hitT;
     const alive = 1 - dead;
+    const hopArcLeg = Math.sin(this.hopT * Math.PI);
 
     const moveAmt = smoothstep(0.25, 1.6, spd) * alive;
     const r = Math.max(smoothstep(2.6, 5.6, spd), d);
@@ -566,9 +603,9 @@ export class Character {
     const breathe = Math.sin(this.clock * 1.7) * 0.012 * (0.4 + idle);
     const recoilBack = -recoil * 0.2;
     const flinch = -0.32 * hitF;
-    rig.set('bone_1', 0.03 * r + breathe + 0.05 * crouch + 0.15 * dead + recoilBack * 0.4 + flinch * 0.4, counter * 0.45 + twist * 0.5, -roll * 0.7);
-    rig.set('bone_2', 0.02 * r + breathe * 0.6 + 0.08 * crouch + 0.3 * dead + recoilBack * 0.35 + flinch * 0.4, counter * 0.35 + twist * 0.3, -roll * 0.3);
-    rig.set('bone_3', 0.02 + breathe * 0.4 + 0.08 * dead + recoilBack * 0.25 + flinch * 0.2, counter * 0.2 + twist * 0.2, 0);
+    rig.set('bone_1', 0.03 * r + breathe + 0.05 * crouch + 0.15 * dead + recoilBack * 0.4 + flinch * 0.4 + 0.3 * hopArcLeg, counter * 0.45 + twist * 0.5, -roll * 0.7);
+    rig.set('bone_2', 0.02 * r + breathe * 0.6 + 0.08 * crouch + 0.3 * dead + recoilBack * 0.35 + flinch * 0.4 + 0.22 * hopArcLeg, counter * 0.35 + twist * 0.3, -roll * 0.3);
+    rig.set('bone_3', 0.02 + breathe * 0.4 + 0.08 * dead + recoilBack * 0.25 + flinch * 0.2 + 0.14 * hopArcLeg, counter * 0.2 + twist * 0.2, 0);
 
     // ---- legs, with contact-based body height ----
     const legs = [
@@ -589,6 +626,9 @@ export class Character {
       knee = lerp(knee, left ? 0.95 : 0.3, d);
       hip -= 0.22 * crouch + 0.6 * dead + 0.07 * hitF + 0.05 * recoil;
       knee += 0.45 * crouch + 1.25 * dead + 0.14 * hitF + 0.1 * recoil;
+      // boost-hop: tuck both legs up under the body through the airborne arc
+      hip -= 0.5 * hopArcLeg;
+      knee += 1.1 * hopArcLeg;
       rig.set(L.hip, hip, 0, -L.s * inward);
       rig.set(L.knee, knee);
       const shin = hip + knee;
@@ -601,7 +641,10 @@ export class Character {
     // run: both feet leave the ground at the widest point of the stride
     const hop = r * 0.07 * moveAmt * (1 - Math.cos(2 * ph)) * 0.5 * (1 - d);
     const limpDip = 0.05 * limp * moveAmt * Math.max(0, cosP);
-    const bodyY = maxExt - stand + hop - limpDip;
+    // boost-hop: a parabolic lift over the hop's airtime (0 at launch/landing, peak at
+    // midair), added on top of the walking gait's own small hop so it reads as a real leap
+    // clear of the ground rather than just a taller step
+    const bodyY = maxExt - stand + hop - limpDip + hopArcLeg * this.boostHopHeight;
 
     // ---- arms ----
     const weapon = this.armed;
@@ -635,6 +678,20 @@ export class Character {
         sh -= 1.1 * swing;
         el += 0.8 * swing;
       }
+      // punch: a tight, fast jab on whichever side threw it, straighter and quicker than the
+      // melee swing so the two read as different moves rather than the same arc twice
+      if (s === this.punchSide) {
+        const jab = Math.sin(this.punchT * Math.PI);
+        sh -= 1.4 * jab;
+        el -= 0.5 * jab; // punches extend the elbow instead of bending it further, unlike melee
+      }
+      // visor charge: the lead arm rises to brace near the head/visor while charging, easing
+      // in and out with the charge level rather than snapping
+      sh = lerp(sh, -1.65, this.visorCharge * (s === 1 ? 1 : 0.5));
+      el = lerp(el, 0.15, this.visorCharge * (s === 1 ? 1 : 0.5));
+      // boost-hop: both arms tuck in and back, swept by the airborne arc
+      sh = lerp(sh, 0.5, hopArcLeg * 0.8);
+      el = lerp(el, 1.6, hopArcLeg * 0.8);
       // parry guard: both forearms snap up to brace, decaying back to normal pose
       sh = lerp(sh, -0.5, this.parryGuard * 0.9);
       el = lerp(el, 1.7, this.parryGuard * 0.9);

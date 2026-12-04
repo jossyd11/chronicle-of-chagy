@@ -21,6 +21,10 @@ export interface SquirrelVariant {
   /** Relative weight used by the Spawn Director. 0 for prime, which is hand-placed, never
    *  rolled randomly. */
   spawnWeight: number;
+  /** Ranged (Zap Drone) damage per hit; only variants with `zapDrone` in `abilities` fire it. */
+  zapDamage: number;
+  /** Melee (Dash Slash) damage per hit; only variants with `dashSlash` in `abilities` use it. */
+  meleeDamage: number;
 }
 
 export const SQUIRREL_VARIANTS: Record<SquirrelVariantId, SquirrelVariant> = {
@@ -34,6 +38,8 @@ export const SQUIRREL_VARIANTS: Record<SquirrelVariantId, SquirrelVariant> = {
     moveSpeed: 5.4,
     abilities: ['zapDrone', 'hackPulse', 'dashSlash', 'legionSync'],
     spawnWeight: 0,
+    zapDamage: 16,
+    meleeDamage: 20,
   },
   rookie: {
     id: 'rookie',
@@ -45,6 +51,8 @@ export const SQUIRREL_VARIANTS: Record<SquirrelVariantId, SquirrelVariant> = {
     moveSpeed: 5.8,
     abilities: ['dashSlash', 'snackBomb'],
     spawnWeight: 5,
+    zapDamage: 0,
+    meleeDamage: 14,
   },
   hacker: {
     id: 'hacker',
@@ -56,6 +64,8 @@ export const SQUIRREL_VARIANTS: Record<SquirrelVariantId, SquirrelVariant> = {
     moveSpeed: 5.2,
     abilities: ['zapDrone', 'hackPulse'],
     spawnWeight: 4,
+    zapDamage: 13,
+    meleeDamage: 0,
   },
   brawler: {
     id: 'brawler',
@@ -67,6 +77,8 @@ export const SQUIRREL_VARIANTS: Record<SquirrelVariantId, SquirrelVariant> = {
     moveSpeed: 5.0,
     abilities: ['dashSlash', 'zapDrone'],
     spawnWeight: 2,
+    zapDamage: 12,
+    meleeDamage: 24,
   },
   overclocked: {
     id: 'overclocked',
@@ -78,6 +90,8 @@ export const SQUIRREL_VARIANTS: Record<SquirrelVariantId, SquirrelVariant> = {
     moveSpeed: 5.6,
     abilities: ['zapDrone', 'hackPulse', 'swarmDrone'],
     spawnWeight: 1,
+    zapDamage: 18,
+    meleeDamage: 0,
   },
 };
 

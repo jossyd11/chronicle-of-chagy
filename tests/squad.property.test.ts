@@ -31,7 +31,7 @@ describe('SquadManager', () => {
         expect(squad.freedCount).toBe(freeCount);
         // kill them all, step a bunch, roster size must not change
         for (const m of squad.getRoster()) m.companion.takeDamage(99999);
-        for (let i = 0; i < 100; i++) squad.step(START, null, null, 0.1);
+        for (let i = 0; i < 100; i++) squad.step(START, [], null, 0.1);
         expect(squad.freedCount).toBe(freeCount);
       }),
     );
@@ -48,7 +48,7 @@ describe('SquadManager', () => {
 
     // kill `a`; its slot should free up and `c` should be promoted
     a.companion.takeDamage(99999);
-    for (let i = 0; i < 5; i++) squad.step(START, null, null, 0.1);
+    for (let i = 0; i < 5; i++) squad.step(START, [], null, 0.1);
     expect(a.active).toBe(false); // rebooting, out of the active slots
     expect(c.active).toBe(true); // promoted into the freed slot
     expect(squad.getActiveFollowers().length).toBeLessThanOrEqual(2);
@@ -74,7 +74,7 @@ describe('SquadManager', () => {
     // step well past rebootTime; `a` must recover even though it is off-slot the whole time
     const dt = 0.1;
     const steps = Math.ceil(5 / dt) + 10; // DEFAULT_COMPANION_CONFIG.rebootTime = 5
-    for (let i = 0; i < steps; i++) squad.step(START, null, null, dt);
+    for (let i = 0; i < steps; i++) squad.step(START, [], null, dt);
     expect(a.companion.getState()).not.toBe('REBOOT');
     expect(a.companion.getHealth()).toBeGreaterThan(0);
     // `b` and `c` occupy the two slots from the earlier rotation; `a` is idle again, not stuck
@@ -89,7 +89,7 @@ describe('SquadManager', () => {
         for (let round = 0; round < 10; round++) {
           for (const m of squad.getActiveFollowers()) m.companion.takeDamage(99999);
           for (let i = 0; i < 3; i++) {
-            squad.step(START, null, null, 0.1);
+            squad.step(START, [], null, 0.1);
             expect(squad.getActiveFollowers().length).toBeLessThanOrEqual(MAX_ACTIVE_FOLLOWERS[quality]);
           }
         }

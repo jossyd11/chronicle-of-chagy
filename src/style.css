@@ -306,10 +306,21 @@ body.touch #whisper { font-size: 17px; }
 #radio { position: absolute; bottom: 150px; right: 30px; font-size: 11px; letter-spacing: 0.22em; color: var(--amber); text-shadow: 0 0 8px rgba(0,0,0,0.8); text-align: right; max-width: 280px; }
 .tbtn.small { width: 54px; height: 54px; font-size: 9px; }
 #t-act { right: calc(104px + var(--sr)); bottom: calc(112px + var(--sb)); width: 64px; height: 64px; border-color: var(--amber); }
+#t-unbind { right: calc(104px + var(--sr)); bottom: calc(184px + var(--sb)); width: 64px; height: 64px; border-color: #b24ae0; }
 #t-scrub { right: calc(14px + var(--sr)); bottom: calc(104px + var(--sb)); }
 #t-radio { right: calc(78px + var(--sr)); bottom: calc(184px + var(--sb)); }
 #t-melee { right: calc(174px + var(--sr)); bottom: calc(16px + var(--sb)); border-color: var(--amber); }
 #t-parry { right: calc(174px + var(--sr)); bottom: calc(78px + var(--sb)); border-color: #6ff7ff; }
+/* second column of attack buttons, one step further left: punch (fast jab), boost-hop (the
+   fly-like leap), and the visor charge shot, which fills its own cooldown/charge bar */
+#t-punch { right: calc(236px + var(--sr)); bottom: calc(16px + var(--sb)); border-color: #ffd27a; }
+#t-hop { right: calc(236px + var(--sr)); bottom: calc(78px + var(--sb)); border-color: #b7f7ff; }
+#t-visor { right: calc(236px + var(--sr)); bottom: calc(140px + var(--sb)); border-color: #ff3b6b; }
+#t-hop u, #t-visor u { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: rgba(111,247,255,0.22); transform: scaleY(0); transform-origin: bottom; text-decoration: none; }
+#t-visor u { background: rgba(255,59,107,0.35); }
+#t-hop span, #t-visor span { position: relative; }
+#t-hop.ready, #t-visor.ready { box-shadow: 0 0 14px rgba(111,247,255,0.45); }
+#t-visor.ready { box-shadow: 0 0 14px rgba(255,59,107,0.55); }
 .tbtn[hidden] { display: none; }
 body.touch #minimap { top: calc(86px + env(safe-area-inset-top, 0px)); right: calc(60px + env(safe-area-inset-right, 0px)); width: 96px; height: 96px; }
 body.touch #objective { top: calc(186px + env(safe-area-inset-top, 0px)); right: calc(60px + env(safe-area-inset-right, 0px)); width: 96px; font-size: 8px; letter-spacing: 0.1em; }

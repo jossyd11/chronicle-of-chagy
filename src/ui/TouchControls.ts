@@ -9,8 +9,15 @@ export interface TouchState {
   wavesCleared: number;
   /** Show the drive/exit button, and what it says. */
   act: string | null;
+  /** Show the Unbind Rift Cage button (its own key now, independent of drive/exit). */
+  unbind: boolean;
   driving: boolean;
   dash01: number;
+  /** 0..1 boost-hop readiness (1 = ready). */
+  hop01: number;
+  /** While charging: 0..1 charge level. Otherwise: 0..1 cooldown readiness (1 = ready). */
+  visor01: number;
+  visorCharging: boolean;
 }
 
 type Kind = 'move' | 'aim';
@@ -39,7 +46,12 @@ export class TouchControls {
   private readonly weaponBtns = new Map<WeaponId, HTMLElement>();
   private readonly dashBtn = $('t-dash');
   private readonly dashFill = this.dashBtn.querySelector<HTMLElement>('u');
+  private readonly hopBtn = $('t-hop');
+  private readonly hopFill = this.hopBtn.querySelector<HTMLElement>('u');
+  private readonly visorBtn = $('t-visor');
+  private readonly visorFill = this.visorBtn.querySelector<HTMLElement>('u');
   private readonly actBtn = $('t-act');
+  private readonly unbindBtn = $('t-unbind');
   private readonly radioBtn = $('t-radio');
   private visible = false;
 
@@ -58,10 +70,16 @@ export class TouchControls {
     this.bindButton(this.dashBtn, 'Space');
     this.bindButton($('t-pause'), 'Escape');
     this.bindButton(this.actBtn, 'KeyE');
+    this.bindButton(this.unbindBtn, 'KeyG');
     this.bindButton($('t-scrub'), 'KeyR');
     this.bindButton(this.radioBtn, 'KeyQ');
     this.bindButton($('t-melee'), 'KeyF');
     this.bindButton($('t-parry'), 'KeyC');
+    this.bindButton($('t-punch'), 'KeyX');
+    this.bindButton(this.hopBtn, 'KeyZ');
+    // visor is hold-to-charge: bindButton already maps pointerdown/up to virtualPress/Release,
+    // which sets and clears the held state, so isHeld('KeyV') works for touch as well as keyboard
+    this.bindButton(this.visorBtn, 'KeyV');
 
     // The page must never scroll, zoom or select while playing.
     const stop = (e: Event): void => {
@@ -165,8 +183,14 @@ export class TouchControls {
     }
     this.actBtn.hidden = !s.act;
     if (s.act) this.actBtn.firstElementChild!.textContent = s.act;
+    this.unbindBtn.hidden = !s.unbind;
     this.radioBtn.hidden = !s.driving;
     this.dashBtn.classList.toggle('ready', s.dash01 >= 1);
     if (this.dashFill) this.dashFill.style.transform = `scaleY(${s.dash01})`;
+    this.hopBtn.classList.toggle('ready', s.hop01 >= 1);
+    if (this.hopFill) this.hopFill.style.transform = `scaleY(${s.hop01})`;
+    this.visorBtn.classList.toggle('ready', !s.visorCharging && s.visor01 >= 1);
+    this.visorBtn.classList.toggle('charging', s.visorCharging);
+    if (this.visorFill) this.visorFill.style.transform = `scaleY(${s.visor01})`;
   }
 }
