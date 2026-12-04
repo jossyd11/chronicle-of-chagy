@@ -212,7 +212,8 @@ function buildAcacia(seed: number, quality: TreeQuality): TreeVariant {
   const leafIndices: number[] = [];
   const canopyY = trunkH + 0.5;
   const canopyR = 2.1 + rng.next() * 0.6;
-  const cardCount = Math.round(70 * q.cards);
+  // denser umbrella: the first pass (70 cards of 0.75 m) read as a few floating lily pads
+  const cardCount = Math.round(115 * q.cards);
   for (let i = 0; i < cardCount; i++) {
     const a = rng.next() * Math.PI * 2;
     const r = Math.sqrt(rng.next()) * canopyR;
@@ -225,7 +226,7 @@ function buildAcacia(seed: number, quality: TreeQuality): TreeVariant {
     const nx = (cx / nlen) * 0.5;
     const nz = (cz / nlen) * 0.5;
     const ny = 0.75;
-    addLeafCard(leafPositions, leafNormals, leafUvs, leafIndices, cx, cy, cz, nx, ny, nz, 0.75, rng);
+    addLeafCard(leafPositions, leafNormals, leafUvs, leafIndices, cx, cy, cz, nx, ny, nz, 0.95, rng);
   }
   const foliage = new THREE.BufferGeometry();
   foliage.setAttribute('position', new THREE.Float32BufferAttribute(leafPositions, 3));
@@ -483,8 +484,9 @@ export function createForest(variants: TreeVariant[], placements: readonly Place
   variants.forEach((v, vi) => {
     const list = byVariant.get(vi) ?? [];
     if (!list.length) return;
-    const leafLight = v.kind === 'acacia' ? new THREE.Color(0xb7c24a) : new THREE.Color(0x8a9a3e);
-    const leafDark = v.kind === 'acacia' ? new THREE.Color(0x4f6b22) : new THREE.Color(0x3c4a1c);
+    // warmer olive-gold rather than lime, so the canopy sits in the golden-hour palette
+    const leafLight = v.kind === 'acacia' ? new THREE.Color(0xa8a63e) : new THREE.Color(0x8a9a3e);
+    const leafDark = v.kind === 'acacia' ? new THREE.Color(0x3f5a1c) : new THREE.Color(0x3c4a1c);
     const trunkMat = makeTrunkMaterial(v.trunkColor);
     const foliageMat = makeFoliageMaterial(leafLight, leafDark);
     materials.push(trunkMat, foliageMat);

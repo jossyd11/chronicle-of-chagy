@@ -16,7 +16,7 @@ Cut order if time runs short is in `docs/STATUS.md`.
 - [x] Fix `#00000000` colour warning; update `docs/ASSETS.md`
 
 ## C. Trees
-- [~] `trees.ts` integrated (2 acacia + 1 baobab). Add third acacia, `heightAt`, tune.
+- [x] `trees.ts` integrated; third acacia, `forestConfig.ts`, tuned canopy. `heightAt` deferred to D (ground is flat today).
 
 ## D. Visual foundation
 - [ ] Renderer: antialias, three tiers, MSAA 4x on all tiers

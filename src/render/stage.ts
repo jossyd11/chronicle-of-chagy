@@ -7,11 +7,7 @@ import { glassShared, GlassSpire } from './glass';
 import { WorldProps } from './props';
 import { REGION_GLSL } from './regionGlsl';
 import { buildTree, createForest, createTreeWind, scatterPlacements, updateTreeWind, type Forest, type Placement, type TreeQuality, type TreeVariant } from './trees';
-
-/** Tree count per quality tier, matched 1:1 to the two acacia + baobab variants' weights. The
- *  world currently has 38 hand-placed baobab anchors from map.ts (kept, so clearings and the
- *  player spawn stay exactly as tuned); the rest of the forest is acacias scattered around them. */
-const TREE_COUNTS: Record<TreeQuality, number> = { low: 40, medium: 80, high: 120 };
+import { BAOBAB_VARIANT, FOREST_SCATTER, FOREST_VARIANTS, TREE_COUNTS } from './forestConfig';
 
 /** What the world looks like right now, beyond the colour grade. */
 export interface Env {
@@ -341,18 +337,8 @@ export class Stage {
     //      anchors from the layout, so the player-spawn clearing and existing sightlines are
     //      unchanged. Both variants share one wind/push field with the grass (see `follow`
     //      and `update`), so the whole ground cover reads as one living world. ----
-    this.treeVariants = [buildTree('acacia', 11, treeQuality), buildTree('acacia', 23, treeQuality), buildTree('baobab', 5, treeQuality)];
-    const acaciaPlacements = scatterPlacements(
-      TREE_COUNTS[treeQuality],
-      { x: 0, z: 0, w: WORLD_HALF * 2 - 20, d: WORLD_HALF * 2 - 20 },
-      [0.55, 0.45],
-      13,
-      9,
-      { x: START.x, z: START.z, r: 16 },
-    );
-    const baobabPlacements: Placement[] = layout.baobabs.map((b) => ({ x: b.x, z: b.z, rot: b.rot, scale: b.s, variant: 2 }));
-    this.treePlacements = [...acaciaPlacements, ...baobabPlacements];
-    this.forest = createForest(this.treeVariants, this.treePlacements, this.treeWind);
+    const baobabAnchors: Placement[] = layout.baobabs.map((b) => ({ x: b.x, z: b.z, rot: b.rot, scale: b.s, variant: BAOBAB_VARIANT }));
+    this.forest = this.buildForest(treeQuality, baobabAnchors);
     this.group.add(this.forest.group);
 
     // ---- crystal spires you can shatter ----
@@ -521,21 +507,28 @@ export class Stage {
   setTreeQuality(q: TreeQuality): void {
     if (q === this.treeQuality) return;
     this.treeQuality = q;
+    const baobabAnchors = this.treePlacements.filter((p) => p.variant === BAOBAB_VARIANT);
     this.group.remove(this.forest.group);
     this.forest.dispose();
-    this.treeVariants = [buildTree('acacia', 11, q), buildTree('acacia', 23, q), buildTree('baobab', 5, q)];
-    const acaciaPlacements = scatterPlacements(
-      TREE_COUNTS[q],
-      { x: 0, z: 0, w: WORLD_HALF * 2 - 20, d: WORLD_HALF * 2 - 20 },
-      [0.55, 0.45],
-      13,
-      9,
-      { x: START.x, z: START.z, r: 16 },
-    );
-    const baobabPlacements: Placement[] = this.treePlacements.filter((p) => p.variant === 2).map((p) => ({ ...p, variant: 2 }));
-    this.treePlacements = [...acaciaPlacements, ...baobabPlacements];
-    this.forest = createForest(this.treeVariants, this.treePlacements, this.treeWind);
+    this.forest = this.buildForest(q, baobabAnchors);
     this.group.add(this.forest.group);
+  }
+
+  /** Builds the instanced forest for a tier: scattered acacias plus the fixed baobab anchors.
+   *  Records the placements (for debugging and re-tiering) and the variants it created. */
+  private buildForest(q: TreeQuality, baobabAnchors: Placement[]): Forest {
+    this.treeVariants = FOREST_VARIANTS.map((v) => buildTree(v.kind, v.seed, q));
+    const weights = FOREST_VARIANTS.map((v) => v.weight);
+    const scattered = scatterPlacements(
+      TREE_COUNTS[q],
+      { x: 0, z: 0, w: WORLD_HALF * 2 - FOREST_SCATTER.edgeMargin, d: WORLD_HALF * 2 - FOREST_SCATTER.edgeMargin },
+      weights,
+      FOREST_SCATTER.seed,
+      FOREST_SCATTER.minSpacing,
+      { x: START.x, z: START.z, r: FOREST_SCATTER.spawnClear },
+    );
+    this.treePlacements = [...scattered, ...baobabAnchors];
+    return createForest(this.treeVariants, this.treePlacements, this.treeWind);
   }
 
   /** Blend toward a new look (time of day and district). */

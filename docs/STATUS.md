@@ -58,7 +58,7 @@ Re-measure with `npm run build && node scripts/perf-probe.cjs high low`.
 ## Phase checklist
 - [x] A audit, status, steering, specs
 - [~] B assets: Squirrel optimised (2.6 MB to 914 KB), shared loader with fallback, PAKO procedural placeholder. PAKO GLB still missing (blocked on owner).
-- [ ] C trees
+- [x] C trees: 3 acacia + 1 baobab via `forestConfig.ts`, one `Stage.buildForest` path, denser olive canopy, tests. Not done: `heightAt` (ground is flat), medium tier (arrives with Phase D tiers).
 - [ ] D visual foundation
 - [ ] E ally system
 - [ ] F rescue content
