@@ -1,4 +1,5 @@
 import { CAMPUS, CITY_BOX, COAST_X, DOME, LAIR, WORLD_HALF, riverZ, type Layout } from '../core/map';
+import { getTerrain } from '../core/terrain';
 
 export interface MinimapState {
   px: number;
@@ -52,6 +53,7 @@ export class Minimap {
       else g.lineTo(px, py);
     }
     g.stroke();
+    this.paintRelief(g);
     // city
     g.fillStyle = '#18212b';
     g.fillRect(this.tx(CITY_BOX.x0), this.tx(CITY_BOX.z0), (CITY_BOX.x1 - CITY_BOX.x0) * k, (CITY_BOX.z1 - CITY_BOX.z0) * k);
@@ -75,6 +77,66 @@ export class Minimap {
     g.beginPath();
     g.arc(this.tx(LAIR.x), this.tx(LAIR.z), LAIR.r * k, 0, Math.PI * 2);
     g.stroke();
+  }
+
+  /**
+   * Mountains and the Mesa as shaded relief (lit from the north-west, paler with height), their
+   * trails as dotted paths, each trailhead as a dot and each summit as a triangle, so the way up
+   * is readable at a glance.
+   */
+  private paintRelief(g: CanvasRenderingContext2D): void {
+    const hf = getTerrain();
+    const S = this.size;
+    const img = g.getImageData(0, 0, S, S);
+    const d = img.data;
+    const w = (WORLD_HALF * 2) / S;
+    for (let j = 0; j < S; j++) {
+      for (let i = 0; i < S; i++) {
+        const x = -WORLD_HALF + (i + 0.5) * w;
+        const z = -WORLD_HALF + (j + 0.5) * w;
+        if (!hf.inPatch(x, z)) continue;
+        const h = hf.heightAt(x, z);
+        if (h < 0.3) continue;
+        const gr = hf.gradientAt(x, z);
+        const shade = Math.max(0.35, Math.min(1.35, 1 + (-gr.x - gr.z) * 0.35));
+        const t = Math.min(1, h / 34);
+        const k = (j * S + i) * 4;
+        const a = Math.min(1, h / 2);
+        d[k] = d[k] * (1 - a) + (96 + 120 * t) * shade * a;
+        d[k + 1] = d[k + 1] * (1 - a) + (70 + 110 * t) * shade * a;
+        d[k + 2] = d[k + 2] * (1 - a) + (48 + 110 * t) * shade * a;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    g.save();
+    g.strokeStyle = 'rgba(255, 226, 170, 0.75)';
+    g.lineWidth = 1;
+    g.setLineDash([1.5, 1.5]);
+    for (const t of hf.trails) {
+      g.beginPath();
+      t.points.forEach((q, n) => (n === 0 ? g.moveTo(this.tx(q.x), this.tx(q.z)) : g.lineTo(this.tx(q.x), this.tx(q.z))));
+      g.stroke();
+      const h0 = t.points[0];
+      g.fillStyle = '#ffe2aa';
+      g.beginPath();
+      g.arc(this.tx(h0.x), this.tx(h0.z), 1.8, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.setLineDash([]);
+    for (const sm of hf.summits) {
+      const sx = this.tx(sm.x);
+      const sz = this.tx(sm.z);
+      g.fillStyle = '#fff4dc';
+      g.strokeStyle = '#2b1d0e';
+      g.beginPath();
+      g.moveTo(sx, sz - 3.5);
+      g.lineTo(sx + 3, sz + 2);
+      g.lineTo(sx - 3, sz + 2);
+      g.closePath();
+      g.fill();
+      g.stroke();
+    }
+    g.restore();
   }
 
   draw(s: MinimapState): void {

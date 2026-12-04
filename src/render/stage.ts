@@ -5,6 +5,7 @@ import { DOME, LAIR, START, WORLD_HALF, offTerrain, type Layout } from '../core/
 import { WATER, getTerrain, type Heightfield } from '../core/terrain';
 import { TerrainMeshes } from './terrain/terrainMesh';
 import { MesaWater } from './terrain/water';
+import { TerrainMarkers } from './terrain/markers';
 import { createHeightTexture, terrainUniforms } from './terrain/heightTexture';
 import { Grass, type Pusher } from './grass';
 import { glassShared, GlassSpire } from './glass';
@@ -122,6 +123,7 @@ export class Stage {
   readonly terrain: Heightfield;
   readonly terrainMeshes: TerrainMeshes;
   readonly water: MesaWater;
+  private readonly markers: TerrainMarkers;
   private readonly heightTex: THREE.DataTexture;
   private readonly skyTint = new THREE.Color();
   private night = 0;
@@ -477,6 +479,9 @@ export class Stage {
     // ---- the Mesa's water: plateau stream, the falls in a real arc, the plunge pool, spray, mist ----
     this.water = new MesaWater(this.terrain);
     this.group.add(this.water.group);
+    // trailhead cairns, trail-edge boulders and summit beacons
+    this.markers = new TerrainMarkers(this.terrain);
+    this.group.add(this.markers.group);
 
     // landmarks you can steer by from anywhere: a gold beam over the Dome, a white one over the tallest tower
     for (const [x, z, c] of [[DOME.x, DOME.z, 0xffc15a], [0, -92, 0xbfefff]] as const) {
@@ -708,5 +713,6 @@ export class Stage {
     this.skyTint.copy(this.sky.uniforms.uH.value as THREE.Color).lerp(new THREE.Color(0.2, 0.25, 0.4), this.night * 0.7);
     this.water.update(dt, time, this.skyTint);
     this.terrainMeshes.update(time, this.night);
+    this.markers.update(time, this.night);
   }
 }
