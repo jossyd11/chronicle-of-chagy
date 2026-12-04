@@ -224,11 +224,16 @@ interface PakoEnt {
   thawT: number | null;
   /** Set once PAKO has joined the squad. */
   rosterId: string | null;
+  /** A recapture bubble: short thaw, no story dialogue. */
+  quick: boolean;
 }
 
 /** Where PAKO is frozen: the Yawa Zone, on the city's southern edge facing the dome. Validated
  *  against the collider grid at spawn time, like the Rift Cage anchors. */
 const PAKO_BUBBLE_SPOT = { x: 0, z: -61 };
+/** A downed ally with at least this many robots within this many metres is recaptured. */
+const RECAPTURE_RADIUS = 6;
+const RECAPTURE_MIN_ENEMIES = 2;
 /** How close CHAGY must stand to thaw the bubble. */
 const PAKO_THAW_REACH = 3.8;
 
@@ -398,6 +403,8 @@ export class Game {
   private readonly allyStrikes: { rosterId: string; target: Enemy; dmg: number; t: number }[] = [];
   /** Smoothed direction the squad lines up on (CHAGY's travel, not his aim). */
   private squadHeading = Math.PI;
+  /** Recaptured cages placed so far (for their ids). */
+  private recaptures = 0;
   /** Per-enemy cooldown (a sim-time deadline) before that enemy may land another proximity
    *  strike against an engaged Squirrel, so a crowd cannot shred one every frame. */
   private readonly squirrelStrikeCd = new Map<Enemy, number>();
@@ -2968,10 +2975,16 @@ export class Game {
   private spawnCageAt(anchorId: string, variantId: SquirrelVariantId): void {
     const anchor = RIFT_CAGE_ANCHORS.find((a) => a.id === anchorId);
     if (!anchor) return;
+    this.placeCage(anchorId, variantId, anchor.x, anchor.z);
+  }
+
+  /** Builds a cage with a cuffed squirrel at (x, z): a Spawn Director anchor, or the spot where
+   *  a downed ally was recaptured. */
+  private placeCage(anchorId: string, variantId: SquirrelVariantId, x: number, z: number): void {
     // Anchors are hand-picked map coordinates, not generated from the layout, so a procedural
     // building could in principle land on top of one. Nudge clear of any blocker before placing
     // the mesh so the cage never spawns inside a wall.
-    const spot = { x: anchor.x, z: anchor.z };
+    const spot = { x, z };
     this.grid.resolve(spot, 1.8);
     const { obj, bars, shield, shieldMat, ring, ringMat } = this.buildCageMesh(spot.x, spot.z);
     this.gr.scene.add(obj);
@@ -3328,6 +3341,62 @@ export class Game {
       member.companion.takeDamage(dmg);
       this.squadActors.get(member.rosterId)?.flashHit();
       this.fx.spray(pos.x, 1.1, pos.z, (pos.x - e.x) / (d || 1), (pos.z - e.z) / (d || 1), 0xff6a80, 4);
+      if (member.companion.getState() === 'REBOOT') {
+        this.onAllyDowned(member, pos);
+        return;
+      }
+    }
+  }
+
+  /**
+   * An ally just hit zero health. On its own it goes down for the long reboot. With two or more
+   * robots standing over it, they drag it back: a squirrel into a new Rift Cage on the spot, PAKO
+   * back into stasis. Either way CHAGY has to fight his way over and free it again.
+   */
+  private onAllyDowned(member: RosterMember, pos: Vec2): void {
+    let around = 0;
+    for (const e of this.enemies) {
+      if (!e.dead && !e.spawning && Math.hypot(e.x - pos.x, e.z - pos.z) <= RECAPTURE_RADIUS + e.radius) around++;
+    }
+    const label = ALLIES[member.variantId].label;
+    if (around >= RECAPTURE_MIN_ENEMIES) {
+      this.recaptureAlly(member, pos);
+      return;
+    }
+    this.fx.ring(pos.x, pos.z, 0xff6a80, 1.8, 0.5);
+    this.fx.burst(pos.x, 0.8, pos.z, 0xff6a80, 10, 3, 0.5, 0.14);
+    this.hud.toast(`${label.toUpperCase()} IS DOWN · BACK IN ${Math.ceil(member.companion.getRebootRemaining())}s · KEEP THE ROBOTS OFF THEM`, 2600);
+  }
+
+  private recaptureAlly(member: RosterMember, pos: Vec2): void {
+    const id = member.rosterId;
+    const variant = member.variantId;
+    const actor = this.squadActors.get(id);
+    if (actor) {
+      this.gr.scene.remove(actor.root);
+      actor.dispose();
+    }
+    this.squadActors.delete(id);
+    this.squadMotion.delete(id);
+    this.allyApart.delete(id);
+    this.pakoShields.delete(id);
+    for (let i = this.allyStrikes.length - 1; i >= 0; i--) if (this.allyStrikes[i].rosterId === id) this.allyStrikes.splice(i, 1);
+    this.squad.remove(id);
+
+    // the rift snaps shut round them
+    this.fx.ring(pos.x, pos.z, 0xffffff, 1.2, 0.3);
+    this.fx.ring(pos.x, pos.z, 0xb24ae0, 4, 0.7);
+    this.fx.burst(pos.x, 1, pos.z, 0xb24ae0, 30, 6, 0.8, 0.2, -2);
+    this.shakeAmt = Math.max(this.shakeAmt, 0.25);
+    this.audio.hurt();
+    if (variant === 'pako') {
+      // a thaw still playing out belongs to the PAKO who just went down
+      if (this.pako?.rosterId === id) { this.removePakoBubbleMesh(this.pako); this.pako = null; this.hud.setDialogue(null); }
+      if (!this.pako) this.spawnPakoBubble({ x: pos.x, z: pos.z }, true);
+      this.hud.showBanner('RECAPTURED', 'PAKO is frozen in stasis again. Hold G beside him to thaw him.', true, 3200);
+    } else {
+      this.placeCage(`recapture-${this.recaptures++}`, variant as SquirrelVariantId, pos.x, pos.z);
+      this.hud.showBanner('RECAPTURED', `${ALLIES[variant].label} was dragged back into a Rift Cage. Free them again.`, true, 3200);
     }
   }
 
@@ -3366,8 +3435,11 @@ export class Game {
 
   /** Builds the stasis bubble with PAKO frozen inside it, mid-reach, wrapped in the BIGBANG blast
    *  his machine's failsafe froze (a ring of hot shards that hang still in the air). */
-  private spawnPakoBubble(): void {
-    const spot = this.openSpotNear(PAKO_BUBBLE_SPOT.x, PAKO_BUBBLE_SPOT.z, 7, 30);
+  /** Freezes PAKO in a stasis bubble: at the story spot, or (`at`) where robots recaptured him.
+   *  A recapture bubble thaws quickly and without the story lines (`quick`). */
+  private spawnPakoBubble(at?: { x: number; z: number }, quick = false): void {
+    const spot = at ? { ...at } : this.openSpotNear(PAKO_BUBBLE_SPOT.x, PAKO_BUBBLE_SPOT.z, 7, 30);
+    if (at) this.grid.resolve(spot, 2.2);
     const obj = new THREE.Group();
     obj.position.set(spot.x, 0, spot.z);
     const mats: THREE.Material[] = [];
@@ -3426,7 +3498,7 @@ export class Game {
     const bubble = new StasisBubble(THAW_HOLD_SECONDS, () => 0);
     bubble.open();
     bubble.openDone();
-    this.pako = { bubble, x: spot.x, z: spot.z, obj, mats, shards, ring, ringMat, actor, thawT: null, rosterId: null };
+    this.pako = { bubble, x: spot.x, z: spot.z, obj, mats, shards, ring, ringMat, actor, thawT: null, rosterId: null, quick };
   }
 
   /** Nearest point to (x, z), still inside the Yawa Zone, with nothing solid within `clear`
@@ -3497,6 +3569,13 @@ export class Game {
     }
 
     k.thawT += dt;
+    if (k.quick) {
+      // freed again after a recapture: he shakes it off and falls straight back in
+      if (!k.rosterId && k.thawT >= 0.7) this.pakoJoins(k);
+      if (!k.rosterId) { k.actor.place(k.x, k.z, k.actor.root.rotation.y); k.actor.update(dt, 'IDLE', false); }
+      if (k.thawT >= 1.2) this.pako = null;
+      return;
+    }
     this.hud.setDialogue(thawLineAt(k.thawT));
     if (!k.rosterId && k.thawT >= THAW_JOIN_AT) this.pakoJoins(k);
     if (!k.rosterId) {
@@ -3520,7 +3599,7 @@ export class Game {
     this.fx.burst(k.x, 1.2, k.z, 0x3ee08a, 28, 7, 1.1, 0.2);
     this.shakeAmt = Math.max(this.shakeAmt, 0.5);
     this.audio.cache(3);
-    this.hud.showBanner('THE THAW', 'PAKO is free.', false, 2600);
+    this.hud.showBanner(k.quick ? 'PAKO IS BACK' : 'THE THAW', k.quick ? 'Out of stasis again, shield up.' : 'PAKO is free.', false, 2600);
   }
 
   /** PAKO joins the squad with his Stasis Shield already up. The same actor carries on, so
@@ -4434,6 +4513,7 @@ export class Game {
           label: ALLIES[m.variantId].label,
           hp01: m.companion.getHealth() / ALLIES[m.variantId].maxHealth,
           state: m.companion.getState(),
+          rebootLeft: Math.ceil(m.companion.getRebootRemaining()),
           color: ALLIES[m.variantId].cyberLevel > 0 || m.variantId === 'pako' ? ALLIES[m.variantId].glow : '#b24ae0',
         }));
       this.hud.update({

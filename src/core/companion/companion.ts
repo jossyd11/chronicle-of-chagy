@@ -84,6 +84,11 @@ export class Companion {
     return this.health;
   }
 
+  /** Seconds left before a downed companion is back up (0 when it is not rebooting). */
+  getRebootRemaining(): number {
+    return this.state === 'REBOOT' ? this.rebootT : 0;
+  }
+
   getPosition(): Vec2 {
     return { ...this.position };
   }

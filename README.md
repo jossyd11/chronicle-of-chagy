@@ -105,8 +105,11 @@ a stream across its top and a waterfall that pours off the north face into a plu
 A paradox tore open around the Hedonistic Squirrel and keeps shedding copies of him from different days: Rookie,
 Hacker, Brawler and the rare Overclocked. Each waits cuffed inside a transparent Rift Cage. Hold `G` beside a cage
 to unbind it. Freed squirrels fight beside CHAGY: they pick their own targets, chase them, focus-fire on what you
-are fighting, and use Dash Slash (melee) or Zap Drone (ranged) depending on the variant. They never die for good:
-at zero health they reboot a few seconds later. Their kills are counted separately and never touch your score,
+are fighting, and use Dash Slash (melee) or Zap Drone (ranged) depending on the variant. They never die for good,
+but going down costs you: at zero health an ally is out for **14 seconds** (its squad card counts down). If **two or more
+robots are within 6 m** when it goes down, they drag it back into captivity: a squirrel into a new Rift Cage on the
+spot, PAKO back into a stasis bubble. Fight your way over and free them again (hold `G`); a recaptured PAKO thaws in a
+moment, without the story scene, and rejoins with his shield up. Their kills are counted separately and never touch your score,
 and **no ally action can ever change your Time Debt**.
 
 **How the squad moves and fights** (the squirrels and PAKO, `src/core/companion/allyMotion.ts`):

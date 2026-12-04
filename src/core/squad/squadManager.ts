@@ -74,6 +74,19 @@ export class SquadManager {
 
   /** Add a newly-freed squirrel to the roster (S3). Activates it immediately if there is a
    *  free slot under the cap; otherwise it stays in the roster as an idle reserve. */
+  /**
+   * Takes a member out of the roster for good: it was recaptured (dragged back into a Rift
+   * Cage, or PAKO back into stasis) and has to be freed again as a new member. An idle member
+   * is promoted into the slot it leaves. Returns whether it was in the roster.
+   */
+  remove(rosterId: string): boolean {
+    const i = this.roster.findIndex((m) => m.rosterId === rosterId);
+    if (i < 0) return false;
+    this.roster.splice(i, 1);
+    this.promoteIdleIntoFreedSlots();
+    return true;
+  }
+
   free(variantId: AllyId, startPosition: Vec2): RosterMember {
     const variant = ALLIES[variantId];
     const config = { ...DEFAULT_COMPANION_CONFIG, maxHealth: variant.maxHealth, moveSpeed: variant.moveSpeed };
