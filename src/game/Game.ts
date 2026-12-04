@@ -44,6 +44,7 @@ import { THAW_DURATION, THAW_HOLD_SECONDS, THAW_JOIN_AT, thawLineAt } from '../c
 import { SQUIRREL_VARIANTS, type SquirrelVariantId } from '../core/squad/squirrelVariants';
 import { ALLIES } from '../core/allies/allyDefinitions';
 import { AirState, type LandingEvent } from '../core/movement/airMovement';
+import { CinematicDirector, type Moment } from '../core/cinematics';
 import { getTerrain, groundY, lineOfSight, moveOnTerrain, rayTerrain, standable, WALK } from '../core/terrain';
 import { CameraRig, combatEngage, orbitOffset, screenToWorld, type CameraSide } from '../core/camera/cameraRig';
 import type { CompanionState } from '../core/companion/companion';
@@ -123,6 +124,8 @@ interface Bullet {
   r: number;
   /** Rift Seeker only: steers gently toward the nearest live enemy each tick. */
   homing?: boolean;
+  /** CHAGY's weapon that fired it (unset for enemy and vehicle shots). */
+  weapon?: WeaponId;
 }
 
 interface Pickup {
@@ -475,6 +478,10 @@ export class Game {
   /** Sniper scope held this frame, and its eased blend for the camera. */
   private scoped = false;
   private scopeT = 0;
+  /** Decides the terrain's cinematic moments (summit, long shot, dive, splash). */
+  private readonly moments = new CinematicDirector();
+  private wasGliding = false;
+  private readonly letterboxEl = document.getElementById('letterbox');
   /** Orbit angle of the debug close-up camera (0.52 is the original three-quarter view). */
   private debugCloseupYaw = 0.52;
   /** True when the OS asks for reduced motion: camera shake is disabled (requirement G7). */
@@ -836,6 +843,7 @@ export class Game {
     });
     this.ending = null;
     this.air.reset();
+    this.moments.reset();
     this.chagy.setAirborne(0, false);
     this.strikeT = 0;
     this.strikeHit.clear();
@@ -937,6 +945,9 @@ export class Game {
       if (this.slowT > 0) { this.slowT -= raw; scale = this.ending ? 0.3 : lerp(0.25, 1, clamp(1 - this.slowT / 1.0, 0, 1)); }
       if (this.hitstop > 0) { this.hitstop -= raw; scale *= 0.08; }
       if (this.finisherT > 0) { this.finisherT -= raw; scale *= 0.3; }
+      this.moments.reducedMotion = this.reducedMotion;
+      this.moments.update(raw);
+      scale *= this.moments.timeScale();
       this.step(raw * scale, raw);
     } else if (this.phase === 'title') {
       this.attract(raw);
@@ -1351,6 +1362,14 @@ export class Game {
     if (active && p.dashT <= 0 && p.hopT <= 0 && input.consume('KeyC') && air.jump()) this.onJump();
     const landing = air.step(dt, active && input.isHeld('KeyC'));
     if (landing) this.onLand(landing);
+    if (air.gliding && !this.wasGliding) this.playMoment(this.moments.onGlideStart(air.y, p.x, p.z));
+    if (!air.gliding && this.wasGliding) this.moments.onGlideEnd();
+    this.wasGliding = air.gliding;
+    if (air.grounded && !p.dead) {
+      for (const sm of getTerrain().summits) {
+        if (Math.hypot(p.x - sm.x, p.z - sm.z) < sm.r && groundY(p.x, p.z) > sm.y - 1.5) this.playMoment(this.moments.onSummit(sm.id, sm.name, sm.x, sm.z));
+      }
+    }
     if (air.levitating) this.levitateFx(dt);
 
     // punch: a quick jab on its own cooldown (separate from the melee swing's), alternating
@@ -1605,6 +1624,22 @@ export class Game {
     o.rotation.set(ud.tp, heading, ud.tr);
   }
 
+  /** Starts what a new cinematic moment asks of the HUD and audio (camera and clock read the
+   *  director every frame). */
+  private playMoment(m: Moment | null): void {
+    if (!m) return;
+    if (m.kind === 'summit') {
+      this.hud.showBanner(m.title, m.sub, false, 3200);
+      this.audio.pickup();
+    } else if (m.kind === 'longShot') {
+      this.hud.showBanner(m.title, m.sub, false, 1700);
+      this.audio.kill();
+      this.shakeAmt = Math.max(this.shakeAmt, 0.18);
+    } else if (m.kind === 'dive') {
+      this.audio.dash();
+    }
+  }
+
   private liftToGround(): void {
     const hf = getTerrain();
     for (const o of this.gr.scene.children) {
@@ -1755,6 +1790,7 @@ export class Game {
         mesh, x: ox, y: oy, vy: slope * def.speed, oy, z: oz, vx: Math.sin(a) * def.speed, vz: Math.cos(a) * def.speed, life: def.life,
         dmg: def.damage * mult, pierce: def.pierce, hit: new Set(), echo, hostile: false, debt: 0, r: id === 'lance' ? 0.3 : 0.18,
         homing: id === 'seeker',
+        weapon: id,
       });
     }
   }
@@ -1938,6 +1974,7 @@ export class Game {
               const hg = this.highGround(b.oy, band.mid);
               if (hg > 1.05) this.fx.burst(e.x, band.mid - groundY(e.x, e.z) + 0.4, e.z, 0xffd27a, 4, 3, 0.3, 0.12);
               this.damageEnemy(e, b.dmg * hg, b.vx / l, b.vz / l, b.echo, b.pierce > 5 ? 0.5 : 1);
+              if (e.dead && b.weapon === 'sniper' && !b.echo) this.playMoment(this.moments.onSniperKill(Math.hypot(e.x - p.x, e.z - p.z), b.oy - band.mid, e.x, e.z));
               if (b.pierce <= 0) { alive = false; break; }
               b.pierce--;
             }
@@ -2495,6 +2532,15 @@ export class Game {
   private onLand(landing: LandingEvent): void {
     const p = this.p;
     this.audio.land();
+    const water = this.stage.water;
+    if (water.inPool(p.x, p.z)) {
+      // into the plunge pool: a column of water instead of a shockwave
+      water.splash(p.x, p.z, Math.round(30 + Math.min(1, landing.apex / 12) * 60), 1 + Math.min(1.5, landing.apex / 8));
+      this.playMoment(this.moments.onLand(true, landing.apex, p.x, p.z));
+      this.shakeAmt = Math.max(this.shakeAmt, 0.12);
+      return;
+    }
+    this.moments.onLand(false, landing.apex, p.x, p.z);
     if (!landing.pound) {
       this.fx.ring(p.x, p.z, 0xdff8ff, 1.6, 0.25);
       this.shakeAmt = Math.max(this.shakeAmt, 0.04);
@@ -4106,6 +4152,7 @@ export class Game {
       this.vista += (clamp((g0 - ring - 2) / 16, 0, 1) - this.vista) * damp(1.5, raw);
       this.scopeT += ((this.scoped ? 1 : 0) - this.scopeT) * damp(this.scoped ? 5 : 7, raw);
       zoomT *= 1 + this.vista * 0.38 + this.scopeT * 0.5;
+      zoomT *= this.moments.camera().zoom;
     }
     // while riding, the camera leans toward where CHAGY is aiming so you can see what you shoot
     const aimLean = drv && this.arsenal.current !== null ? clamp(wrapAngle(this.rideAim - drv.st.heading) / (Math.PI / 2), -1, 1) : 0;
@@ -4123,10 +4170,17 @@ export class Game {
       tz += clamp((this.aimPoint.z - p.z) * lead, -leadMax, leadMax) + this.kickZ;
       if (drv) { tx += drv.st.vx * 0.32; tz += drv.st.vz * 0.32; }
     }
+    // a long shot slides the view toward the target as it falls
+    const ask = this.moments.camera();
+    const mo = this.moments.active;
+    if (mo && ask.punch > 0) { tx += (mo.x - tx) * ask.punch; tz += (mo.z - tz) * ask.punch; }
     this.camTarget.x += (tx - this.camTarget.x) * damp(drv ? 4 : 5, raw);
     this.camTarget.z += (tz - this.camTarget.z) * damp(drv ? 4 : 5, raw);
+    const lb = this.moments.letterbox();
+    if (this.letterboxEl) this.letterboxEl.style.setProperty('--lb', lb.toFixed(3));
+    document.body.classList.toggle('diving', mo?.kind === 'dive' && !this.reducedMotion);
     const shake = this.reducedMotion ? 0 : this.shakeAmt * 0.45 + (stage >= 3 ? 0.04 : 0);
-    const orbit = orbitOffset(title ? 0 : this.cam.yaw, CAMERA_BASE.oz * this.camZoom * lerp(1, 0.85, this.cine));
+    const orbit = orbitOffset(title ? 0 : this.cam.yaw + ask.orbit, CAMERA_BASE.oz * this.camZoom * lerp(1, 0.85, this.cine));
     let ox = orbit.x;
     let oz = orbit.z;
     let oy = CAMERA_BASE.oy * this.camZoom * lerp(1, 0.68, this.cine) * lerp(1, drv ? 0.78 : 0.85, this.engage * (drv ? 1 : 0.4));
@@ -4226,7 +4280,7 @@ export class Game {
     this.pushHaunt(Math.min(glitch, 0.9));
     this.shieldFx.update(raw, this.clock, p.x, p.z, this.shield > 0 && this.phase !== 'title', this.shield / SHIELD_HP);
     // the camera widens with speed and tightens when time slows
-    const fovTarget = 50 + (this.powers.isActive('slipstream') ? 5 : 0) + (p.dashT > 0 ? 3 : 0) + (drv ? 7 * clamp(spd / MAX_SPEED, 0, 1.4) : 0) - this.dilateFx * 3 + this.cam.fov;
+    const fovTarget = 50 + this.moments.camera().fov + (this.powers.isActive('slipstream') ? 5 : 0) + (p.dashT > 0 ? 3 : 0) + (drv ? 7 * clamp(spd / MAX_SPEED, 0, 1.4) : 0) - this.dilateFx * 3 + this.cam.fov;
     if (Math.abs(gr.camera.fov - fovTarget) > 0.02) {
       gr.camera.fov += (fovTarget - gr.camera.fov) * damp(7, raw);
       gr.camera.updateProjectionMatrix();

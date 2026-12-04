@@ -378,3 +378,16 @@ body.touch #speedo { bottom: 20px; right: auto; left: 50%; translate: -50% 0; te
 body.touch #speedo b { font-size: 28px; }
 body.touch #radio { bottom: 70px; right: 14px; }
 @media (max-height: 460px) { #minimap { width: 92px; height: 92px; top: 96px; } #objective { top: 192px; width: 92px; } #mission { top: 212px; width: 92px; } }
+
+/* ---- terrain cinematics (src/core/cinematics.ts) ---- */
+#letterbox { --lb: 0; position: fixed; inset: 0; z-index: 4; pointer-events: none; }
+#letterbox::before, #letterbox::after { content: ''; position: absolute; left: 0; right: 0; height: calc(var(--lb) * 9vh); background: #020406; }
+#letterbox::before { top: 0; }
+#letterbox::after { bottom: 0; }
+/* a high glide: wind streaks race past the edges of the frame */
+body.diving::before { content: ''; position: fixed; inset: -10%; z-index: 4; pointer-events: none; opacity: 0.55;
+  background: repeating-linear-gradient(100deg, transparent 0 46px, rgba(220, 245, 255, 0.16) 46px 48px, transparent 48px 130px);
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 38%, #000 80%); mask-image: radial-gradient(ellipse at center, transparent 38%, #000 80%);
+  animation: windstreak 0.35s linear infinite; }
+@keyframes windstreak { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-130px, 22px, 0); } }
+@media (prefers-reduced-motion: reduce) { body.diving::before { animation: none; } }
