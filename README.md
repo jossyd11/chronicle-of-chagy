@@ -14,8 +14,19 @@ that repeats his moves half a second late.
 | `W` `A` `S` `D` | Move |
 | Mouse | Aim |
 | Hold left mouse | Fire |
-| `1` `2` `3` `4` | Materialize a weapon (costs debt: 7, 12, 18, 12). `4`, the Visor Laser, unlocks after wave 2 |
+| `1` to `6` | Materialize a weapon (costs debt). Weapons 4 to 6 unlock as you clear tiers |
 | `Space` | Dash (invulnerable for a moment, costs debt) |
+| `F` | Melee swing (free) |
+| `X` | Quick punch (free, faster and shorter than the swing) |
+| `C` | Tap to jump, hold to levitate. The levitation meter drains while you hover and recharges on the ground |
+| `Z` | Boost-hop: a short leap, invulnerable while airborne (costs a little debt) |
+| `V` (hold, release) | Charge the visor beam, then fire it. A tap fires a weak shot, a full charge hits hard |
+| `G` (hold) | Unbind a Rift Cage |
+| `E` | Enter or leave a buggy or hoverbike |
+| `F` (on a vehicle) | Swing from the saddle at whatever is on the side you are aiming. It hits harder the faster you are going |
+| `B` | Swap the camera between the left and right shoulder, on foot or riding |
+| `N` / mouse wheel | Recenter the camera / zoom it |
+| `R` / `Q` | Time-scrub broken glass / radio (while driving) |
 | `Esc` / `P` | Pause |
 
 Clear five waves. Wave 5 is the boss, **MARU**.
@@ -27,8 +38,11 @@ Play in **landscape**. Touch controls appear automatically.
 |---|---|
 | Drag anywhere on the left half | Move (floating stick, analog speed) |
 | Drag on the right half | Aim and fire (auto-fire while held, with light aim assist) |
-| Weapon buttons `1`-`4` (right edge) | Materialize a weapon |
-| `DASH` button | Dash |
+| Weapon buttons `1`-`6` (right edge) | Materialize a weapon |
+| `DASH`, `MELEE`, `PUNCH`, `HOP` | The matching actions above |
+| `JUMP` (tap to jump, hold to levitate) | Fills as the levitation meter recharges |
+| `VISOR` (hold) | Charge the visor beam, release to fire |
+| `UNBIND` (hold, appears near a cage) | Unbind a Rift Cage |
 | `II` button | Pause |
 
 Move, aim and tap buttons at the same time: every control tracks its own finger. The game starts in `low` graphics on touch devices and drops to `low` by itself if it cannot hold about 30 fps. On Android it asks for fullscreen and landscape when you start. On iPhone, use Share, then **Add to Home Screen** for fullscreen. Add `?touch` to the URL to test touch controls on a desktop.
@@ -52,6 +66,28 @@ Orbs drop from enemies and glow with a light beam you can see across the arena. 
 - **Wave clears** and **each MARU phase** drop one.
 - Your first Echo Shadow is guaranteed by your 4th kill in wave 1.
 
+## Riding the hoverbike
+The hoverbike has a proper saddle with a backrest and footboards, and CHAGY sits in it. Aim with the mouse and he lets go of
+the bars with his weapon hand and twists his torso toward the target while steering continues. Press `F` to throw a melee
+swing from the saddle: he winds up, whips through toward the side you are aiming, and the damage lands as the arm
+connects. The camera eases in and lowers as hunters close on you, so a fight from the saddle fills the screen. Press `B` to
+swap shoulders; the camera glides across and steering stays screen-relative, so "up" is always up the screen.
+
+## Jumping and levitating
+Tap `C` to jump. Slams and lunges are ground attacks, so they pass underneath you: dodge one in the air and it scores
+like a Phase. Hold `C` after take-off to levitate: CHAGY rises to a hover height while the levitation meter drains, and the
+meter only recharges on the ground. Falling from a levitation lands as a **ground pound**, a shockwave that damages and
+shoves back everything close. A melee swing thrown from the air hits harder and reaches further. Bullets still hit you in
+the air. This replaced the old parry.
+
+## The Squirrel and Rift Cages
+A paradox tore open around the Hedonistic Squirrel and keeps shedding copies of him from different days: Rookie,
+Hacker, Brawler and the rare Overclocked. Each waits cuffed inside a transparent Rift Cage. Hold `G` beside a cage
+to unbind it. Freed squirrels fight beside CHAGY: they pick their own targets, chase them, focus-fire on what you
+are fighting, and use Dash Slash (melee) or Zap Drone (ranged) depending on the variant. They never die for good:
+at zero health they reboot a few seconds later. Their kills are counted separately and never touch your score,
+and **no ally action can ever change your Time Debt**.
+
 ## Time Debt
 Weapons, dashes and echoes raise your **Time Debt** (0 to 100).
 
@@ -63,6 +99,25 @@ Weapons, dashes and echoes raise your **Time Debt** (0 to 100).
 | COLLAPSE | 75-100 | +40% damage, +30% damage taken, heavy distortion |
 
 At 100 you suffer a **Temporal Backlash**: a stun, 20 damage, and debt falls back to 45. Debt also decays when you stop gaining it, and **Time Shards** from fallen robots pay it down by 10. Higher stages multiply your score up to x2.
+
+## Graphics tiers
+The `GRAPHICS` button cycles **HIGH, MEDIUM, LOW**. They set the pixel ratio, shadow resolution, tree and grass
+counts and the post effects. All three keep 4x MSAA. The game drops a tier by itself if it cannot hold about 30 fps.
+Camera shake is turned off if your system asks for reduced motion, and nothing renders while the tab is hidden.
+
+## Status of the Legion and World work
+This branch adds a large amount of **rules and data** that is tested but not yet playable. Being clear about it:
+
+| Area | State |
+|---|---|
+| Combat controls (punch, boost-hop, visor beam), fighting squirrels, cuffed captives in cages | Playable |
+| Three graphics tiers, 4x MSAA, procedural forest of three acacias and a baobab, draw calls under 200 | Playable |
+| Ally data for all six allies including PAKO, Stasis Shield, Legion Sync plan, focus fire | Rules and tests only. PAKO is not in the game yet |
+| BIGBANG boss rules, Stasis Bubble | Rules and tests only. No arena, model or cinematic |
+| 15 regions, 14 missions, liberation, saves, region streaming limits | Rules, data and tests only. The open world is still one map |
+| Cage Chamber scene, the full Unbinding cinematic, PAKO's Thaw, mission board, region scenes | Not built |
+
+Details and measurements are in [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Run locally
 ```bash
@@ -76,9 +131,11 @@ Needs a browser with WebGL 2: desktop (mouse and keyboard), or Android, iOS and 
 
 ## Project layout
 ```
-src/core     pure game logic (no three.js): replay buffer, Time Debt, weapons, waves, combat math
+src/core     pure game logic (no three.js): replay buffer, Time Debt, weapons, waves, combat math,
+             allies, squad, rift cages, rescue, BIGBANG, regions, missions, saves, environment profiles
 src/game     game loop and rules, enemy AI, input, story text
-src/render   renderer, haunting post-process, stage, effects, CHAGY rig, enemy models
+src/render   renderer, quality tiers, haunting post-process, stage, trees, effects, CHAGY rig,
+             ally loader and procedural fallbacks, enemy models
 src/audio    procedural WebAudio (no sample files)
 src/ui       HUD
 tests        property-based tests (fast-check) and unit tests
@@ -90,6 +147,9 @@ docs         story bible, build plan, submission pack, asset disclosure
 Steering docs, the spec and agent hooks live in [`/.kiro`](.kiro/). The ten correctness properties are in
 [`.kiro/specs/chronicle-core/design.md`](.kiro/specs/chronicle-core/design.md) and are tested in `tests/core.property.test.ts`.
 See [`docs/SUBMISSION.md`](docs/SUBMISSION.md) for the write-up template.
+
+## Play it
+Live URL: _to be added after deploy_.
 
 ## Pre-existing work (disclosed)
 See [`docs/ASSETS.md`](docs/ASSETS.md).

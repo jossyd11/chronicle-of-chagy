@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildTree, scatterPlacements, type TreeKind, type TreeQuality } from '../src/render/trees';
+import { BAOBAB_VARIANT, FOREST_SCATTER, FOREST_VARIANTS, TREE_COUNTS } from '../src/render/forestConfig';
 
 describe('trees', () => {
   for (const kind of ['acacia', 'baobab'] as const satisfies readonly TreeKind[]) {
@@ -36,6 +37,30 @@ describe('trees', () => {
     const a = scatterPlacements(30, { x: 0, z: 0, w: 100, d: 100 }, [0.6, 0.4], 99, 5, { x: 0, z: 0, r: 10 });
     const b = scatterPlacements(30, { x: 0, z: 0, w: 100, d: 100 }, [0.6, 0.4], 99, 5, { x: 0, z: 0, r: 10 });
     expect(a).toEqual(b);
+  });
+
+  it('every configured forest variant builds within the triangle budget at every tier', () => {
+    for (const v of FOREST_VARIANTS) {
+      for (const q of ['low', 'medium', 'high'] as const) {
+        const t = buildTree(v.kind, v.seed, q);
+        expect(t.trunk.index!.count / 3).toBeLessThan(6000);
+        expect(t.foliage.index!.count / 3).toBeLessThan(6000);
+      }
+    }
+  });
+
+  it('forest config: three acacias and one baobab, tier counts as specified', () => {
+    expect(FOREST_VARIANTS.filter((v) => v.kind === 'acacia')).toHaveLength(3);
+    expect(FOREST_VARIANTS.filter((v) => v.kind === 'baobab')).toHaveLength(1);
+    expect(TREE_COUNTS).toEqual({ low: 40, medium: 80, high: 120 });
+    expect(FOREST_SCATTER.spawnClear).toBeGreaterThanOrEqual(14);
+  });
+
+  it('never scatters a zero-weight variant (the baobab is placed from layout anchors only)', () => {
+    const weights = FOREST_VARIANTS.map((v) => v.weight);
+    const placements = scatterPlacements(120, { x: 0, z: 0, w: 400, d: 400 }, weights, FOREST_SCATTER.seed, FOREST_SCATTER.minSpacing, { x: 0, z: 0, r: FOREST_SCATTER.spawnClear });
+    expect(placements.length).toBeGreaterThan(0);
+    for (const p of placements) expect(p.variant).not.toBe(BAOBAB_VARIANT);
   });
 
   it('only ever picks a variant index within range', () => {

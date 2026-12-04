@@ -1,22 +1,17 @@
 import * as THREE from 'three';
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
-import squirrelUrl from '../assets/squirrel.glb?url';
 import type { CompanionState } from '../core/companion/companion';
 import type { SquirrelVariant } from '../core/squad/squirrelVariants';
 import { clamp, damp } from '../core/math';
+import { loadAllyAsset, normaliseAlly, type AllyAsset } from './loadAlly';
+import { buildPoseRig, poseAlly, type PoseRig } from './ally/proceduralPose';
 
-/** World-space height of CHAGY, for scale reference (see docs/blueprint-squirrel-arc.md 7.1:
- *  the Squirrel stands roughly 0.6x CHAGY's height). */
-const CHAGY_HEIGHT = 1.95;
-export const SQUIRREL_HEIGHT = CHAGY_HEIGHT * 0.6;
-
-let template: Promise<GLTF> | null = null;
-/** Loads the squirrel GLB once; every `SquirrelActor` clones the cached template's scene and
- *  skeleton via SkeletonUtils so textures/geometry are shared across the whole squad. */
-export function loadSquirrel(): Promise<GLTF> {
-  template ??= new GLTFLoader().loadAsync(squirrelUrl);
-  return template;
+/** Loads the squirrel model once (GLB, or the procedural fallback if it is missing or broken);
+ *  every `SquirrelActor` clones the cached template, sharing geometry across the whole squad.
+ *  Height comes from `ALLY_MODELS.squirrel.heightVsChagy` (MARU's experiment grew him to
+ *  roughly CHAGY's size, see docs/story-bible.md). */
+export function loadSquirrel(): Promise<AllyAsset> {
+  return loadAllyAsset('squirrel');
 }
 
 /**
@@ -38,11 +33,11 @@ const CLIP = {
 
 /** Base emissive intensity per cyber level, shared by `applyVariantColors` and the per-frame
  *  hit-flash update so the two never disagree. Capped so even cyberLevel 3 (white glow) stays
- *  under the bloom pass's threshold (~1.05, see GameRenderer.setBloom) — otherwise the glow
+ *  under the bloom pass's threshold (0.85, see BLOOM in qualityConfig.ts) — otherwise the glow
  *  blooms into a flat flare that swallows the model's silhouette instead of reading as a lit
  *  port/eye/spine. */
 function baseEmissiveIntensity(cyberLevel: number): number {
-  return cyberLevel > 0 ? 0.35 + cyberLevel * 0.2 : 0;
+  return cyberLevel > 0 ? 0.25 + cyberLevel * 0.15 : 0;
 }
 
 /** Isolates the metalness channel (B, per the glTF metallicRoughnessTexture convention) of
@@ -97,20 +92,29 @@ export class SquirrelActor {
   /** 0..1, eases REBOOT's slump in/out so it is a settle, not a snap. */
   private rebootBlend = 0;
   private hitFlash = 0;
+  /** Captive mode: held in a crouch with glowing energy cuffs on wrists and ankles (see
+   *  `setCaptive`). Used for a squirrel still locked in a Rift Cage. */
+  private captive = false;
+  /** 0..1 unbinding progress; the cuffs flare and the squirrel strains harder as it climbs. */
+  private captiveStrain = 0;
+  private cuffs: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
+  private cuffGeo: THREE.TorusGeometry | null = null;
 
-  constructor(gltf: GLTF, readonly variant: SquirrelVariant) {
-    this.model = SkeletonUtils.clone(gltf.scene);
-    const box = new THREE.Box3().setFromObject(gltf.scene);
-    const h = Math.max(box.max.y - box.min.y, 0.001);
-    const scale = SQUIRREL_HEIGHT / h;
+  /** Joint rig for the procedural fallback model; null for a real GLB, which uses its clips. */
+  private readonly poseRig: PoseRig | null;
+
+  constructor(asset: AllyAsset, readonly variant: SquirrelVariant) {
+    this.model = SkeletonUtils.clone(asset.scene);
+    const { scale, yOffset } = normaliseAlly(asset);
     this.model.scale.setScalar(scale);
-    this.model.position.y = -box.min.y * scale;
+    this.model.position.y = yOffset;
     this.root.add(this.model);
+    this.poseRig = asset.source === 'fallback' ? buildPoseRig('squirrel', this.model) : null;
 
     this.applyVariantColors();
 
     this.mixer = new THREE.AnimationMixer(this.model);
-    for (const clip of gltf.animations) {
+    for (const clip of asset.animations) {
       const action = this.mixer.clipAction(clip, this.model);
       action.enabled = true;
       this.actions.set(clip.name, action);
@@ -159,6 +163,79 @@ export class SquirrelActor {
     this.current = next;
   }
 
+  /**
+   * Puts the squirrel in captive mode: the crouch clip is frozen part-way through so it sits
+   * hunched, and a glowing energy cuff is clipped onto each wrist and ankle (the Mixamo
+   * `LeftHand`/`RightHand`/`LeftFoot`/`RightFoot` bones). Pass `false` to clear it.
+   */
+  setCaptive(on: boolean): void {
+    this.captive = on;
+    if (!on) {
+      this.removeCuffs();
+      return;
+    }
+    const crouch = this.actions.get(CLIP.reboot);
+    if (crouch) {
+      this.play(CLIP.reboot, 0);
+      crouch.time = crouch.getClip().duration * 0.6;
+      crouch.paused = true;
+      // The Mixamo clip steps backwards, with that travel baked into the hips, so freezing it
+      // part-way leaves the body displaced from the root (and out of the cage). Apply the pose,
+      // measure where the hips ended up, and shift the model so they sit over the root.
+      this.mixer.update(0);
+      this.root.updateWorldMatrix(true, true);
+      let hips: THREE.Object3D | null = null;
+      this.model.traverse((o) => { if (!hips && /Hips$/.test(o.name)) hips = o; });
+      if (hips) {
+        const off = this.root.worldToLocal((hips as THREE.Object3D).getWorldPosition(new THREE.Vector3()));
+        this.model.position.x -= off.x;
+        this.model.position.z -= off.z;
+      }
+    }
+    this.buildCuffs();
+  }
+
+  /** 0..1 unbinding progress: drives how hard the squirrel strains and how bright the cuffs burn. */
+  setCaptiveStrain(progress01: number): void {
+    this.captiveStrain = clamp(progress01, 0, 1);
+  }
+
+  private buildCuffs(): void {
+    if (this.cuffs.length) return;
+    this.root.updateWorldMatrix(true, true);
+    this.cuffGeo = new THREE.TorusGeometry(0.075, 0.022, 8, 18);
+    this.cuffGeo.rotateX(Math.PI / 2); // ring axis along the bone's local Y (down the limb)
+    const worldScale = new THREE.Vector3();
+    this.model.traverse((bone) => {
+      // GLTFLoader strips the ':' from Mixamo names, giving e.g. "mixamorigLeftHand"; the
+      // end anchor keeps finger/toe bones (LeftHandIndex1, LeftToeBase) from matching
+      if (!/(Left|Right)(Hand|Foot)$/.test(bone.name)) return;
+      const mat = new THREE.MeshBasicMaterial({ color: 0xb24ae0, toneMapped: false, fog: false });
+      const mesh = new THREE.Mesh(this.cuffGeo!, mat);
+      // bones inherit the model's scale; cancel it so the cuff keeps a fixed world size
+      bone.getWorldScale(worldScale);
+      mesh.scale.setScalar(1 / Math.max(worldScale.x, 1e-4));
+      mesh.frustumCulled = false;
+      bone.add(mesh);
+      this.cuffs.push({ mesh, mat });
+    });
+  }
+
+  private removeCuffs(): void {
+    for (const c of this.cuffs) {
+      c.mesh.parent?.remove(c.mesh);
+      c.mat.dispose();
+    }
+    this.cuffs = [];
+    this.cuffGeo?.dispose();
+    this.cuffGeo = null;
+  }
+
+  /** Releases the cuff meshes and materials. Call when the actor is discarded for good. */
+  dispose(): void {
+    this.removeCuffs();
+  }
+
   setOpacity(v: number): void {
     for (const m of this.mats) {
       m.transparent = v < 1;
@@ -184,19 +261,44 @@ export class SquirrelActor {
     if (!(dt > 0)) return;
     this.clock += dt;
     this.hitFlash = Math.max(0, this.hitFlash - dt * 4);
+
+    if (this.captive) {
+      // pose is held by the paused crouch action; the mixer still has to run to apply it
+      // (the procedural fallback has no clips, so it holds the reboot slump instead)
+      this.mixer.update(dt);
+      if (this.poseRig) poseAlly(this.poseRig, { clock: this.clock, state: 'REBOOT', moving: false });
+      const strain = this.captiveStrain;
+      // straining against the cuffs: a small, fast tremor that grows with unbinding progress
+      const tremor = Math.sin(this.clock * (9 + strain * 16)) * (0.006 + strain * 0.03);
+      this.root.position.y = Math.sin(this.clock * 1.8) * 0.01;
+      this.root.rotation.z = tremor;
+      // cuffs pulse slowly, then burn white-hot and flicker as the cage nears release
+      const pulse = 0.5 + 0.5 * Math.sin(this.clock * (3 + strain * 10));
+      for (const c of this.cuffs) {
+        c.mat.color.setRGB(0.7 + strain * 0.3, 0.29 + strain * 0.55, 0.88 + strain * 0.12).multiplyScalar(1.2 + pulse * (0.8 + strain * 1.6));
+      }
+      return;
+    }
+
     const rebootTarget = state === 'REBOOT' ? 1 : 0;
     this.rebootBlend += (rebootTarget - this.rebootBlend) * damp(6, dt);
 
-    if (state === 'REBOOT') {
+    if (this.poseRig) {
+      // no clips (procedural fallback): pose the joints directly, then fall through to the
+      // shared hit-flash update below
+      this.root.position.y = poseAlly(this.poseRig, { clock: this.clock, state, moving });
+    } else if (state === 'REBOOT') {
       this.play(CLIP.reboot);
       this.mixer.timeScale = 0; // hold the crouch pose rather than looping it while down
     } else if (state === 'HACK') {
       this.mixer.timeScale = 1;
       this.play(CLIP.hack);
-    } else if (state === 'ATTACK') {
-      this.mixer.timeScale = 1;
+    } else if (state === 'ATTACK' || state === 'MELEE') {
+      // MELEE (Dash Slash) uses the same combo clip as the ranged zap; there is no separate
+      // slash clip in the GLB, and the combo reads fine for both
+      this.mixer.timeScale = state === 'MELEE' ? 1.4 : 1;
       this.play(CLIP.attack);
-    } else if (moving) {
+    } else if (state === 'CHASE' || moving) {
       this.mixer.timeScale = 1;
       this.play(CLIP.run);
     } else {
@@ -206,10 +308,13 @@ export class SquirrelActor {
     this.mixer.update(dt);
 
     // idle breathing/tail-sway bob on top of the clip (root-level, so it never fights the
-    // clip's own pelvis motion), and a slump while rebooting
-    this.bob = Math.sin(this.clock * 2.2) * 0.02 * (moving ? 0.3 : 1);
-    this.root.position.y = -this.rebootBlend * 0.22 + this.bob * (1 - this.rebootBlend);
-    this.root.rotation.z = this.rebootBlend * 0.18 * Math.sign(Math.sin(this.clock * 0.6) || 1);
+    // clip's own pelvis motion), and a slump while rebooting. The procedural fallback already
+    // set its own root offset above.
+    if (!this.poseRig) {
+      this.bob = Math.sin(this.clock * 2.2) * 0.02 * (moving ? 0.3 : 1);
+      this.root.position.y = -this.rebootBlend * 0.22 + this.bob * (1 - this.rebootBlend);
+      this.root.rotation.z = this.rebootBlend * 0.18 * Math.sign(Math.sin(this.clock * 0.6) || 1);
+    }
 
     for (const m of this.mats) {
       const glowBoost = this.hitFlash * 1.6;

@@ -10,3 +10,6 @@ verify-shots/
 # Pre-optimization backup of the Squirrel model (42 MB); kept locally for reference,
 # not worth tracking in git. The optimized src/assets/squirrel.glb is what ships.
 src/assets/source/
+
+# Raw incoming art (large, never shipped). See docs/asset_manifest.csv for what is in it.
+assets_incoming/

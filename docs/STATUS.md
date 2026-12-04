@@ -1,0 +1,98 @@
+# Project status
+
+Branch: `feat/legion-and-world` (based on `feat/combat-controls-squirrel-fighters`, PR #2, not yet merged).
+Last audited: Phase A. Update this file at the end of every phase.
+
+## What exists and works (verified)
+- Playable open-world game: title, pause, win/lose screens, HUD, touch controls, procedural audio.
+- Time Debt, Echo Shadow, weapon materialization, 6 weapons, enemies, MARU boss, power-ups, Flow.
+- Procedural trees (`src/render/trees.ts`, wind + player push) integrated in `stage.ts`.
+- Rift Cages with a cuffed captive squirrel, hold-`G` unbinding, squad with melee/ranged AI,
+  separate squirrel kill counter (PR #2).
+- CHAGY punch (`X`), boost-hop (`Z`), charged visor beam (`V`) (PR #2).
+- 95 tests (Vitest + fast-check) green; `npm run build` green.
+
+## Measurements
+Headless Chromium, software GL (SwiftShader), 1280x720, player at spawn. FPS is NOT meaningful
+here; draw calls and triangles are exact. Re-measure: `npm run build && node scripts/perf-probe.cjs high medium low`.
+
+| Tier | Baseline (Phase A) calls / tris | After Phase D calls / tris | Budget |
+|---|---|---|---|
+| high | 236 / 416k | 188 / 356k | under 200 / 1.2M |
+| medium | not a tier yet | 188 / 252k | under 200 / 1.2M |
+| low | 164 / 159k | 145 / 117k | n/a |
+
+The big win was merging each vehicle's static parts by material (`src/render/mergeStatic.ts`):
+vehicles had cost about 80 of 238 calls at medium. Initial JS is about 276 kB gzip (budget 1.5 MB).
+
+## Gaps against the quality bar
+| Gap | Where | Phase |
+|---|---|---|
+| ~~Renderer `antialias: false`, MSAA only on high~~ fixed: `antialias: true`, 4x MSAA on every tier | `GameRenderer.ts` | done |
+| ~~Two-tier quality~~ fixed: low/medium/high from `qualityConfig.ts` | `GameRenderer`, `Game.applyQuality` | done |
+| ~~236 draw calls at high~~ fixed: 188 | vehicles merged | done |
+| ~~`THREE.Color: Invalid hex color #00000000` console warning~~ fixed in Phase B | `squirrelVariants.ts` | done |
+| `src/game/Game.ts` is ~3,600 lines (limit ~300 per file) | `src/game/Game.ts` | known debt; new code goes in new modules |
+| `src/render/trees.ts` (536 lines), `chagy.ts` (738), `stage.ts` (699), `AudioEngine.ts` (627) over the limit | various | known debt |
+| `src/assets/pako.glb` does not exist | assets | B (blocker, see below) |
+| "Limp" injury framing in lore, steering, docs | `lore.ts`, `story-bible.md`, `.kiro/steering/lore.md`, `chronicle-core/design.md` | A/H |
+| Initial JS is ~264 kB gzip (budget 1.5 MB), fine | build | ok |
+
+## Where things are rendered
+| Thing | File |
+|---|---|
+| Sky dome (gradient `ShaderMaterial` sphere, r=300) | `src/render/stage.ts` (~L147-171) |
+| Ground (one noise `ShaderMaterial` plane across all districts) | `src/render/stage.ts` (~L189-317) |
+| Grass (instanced, wind + push) | `src/render/grass.ts`, added in `stage.ts` |
+| Acacia + baobab forest (instanced, wind + push) | `src/render/trees.ts`, built in `stage.ts` |
+| Flowering trees, rocks, ruins, lamps | `src/render/props.ts` |
+| Glass city | `src/render/glass.ts` |
+| Lights (sun, hemisphere, headlight) | `src/render/stage.ts` |
+| Composer: render, bloom (high only), haunt pass, output | `src/render/GameRenderer.ts`, `src/render/haunt.ts` |
+
+## Known blockers and decisions needed from the owner
+1. **`src/assets/pako.glb` is not in the repository.** Phase B step 1 (inspect/optimise PAKO) cannot
+   run on a real model. PAKO will use a procedural fallback until the file is supplied.
+2. **"Limp City" vs the no-limp rule.** The brief names a region "Limp City" while also asking to
+   remove limp/injury framing. The region id is kept as `limp-city`; the display name needs a decision.
+3. **PR #2 is unmerged.** This branch builds on it. Merging order matters for review.
+
+## Phase checklist
+- [x] A audit, status, steering, specs
+- [~] B assets: Squirrel optimised (2.6 MB to 914 KB), shared loader with fallback, PAKO procedural placeholder. PAKO GLB still missing (blocked on owner).
+- [x] C trees: 3 acacia + 1 baobab via `forestConfig.ts`, one `Stage.buildForest` path, denser olive canopy, tests. Not done: `heightAt` (ground is flat), medium tier (arrives with Phase D tiers).
+- [~] D visual foundation: tiers, MSAA, antialias, bloom 0.85/0.6, reduced motion, hidden tab, `EnvironmentProfile` type + blend (tested), draw calls under 200. NOT done: profile wiring into `Stage`, `src/render/environment/` modules, `heightAt` undulation, grass colour (reads silver-blue near the Dome), player-following shadow frustum unverified.
+- [~] E ally system (core, tested): `AllyDefinition` data for all six allies incl. PAKO, Stasis Shield, Legion Sync plan, focus fire, teleport-to-player, PAKO in the squad (cap, fixed front-left slot, ranged-only). Existing and reused: Hackable + stun controller, Legion charge, reboot rotation. NOT done: ability *effects* for snackBomb, swarmDrone, mercBarrage, tauntFire, lastPresent, absorbRelease and the Stasis Shield in live combat (data and rules only); staggered AI updates and pooled bolt effects (skipped: at most 4 followers); PAKO is not spawnable in the game yet.
+- [~] F rescue content (RULES ONLY): BIGBANG machine (phases, anchors, countdown, sync-hack rule, winnable with no allies), Stasis Bubble (locked until every anchor is gone), spawn director aligned to 5 cages and 25 m, RiftCage now ignores non-finite dt. Existing and reused: RescueMachine, RiftCage, SpawnDirector, simplified Unbinding. NOT built: Cage Chamber (chamber, nodes, waves, mini-boss, intro, subtitles, objective tracker), the full ~9 s Unbinding cinematic (ghost echoes, slow-mo, saturation snap), Yawa Zone and frozen-Christmas dressing, PAKO's Thaw sequence and jingle, the BIGBANG arena/model/shaders, paradox radar, guard packs, end-screen 'Allies freed', 'never spawn in view'. PAKO and BIGBANG are not playable.
+- [~] G world framework (CORE RULES + DATA ONLY, not wired into the game): 15 regions as data (7 marked playable, 8 stubs) with a connected, symmetric, gate-resolvable graph; 14 main missions (2 per playable region) plus deterministic contract templates; `WorldProgress` (liberation 0..100 monotonic, gating 50/100, once-only rewards); versioned save with corrupt-save fallback; `RegionResidency` (at most 2 scenes, load/unload paired). NOT built: any region scene or streaming renderer, rift-gate cross-fade, Mend Dome mission board UI, liberation visuals at 25/50/75/100, fast travel, per-region minimap and radar, the objective kinds' gameplay, and region-specific content. The 'playable' flag is aspirational: the existing open-world map is still one world.
+- [~] H polish, QA, deploy, docs: README, story bible (Squirrel arc, Chapter 7, PAKO, BIGBANG, the Knot), honest SUBMISSION draft, 404 page, cache and security headers, phone-viewport smoke test. NOT done: new title screen, real loading screen with progress, hit markers and scorch decals polish, per-region profiling (regions have no scenes), full playthrough, incognito test, code-splitting (not needed: 277 kB gzip). NOT merged to main.
+
+## Weapon list (post-Phase H addition)
+New `src/ui/WeaponList.ts` and `src/ui/weaponIcons.ts`: six original SVG weapon icons, role tags, Time Debt cost, per-round ammo pips (or a segmented bar for the 40 and 70 round weapons), a low-ammo warning, an unlock-tier line for locked weapons, and Damage / Rate / Reach bars on the weapon in hand. The bars are computed from the real weapon definitions. The touch weapon buttons use the same icons and colours. Weapon balance numbers were not changed.
+
+## Jump and levitate (replaced the parry)
+`C` is now jump (tap) and levitate (hold). Rules are pure and tested in `src/core/movement/airMovement.ts` (height never below ground, meter within 0..1, one landing per airtime, jump height independent of frame rate, a quick tap is never cut short). In the game: ground slams and lunges miss an airborne player (scored like a Phase), melee from the air hits harder, a fall from hover height is a ground-pound shockwave. Verified through the real keyboard path in headless Chromium, measured in game time: tap apex 1.40 m and a 0.65 s airtime, hold reaches the 2.4 m hover and drains the meter. Not done: the Echo Shadow does not replay height; bullets still hit airborne (by design); collisions stay 2D, so CHAGY cannot jump onto props.
+
+## Hoverbike, seated combat and camera (post-Phase H addition)
+- **Camera** (`src/core/camera/cameraRig.ts`, tested): left/center/right shoulder with a critically damped glide (no overshoot, same settle time at any frame rate), a lean toward the aim while riding, wheel zoom, capped FOV and roll impulses for hits, and movement input rotated to the camera so up stays up the screen. Combat framing eases the camera in and lowers it as hunters close in (riding is framed to about 0.7x at full engagement).
+- **Bug fixed:** `updateDriving` overwrote `p.aim` with the heading every frame, so the riding aim twist always received zero. The torso twist and weapon-arm aim in the riding pose never worked before this.
+- **Hoverbike:** rebuilt with a sculpted saddle, backrest, side pads, footboards, side pods and a reachable handlebar stem; merged by material so draw calls are unchanged.
+- **Rig:** seated pose with thighs forward (the rig's hip sign is negative for forward), torso twist toward the aim, the weapon arm holds level, and a three-beat seated melee swing (wind-up, whip, recovery) whose damage lands at the whip.
+- **Verified in the running game:** W moves exactly up the screen on the right shoulder; the shoulder swap is monotonic with no overshoot; the seated strike hit a scrapper on each aimed side. Not verified: the exact hand-on-bar grip (the weapon arm may point a little high), the buggy's seated pose (not touched, looks reclined), touch-device feel of the CAM button, and any of it on a real GPU.
+
+## Known issues
+- **Touch layout is crowded** at 844x390: SCRUB overlaps the weapon list, HOP and JUMP sit over the hint toast, and VISOR takes space from the aim area. All buttons work; the layout needs a designed pass.
+- **Grass reads silver-blue** near the Mend Dome even though the chapter grades define golden grass. Root cause not investigated.
+- **`Game.ts` is about 3,600 lines** (limit about 300). New work went into new modules; the file itself was not split.
+- **`heightAt` ground undulation** and wiring `EnvironmentProfile` into `Stage` were not done.
+- **FPS is unmeasured on real hardware.** The probe runs on software GL. Draw calls and triangles are exact; frame rate is not a claim.
+- **Squirrel height.** The brief says about 0.6x CHAGY; the owner's later instruction and the story say about human size, so it is 0.96x. One value in `src/render/ally/allyModelConfig.ts`.
+- **Fallback Squirrel has no cuffs** (the placeholder has no wrist or ankle bones); the GLB does.
+
+## What the owner must do by hand
+1. Supply `src/assets/pako.glb` and fill the source, tool and date TODO in `docs/ASSETS.md`. Until then PAKO is a procedural placeholder (and PAKO is not in the game yet).
+2. Decide the display name of the region currently called "Limp City" (`name` in `src/core/regions/regionData.ts`; the id is `limp-city`).
+3. Decide whether to keep CHAGY's gait animation: the lore no longer says he limps, but `src/render/chagy.ts` still animates an uneven stride.
+4. Review and merge PR #2 (combat controls, captive cages) and this branch's PR; neither is merged.
+5. Deploy, then test in an incognito window and on a real phone; record the demo video; fill the TODO (owner) items in `docs/SUBMISSION.md`.
+6. Play it once on a real GPU and judge feel: balance numbers are first guesses.

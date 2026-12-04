@@ -1,8 +1,8 @@
-export type EnemyKind = 'scrapper' | 'drone' | 'brute' | 'maru';
+export type EnemyKind = 'scrapper' | 'drone' | 'brute' | 'maru' | 'trooper' | 'sentinel' | 'tracker' | 'colossus';
 
 export const FINAL_WAVE = 5;
 
-export const THREAT: Record<EnemyKind, number> = { scrapper: 1, drone: 2, brute: 5, maru: 30 };
+export const THREAT: Record<EnemyKind, number> = { scrapper: 1, drone: 2, brute: 5, maru: 30, trooper: 2, sentinel: 3, tracker: 3, colossus: 8 };
 
 export interface WaveSpawn {
   kind: EnemyKind;

@@ -1,5 +1,6 @@
 import { WEAPONS, WEAPON_ORDER, isUnlocked, type WeaponId } from '../core/weapons';
 import type { Input } from '../game/input';
+import { weaponCssColor, weaponHighlight, weaponIconSvg } from './weaponIcons';
 
 const STICK_RADIUS = 58;
 
@@ -9,8 +10,18 @@ export interface TouchState {
   wavesCleared: number;
   /** Show the drive/exit button, and what it says. */
   act: string | null;
+  /** Show the Unbind Rift Cage button (its own key now, independent of drive/exit). */
+  unbind: boolean;
   driving: boolean;
   dash01: number;
+  /** 0..1 boost-hop readiness (1 = ready). */
+  hop01: number;
+  /** 0..1 levitation meter, and whether CHAGY is off the ground. */
+  lev01: number;
+  airborne: boolean;
+  /** While charging: 0..1 charge level. Otherwise: 0..1 cooldown readiness (1 = ready). */
+  visor01: number;
+  visorCharging: boolean;
 }
 
 type Kind = 'move' | 'aim';
@@ -39,7 +50,14 @@ export class TouchControls {
   private readonly weaponBtns = new Map<WeaponId, HTMLElement>();
   private readonly dashBtn = $('t-dash');
   private readonly dashFill = this.dashBtn.querySelector<HTMLElement>('u');
+  private readonly jumpBtn = $('t-jump');
+  private readonly jumpFill = this.jumpBtn.querySelector<HTMLElement>('u');
+  private readonly hopBtn = $('t-hop');
+  private readonly hopFill = this.hopBtn.querySelector<HTMLElement>('u');
+  private readonly visorBtn = $('t-visor');
+  private readonly visorFill = this.visorBtn.querySelector<HTMLElement>('u');
   private readonly actBtn = $('t-act');
+  private readonly unbindBtn = $('t-unbind');
   private readonly radioBtn = $('t-radio');
   private visible = false;
 
@@ -53,15 +71,28 @@ export class TouchControls {
       this.weaponBtns.set(id, btn);
       const em = btn.querySelector('em');
       if (em) em.textContent = `+${WEAPONS[id].debtCost}`;
+      // the weapon's own icon and colour replace the plain text name
+      const label = btn.querySelector('span');
+      if (label) label.innerHTML = weaponIconSvg(id);
+      btn.style.setProperty('--wc', weaponCssColor(id));
+      btn.style.setProperty('--wc-hi', weaponHighlight(id));
       this.bindButton(btn, `Digit${WEAPONS[id].key}`);
     }
     this.bindButton(this.dashBtn, 'Space');
     this.bindButton($('t-pause'), 'Escape');
     this.bindButton(this.actBtn, 'KeyE');
+    this.bindButton(this.unbindBtn, 'KeyG');
     this.bindButton($('t-scrub'), 'KeyR');
     this.bindButton(this.radioBtn, 'KeyQ');
     this.bindButton($('t-melee'), 'KeyF');
-    this.bindButton($('t-parry'), 'KeyC');
+    // tap to jump, hold to levitate (the same key the parry used to take)
+    this.bindButton(this.jumpBtn, 'KeyC');
+    this.bindButton($('t-punch'), 'KeyX');
+    this.bindButton($('t-cam'), 'KeyB'); // swap the camera shoulder
+    this.bindButton(this.hopBtn, 'KeyZ');
+    // visor is hold-to-charge: bindButton already maps pointerdown/up to virtualPress/Release,
+    // which sets and clears the held state, so isHeld('KeyV') works for touch as well as keyboard
+    this.bindButton(this.visorBtn, 'KeyV');
 
     // The page must never scroll, zoom or select while playing.
     const stop = (e: Event): void => {
@@ -165,8 +196,17 @@ export class TouchControls {
     }
     this.actBtn.hidden = !s.act;
     if (s.act) this.actBtn.firstElementChild!.textContent = s.act;
+    this.unbindBtn.hidden = !s.unbind;
     this.radioBtn.hidden = !s.driving;
     this.dashBtn.classList.toggle('ready', s.dash01 >= 1);
     if (this.dashFill) this.dashFill.style.transform = `scaleY(${s.dash01})`;
+    this.jumpBtn.classList.toggle('ready', !s.airborne && s.lev01 >= 1);
+    this.jumpBtn.classList.toggle('hover', s.airborne);
+    if (this.jumpFill) this.jumpFill.style.transform = `scaleY(${s.lev01})`;
+    this.hopBtn.classList.toggle('ready', s.hop01 >= 1);
+    if (this.hopFill) this.hopFill.style.transform = `scaleY(${s.hop01})`;
+    this.visorBtn.classList.toggle('ready', !s.visorCharging && s.visor01 >= 1);
+    this.visorBtn.classList.toggle('charging', s.visorCharging);
+    if (this.visorFill) this.visorFill.style.transform = `scaleY(${s.visor01})`;
   }
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { EnemyKind } from '../core/waves';
+import { buildGlbEnemyModel, isGlbEnemy, type GlbEnemyKind } from './enemyGlb';
 
 export interface EnemyModel {
   group: THREE.Group;
@@ -31,7 +32,15 @@ function limb(parent: THREE.Object3D, mat: THREE.Material, w: number, h: number,
   return g;
 }
 
+/** Procedural look used while a GLB is still loading, or when the file is missing. */
+const STAND_IN: Record<GlbEnemyKind, 'scrapper' | 'brute'> = { trooper: 'scrapper', sentinel: 'scrapper', tracker: 'scrapper', colossus: 'brute' };
+
 export function buildEnemyModel(kind: EnemyKind): EnemyModel {
+  if (isGlbEnemy(kind)) return buildGlbEnemyModel(kind) ?? buildProcedural(STAND_IN[kind]);
+  return buildProcedural(kind as 'scrapper' | 'drone' | 'brute' | 'maru');
+}
+
+function buildProcedural(kind: 'scrapper' | 'drone' | 'brute' | 'maru'): EnemyModel {
   const group = new THREE.Group();
   const flashMats: EnemyModel['flashMats'] = [];
   const track = (m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial => {

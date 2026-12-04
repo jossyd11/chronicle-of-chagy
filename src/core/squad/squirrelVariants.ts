@@ -1,84 +1,24 @@
 /**
- * Config table for every Squirrel variant: Prime (the original, hand-placed in the Cage
- * Chamber) and the four Paradox copies found in Rift Cages. Same model, same companion state
- * machine; only the numbers and the loadout differ. See docs/blueprint-squirrel-arc.md
- * Addendum A.2.
+ * The five Squirrel variants: Prime (the original, hand-placed in the Cage Chamber) and the four
+ * Paradox copies found in Rift Cages. Same model, same companion state machine; only the numbers
+ * and the loadout differ. The data lives in `core/allies/allyDefinitions.ts` (the single source
+ * of truth for every ally, PAKO included); this file is the squirrel-only view of it, kept so the
+ * Spawn Director and Rift Cage code can roll variants without ever rolling PAKO.
+ * See docs/blueprint-squirrel-arc.md Addendum A.2.
  */
-export type SquirrelVariantId = 'prime' | 'rookie' | 'hacker' | 'brawler' | 'overclocked';
-export type AbilityId = 'zapDrone' | 'hackPulse' | 'dashSlash' | 'snackBomb' | 'swarmDrone' | 'legionSync';
+import { ALLIES } from '../allies/allyDefinitions';
+import type { AbilityId, AllyDefinition, AllyId } from '../allies/allyTypes';
 
-export interface SquirrelVariant {
-  id: SquirrelVariantId;
-  label: string;
-  cyberLevel: 0 | 1 | 2 | 3;
-  /** Fur tint, CSS hex string. */
-  tint: string;
-  /** Emissive colour for cybernetic parts (port, eye, tail spine), CSS hex string. */
-  glow: string;
-  maxHealth: number;
-  moveSpeed: number;
-  abilities: AbilityId[];
-  /** Relative weight used by the Spawn Director. 0 for prime, which is hand-placed, never
-   *  rolled randomly. */
-  spawnWeight: number;
-}
+export type { AbilityId };
+export type SquirrelVariantId = Exclude<AllyId, 'pako'>;
+export type SquirrelVariant = AllyDefinition;
 
 export const SQUIRREL_VARIANTS: Record<SquirrelVariantId, SquirrelVariant> = {
-  prime: {
-    id: 'prime',
-    label: 'Prime',
-    cyberLevel: 2,
-    tint: '#d98a3d',
-    glow: '#b24ae0',
-    maxHealth: 80,
-    moveSpeed: 5.4,
-    abilities: ['zapDrone', 'hackPulse', 'dashSlash', 'legionSync'],
-    spawnWeight: 0,
-  },
-  rookie: {
-    id: 'rookie',
-    label: 'Rookie (Day 1)',
-    cyberLevel: 0,
-    tint: '#e0a855',
-    glow: '#00000000',
-    maxHealth: 40,
-    moveSpeed: 5.8,
-    abilities: ['dashSlash', 'snackBomb'],
-    spawnWeight: 5,
-  },
-  hacker: {
-    id: 'hacker',
-    label: 'Hacker (Day 40)',
-    cyberLevel: 1,
-    tint: '#d1944a',
-    glow: '#9a5be0',
-    maxHealth: 50,
-    moveSpeed: 5.2,
-    abilities: ['zapDrone', 'hackPulse'],
-    spawnWeight: 4,
-  },
-  brawler: {
-    id: 'brawler',
-    label: 'Brawler (Day 90)',
-    cyberLevel: 2,
-    tint: '#c6813d',
-    glow: '#e04ab2',
-    maxHealth: 70,
-    moveSpeed: 5.0,
-    abilities: ['dashSlash', 'zapDrone'],
-    spawnWeight: 2,
-  },
-  overclocked: {
-    id: 'overclocked',
-    label: 'Overclocked (Day 150)',
-    cyberLevel: 3,
-    tint: '#b8742f',
-    glow: '#ffffff',
-    maxHealth: 65,
-    moveSpeed: 5.6,
-    abilities: ['zapDrone', 'hackPulse', 'swarmDrone'],
-    spawnWeight: 1,
-  },
+  prime: ALLIES.prime,
+  rookie: ALLIES.rookie,
+  hacker: ALLIES.hacker,
+  brawler: ALLIES.brawler,
+  overclocked: ALLIES.overclocked,
 };
 
 /** Weighted pick among variants with spawnWeight > 0 (excludes prime, which is never rolled).
@@ -91,7 +31,7 @@ export function pickRandomVariant(rand: () => number, excludeOverclocked: boolea
   let roll = rand() * total;
   for (const v of pool) {
     roll -= v.spawnWeight;
-    if (roll <= 0) return v.id;
+    if (roll <= 0) return v.id as SquirrelVariantId;
   }
-  return pool[pool.length - 1].id;
+  return pool[pool.length - 1].id as SquirrelVariantId;
 }

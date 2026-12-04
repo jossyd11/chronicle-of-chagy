@@ -41,6 +41,8 @@ export class RiftCage {
    */
   tick(heldInRange: boolean, dt: number): void {
     if (this.state !== 'ACTIVE' && this.state !== 'UNBINDING') return;
+    // one bad frame (NaN or Infinity from a stalled clock) must not poison the progress forever
+    if (!Number.isFinite(dt) || dt <= 0) return;
     const rate = 1 / Math.max(0.0001, this.holdSeconds);
     if (heldInRange) {
       this.state = 'UNBINDING';

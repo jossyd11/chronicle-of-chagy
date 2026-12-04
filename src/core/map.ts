@@ -4,7 +4,7 @@ import { clamp } from './math';
 /** The world is a square, 2 * WORLD_HALF metres on a side. */
 export const WORLD_HALF = 130;
 
-export type Region = 'campus' | 'savanna' | 'city' | 'coast' | 'dome' | 'desert' | 'industrial';
+export type Region = 'campus' | 'savanna' | 'city' | 'coast' | 'dome' | 'desert' | 'industrial' | 'winter';
 
 export const REGION_NAMES: Record<Region, string> = {
   campus: 'BIOCHEMICAL CAMPUS',
@@ -14,6 +14,7 @@ export const REGION_NAMES: Record<Region, string> = {
   dome: 'MEND DOME DISTRICT',
   desert: 'THE ASHEN DUNES',
   industrial: 'THE RUSTWORKS',
+  winter: 'PURE WINTER',
 };
 
 export interface Circle { x: number; z: number; r: number }
@@ -30,6 +31,8 @@ export const LAIR = { x: 112, z: -62, r: 14 };
 /** The ashen dunes: a sea of sand in the far southwest, away from the city and campus. */
 export const DESERT = { x: -96, z: 96, r: 46 };
 /** The Rustworks: an abandoned refinery district in the northwest. */
+/** Pure Winter: a snow and ice region in the south-east, between the campus and the coast. */
+export const WINTER = { x: 72, z: 78, r: 28 };
 export const INDUSTRIAL_BOX = { x0: -126, x1: -62, z0: -126, z1: -70 };
 /**
  * The Mesa: a raised plateau between the dunes and the Rustworks, ringed by sheer cliff walls
@@ -46,7 +49,7 @@ const sstep = (a: number, b: number, v: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-export interface RegionWeights { campus: number; city: number; coast: number; dome: number; desert: number; industrial: number }
+export interface RegionWeights { campus: number; city: number; coast: number; dome: number; desert: number; industrial: number; winter: number }
 
 /** Smooth 0..1 weight of every region at a point. The GLSL in the ground shader mirrors this. */
 export function regionWeights(x: number, z: number): RegionWeights {
@@ -65,6 +68,7 @@ export function regionWeights(x: number, z: number): RegionWeights {
     dome: 1 - sstep(DOME.r + 2, DOME.r + 12, Math.hypot(x - DOME.x, z - DOME.z)),
     desert: 1 - sstep(DESERT.r - 6, DESERT.r + 14, Math.hypot(x - DESERT.x, z - DESERT.z)),
     industrial: 1 - sstep(-2, 8, Math.max(iqx, iqz)),
+    winter: 1 - sstep(WINTER.r - 10, WINTER.r + 10, Math.hypot(x - WINTER.x, z - WINTER.z)),
   };
 }
 
@@ -72,6 +76,7 @@ export function regionAt(x: number, z: number): Region {
   const w = regionWeights(x, z);
   if (w.dome > 0.5) return 'dome';
   if (w.campus > 0.5) return 'campus';
+  if (w.winter > 0.5) return 'winter';
   if (w.city > 0.5) return 'city';
   if (w.coast > 0.5) return 'coast';
   if (w.industrial > 0.5) return 'industrial';
@@ -103,13 +108,34 @@ export interface FlowerTree extends Prop { color: BlossomColor }
 export interface Building extends BoxDef { rot: number; tower: boolean }
 export interface Cache { x: number; z: number; rarity: 0 | 1 | 2 }
 export interface Camp { x: number; z: number; region: Region }
-export interface VehicleSpawn { x: number; z: number; heading: number; kind: 'buggy' | 'hoverbike' }
+export interface VehicleSpawn { x: number; z: number; heading: number; kind: 'buggy' | 'hoverbike' | 'crab' }
 /** A dune ridge in the desert: a long, low, wind-carved mound. */
 export interface Dune extends Prop { len: number }
 /** A refinery pipe run or storage tank in the Rustworks. */
 export interface IndustrialProp extends Prop { kind: 'tank' | 'pipe' | 'girder' }
 /** One sheer wall segment of the Mesa's cliff ring, with a gap left open for the ramp. */
 export interface CliffWall extends BoxDef { rot: number }
+
+/**
+ * A scattered, collidable GLB building: a cosy pumpkin cottage or a walking steampunk tower.
+ * `rank` is its order within its kind. Lower quality tiers draw only the first few, so the same
+ * seed always gives the same world and the nearest-to-everything ones stay on every device.
+ */
+export interface Landmark {
+  kind: 'cottage' | 'tower';
+  x: number;
+  z: number;
+  rot: number;
+  /** Real height in world units. */
+  height: number;
+  /** Footprint radius for collision. */
+  r: number;
+  rank: number;
+}
+
+/** Footprint width as a fraction of height, measured from the models. */
+export const LANDMARK_ASPECT: Record<Landmark['kind'], number> = { cottage: 1.0, tower: 0.58 };
+export const LANDMARK_COUNT: Record<Landmark['kind'], number> = { cottage: 12, tower: 3 };
 
 export interface Layout {
   pillars: Circle[];
@@ -127,6 +153,7 @@ export interface Layout {
   dunes: Dune[];
   industrialProps: IndustrialProp[];
   cliffs: CliffWall[];
+  landmarks: Landmark[];
   /** Pillars, trunks, rocks: round blockers. Buildings are boxes. */
   circles: Circle[];
 }
@@ -141,7 +168,7 @@ export function generateLayout(seed = 2026): Layout {
   const rng = new Rng(seed);
   const out: Layout = {
     pillars: [], spires: [], baobabs: [], flowerTrees: [], rocks: [], buildings: [], lamps: [], pizzas: [], caches: [], camps: [],
-    vehicles: [], pedSpawns: [], circles: [], dunes: [], industrialProps: [], cliffs: [],
+    vehicles: [], pedSpawns: [], circles: [], dunes: [], industrialProps: [], cliffs: [], landmarks: [],
   };
   const keepClear: Circle[] = [
     { x: START.x, z: START.z, r: 9 },
@@ -178,7 +205,12 @@ export function generateLayout(seed = 2026): Layout {
   const solid = (): Circle[] => [...keepClear, ...out.circles];
   const inOpen = (x: number, z: number): boolean => {
     const w = regionWeights(x, z);
-    return w.city < 0.2 && w.campus < 0.2 && w.dome < 0.2 && w.desert < 0.2 && w.industrial < 0.2 && !inRiver(x, z) && !onMesa(x, z);
+    return w.city < 0.2 && w.campus < 0.2 && w.dome < 0.2 && w.desert < 0.2 && w.industrial < 0.2 && w.winter < 0.2 && !inRiver(x, z) && !onMesa(x, z);
+  };
+  /** Open ground for the GLB buildings: savanna or snow, so some cottages stand in Pure Winter. */
+  const inOpenOrSnow = (x: number, z: number): boolean => {
+    const w = regionWeights(x, z);
+    return w.city < 0.2 && w.campus < 0.2 && w.dome < 0.2 && w.desert < 0.2 && w.industrial < 0.2 && w.coast < 0.5 && !inRiver(x, z) && !onMesa(x, z);
   };
   let guard = 0;
   while (out.pillars.length < 44 && guard++ < 2000) {
@@ -305,5 +337,31 @@ export function generateLayout(seed = 2026): Layout {
     const z = city ? rng.range(CITY_BOX.z0 + 6, CITY_BOX.z1 - 6) : CAMPUS.z + rng.range(-22, 22);
     out.pedSpawns.push({ x, z });
   }
+
+  // ---- landmark buildings: their own random stream, so the rest of the world is unchanged ----
+  const lrng = new Rng(seed + 4410);
+  const lmSpacing: Record<Landmark['kind'], number> = { tower: 62, cottage: 24 };
+  const awayFromPoints = (x: number, z: number, r: number): boolean =>
+    out.camps.every((c) => Math.hypot(c.x - x, c.z - z) > r + 10) &&
+    out.caches.every((c) => Math.hypot(c.x - x, c.z - z) > r + 2) &&
+    out.pizzas.every((c) => Math.hypot(c.x - x, c.z - z) > r + 2) &&
+    out.vehicles.every((v) => Math.hypot(v.x - x, v.z - z) > r + 6);
+  const placeLandmarks = (kind: Landmark['kind'], hLo: number, hHi: number): void => {
+    let tries = 0;
+    let rank = 0;
+    while (rank < LANDMARK_COUNT[kind] && tries++ < 4000) {
+      const x = lrng.range(-(WORLD_HALF - 16), WORLD_HALF - 16);
+      const z = lrng.range(-(WORLD_HALF - 16), WORLD_HALF - 16);
+      const height = lrng.range(hLo, hHi);
+      const r = height * LANDMARK_ASPECT[kind] * 0.5 * 0.92;
+      if (!inOpenOrSnow(x, z) || !clearOf(x, z, solid(), r + 3) || !awayFromPoints(x, z, r)) continue;
+      if (out.landmarks.some((l) => Math.hypot(l.x - x, l.z - z) < (l.kind === kind ? lmSpacing[kind] : 20) + r)) continue;
+      out.landmarks.push({ kind, x, z, rot: lrng.next() * Math.PI * 2, height, r, rank: rank++ });
+    }
+  };
+  placeLandmarks('tower', 16, 21);
+  placeLandmarks('cottage', 6.2, 8.4);
+  // the Robotic Crab waits near the start, in the grass west of the campus labs
+  out.vehicles.push({ x: -34, z: 72, heading: 0.4, kind: 'crab' });
   return out;
 }

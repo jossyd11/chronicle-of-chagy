@@ -1,4 +1,4 @@
-import { CAMPUS, CITY_BOX, COAST_X, DESERT, DOME, INDUSTRIAL_BOX, WORLD_HALF } from '../core/map';
+import { CAMPUS, CITY_BOX, COAST_X, DESERT, DOME, INDUSTRIAL_BOX, WINTER, WORLD_HALF } from '../core/map';
 
 const f = (n: number): string => n.toFixed(3);
 
@@ -26,4 +26,6 @@ export const REGION_GLSL = /* glsl */ `
     float industrial = 1.0 - sstep(-2.0, 8.0, max(iq.x, iq.y));
     return vec2(desert, industrial);
   }
+  // Pure Winter weight, mirrors regionWeights().winter
+  float winterW(vec2 p){ return 1.0 - sstep(${f(WINTER.r - 10)}, ${f(WINTER.r + 10)}, length(p - vec2(${f(WINTER.x)}, ${f(WINTER.z)}))); }
 `;

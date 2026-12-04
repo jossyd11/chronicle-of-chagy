@@ -276,10 +276,25 @@ export class AudioEngine {
   pickup(): void { this.tone(660, 1320, 0.15, 'sine', 0.12); this.tone(990, 1980, 0.2, 'sine', 0.08, 0.5, 0.06); }
   spawn(): void { this.tone(120, 400, 0.4, 'sine', 0.05, 0.3); }
   telegraph(): void { this.tone(220, 330, 0.5, 'triangle', 0.07, 0.2); }
+  /**
+   * Thunder `delay` seconds from now. Near strikes crack and boom, far ones are a low, long rumble:
+   * the high end dies with distance, the tail lengthens.
+   */
+  thunder(distance: number, delay: number): void {
+    const near = 1 / (1 + distance / 55);
+    this.noise(2.2 + distance / 55, 420 / (1 + distance / 160), 0.6, 0.12 + 0.5 * near, 'lowpass', 55, 0.5, delay);
+    if (distance < 70) this.noise(0.14, 3200, 0.9, 0.32 * near, 'highpass', undefined, 0.1, delay);
+  }
+
+  /** A low tornado roar, called every second or so while one is close. `near` is 0..1. */
+  rumble(near: number): void {
+    this.noise(1.3, 160, 0.8, 0.05 + 0.32 * near, 'lowpass', 90, 0.4);
+  }
+
   slam(): void { this.tone(80, 28, 0.5, 'sine', 0.5, 0.3); this.noise(0.4, 300, 0.5, 0.3, 'lowpass', 60); }
   melee(): void { this.noise(0.1, 2600, 1.3, 0.16, 'highpass', undefined, 0.05); this.tone(180, 70, 0.1, 'triangle', 0.14); }
-  parryReady(): void { this.tone(900, 1300, 0.08, 'sine', 0.08, 0.1); }
-  parryHit(): void { this.tone(1800, 300, 0.22, 'square', 0.16, 0.3); this.noise(0.12, 3400, 1.1, 0.14, 'highpass', undefined, 0.05); }
+  jumpUp(): void { this.tone(260, 640, 0.14, 'sine', 0.09, 0.1); }
+  land(): void { this.tone(140, 70, 0.12, 'sine', 0.12, 0.18); this.noise(0.1, 520, 0.9, 0.12, 'lowpass', undefined, 0.03); }
 
   materialize(id: WeaponId): void {
     const base = { pistol: 520, scatter: 380, lance: 260, laser: 700, hammer: 180, seeker: 440 }[id];

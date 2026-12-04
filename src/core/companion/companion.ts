@@ -4,8 +4,13 @@
  * for how several of these are run together and rotated in/out of the active set.
  *
  * Rules enforced here (see docs/blueprint-squirrel-arc.md Section 5.2 and C1-C4):
- *  - follows the player, staying between followMin and followMax metres away
- *  - attacks the nearest enemy in range on a cooldown (never faster than 1/attackCooldown)
+ *  - follows the player, staying between followMin and followMax metres away, until it has
+ *    picked up a target worth engaging
+ *  - picks its own nearest live target within engageRange (not a single target shared by the
+ *    whole squad) and actually moves toward it, closing to melee range or holding at ranged
+ *    attack range depending on which abilities the variant has
+ *  - attacks on a cooldown: Dash Slash (melee) when close and able, Zap Drone (ranged)
+ *    otherwise, never faster than each move's own cooldown
  *  - on health reaching zero, REBOOTs for rebootTime seconds, then always recovers to
  *    FOLLOW/IDLE — never a permanent death
  *  - never touches Time Debt; this module has no reference to it at all
@@ -13,16 +18,25 @@
 import { clamp, dist, type Vec2 } from '../math';
 import type { CompanionConfig } from './companionConfig';
 
-export type CompanionState = 'IDLE' | 'FOLLOW' | 'ATTACK' | 'HACK' | 'REBOOT';
+export type CompanionState = 'IDLE' | 'FOLLOW' | 'CHASE' | 'ATTACK' | 'MELEE' | 'HACK' | 'REBOOT';
 
 export interface CompanionInput {
   player: Vec2;
-  /** Nearest hostile in world space, or null if none visible. */
-  nearestEnemy: (Vec2 & { id: string }) | null;
+  /** Every live, targetable hostile this companion could choose to engage. The companion picks
+   *  its own nearest from this list, so several squad members spread across different targets
+   *  instead of dog-piling whatever is nearest the player. */
+  enemies: readonly (Vec2 & { id: string })[];
   /** True while the player is asking this companion to actively fight (e.g. squad is active). */
   active: boolean;
   /** True when the player has asked for a Hack Pulse and this companion is the one casting it. */
   wantsHack: boolean;
+  /** True if this variant has the Dash Slash (melee) ability. */
+  canMelee: boolean;
+  /** True if this ally has a ranged attack (Zap Drone, or PAKO's Merc Barrage). */
+  canZap: boolean;
+  /** The squad's shared focus target (id from `enemies`), if any. A companion prefers it over
+   *  its own nearest enemy while it is within engage range, so the squad focus-fires. */
+  focusId?: string | null;
 }
 
 export interface CompanionOutput {
@@ -31,8 +45,12 @@ export interface CompanionOutput {
   health: number;
   /** Set for exactly one tick the frame a Zap Drone shot should fire, naming the target id. */
   fireAt: string | null;
+  /** Set for exactly one tick the frame a Dash Slash strike should land, naming the target id. */
+  meleeAt: string | null;
   /** Set for exactly one tick the frame a Hack Pulse should fire, naming the target id. */
   hackAt: string | null;
+  /** True for exactly one tick when the companion snapped back to the player (for a VFX puff). */
+  teleported: boolean;
 }
 
 export class Companion {
@@ -40,6 +58,7 @@ export class Companion {
   private position: Vec2;
   private health: number;
   private attackCd = 0;
+  private meleeCd = 0;
   private hackCd = 0;
   private rebootT = 0;
 
@@ -70,12 +89,40 @@ export class Companion {
     }
   }
 
+  private nearestEnemy(input: CompanionInput): (Vec2 & { id: string }) | null {
+    if (input.focusId) {
+      const focus = input.enemies.find((e) => e.id === input.focusId);
+      if (focus && dist(this.position, focus) <= this.config.engageRange) return focus;
+    }
+    let best: (Vec2 & { id: string }) | null = null;
+    let bestD = this.config.engageRange;
+    for (const e of input.enemies) {
+      const d = dist(this.position, e);
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    return best;
+  }
+
+  /** Move a fraction of the remaining distance toward `target`, at `speed` m/s. */
+  private moveToward(target: Vec2, speed: number, dt: number): void {
+    const d = dist(this.position, target);
+    if (d < 0.001) return;
+    const step = Math.min(d, speed * dt);
+    this.position = {
+      x: this.position.x + ((target.x - this.position.x) / d) * step,
+      z: this.position.z + ((target.z - this.position.z) / d) * step,
+    };
+  }
+
   step(input: CompanionInput, dt: number): CompanionOutput {
     this.attackCd = Math.max(0, this.attackCd - dt);
+    this.meleeCd = Math.max(0, this.meleeCd - dt);
     this.hackCd = Math.max(0, this.hackCd - dt);
 
     let fireAt: string | null = null;
+    let meleeAt: string | null = null;
     let hackAt: string | null = null;
+    let teleported = false;
 
     if (this.state === 'REBOOT') {
       this.rebootT = Math.max(0, this.rebootT - dt);
@@ -86,37 +133,59 @@ export class Companion {
     } else if (!input.active) {
       this.state = 'IDLE';
     } else {
-      // move: stay within [followMin, followMax] of the player along the straight line
-      // between current position and the player (formation offsets are applied by the
-      // squad layer on top of this before rendering; this is just the leash behaviour)
-      const d = dist(this.position, input.player);
-      if (d > this.config.followMax) {
-        const t = (d - this.config.followMax) / d;
-        this.position = {
-          x: this.position.x + (input.player.x - this.position.x) * t,
-          z: this.position.z + (input.player.z - this.position.z) * t,
-        };
-      } else if (d < this.config.followMin && d > 0.0001) {
-        const t = (this.config.followMin - d) / d;
-        this.position = {
-          x: this.position.x - (input.player.x - this.position.x) * t,
-          z: this.position.z - (input.player.z - this.position.z) * t,
-        };
+      // left far behind (stuck, or the player outran it): snap back rather than trail forever
+      if (dist(this.position, input.player) > this.config.teleportDistance) {
+        this.position = { x: input.player.x + this.config.followMax * 0.75, z: input.player.z };
+        teleported = true;
       }
+      const enemy = this.nearestEnemy(input);
 
-      const enemy = input.nearestEnemy;
-      const inRange = enemy && dist(this.position, enemy) <= this.config.attackRange;
-
-      if (input.wantsHack && this.hackCd <= 0 && enemy) {
-        this.state = 'HACK';
-        this.hackCd = this.config.hackCooldown;
-        hackAt = enemy.id;
-      } else if (inRange && this.attackCd <= 0) {
-        this.state = 'ATTACK';
-        this.attackCd = this.config.attackCooldown;
-        fireAt = enemy!.id;
-      } else {
+      if (!enemy) {
+        // no target: leash to the player, staying within [followMin, followMax]. Closing the
+        // gap is capped at moveSpeed, but never steps past followMax itself — otherwise a
+        // companion starting far away overshoots the boundary by its last frame's travel
+        // distance instead of settling exactly on it.
+        const d = dist(this.position, input.player);
+        if (d > this.config.followMax) {
+          const target: Vec2 = { x: input.player.x, z: input.player.z };
+          const remaining = d - this.config.followMax;
+          const step = Math.min(remaining, this.config.moveSpeed * dt);
+          this.position = {
+            x: this.position.x + ((target.x - this.position.x) / d) * step,
+            z: this.position.z + ((target.z - this.position.z) / d) * step,
+          };
+        } else if (d < this.config.followMin && d > 0.0001) {
+          const t = (this.config.followMin - d) / d;
+          this.position = {
+            x: this.position.x - (input.player.x - this.position.x) * t,
+            z: this.position.z - (input.player.z - this.position.z) * t,
+          };
+        }
         this.state = 'FOLLOW';
+      } else {
+        const d = dist(this.position, enemy);
+        const inMelee = input.canMelee && d <= this.config.meleeRange;
+        const inRanged = input.canZap && d <= this.config.attackRange;
+
+        if (input.wantsHack && this.hackCd <= 0) {
+          this.state = 'HACK';
+          this.hackCd = this.config.hackCooldown;
+          hackAt = enemy.id;
+        } else if (inMelee && this.meleeCd <= 0) {
+          this.state = 'MELEE';
+          this.meleeCd = this.config.meleeCooldown;
+          meleeAt = enemy.id;
+        } else if (inRanged && this.attackCd <= 0) {
+          this.state = 'ATTACK';
+          this.attackCd = this.config.attackCooldown;
+          fireAt = enemy.id;
+        } else {
+          // close the distance: melee-only variants push all the way in; ranged variants
+          // hold at attackRange rather than walking into melee they cannot use
+          const holdAt = input.canZap && !input.canMelee ? this.config.attackRange * 0.85 : 0;
+          if (d > holdAt + 0.3) this.moveToward(enemy, this.config.moveSpeed, dt);
+          this.state = 'CHASE';
+        }
       }
     }
 
@@ -125,7 +194,9 @@ export class Companion {
       position: this.getPosition(),
       health: clamp(this.health, 0, this.config.maxHealth),
       fireAt,
+      meleeAt,
       hackAt,
+      teleported,
     };
   }
 }

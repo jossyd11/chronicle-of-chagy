@@ -8,6 +8,8 @@ import { clamp, damp, lerp, smoothstep, wrapAngle, TAU } from '../core/math';
 export const MODEL_YAW_OFFSET = 0;
 /** World-space height of CHAGY in game units. */
 export const CHAGY_HEIGHT = 1.95;
+/** Seconds a seated melee swing lasts: wind-up, whip, recovery. The hit lands about 40% in. */
+export const RIDE_STRIKE_TIME = 0.55;
 
 let template: Promise<GLTF> | null = null;
 export function loadChagy(): Promise<GLTF> {
@@ -191,7 +193,22 @@ export class Character {
   private hitT = 0;
   private drawT = 0;
   private meleeT = 0;
-  private parryGuard = 0;
+  private punchT = 0;
+  private punchSide: 1 | -1 = 1;
+  /** CHAGY's height above the ground, and whether he is levitating (set by the game each frame). */
+  /** Seated melee: 1 at the start of a swing, easing to 0, and which arm (+1 weapon side, -1 other) throws it. */
+  private rideStrikeT = 0;
+  private rideStrikeSide: 1 | -1 = 1;
+  private airY = 0;
+  private levitating = false;
+  /** 0..1 eased blends for the airborne pose (a jump tuck) and the levitating pose (loose hover). */
+  private airBlend = 0;
+  private levBlend = 0;
+  /** Boost-hop (the "fly-like" ability): 0..1 over the hop's airtime, driving an arc of lift
+   *  plus a tucked, forward-leaning pose. Set by `boostHop()`, decayed in `animate`. */
+  private hopT = 0;
+  /** 0..1, how charged the visor beam is. Set every frame by `setVisorCharge`, not a timer. */
+  private visorCharge = 0;
   private leanX = 0;
   private leanZ = 0;
   private dead = false;
@@ -316,9 +333,43 @@ export class Character {
     this.meleeT = 1;
   }
 
-  /** Parry window opened: both forearms snap up to brace, holding for the window's duration. */
-  parryStance(): void {
-    this.parryGuard = 1;
+  /** Threw a punch: a quick, tight jab, alternating hands each call so a flurry of punches
+   *  reads as a real one-two rather than the same arm snapping twice. */
+  punch(): void {
+    this.punchT = 1;
+    this.punchSide = this.punchSide === 1 ? -1 : 1;
+  }
+
+  private hopDuration = 0.6;
+  private boostHopHeight = 0.9;
+
+  /** Launched a boost-hop: tucks into an airborne arc for `durationSeconds` (the caller's
+   *  BOOST_HOP_TIME) that peaks at `heightMetres` (the caller's BOOST_HOP_HEIGHT, scaled down
+   *  for the pose since the full gameplay arc already lifts the root), so the pose decays and
+   *  peaks in sync with the gameplay airtime. */
+  boostHop(durationSeconds: number, heightMetres = 0.9): void {
+    this.hopT = 1;
+    this.hopDuration = Math.max(0.05, durationSeconds);
+    this.boostHopHeight = heightMetres;
+  }
+
+  /** 0..1 how charged the held visor shot is; 0 when not charging. Drives a raised,
+   *  head-guarding arm and a forward brace rather than a one-shot timer, since the charge
+   *  tracks however long the player holds the button. */
+  setVisorCharge(charge01: number): void {
+    this.visorCharge = clamp(charge01, 0, 1);
+  }
+
+  /** Throws a melee swing from the saddle at a target on the given side (+1 is the weapon-arm side). */
+  rideStrike(side: 1 | -1): void {
+    this.rideStrikeT = 1;
+    this.rideStrikeSide = side;
+  }
+
+  /** Height above the ground and whether he is hovering; drives the jump tuck and levitation pose. */
+  setAirborne(y: number, levitating: boolean): void {
+    this.airY = Math.max(0, y);
+    this.levitating = levitating;
   }
 
 
@@ -339,7 +390,10 @@ export class Character {
     this.legYaw = 0;
     this.flipped = false;
     this.recoil = this.hitT = this.drawT = this.crouch = this.deadBlend = this.dashBlend = 0;
-    this.meleeT = this.parryGuard = 0;
+    this.meleeT = this.punchT = this.hopT = this.visorCharge = 0;
+    this.airY = this.airBlend = this.levBlend = 0;
+    this.rideStrikeT = 0;
+    this.levitating = false;
     this.ridingBlend = this.rideRoll = this.ridePitch = this.rideAimYaw = this.rideAimArm = 0;
     this.dead = false;
   }
@@ -355,8 +409,8 @@ export class Character {
     for (const m of this.ghostMats) m.color.setRGB(0.3 + debt01 * 1.4, 0.95 - debt01 * 0.55, 1.0 - debt01 * 0.4).multiplyScalar(1.6);
   }
 
-  place(x: number, z: number, facing: number): void {
-    this.root.position.set(x, 0, z);
+  place(x: number, z: number, facing: number, y = 0): void {
+    this.root.position.set(x, y, z);
     this.root.rotation.y = facing;
   }
 
@@ -396,7 +450,14 @@ export class Character {
     const bob = Math.sin(this.rideBounce) * 0.012 * (0.3 + Math.min(1, Math.abs(speed) / 14));
     const jolt = Math.abs(slip) * 0.01;
     const aim = this.rideAimArm;
-    const yaw = this.rideAimYaw;
+    // seated melee: wind up (arm back, torso turning away), whip through toward the target, recover.
+    this.rideStrikeT = Math.max(0, this.rideStrikeT - dt / RIDE_STRIKE_TIME);
+    const striking = this.rideStrikeT > 0;
+    const sp = 1 - this.rideStrikeT;
+    const windup = striking ? smoothstep(0, 0.28, sp) * (1 - smoothstep(0.28, 0.42, sp)) : 0;
+    const whip = striking ? smoothstep(0.28, 0.46, sp) * (1 - smoothstep(0.62, 1, sp)) : 0;
+    const strikeSide = this.rideStrikeSide;
+    const yaw = this.rideAimYaw + strikeSide * (-0.55 * windup + 0.9 * whip);
 
     // pelvis and spine: seated and braced, banking with the vehicle, a little forward lean
     // under power (both kinds) and a sharper forward crouch for the bike. `m` eases the whole
@@ -421,9 +482,12 @@ export class Character {
       // the buggy's thighs lie almost flat in a bucket seat (large hip flexion); the bike's
       // hang down astride a narrow keel, so the hip only needs to come forward a little —
       // most of the bend happens at the knee, tucking the foot back under to the peg.
-      const hip = bike ? 0.55 : 1.55;
-      const knee = bike ? 1.55 : 2.15;
-      const splay = bike ? 0.22 : 0.16;
+      // the hoverbike's saddle sits him with thighs forward and boots on the footboards
+      // NOTE the rig's convention: a thigh swinging FORWARD is a NEGATIVE hip angle (crouch and the
+      // hop tuck both subtract from the hip)
+      const hip = bike ? -1.25 : 1.55;
+      const knee = bike ? 1.45 : 2.15;
+      const splay = bike ? 0.2 : 0.16;
       rig.set(L.hip, m * hip, 0, -L.s * splay * m);
       rig.set(L.knee, m * knee);
       rig.set(L.ank, m * (bike ? 0.5 : 0.7));
@@ -440,21 +504,30 @@ export class Character {
       let el: number;
       let lower: number;
       if (bike) {
-        sh = -0.95 + this.rideRoll * s * 0.18 - (boosting ? 0.1 : 0);
-        el = 1.0 + Math.abs(this.rideRoll) * 0.2;
+        // reaching forward and slightly down to bars about 0.7 m ahead and 0.4 m below the shoulder
+        sh = -1.0 + this.rideRoll * s * 0.18 - (boosting ? 0.1 : 0);
+        el = 0.15 + Math.abs(this.rideRoll) * 0.2;
         lower = 1.3;
       } else {
         sh = -0.85 + this.rideRoll * s * 0.12;
         el = 1.05;
         lower = 1.15;
       }
-      if (s === 1) {
-        // lead arm: swing off the controls, raise and point toward the aim yaw
-        sh = lerp(sh, -1.35 - yaw * 0.6, aim);
-        el = lerp(el, 0.25, aim);
+      if (s === 1 && !(striking && strikeSide === 1)) {
+        // lead arm: lets go of the bar and holds level, pointing along the torso. The TORSO twist
+        // does the turning, so the arm stays out in front instead of being thrown overhead when
+        // aiming off to one side.
+        sh = lerp(sh, -1.45, aim);
+        el = lerp(el, 0.15, aim);
         lower = lerp(lower, 1.25, aim);
       }
-      rig.set(shName, m * sh, m * (s === 1 ? yaw * 0.3 * aim : 0), -s * lower * m, true);
+      if (striking && s === strikeSide) {
+        // the swinging arm: cocked back, then thrown forward and out so it clears the bike
+        sh = lerp(lerp(sh, 0.9, windup), -1.6, whip);
+        el = lerp(lerp(el, 1.3, windup), 0.1, whip);
+        lower = lerp(lower, 0.5, Math.max(windup, whip));
+      }
+      rig.set(shName, m * sh, 0, -s * lower * m, true);
       rig.set(elName, -m * el);
     }
 
@@ -464,7 +537,8 @@ export class Character {
     // bend, or he reads as perched on top of the vehicle instead of sitting in/on it
     this.pivot.position.y = m * (bike ? -0.06 : -0.26);
     this.pivot.rotation.x = m * this.ridePitch;
-    this.pivot.rotation.z = m * this.rideRoll * 0.6;
+    // the whole body leans into a swing, then settles
+    this.pivot.rotation.z = m * (this.rideRoll * 0.6 + strikeSide * (0.16 * whip - 0.08 * windup));
     this.pivot.rotation.y = m * yaw * 0.08;
     this.pivot.scale.set(1, 1, 1);
 
@@ -529,13 +603,17 @@ export class Character {
     this.hitT = Math.max(0, this.hitT - dt * 3.6);
     this.drawT = Math.max(0, this.drawT - dt * 3.2);
     this.meleeT = Math.max(0, this.meleeT - dt * 4.6);
-    this.parryGuard = Math.max(0, this.parryGuard - dt * 3.2);
+    this.punchT = Math.max(0, this.punchT - dt * 8.5); // snappier than the melee swing
+    this.hopT = Math.max(0, this.hopT - dt / this.hopDuration);
+    this.airBlend += ((this.airY > 0.12 ? 1 : 0) - this.airBlend) * damp(14, dt);
+    this.levBlend += ((this.levitating ? 1 : 0) - this.levBlend) * damp(8, dt);
     const d = this.dashBlend;
     const crouch = this.crouch;
     const dead = this.deadBlend;
     const recoil = this.recoil;
     const hitF = this.hitT * this.hitT;
     const alive = 1 - dead;
+    const hopArcLeg = Math.sin(this.hopT * Math.PI);
 
     const moveAmt = smoothstep(0.25, 1.6, spd) * alive;
     const r = Math.max(smoothstep(2.6, 5.6, spd), d);
@@ -566,9 +644,9 @@ export class Character {
     const breathe = Math.sin(this.clock * 1.7) * 0.012 * (0.4 + idle);
     const recoilBack = -recoil * 0.2;
     const flinch = -0.32 * hitF;
-    rig.set('bone_1', 0.03 * r + breathe + 0.05 * crouch + 0.15 * dead + recoilBack * 0.4 + flinch * 0.4, counter * 0.45 + twist * 0.5, -roll * 0.7);
-    rig.set('bone_2', 0.02 * r + breathe * 0.6 + 0.08 * crouch + 0.3 * dead + recoilBack * 0.35 + flinch * 0.4, counter * 0.35 + twist * 0.3, -roll * 0.3);
-    rig.set('bone_3', 0.02 + breathe * 0.4 + 0.08 * dead + recoilBack * 0.25 + flinch * 0.2, counter * 0.2 + twist * 0.2, 0);
+    rig.set('bone_1', 0.03 * r + breathe + 0.05 * crouch + 0.15 * dead + recoilBack * 0.4 + flinch * 0.4 + 0.3 * hopArcLeg, counter * 0.45 + twist * 0.5, -roll * 0.7);
+    rig.set('bone_2', 0.02 * r + breathe * 0.6 + 0.08 * crouch + 0.3 * dead + recoilBack * 0.35 + flinch * 0.4 + 0.22 * hopArcLeg, counter * 0.35 + twist * 0.3, -roll * 0.3);
+    rig.set('bone_3', 0.02 + breathe * 0.4 + 0.08 * dead + recoilBack * 0.25 + flinch * 0.2 + 0.14 * hopArcLeg, counter * 0.2 + twist * 0.2, 0);
 
     // ---- legs, with contact-based body height ----
     const legs = [
@@ -589,6 +667,12 @@ export class Character {
       knee = lerp(knee, left ? 0.95 : 0.3, d);
       hip -= 0.22 * crouch + 0.6 * dead + 0.07 * hitF + 0.05 * recoil;
       knee += 0.45 * crouch + 1.25 * dead + 0.14 * hitF + 0.1 * recoil;
+      // boost-hop: tuck both legs up under the body through the airborne arc
+      hip -= 0.5 * hopArcLeg;
+      knee += 1.1 * hopArcLeg;
+      // airborne: legs tuck on a jump, then hang loose and bent while levitating
+      hip -= 0.32 * this.airBlend + 0.12 * this.levBlend;
+      knee += 0.65 * this.airBlend + 0.45 * this.levBlend;
       rig.set(L.hip, hip, 0, -L.s * inward);
       rig.set(L.knee, knee);
       const shin = hip + knee;
@@ -601,7 +685,10 @@ export class Character {
     // run: both feet leave the ground at the widest point of the stride
     const hop = r * 0.07 * moveAmt * (1 - Math.cos(2 * ph)) * 0.5 * (1 - d);
     const limpDip = 0.05 * limp * moveAmt * Math.max(0, cosP);
-    const bodyY = maxExt - stand + hop - limpDip;
+    // boost-hop: a parabolic lift over the hop's airtime (0 at launch/landing, peak at
+    // midair), added on top of the walking gait's own small hop so it reads as a real leap
+    // clear of the ground rather than just a taller step
+    const bodyY = maxExt - stand + hop - limpDip + hopArcLeg * this.boostHopHeight;
 
     // ---- arms ----
     const weapon = this.armed;
@@ -635,9 +722,25 @@ export class Character {
         sh -= 1.1 * swing;
         el += 0.8 * swing;
       }
-      // parry guard: both forearms snap up to brace, decaying back to normal pose
-      sh = lerp(sh, -0.5, this.parryGuard * 0.9);
-      el = lerp(el, 1.7, this.parryGuard * 0.9);
+      // punch: a tight, fast jab on whichever side threw it, straighter and quicker than the
+      // melee swing so the two read as different moves rather than the same arc twice
+      if (s === this.punchSide) {
+        const jab = Math.sin(this.punchT * Math.PI);
+        sh -= 1.4 * jab;
+        el -= 0.5 * jab; // punches extend the elbow instead of bending it further, unlike melee
+      }
+      // visor charge: the lead arm rises to brace near the head/visor while charging, easing
+      // in and out with the charge level rather than snapping
+      sh = lerp(sh, -1.65, this.visorCharge * (s === 1 ? 1 : 0.5));
+      el = lerp(el, 0.15, this.visorCharge * (s === 1 ? 1 : 0.5));
+      // boost-hop: both arms tuck in and back, swept by the airborne arc
+      sh = lerp(sh, 0.5, hopArcLeg * 0.8);
+      el = lerp(el, 1.6, hopArcLeg * 0.8);
+      // levitating: the arms drift out to the sides, relaxed. A jump swings them up for lift.
+      sh = lerp(sh, 0.15, this.levBlend * 0.85);
+      el = lerp(el, 0.5, this.levBlend * 0.85);
+      lower = lerp(lower, 0.65, this.levBlend);
+      sh -= 0.5 * this.airBlend * (1 - this.levBlend);
       rig.set(shName, sh, 0, -s * lower, true);
       rig.set(elName, -el);
     }
@@ -649,7 +752,9 @@ export class Character {
     rig.apply();
 
     // ---- whole body ----
-    this.pivot.position.y = bodyY - 0.05 * crouch - 0.05 * dead - 0.02 * settle;
+    // a slow bob while hovering so levitation reads as floating, not as a frozen jump
+    const hover = Math.sin(this.clock * 3.2) * 0.05 * this.levBlend;
+    this.pivot.position.y = bodyY - 0.05 * crouch - 0.05 * dead - 0.02 * settle + hover;
     const stretch = 1 + 0.12 * d;
     this.pivot.scale.set(1 / Math.sqrt(stretch), 1, stretch);
 

@@ -1,4 +1,5 @@
-import { WEAPONS, WEAPON_ORDER, isUnlocked, type WeaponId } from '../core/weapons';
+import type { WeaponId } from '../core/weapons';
+import { WeaponList } from './WeaponList';
 import { STAGE_NAMES, type DebtStage } from '../core/timeDebt';
 import { DEBT_HINTS } from '../game/lore';
 
@@ -6,6 +7,9 @@ export interface HudState {
   hp: number;
   maxHp: number;
   dash01: number;
+  /** Levitation meter, 0..1, and whether CHAGY is hovering right now. */
+  lev01: number;
+  levitating: boolean;
   region: string;
   clock: string;
   tier: number;
@@ -63,6 +67,8 @@ export class Hud {
   private readonly hpText = $('hp-text');
   private readonly hpBar = this.hpFill.parentElement as HTMLElement;
   private readonly dashFill = $('dash-fill');
+  private readonly levFill = $('lev-fill');
+  private readonly levBar = $('lev-fill').parentElement as HTMLElement;
   private readonly waveLabel = $('wave-label');
   private readonly enemyCount = $('enemy-count');
   private readonly clockLabel = $('clock-label');
@@ -91,7 +97,7 @@ export class Hud {
   private readonly whisperEl = $('whisper');
   private readonly hurt = $('fx-hurt');
   private readonly backlash = $('fx-backlash');
-  private readonly slots = new Map<WeaponId, HTMLElement>();
+  private readonly weaponList = new WeaponList($('weapons'));
   private readonly powerbar = $('powerbar');
   private readonly flowEl = $('flow');
   private readonly flowN = $('flow-n');
@@ -105,14 +111,6 @@ export class Hud {
   private bannerTimer = 0;
   private toastTimer = 0;
   private whisperTimer = 0;
-  private lastWeapon: WeaponId | null | undefined;
-
-  constructor() {
-    for (const id of WEAPON_ORDER) {
-      const el = document.querySelector<HTMLElement>(`.slot[data-w="${id}"]`);
-      if (el) this.slots.set(id, el);
-    }
-  }
 
   show(v: boolean): void {
     this.root.hidden = !v;
@@ -131,6 +129,8 @@ export class Hud {
     this.hpBar.classList.toggle('low', hpPct < 0.3);
     this.set('hp', this.hpText, String(Math.ceil(s.hp)));
     this.dashFill.style.transform = `scaleX(${s.dash01})`;
+    this.levFill.style.transform = `scaleX(${s.lev01})`;
+    this.levBar.classList.toggle('hover', s.levitating);
     this.set('wave', this.waveLabel, s.region);
     this.set('en', this.enemyCount, `TIER ${s.tier} · ${s.hostiles} HOSTILE${s.hostiles === 1 ? '' : 'S'} NEAR`);
     this.set('clock', this.clockLabel, s.clock);
@@ -168,25 +168,7 @@ export class Hud {
     this.updateFlow(s.flow);
     this.updateSquad(s.squad);
 
-    for (const [id, el] of this.slots) {
-      const def = WEAPONS[id];
-      const unlocked = isUnlocked(id, s.wavesCleared);
-      el.classList.toggle('locked', !unlocked);
-      el.classList.toggle('active', s.weapon === id);
-      const em = el.querySelector('em');
-      if (em) em.textContent = unlocked ? `+${def.debtCost} DEBT` : 'LOCKED';
-      const u = el.querySelector<HTMLElement>('.ammo u');
-      if (u) u.style.width = s.weapon === id ? `${Math.round(s.ammo01 * 100)}%` : '0%';
-    }
-    if (s.weapon !== this.lastWeapon) {
-      this.lastWeapon = s.weapon;
-      if (s.weapon) {
-        const el = this.slots.get(s.weapon);
-        el?.classList.remove('flash');
-        void el?.offsetWidth;
-        el?.classList.add('flash');
-      }
-    }
+    this.weaponList.update(s.weapon, s.ammo01, s.wavesCleared);
   }
 
   private updatePowers(list: PowerChip[]): void {
@@ -308,7 +290,7 @@ export class Hud {
     this.setHurt(0);
     this.setBacklash(0);
     this.cache.clear();
-    this.lastWeapon = undefined;
+    this.weaponList.reset();
     for (const c of this.chips.values()) c.el.remove();
     this.chips.clear();
     for (const c of this.squadChips.values()) c.el.remove();

@@ -4,8 +4,9 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { HauntPass } from './haunt';
+import { BLOOM, COMPOSER_SAMPLES, QUALITY_TIERS, type Quality } from './qualityConfig';
 
-export type Quality = 'high' | 'low';
+export type { Quality };
 
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer;
@@ -19,7 +20,7 @@ export class GameRenderer {
   private height = 1;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -29,9 +30,9 @@ export class GameRenderer {
 
   setQuality(q: Quality): void {
     this.quality = q;
-    this.renderer.shadowMap.enabled = q === 'high';
-    const touch = document.body.classList.contains('touch');
-    this.renderer.setPixelRatio(q === 'high' ? Math.min(window.devicePixelRatio, 2) : touch ? Math.min(window.devicePixelRatio, 1.5) : 1);
+    const cfg = QUALITY_TIERS[q];
+    this.renderer.shadowMap.enabled = cfg.shadowMapSize > 0;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, cfg.pixelRatioCap));
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
       if (Array.isArray(m)) m.forEach((x) => (x.needsUpdate = true));
@@ -46,13 +47,13 @@ export class GameRenderer {
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     const target = new THREE.WebGLRenderTarget(size.x || 1, size.y || 1, {
       type: THREE.HalfFloatType,
-      samples: this.quality === 'high' ? 4 : 0,
+      samples: COMPOSER_SAMPLES, // 4x MSAA on every tier: leaf edges depend on alpha-to-coverage
     });
     this.composer = new EffectComposer(this.renderer, target);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = null;
-    if (this.quality === 'high') {
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(this.width, this.height), 0.4, 0.5, 1.05);
+    if (QUALITY_TIERS[this.quality].bloom) {
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(this.width, this.height), BLOOM.strength, BLOOM.radius, BLOOM.threshold);
       this.composer.addPass(this.bloom);
     }
     this.composer.addPass(this.haunt);

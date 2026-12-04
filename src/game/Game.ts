@@ -9,32 +9,44 @@ import { TimeDebt, type DebtStage } from '../core/timeDebt';
 import { Arsenal, WEAPONS, WEAPON_ORDER, isUnlocked, type WeaponId } from '../core/weapons';
 import { ECHO_DAMAGE_MULT, applyDamage, damageDealtMultiplier, damageTakenMultiplier, scoreMultiplier } from '../core/combat';
 import type { EnemyKind } from '../core/waves';
-import { CAMPUS, CITY_BOX, DOME, LAIR, START, REGION_NAMES, WORLD_HALF, generateLayout, inWorld, regionAt, regionWeights, type Layout, type Region } from '../core/map';
+import { CAMPUS, CITY_BOX, LANDMARK_COUNT, DOME, LAIR, START, REGION_NAMES, WORLD_HALF, generateLayout, inWorld, regionAt, regionWeights, type Layout, type Region } from '../core/map';
 import { ColliderGrid } from '../core/colliders';
 import { DAY_LENGTH, clockLabel, gradeAtPhase, mixGrade, nightness, phaseAt } from '../core/daynight';
 import { GRADES, type Grade } from '../core/grade';
-import { MAX_SPEED, VEHICLE_RADIUS, crash, newVehicle, stepVehicle, type VehicleState } from '../core/vehicle';
+import { ICE_TRACTION, MAX_SPEED, VEHICLE_RADIUS, crash, newVehicle, stepVehicle, type VehicleState } from '../core/vehicle';
 import { newPed, stepPed, type Alert, type Ped } from '../core/crowd';
 import { TIER_KILLS, ThreatDirector, campSize, composeGroup, maxAlive, tierFor } from '../core/threat';
 import { MissionDirector, missionLine } from '../core/missions';
 import { Weather } from '../core/weather';
-import { GameRenderer, type Quality } from '../render/GameRenderer';
+import { GameRenderer } from '../render/GameRenderer';
+import { Landmarks } from '../render/landmarks';
+import { StormFx } from '../render/stormFx';
+import { SPEED_OF_SOUND, StormController, tornadoPull, uproots, type StormState } from '../core/storm';
+import { preloadEnemyGlbs, setEnemyLod } from '../render/enemyGlb';
+import { GRASS_BASE_COUNT, QUALITY_TIERS, nextLowerQuality, nextQualityInCycle, parseQuality, type Quality } from '../render/qualityConfig';
 import { Stage, type Env } from '../render/stage';
 import { Buggy, Hoverbike, type RidableMesh } from '../render/buggy';
+import { CrabVehicle } from '../render/crabVehicle';
+import { CRAB_WEAPON, CrabGun, muzzleWorld } from '../core/crabWeapon';
 import { Decals } from '../render/decals';
 import { CrowdMesh } from '../render/crowd';
 import { WeatherFx } from '../render/weather';
 import { Gunship } from '../render/gunship';
 import { Minimap } from '../ui/Minimap';
 import { Fx } from '../render/fx';
-import { Character, loadChagy } from '../render/chagy';
+import { Character, RIDE_STRIKE_TIME, loadChagy } from '../render/chagy';
 import { SquirrelActor, loadSquirrel } from '../render/SquirrelActor';
+import type { AllyAsset } from '../render/loadAlly';
+import { PakoActor, createPako } from '../render/ally/PakoActor';
 import { SQUIRREL_VARIANTS, type SquirrelVariantId } from '../core/squad/squirrelVariants';
+import { ALLIES } from '../core/allies/allyDefinitions';
+import { AirState, type LandingEvent } from '../core/movement/airMovement';
+import { CameraRig, combatEngage, orbitOffset, screenToWorld, type CameraSide } from '../core/camera/cameraRig';
 import type { CompanionState } from '../core/companion/companion';
-import { SquadManager } from '../core/squad/squadManager';
+import { SquadManager, type RosterMember } from '../core/squad/squadManager';
 import { RiftCage } from '../core/rift/riftCage';
 import { SpawnDirector, type Anchor } from '../core/rift/spawnDirector';
-import { DissolveMaterialize, createWeaponMesh, type MaterializeEffect } from '../render/materialize';
+import { DissolveMaterialize, createWeaponMesh, createVisorMesh, setVisorGlow, type MaterializeEffect } from '../render/materialize';
 import { PowerUps, DropDirector, POWERUPS, SHIELD_HP, type PowerUpId } from '../core/powerups';
 import { Flow } from '../core/flow';
 import { buildOrb, ShieldBubble, type Orb } from '../render/powerupModels';
@@ -53,12 +65,20 @@ import { ENEMY_NAMES, LOSE_TEXT, RADIO_LORE, REGION_BLURBS, STATION_NAMES, WHISP
 import {
   BACKLASH_DAMAGE, DASH_COOLDOWN, DASH_DEBT, DASH_SPEED, DASH_TIME, ECHO_DASH_DEBT,
   ECHO_STRIKE_DAMAGE, ECHO_STRIKE_RADIUS, ECHO_STRIKE_WINDOW, MELEE_ANIM_TIME, MELEE_COOLDOWN, MELEE_DAMAGE,
-  MELEE_HALF_ANGLE, MELEE_RANGE, PARRY_COOLDOWN, PARRY_DEBT_RELIEF, PARRY_WINDOW,
+  MELEE_HALF_ANGLE, MELEE_RANGE, POUND_DAMAGE, POUND_RADIUS, AIR_MELEE_DAMAGE_MULT, AIR_MELEE_RANGE_BONUS,
+  RIDE_STRIKE_RANGE, RIDE_STRIKE_HALF_ANGLE, RIDE_STRIKE_SPEED_BONUS,
   PLAYER_MAX_HP, PLAYER_RADIUS, PLAYER_SPEED,
+  PUNCH_RANGE, PUNCH_HALF_ANGLE, PUNCH_DAMAGE, PUNCH_COOLDOWN, PUNCH_ANIM_TIME,
+  BOOST_HOP_TIME, BOOST_HOP_HEIGHT, BOOST_HOP_SPEED, BOOST_HOP_COOLDOWN, BOOST_HOP_DEBT,
+  VISOR_CHARGE_TIME, VISOR_MIN_DAMAGE, VISOR_MAX_DAMAGE, VISOR_RANGE, VISOR_COOLDOWN, VISOR_DEBT,
 } from './constants';
 
 const PIZZAS_PER_RUN = 6;
-const ENEMY_RADIUS: Record<EnemyKind, number> = { scrapper: ENEMY_STATS.scrapper.radius, drone: ENEMY_STATS.drone.radius, brute: ENEMY_STATS.brute.radius, maru: ENEMY_STATS.maru.radius };
+/** How far CHAGY's seated pelvis hangs below his root, so the root height that puts him on the cushion is seat - this. */
+let BUGGY_SEAT_DROP = 0.5;
+const ENEMY_RADIUS = Object.fromEntries(Object.entries(ENEMY_STATS).map(([k, v]) => [k, v.radius])) as Record<EnemyKind, number>;
+/** Heavy kinds shrug off knockback and fall slowly. */
+const isHeavy = (k: EnemyKind): boolean => k === 'brute' || k === 'maru' || k === 'colossus';
 const CAMERA_BASE = { oy: 12.5, oz: 18.5 };
 /** Where the title screen's cinematic camera looks: a quiet stretch of savanna under the Dome. */
 const TITLE = { x: 26, z: -2 };
@@ -116,7 +136,9 @@ interface Ending {
 interface VehicleEnt {
   st: VehicleState;
   mesh: RidableMesh;
-  kind: 'buggy' | 'hoverbike';
+  kind: 'buggy' | 'hoverbike' | 'crab';
+  /** Only the crab carries guns of its own. */
+  gun?: CrabGun;
   occupied: boolean;
   skidT: number;
   home: { x: number; z: number; heading: number };
@@ -150,6 +172,8 @@ interface TitleScene {
   cage: RiftCage;
   mesh: { obj: THREE.Group; bars: THREE.Mesh[]; shield: THREE.Mesh; shieldMat: THREE.MeshBasicMaterial; ring: THREE.Mesh; ringMat: THREE.MeshBasicMaterial };
   squirrel: SquirrelActor | null;
+  /** The cuffed squirrel inside the cage until the scripted unbind frees it. */
+  captive: SquirrelActor;
   freedThisCycle: boolean;
   enemiesOut: boolean;
   enemies: Enemy[];
@@ -168,6 +192,8 @@ interface CageEnt {
   shieldMat: THREE.MeshBasicMaterial;
   ring: THREE.Mesh;
   ringMat: THREE.MeshBasicMaterial;
+  /** The squirrel locked inside, cuffed and crouched until the cage is unbound. */
+  captive: SquirrelActor;
 }
 
 /** Hand-authored Rift Cage spots (Addendum A.4: never raycast at runtime), one per region so
@@ -195,7 +221,9 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 
 export class Game {
   static async create(canvas: HTMLCanvasElement): Promise<Game> {
-    const [gltf, squirrelGltf] = await Promise.all([loadChagy(), loadSquirrel()]);
+    // load the GLB enemies for the tier this device will most likely pick, so the first spawn is already textured
+    const stored = parseQuality(STORE.get('quality', ''), window.matchMedia('(max-width: 900px)').matches || 'ontouchstart' in window ? 'low' : 'high');
+    const [gltf, squirrelGltf] = await Promise.all([loadChagy(), loadSquirrel(), preloadEnemyGlbs(QUALITY_TIERS[stored].modelLod)]);
     return new Game(canvas, gltf, squirrelGltf);
   }
 
@@ -213,16 +241,25 @@ export class Game {
   // ---- world ----
   private readonly layout: Layout = generateLayout();
   private readonly grid = new ColliderGrid();
+  private readonly landmarks = new Landmarks(this.layout.landmarks);
   private readonly wreck = new Wreckage();
   private readonly decals = new Decals();
   private readonly crowd = new CrowdMesh(64);
   private readonly weatherFx = new WeatherFx();
   private readonly weather = new Weather();
+  /** The storm front, lightning and tornado. Seeded per run; `__chagy.stormSeed(n)` restarts it with a chosen seed. */
+  private storm = new StormController((Date.now() ^ 0x5f3759df) >>> 0);
+  private readonly stormFx = new StormFx();
+  private thunderQueue: { at: number; distance: number }[] = [];
+  private tornadoTick = 0;
+  private tornadoRumble = 0;
+  private flashReduced = STORE.get('flash', '') === 'reduced' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly gunship = new Gunship();
   private readonly minimap: Minimap;
   private readonly director2: ThreatDirector;
   private readonly missions: MissionDirector;
   private vehicles: VehicleEnt[] = [];
+  private crabShots = 0;
   private driving: VehicleEnt | null = null;
   private caches: CacheEnt[] = [];
   private camps: CampEnt[] = [];
@@ -232,6 +269,15 @@ export class Game {
   private dayClock = 0;
   private tier = 0;
   private camZoom = 1;
+  /** The follow camera's shoulder side, smoothed orbit, zoom and impulses (core/camera/cameraRig.ts). */
+  private readonly cam = new CameraRig();
+  /** Where CHAGY is really aiming while riding (p.aim is reset to the heading each frame). */
+  private rideAim = 0;
+  /** 0..1 eased: how tightly the camera is framing a fight right now. */
+  private engage = 0;
+  /** Seated melee: seconds until the swing connects (negative when none is pending), and its side. */
+  private rideHitIn = -1;
+  private rideHitSide: 1 | -1 = 1;
   private muzzleT = 0;
   private readonly muzzle = new THREE.PointLight(0xffffff, 0, 12, 1.8);
   private scrubCd = 0;
@@ -259,7 +305,7 @@ export class Game {
   private cine = 0;
   private riftT = 0;
   private readonly headlight = new THREE.PointLight(0xfff0cc, 0, 22, 1.5);
-  private readonly env: Env = { night: 0, wet: 0, rain: 0, dust: 0, alarm: 0 };
+  private readonly env: Env = { night: 0, wet: 0, rain: 0, dust: 0, alarm: 0, winter: 0, snow: 0, storm: 0, settled: 0, flash: 0 };
   private rifts: RiftVisual[] = [];
   private riftZones: Circle2[] = [];
   private riftIn = 0;
@@ -295,6 +341,7 @@ export class Game {
   private readonly ghost: Character;
   // ---- squirrel debug harness (visual verification only; real squad wiring comes later) ----
   private debugSquirrels: { actor: SquirrelActor; state: CompanionState; moving: boolean }[] = [];
+  private debugPakos: { actor: PakoActor; state: CompanionState; moving: boolean }[] = [];
 
   // ---- Hedonistic Squirrel arc: rift cages + squad (see docs/blueprint-squirrel-arc.md) ----
   private readonly squad = new SquadManager('high');
@@ -302,11 +349,14 @@ export class Game {
   /** Last known world position per roster member, used to derive heading/moving for the actor
    *  since `Companion` only outputs a position, not a velocity. */
   private readonly squadLastPos = new Map<string, { x: number; z: number }>();
+  /** Per-enemy cooldown (a sim-time deadline) before that enemy may land another proximity
+   *  strike against an engaged Squirrel, so a crowd cannot shred one every frame. */
+  private readonly squirrelStrikeCd = new Map<Enemy, number>();
   private readonly spawnDirector = new SpawnDirector({
     seed: 1337,
     maxActive: 2,
-    totalToSpawn: 4,
-    minDistanceFromPlayer: 22,
+    totalToSpawn: 5,
+    minDistanceFromPlayer: 25,
     respawnDelaySeconds: 45,
     anchors: RIFT_CAGE_ANCHORS,
   });
@@ -316,6 +366,10 @@ export class Game {
   private readonly hand = new THREE.Group();
   private readonly visorMount = new THREE.Group();
   private held: THREE.Group | null = null;
+  /** The visor-charge ability's own eye-covering visor mesh, parented to visorMount alongside
+   *  (and independent of) whatever weapon is equipped. Always present once mounted; its glow
+   *  tracks the current charge level each frame. */
+  private readonly visorGear = createVisorMesh();
 
   // ---- sim state ----
   phase: Phase = 'title';
@@ -329,14 +383,20 @@ export class Game {
   private readonly p = {
     x: 0, z: 0, vx: 0, vz: 0, kx: 0, kz: 0, aim: 0, hp: PLAYER_MAX_HP,
     dashT: 0, dashCd: 0, dashX: 0, dashZ: 1, stun: 0, invuln: 0, dead: false,
-    meleeCd: 0, meleeT: 0, parryCd: 0, parryT: 0,
+    meleeCd: 0, meleeT: 0,
+    punchCd: 0,
+    hopT: 0, hopCd: 0, hopX: 0, hopZ: 1,
+    visorCd: 0, visorCharge: 0, visorCharging: false,
   };
+  /** CHAGY's height, jump and levitation (see core/movement/airMovement.ts). */
+  private readonly air = new AirState();
+  private levFxT = 0;
   private enemies: Enemy[] = [];
   private corpses: { e: Enemy; t: number; dur: number }[] = [];
   private bullets: Bullet[] = [];
   private bulletPool: THREE.Mesh[] = [];
   private pickups: Pickup[] = [];
-  private stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: 0, powerups: 0, phases: 0, reflected: 0, shattered: 0, pizzas: 0, caches: 0, scrubs: 0, maruDown: false, rammed: 0 };
+  private stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: 0, powerups: 0, phases: 0, reflected: 0, shattered: 0, pizzas: 0, caches: 0, scrubs: 0, maruDown: false, rammed: 0, squirrelKills: 0 };
   private best = Number(STORE.get('best', '0')) || 0;
   private ending: Ending | null = null;
   private get wavesCleared(): number {
@@ -364,6 +424,10 @@ export class Game {
   private readonly crosshair = $('crosshair');
   private titleScene: TitleScene | null = null;
   private debugCloseup = false;
+  /** Orbit angle of the debug close-up camera (0.52 is the original three-quarter view). */
+  private debugCloseupYaw = 0.52;
+  /** True when the OS asks for reduced motion: camera shake is disabled (requirement G7). */
+  private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private fpsT = 0;
   private fpsN = 0;
   private fpsChecks = 0;
@@ -372,14 +436,14 @@ export class Game {
   private readonly bulletGeo = new THREE.BoxGeometry(0.14, 0.14, 0.8);
   private readonly bulletMats = new Map<string, THREE.MeshBasicMaterial>();
 
-  private constructor(canvas: HTMLCanvasElement, gltf: GLTF, private readonly squirrelGltf: GLTF) {
+  private constructor(canvas: HTMLCanvasElement, gltf: GLTF, private readonly squirrelGltf: AllyAsset) {
     this.gr = new GameRenderer(canvas);
     this.stage = new Stage(this.gr.scene, this.layout);
     this.director2 = new ThreatDirector(this.rng);
     this.missions = new MissionDirector(this.rng);
     this.minimap = new Minimap(this.layout);
     this.gr.scene.add(this.fx.group);
-    this.gr.scene.add(this.decals.mesh, this.crowd.mesh, this.weatherFx.rain, this.weatherFx.dust, this.gunship.group, this.muzzle, this.headlight);
+    this.gr.scene.add(this.decals.mesh, this.crowd.mesh, this.weatherFx.rain, this.weatherFx.dust, this.weatherFx.snow, this.stormFx.group, this.gunship.group, this.muzzle, this.headlight);
     this.buildWorldEntities();
     findTitleSpot(this.grid);
     this.gr.scene.add(this.shieldFx.mesh);
@@ -398,11 +462,12 @@ export class Game {
     this.mountWeaponHand(this.chagy);
     this.gr.scene.add(this.chagy.root, this.echo.root, this.ghost.root);
 
-    const q = (STORE.get('quality', '') as Quality) || (this.input.touchMode || window.matchMedia('(max-width: 900px)').matches ? 'low' : 'high');
-    this.applyQuality(q === 'low' ? 'low' : 'high');
+    const defaultQuality: Quality = this.input.touchMode || window.matchMedia('(max-width: 900px)').matches ? 'low' : 'high';
+    this.applyQuality(parseQuality(STORE.get('quality', ''), defaultQuality));
     this.audio.muted = STORE.get('muted', '0') === '1';
     this.refreshToggleLabels();
 
+    window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', (e) => { this.reducedMotion = e.matches; });
     window.addEventListener('resize', () => this.onResize());
     window.addEventListener('chagy:resize', () => this.fx.setCameraScale(window.innerHeight * this.gr.renderer.getPixelRatio(), this.gr.camera.fov));
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.phase === 'playing') this.pause(); });
@@ -424,7 +489,8 @@ export class Game {
       $('pause').hidden = true;
       this.finish(true, 'retire');
     });
-    for (const id of ['btn-quality', 'btn-quality2']) $(id).addEventListener('click', () => this.applyQuality(this.gr.quality === 'high' ? 'low' : 'high'));
+    for (const id of ['btn-quality', 'btn-quality2']) $(id).addEventListener('click', () => this.applyQuality(nextQualityInCycle(this.gr.quality)));
+    for (const id of ['btn-flash', 'btn-flash2']) $(id).addEventListener('click', () => { this.flashReduced = !this.flashReduced; STORE.set('flash', this.flashReduced ? 'reduced' : 'full'); this.refreshToggleLabels(); });
     for (const id of ['btn-sound', 'btn-sound2']) $(id).addEventListener('click', () => this.toggleSound());
 
     this.onResize();
@@ -437,12 +503,23 @@ export class Game {
   // =====================================================================
 
   private applyQuality(q: Quality): void {
+    const cfg = QUALITY_TIERS[q];
     this.gr.setQuality(q);
-    this.fx.setDensity(q === 'high' ? 1 : 0.5);
-    this.stage.grass.setDensity(q === 'high' ? 1 : 0.36);
-    this.stage.setTreeQuality(q === 'high' ? 'high' : 'low');
+    this.stage.setShadowMapSize(cfg.shadowMapSize);
+    this.fx.setDensity(cfg.fxDensity);
+    this.stage.grass.setDensity(cfg.grassBlades / GRASS_BASE_COUNT);
+    this.stage.setTreeQuality(cfg.trees);
+    setEnemyLod(cfg.modelLod);
+    void preloadEnemyGlbs(cfg.modelLod);
+    void this.landmarks.build({
+      counts: { cottage: LANDMARK_COUNT.cottage, tower: LANDMARK_COUNT.tower },
+      maxDetail: q === 'low' ? 1 : 0,
+      nearDist: cfg.landmarkNear,
+      farDist: cfg.landmarkFar,
+      castShadow: q === 'high',
+    });
     this.fx.setCameraScale(window.innerHeight * this.gr.renderer.getPixelRatio(), this.gr.camera.fov);
-    this.squad.setQuality(q === 'high' ? 'high' : 'low');
+    this.squad.setQuality(cfg.squad);
     STORE.set('quality', q);
     this.refreshToggleLabels();
   }
@@ -461,6 +538,9 @@ export class Game {
     $('btn-quality2').textContent = q;
     $('btn-sound').textContent = s;
     $('btn-sound2').textContent = s;
+    const f = `LIGHTNING: ${this.flashReduced ? 'REDUCED' : 'FULL'}`;
+    $('btn-flash').textContent = f;
+    $('btn-flash2').textContent = f;
   }
 
   private onResize(): void {
@@ -535,7 +615,7 @@ export class Game {
     this.audio.unlock();
     this.teardownTitleScene();
     this.resetWorld();
-    this.stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: this.time, powerups: 0, phases: 0, reflected: 0, shattered: 0, pizzas: 0, caches: 0, scrubs: 0, maruDown: false, rammed: 0 };
+    this.stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: this.time, powerups: 0, phases: 0, reflected: 0, shattered: 0, pizzas: 0, caches: 0, scrubs: 0, maruDown: false, rammed: 0, squirrelKills: 0 };
     this.phase = 'playing';
     document.body.classList.add('playing');
     for (const id of ['title', 'pause', 'end']) $(id).hidden = true;
@@ -547,6 +627,95 @@ export class Game {
     this.placePizzas();
     this.hud.showBanner(REGION_NAMES.campus, REGION_BLURBS.campus, false, 3200);
     this.hud.toast(this.input.touchMode ? 'TAP A WEAPON BUTTON · THE DOME GLOWS TO THE NORTH' : 'PRESS 1 TO MATERIALIZE A WEAPON · THE DOME GLOWS TO THE NORTH', 5200);
+  }
+
+  /** Advance the storm, then apply what it did: lightning, thunder, the tornado and its pull. */
+  private updateStorm(dt: number, domeWeight: number): void {
+    const p = this.p;
+    for (const ev of this.storm.update(dt, p)) {
+      if (ev.type === 'strike') this.strikeAt(ev.x, ev.z, ev.distance);
+      else if (ev.type === 'tornado') this.hud.showBanner('TORNADO WARNING', 'A funnel is forming. Find cover, or get away from the trees.', true, 3200);
+      else if (ev.type === 'state' && ev.state === 'building') this.hud.toast('A STORM FRONT IS ROLLING IN', 2600);
+    }
+    // thunder arrives after the flash, at the speed of sound
+    const due = this.thunderQueue.filter((q) => q.at <= this.time);
+    if (due.length) {
+      this.thunderQueue = this.thunderQueue.filter((q) => q.at > this.time);
+      for (const q of due) this.audio.thunder(q.distance, 0);
+    }
+    const t = this.storm.tornado;
+    const cam = this.gr.camera.position;
+    const landed = this.stormFx.update(dt, t, cam, QUALITY_TIERS[this.gr.quality].fxDensity);
+    for (const l of landed) this.fx.burst(l.x, 0.4, l.z, 0x8b7a68, 10, 5, 0.5, 0.3);
+    if (!t) return;
+    this.tornadoTick -= dt;
+    this.tornadoRumble -= dt;
+    const dPlayer = Math.hypot(p.x - t.x, p.z - t.z);
+    if (this.tornadoRumble <= 0 && dPlayer < t.radius * 9) {
+      this.tornadoRumble = 1.1;
+      this.audio.rumble(1 - dPlayer / (t.radius * 9));
+    }
+    // the player: pulled round and in, hurt in the core. The dome is a sanctuary.
+    const pull = tornadoPull(t, dPlayer);
+    if (pull > 0 && domeWeight < 0.5 && !p.dead) {
+      const dx = t.x - p.x;
+      const dz = t.z - p.z;
+      const d = Math.hypot(dx, dz) || 1;
+      const f = pull * 22;
+      const ax = (dx / d) * f + (-dz / d) * f * 0.8;
+      const az = (dz / d) * f + (dx / d) * f * 0.8;
+      if (this.driving) { this.driving.st.x += ax * dt * 0.12; this.driving.st.z += az * dt * 0.12; } else { p.kx += ax * dt; p.kz += az * dt; }
+      this.shakeAmt = Math.max(this.shakeAmt, Math.min(0.4, pull * 0.8));
+      if (dPlayer < t.radius * 0.7 && this.tornadoTick <= 0) {
+        this.tornadoTick = 0.5;
+        this.hurtPlayer(7 * t.strength, 0, t.x, t.z, 6);
+      }
+    }
+    // enemies are thrown about too
+    {
+      for (const e of this.enemies) {
+        if (e.dead) continue;
+        const d = Math.hypot(e.x - t.x, e.z - t.z);
+        const k = tornadoPull(t, d);
+        if (k <= 0) continue;
+        const dx = t.x - e.x;
+        const dz = t.z - e.z;
+        const dd = d || 1;
+        const heavy = isHeavy(e.kind) ? 0.35 : 1;
+        e.kx += ((dx / dd) * 10 + (-dz / dd) * 8) * k * heavy * dt * 6;
+        e.kz += ((dz / dd) * 10 + (dx / dd) * 8) * k * heavy * dt * 6;
+        if (d < t.radius * 0.8 && (this.ramCd.get(e) ?? 0) <= this.time) {
+          this.ramCd.set(e, this.time + 0.6);
+          this.damageEnemy(e, 14 * t.strength * heavy, -dz / dd, dx / dd, false, 3);
+        }
+      }
+    }
+    // trees are torn out of the ground, a few at a time
+    if (t.phase !== 'forming' && Math.floor(this.time * 4) !== Math.floor((this.time - dt) * 4)) {
+      const slots = this.stormFx.counts().trees;
+      if (slots < 8) {
+        const gone = this.stage.uprootTrees(t.x, t.z, t.radius * 2.6, (d) => uproots(t, d, 'tree') && this.rng.next() < 0.6);
+        for (const tr of gone.slice(0, 8 - slots)) {
+          if (!this.stormFx.launchTree(tr.x, tr.z, tr.scale, t)) break;
+          this.fx.burst(tr.x, 0.4, tr.z, 0x6b5a48, 8, 4, 0.5, 0.25);
+        }
+      }
+    }
+  }
+
+  /** Lightning at (x, z): a bolt and flash now, thunder later, and anything standing right there is hit. */
+  private strikeAt(x: number, z: number, distance: number): void {
+    this.stormFx.strike(x, z, 1 / (1 + distance / 80));
+    this.thunderQueue.push({ at: this.time + distance / SPEED_OF_SOUND, distance });
+    this.fx.ring(x, z, 0xcfe3ff, 4, 0.5);
+    this.fx.burst(x, 0.6, z, 0xdbe9ff, 16, 9, 0.5, 0.2);
+    this.stage.grass.addBurn(x, z, 1.6, 0.6);
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      if (Math.hypot(e.x - x, e.z - z) < 5) this.damageEnemy(e, 70, 0, 1, false, 4);
+    }
+    if (Math.hypot(this.p.x - x, this.p.z - z) < 3 && regionAt(this.p.x, this.p.z) !== 'dome') this.hurtPlayer(18, 0, x, z, 8);
+    this.alerts.push({ x, z, r: 28 });
   }
 
   private resetWorld(): void {
@@ -569,6 +738,10 @@ export class Game {
     this.dayClock = 0;
     this.tier = 0;
     this.weather.reset();
+    this.storm = new StormController((Date.now() ^ 0x5f3759df) >>> 0);
+    this.stormFx.clear();
+    this.stage.restoreTrees();
+    this.thunderQueue = [];
     this.decals.clear();
     this.director2.reset();
     this.missions.reset();
@@ -606,8 +779,13 @@ export class Game {
     this.debt.reset();
     this.replay.clear();
     this.echoLog.clear();
-    Object.assign(this.p, { x: START.x, z: START.z, vx: 0, vz: 0, kx: 0, kz: 0, aim: 0, hp: PLAYER_MAX_HP, dashT: 0, dashCd: 0, stun: 0, invuln: 0, dead: false, meleeCd: 0, meleeT: 0, parryCd: 0, parryT: 0 });
+    Object.assign(this.p, {
+      x: START.x, z: START.z, vx: 0, vz: 0, kx: 0, kz: 0, aim: 0, hp: PLAYER_MAX_HP, dashT: 0, dashCd: 0, stun: 0, invuln: 0, dead: false,
+      meleeCd: 0, meleeT: 0, punchCd: 0, hopT: 0, hopCd: 0, visorCd: 0, visorCharge: 0, visorCharging: false,
+    });
     this.ending = null;
+    this.air.reset();
+    this.chagy.setAirborne(0, false);
     this.strikeT = 0;
     this.strikeHit.clear();
     this.shakeAmt = this.hitstop = this.slowT = this.backlashFx = this.hurtFx = this.glitchSpike = this.displayDebt = 0;
@@ -667,6 +845,7 @@ export class Game {
       ['SCORE', this.stats.score.toLocaleString()],
       ['BEST', this.best.toLocaleString()],
       ['HOSTILES DOWN', String(this.stats.kills)],
+      ['SQUIRREL KILLS', String(this.stats.squirrelKills)],
       ['ECHO KILLS', String(this.stats.echoKills)],
       ['ECHO STRIKES', String(this.stats.echoStrikes)],
       ['ECHO SHOTS', String(this.stats.echoShots)],
@@ -697,6 +876,8 @@ export class Game {
     requestAnimationFrame(this.frame);
     const raw = Math.min((now - this.last) / 1000, 0.05);
     this.last = now;
+    // a hidden tab renders nothing (requirement G6); browsers throttle rAF there, this makes it explicit
+    if (document.hidden) return;
     this.clock += raw;
 
     if (this.phase === 'playing') this.watchFrameRate(raw);
@@ -725,9 +906,10 @@ export class Game {
    *  before the real squad system drives them. Not part of the shipped companion loop. */
   private updateDebugSquirrels(dt: number): void {
     for (const s of this.debugSquirrels) s.actor.update(dt, s.state, s.moving);
+    for (const s of this.debugPakos) s.actor.update(dt, s.state, s.moving);
   }
 
-  /** If the device cannot hold ~30 fps on high, drop to low once and say so. */
+  /** If the device cannot hold ~30 fps, step down one tier (high, medium, low) and say so. */
   private watchFrameRate(raw: number): void {
     if (this.fpsChecks >= 3 || this.gr.quality === 'low') return;
     this.fpsT += raw;
@@ -738,8 +920,9 @@ export class Game {
     this.fpsN = 0;
     this.fpsChecks++;
     if (avg > 0.034) {
-      this.applyQuality('low');
-      this.hud.toast('GRAPHICS SET TO LOW FOR SMOOTHER PLAY', 3200);
+      const lower = nextLowerQuality(this.gr.quality);
+      this.applyQuality(lower);
+      this.hud.toast(`GRAPHICS SET TO ${lower.toUpperCase()} FOR SMOOTHER PLAY`, 3200);
     }
   }
 
@@ -872,6 +1055,12 @@ export class Game {
     this.chagy.animate(raw, speed, false, false);
     this.updateEchoVisual(raw, false);
 
+    if (!s.freedThisCycle) {
+      s.captive.place(CAGE_X, CAGE_Z, Math.atan2(x - CAGE_X, z - CAGE_Z));
+      s.captive.setCaptiveStrain(s.cage.snapshot().progress);
+      s.captive.update(raw, 'REBOOT', false);
+    }
+
     if (s.squirrel) {
       const state: CompanionState = ct >= T_APPROACH + T_FREE && ct < T_APPROACH + T_FREE + T_FIGHT ? 'ATTACK' : 'FOLLOW';
       const sx = x + Math.sin(heading + 2.3) * 1.6;
@@ -891,12 +1080,17 @@ export class Game {
     const cage = new RiftCage(0.9);
     cage.open();
     cage.openDone();
-    return { t: 0, cage, mesh, squirrel: null, freedThisCycle: false, enemiesOut: false, enemies: [], nextStrike: 0 };
+    const captive = new SquirrelActor(this.squirrelGltf, SQUIRREL_VARIANTS.rookie);
+    captive.setCaptive(true);
+    captive.place(cageX, cageZ, 0);
+    this.gr.scene.add(captive.root);
+    return { t: 0, cage, mesh, squirrel: null, captive, freedThisCycle: false, enemiesOut: false, enemies: [], nextStrike: 0 };
   }
 
   private titleFreeSquirrel(s: TitleScene, x: number, z: number): void {
     s.freedThisCycle = true;
     this.gr.scene.remove(s.mesh.obj);
+    this.gr.scene.remove(s.captive.root);
     this.fx.ring(x, z, 0xffffff, 1.6, 0.5);
     this.fx.ring(x, z, 0xb24ae0, 3.4, 0.9);
     this.fx.burst(x, 1, z, 0xb24ae0, 28, 8, 0.8, 0.2);
@@ -956,6 +1150,7 @@ export class Game {
     s.cage.open();
     s.cage.openDone();
     this.gr.scene.add(s.mesh.obj);
+    this.gr.scene.add(s.captive.root);
   }
 
   /** Tears down the title vignette's actors so they stop rendering/ticking once a real run
@@ -964,6 +1159,8 @@ export class Game {
     const s = this.titleScene;
     if (!s) return;
     this.gr.scene.remove(s.mesh.obj);
+    this.gr.scene.remove(s.captive.root);
+    s.captive.dispose();
     if (s.squirrel) this.gr.scene.remove(s.squirrel.root);
     for (const e of s.enemies) this.gr.scene.remove(e.group);
     s.mesh.shieldMat.dispose();
@@ -983,20 +1180,30 @@ export class Game {
     p.dashCd = Math.max(0, p.dashCd - dt);
     p.meleeCd = Math.max(0, p.meleeCd - dt);
     p.meleeT = Math.max(0, p.meleeT - dt);
-    p.parryCd = Math.max(0, p.parryCd - dt);
-    p.parryT = Math.max(0, p.parryT - dt);
+    p.punchCd = Math.max(0, p.punchCd - dt);
+    p.hopCd = Math.max(0, p.hopCd - dt);
+    p.hopT = Math.max(0, p.hopT - dt);
+    p.visorCd = Math.max(0, p.visorCd - dt);
     const active = !p.dead && p.stun <= 0 && !this.ending;
     this.handleActions(active);
     if (this.driving) {
+      // mounting a vehicle mid-charge cancels the visor charge and any hop in flight, so
+      // neither can resume or fire from a stale held state the moment CHAGY steps back off
+      if (p.visorCharging) { p.visorCharging = false; p.visorCharge = 0; }
+      p.hopT = 0;
+      this.air.reset();
+      this.chagy.setAirborne(0, false);
+      this.chagy.setVisorCharge(0);
+      setVisorGlow(this.visorGear, 0);
       this.updateDriving(dt, active);
       return;
     }
 
-    const mv = active ? input.move() : { x: 0, z: 0 };
+    const mv = active ? this.screenMove() : { x: 0, z: 0 };
 
     // aim: the mouse on desktop, the right stick on touch
     if (input.touchMode) {
-      const st = input.aimStick();
+      const st = this.screenAimStick();
       if (active && st) {
         p.aim = this.assistAim(Math.atan2(st.x, st.z));
         const sx = Math.sin(p.aim);
@@ -1021,6 +1228,14 @@ export class Game {
       p.vx = p.dashX * DASH_SPEED;
       p.vz = p.dashZ * DASH_SPEED;
       if (this.rng.chance(0.9)) this.fx.mote(p.x + (this.rng.next() - 0.5) * 0.5, 0.3 + this.rng.next() * 1.4, p.z + (this.rng.next() - 0.5) * 0.5, 0x6ff7ff, 0.18, 0.5);
+    } else if (p.hopT > 0) {
+      // boost-hop: a committed forward-and-up leap — direction is locked at launch like a
+      // dash, but slower and longer, and the vertical arc is carried by the rig's lift
+      // (see Character.boostHop) rather than a physics-y y-position, since the world is flat
+      // and the camera/colliders all assume ground-level movement
+      p.vx = p.hopX * BOOST_HOP_SPEED;
+      p.vz = p.hopZ * BOOST_HOP_SPEED;
+      if (this.rng.chance(0.7)) this.fx.mote(p.x + (this.rng.next() - 0.5) * 0.6, 0.2 + this.rng.next() * 0.6, p.z + (this.rng.next() - 0.5) * 0.6, 0xb7f7ff, 0.2, 0.45);
     } else {
       const k = damp(active ? 18 : 8, dt);
       const sp = PLAYER_SPEED * (this.powers.isActive('slipstream') ? 1.35 : 1);
@@ -1053,15 +1268,31 @@ export class Game {
       this.meleeStrike();
     }
 
-    // parry: a short window that negates damage from a telegraphed hit and counters it.
-    // Landed on cooldown rather than wasted: a parry attempt always starts the cooldown, whether
-    // or not anything was actually blocked, so it stays a read-and-commit skill, not a safety spam.
-    if (active && p.dashT <= 0 && input.consume('KeyC') && p.parryCd <= 0) {
-      p.parryT = PARRY_WINDOW;
-      p.parryCd = PARRY_COOLDOWN;
-      this.chagy.parryStance();
-      this.audio.parryReady();
+    // jump (tap C) and levitate (hold C): this key used to be the parry. A jump leaves the ground,
+    // so slams and lunges pass underneath; holding it hovers while the levitation meter drains.
+    const air = this.air;
+    if (active && p.dashT <= 0 && p.hopT <= 0 && input.consume('KeyC') && air.jump()) this.onJump();
+    const landing = air.step(dt, active && input.isHeld('KeyC'));
+    if (landing) this.onLand(landing);
+    if (air.levitating) this.levitateFx(dt);
+
+    // punch: a quick jab on its own cooldown (separate from the melee swing's), alternating
+    // hands. Free like melee, so the two together give a faster combined strike rate than
+    // either alone: tap F for the wide swing, X for the fast jab.
+    if (active && p.dashT <= 0 && p.hopT <= 0 && input.consume('KeyX') && p.punchCd <= 0) {
+      this.punchStrike();
     }
+
+    // boost-hop: a forward-and-up leap — the "fly-like" move. Locks direction at launch
+    // (movement input, or aim if standing still), grants dash-style invulnerability for its
+    // length so it doubles as an evasive hop, and costs a little Time Debt like a dash does.
+    if (active && p.dashT <= 0 && p.hopT <= 0 && input.consume('KeyZ') && p.hopCd <= 0 && air.grounded) {
+      this.startBoostHop(mv);
+    }
+
+    // visor charge shot: hold V to charge a beam from the eye-covering visor, release to fire.
+    // A quick tap still fires a weak shot (minimum charge) so the button is never a dead press.
+    this.updateVisorCharge(dt, active && p.dashT <= 0 && p.hopT <= 0);
 
     // fire
     if (active && p.dashT <= 0 && input.firing) {
@@ -1083,7 +1314,8 @@ export class Game {
     // record for the shadow
     const speed = Math.hypot(p.vx + p.kx, p.vz + p.kz);
     this.replay.push(this.time, { x: p.x, z: p.z, facing: p.aim, speed, dashing: p.dashT > 0 });
-    this.chagy.place(p.x, p.z, p.aim);
+    this.chagy.place(p.x, p.z, p.aim, air.y);
+    this.chagy.setAirborne(air.y, air.levitating);
     this.chagy.setDead(p.dead);
     this.chagy.setArmed(this.arsenal.current !== null && p.dashT <= 0);
     this.chagy.animate(dt, speed, p.dashT > 0, p.stun > 0 && !p.dead);
@@ -1135,6 +1367,11 @@ export class Game {
       this.visorMount.position.set(0, 1.77, 0.3);
     }
     this.visorMount.scale.setScalar(counterScale);
+    // the visor-charge ability's own eye-covering band sits a touch further forward and lower
+    // than the laser weapon mesh/visorMount origin, so it reads as covering the eyes rather
+    // than floating at the same spot as whatever weapon mesh is also parented here
+    this.visorMount.add(this.visorGear);
+    this.visorGear.position.set(0, -0.03, 0.02);
   }
 
   /** Which anchor a weapon mounts to: the hand for everything except the head-mounted laser. */
@@ -1526,7 +1763,12 @@ export class Game {
       mesh.rotation.y = dir;
       this.bullets.push({ mesh, x, z, vx: Math.sin(dir) * speed, vz: Math.cos(dir) * speed, life: 4, dmg: damage, pierce: 0, hit: new Set(), echo: false, hostile: true, debt, r: 0.28 });
     },
-    damagePlayer: (damage, debt, fx, fz, knock) => this.hurtPlayer(damage, debt, fx, fz, knock),
+    // slams and lunges are ground attacks: they pass underneath a player who is clear of the ground
+    // (bullets are not, they go through hurtPlayer directly and still hit)
+    damagePlayer: (damage, debt, fx, fz, knock) => {
+      if (this.air.clearsGround && !this.p.dead) { this.onAirDodge(); return; }
+      this.hurtPlayer(damage, debt, fx, fz, knock);
+    },
     spawn: (kind, x, z) => this.spawnEnemy(kind, x, z),
     announce: (title, sub) => {
       this.hud.showBanner(title, sub, true, 2200);
@@ -1534,6 +1776,7 @@ export class Game {
     },
     shake: (a) => { this.shakeAmt = Math.max(this.shakeAmt, a); },
     playerDistanceTo: (x, z) => Math.hypot(this.p.x - x, this.p.z - z),
+    blocked: (x, z, r) => this.grid.blocked(x, z, r),
   };
 
   private spawnEnemy(kind: EnemyKind, x?: number, z?: number, mode: 'patrol' | 'hunt' = 'hunt'): Enemy {
@@ -1584,8 +1827,8 @@ export class Game {
         const min = (a.radius + b.radius) * 0.85;
         if (d < min && d > 0.0001) {
           const push = ((min - d) / 2) * Math.min(1, dt * 10);
-          const wa = a.kind === 'maru' ? 0 : a.kind === 'brute' ? 0.3 : 1;
-          const wb = b.kind === 'maru' ? 0 : b.kind === 'brute' ? 0.3 : 1;
+          const wa = a.kind === 'maru' ? 0 : isHeavy(a.kind) ? 0.3 : 1;
+          const wb = b.kind === 'maru' ? 0 : isHeavy(b.kind) ? 0.3 : 1;
           a.x -= (dx / d) * push * wa; a.z -= (dz / d) * push * wa;
           b.x += (dx / d) * push * wb; b.z += (dz / d) * push * wb;
         }
@@ -1611,7 +1854,8 @@ export class Game {
     e.group.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
-      m.geometry.dispose();
+      // GLB enemies share one geometry between all their clones, so only their own materials are freed
+      if (!m.userData.sharedGeometry) m.geometry.dispose();
       const mat = m.material as THREE.Material | THREE.Material[];
       if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
       else mat.dispose();
@@ -1650,30 +1894,38 @@ export class Game {
     this.corpses = keep;
   }
 
-  private damageEnemy(e: Enemy, dmg: number, dirX: number, dirZ: number, echo: boolean, knock: number): void {
+  private damageEnemy(e: Enemy, dmg: number, dirX: number, dirZ: number, echo: boolean, knock: number, source: 'player' | string = 'player'): void {
     if (e.dead || e.spawning || e.invuln > 0) return;
     const r = applyDamage(e.hp, dmg);
     e.hp = r.hp;
     e.flash = 1;
     e.stagger = 1;
-    const heavy = e.kind === 'brute' || e.kind === 'maru';
+    const heavy = isHeavy(e.kind);
     if (!heavy) { e.kx += dirX * 5 * knock; e.kz += dirZ * 5 * knock; }
     this.fx.spray(e.x, 1.1, e.z, dirX, dirZ, echo ? 0x6ff7ff : 0xffe0a0, 4);
     if (this.time - this.lastHitSound > 0.04) { this.audio.hit(); this.lastHitSound = this.time; }
-    if (e.hp <= 0) this.killEnemy(e, echo);
+    if (e.hp <= 0) this.killEnemy(e, echo, source);
   }
 
-  private killEnemy(e: Enemy, echo: boolean): void {
+  /** `source` is `'player'` for the player's own weapons/melee/echo, or a squad roster id
+   *  (e.g. `sq-2`) when a Squirrel's Dash Slash or Zap Drone landed the kill. Squirrel kills
+   *  are tallied separately (`squirrelKills`) and do not touch the player's score or Flow
+   *  combo — they are the squad's own tally, not credited to CHAGY. */
+  private killEnemy(e: Enemy, echo: boolean, source: 'player' | string = 'player'): void {
     e.dead = true;
-    this.corpses.push({ e, t: 0, dur: e.kind === 'maru' ? 1.4 : e.kind === 'brute' ? 0.8 : 0.55 });
+    this.corpses.push({ e, t: 0, dur: e.kind === 'maru' ? 1.4 : isHeavy(e.kind) ? 0.8 : 0.55 });
+    const bySquirrel = source !== 'player';
+    if (bySquirrel) this.stats.squirrelKills++;
     this.stats.kills++;
     if (echo) this.stats.echoKills++;
-    this.awardFlow();
-    const mult = scoreMultiplier(this.debt.stage()) * this.flow.multiplier();
-    this.stats.score += Math.round(e.stats.score * mult * (echo ? 1.25 : 1));
+    if (!bySquirrel) {
+      this.awardFlow();
+      const mult = scoreMultiplier(this.debt.stage()) * this.flow.multiplier();
+      this.stats.score += Math.round(e.stats.score * mult * (echo ? 1.25 : 1));
+    }
     this.audio.kill();
-    const big = e.kind === 'brute' || e.kind === 'maru';
-    this.wreck.add(e.x, e.z, e.kind === 'maru' ? 4 : e.kind === 'brute' ? 2 : 1);
+    const big = isHeavy(e.kind);
+    this.wreck.add(e.x, e.z, e.kind === 'maru' ? 4 : isHeavy(e.kind) ? 2 : 1);
     if (big) this.stage.grass.addBurn(e.x, e.z, e.kind === 'maru' ? 3 : 1.8, 1);
     this.director2.onKill();
     this.missions.onKill(e.kind);
@@ -1694,9 +1946,9 @@ export class Game {
     if (big) { this.shakeAmt = Math.max(this.shakeAmt, 0.5); this.hitstop = Math.max(this.hitstop, 0.08); }
 
     // drops: shards pay the debt down, repair cells heal
-    const shardChance = e.kind === 'brute' ? 1 : e.kind === 'drone' ? 0.4 : 0.22;
+    const shardChance = e.kind === 'brute' || e.kind === 'colossus' ? 1 : e.kind === 'drone' ? 0.4 : e.kind === 'sentinel' || e.kind === 'tracker' ? 0.3 : 0.22;
     if (this.rng.chance(shardChance)) this.dropPickup('shard', e.x, e.z);
-    if (this.rng.chance(e.kind === 'brute' ? 0.7 : 0.08)) this.dropPickup('heal', e.x + 0.6, e.z);
+    if (this.rng.chance(e.kind === 'brute' || e.kind === 'colossus' ? 0.7 : 0.08)) this.dropPickup('heal', e.x + 0.6, e.z);
     const power = this.director.onKill(e.kind, this.time, this.tier + 1, this.orbCount());
     if (power) this.dropPower(power, e.x, e.z, true);
 
@@ -1931,37 +2183,65 @@ export class Game {
     this.awardFlow();
   }
 
-  /**
-   * Blocked a hit with a correctly timed parry. The attacker nearest the hit's origin is stunned
-   * and shoved back, Time Debt falls a little (the reward mirrors Phase, through a block instead
-   * of a dash), and the streak keeps going rather than breaking as a normal hit would.
-   */
-  private onParry(fromX: number, fromZ: number): void {
+  /** Took off: a small burst at the feet. */
+  private onJump(): void {
     const p = this.p;
-    this.stats.score += 75;
-    this.audio.parryHit();
-    this.fx.ring(p.x, p.z, 0xffffff, 2.4, 0.3);
-    this.fx.burst(p.x, 1.2, p.z, 0x6ff7ff, 20, 7, 0.45, 0.22);
-    this.hitstop = Math.max(this.hitstop, 0.08);
-    this.hud.toast('PARRY · +75', 1000);
-    this.debt.reduce(PARRY_DEBT_RELIEF);
-    this.awardFlow();
-    let best: Enemy | null = null;
-    let bestD = 6;
+    this.phased = false; // a fresh jump can dodge a fresh attack
+    this.audio.jumpUp();
+    this.fx.ring(p.x, p.z, 0xb7f7ff, 1.8, 0.3);
+    this.fx.burst(p.x, 0.2, p.z, 0xdff8ff, 8, 4, 0.3, 0.16);
+  }
+
+  /** Touched down. A fall from levitation height is a ground-pound: a shockwave that damages and
+   *  shoves back everything close; a plain jump just kicks up dust. */
+  private onLand(landing: LandingEvent): void {
+    const p = this.p;
+    this.audio.land();
+    if (!landing.pound) {
+      this.fx.ring(p.x, p.z, 0xdff8ff, 1.6, 0.25);
+      this.shakeAmt = Math.max(this.shakeAmt, 0.04);
+      return;
+    }
+    const mult = damageDealtMultiplier(this.debt.stage());
+    this.fx.ring(p.x, p.z, 0xffd27a, POUND_RADIUS, 0.4);
+    this.fx.ring(p.x, p.z, 0xffffff, POUND_RADIUS * 0.6, 0.25);
+    this.fx.burst(p.x, 0.3, p.z, 0xffd27a, 24, 8, 0.5, 0.24);
+    this.stage.grass.addBurn(p.x, p.z, POUND_RADIUS * 0.7, 0.5);
+    this.audio.slam();
+    this.shakeAmt = Math.max(this.shakeAmt, 0.3);
+    this.kickCamera(2.5, 0);
+    let hit = false;
     for (const e of this.enemies) {
       if (e.dead || e.spawning) continue;
-      const d = Math.hypot(e.x - fromX, e.z - fromZ);
-      if (d < bestD) { bestD = d; best = e; }
+      const dx = e.x - p.x;
+      const dz = e.z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d > POUND_RADIUS + e.radius) continue;
+      this.damageEnemy(e, POUND_DAMAGE * mult, d > 0.01 ? dx / d : 0, d > 0.01 ? dz / d : 1, false, 2.2);
+      hit = true;
     }
-    if (best) {
-      best.stun = Math.max(best.stun, best.kind === 'maru' ? 0.4 : 1.1);
-      best.windup = 0;
-      best.pending = null;
-      const l = Math.hypot(best.x - p.x, best.z - p.z) || 1;
-      best.kx += ((best.x - p.x) / l) * 10;
-      best.kz += ((best.z - p.z) / l) * 10;
-      this.fx.burst(best.x, 1.1, best.z, 0xffffff, 14, 6, 0.4, 0.2);
-    }
+    if (hit) this.hitstop = Math.max(this.hitstop, 0.05);
+    this.hud.toast('GROUND POUND', 700);
+  }
+
+  /** A ground attack (slam or lunge) passed underneath a jump: scores like a Phase, once per jump. */
+  private onAirDodge(): void {
+    if (this.phased) return;
+    this.phased = true;
+    this.stats.phases++;
+    this.stats.score += 50;
+    this.audio.phase();
+    this.fx.ring(this.p.x, this.p.z, 0xffffff, 3, 0.4);
+    this.hud.toast('AIR DODGE · +50', 900);
+    this.awardFlow();
+  }
+
+  /** Light trail under CHAGY while he hovers. */
+  private levitateFx(dt: number): void {
+    const p = this.p;
+    this.levFxT -= dt;
+    if (this.rng.chance(0.6)) this.fx.mote(p.x + (this.rng.next() - 0.5) * 0.6, 0.1 + this.rng.next() * 0.5, p.z + (this.rng.next() - 0.5) * 0.6, 0xb7f7ff, 0.14, 0.4);
+    if (this.levFxT <= 0) { this.levFxT = 0.28; this.fx.ring(p.x, p.z, 0x6ff7ff, 1.5, 0.35); }
   }
 
   /**
@@ -1974,21 +2254,166 @@ export class Game {
     p.meleeT = MELEE_ANIM_TIME;
     this.chagy.melee();
     this.audio.melee();
-    const mult = damageDealtMultiplier(this.debt.stage());
+    const aerial = this.air.y > 0.4;
+    const mult = damageDealtMultiplier(this.debt.stage()) * (aerial ? AIR_MELEE_DAMAGE_MULT : 1);
+    const reach = MELEE_RANGE + (aerial ? AIR_MELEE_RANGE_BONUS : 0);
     const ox = p.x + Math.sin(p.aim) * 0.6;
     const oz = p.z + Math.cos(p.aim) * 0.6;
-    this.fx.ring(ox, oz, 0x6ff7ff, MELEE_RANGE, 0.22);
+    this.fx.ring(ox, oz, aerial ? 0xffd27a : 0x6ff7ff, reach, 0.22);
+    let landed = false;
     for (const e of this.enemies) {
       if (e.dead || e.spawning) continue;
       const dx = e.x - p.x;
       const dz = e.z - p.z;
       const d = Math.hypot(dx, dz);
-      if (d > MELEE_RANGE + e.radius) continue;
+      if (d > reach + e.radius) continue;
       const a = Math.atan2(dx, dz);
       if (Math.abs(wrapAngle(a - p.aim)) > MELEE_HALF_ANGLE) continue;
       this.damageEnemy(e, MELEE_DAMAGE * mult, d > 0.01 ? dx / d : 0, d > 0.01 ? dz / d : 1, false, 1.6);
+      landed = true;
     }
+    // a landed swing pushes the camera in a hair, leaning toward the side it was thrown to
+    if (landed) this.kickCamera(aerial ? -3 : -2, Math.sign(wrapAngle(p.aim)) * 0.01);
     this.shakeAmt = Math.max(this.shakeAmt, 0.12);
+  }
+
+  /**
+   * Punch: a quick jab with a tighter arc and shorter reach than the melee swing, but a
+   * faster cooldown, and it steps CHAGY slightly into the hit so a flurry of jabs closes
+   * distance on a retreating enemy instead of whiffing at the edge of reach.
+   */
+  private punchStrike(): void {
+    const p = this.p;
+    p.punchCd = PUNCH_COOLDOWN;
+    this.chagy.punch();
+    this.audio.melee();
+    const mult = damageDealtMultiplier(this.debt.stage());
+    // lunge a step into the jab along the aim direction (small, so it is a nudge not a dash)
+    this.moveCircle(p, Math.sin(p.aim) * 0.35, Math.cos(p.aim) * 0.35, PLAYER_RADIUS);
+    const ox = p.x + Math.sin(p.aim) * 0.5;
+    const oz = p.z + Math.cos(p.aim) * 0.5;
+    this.fx.ring(ox, oz, 0xffd27a, PUNCH_RANGE, PUNCH_ANIM_TIME);
+    let landed = false;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      const dx = e.x - p.x;
+      const dz = e.z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d > PUNCH_RANGE + e.radius) continue;
+      const a = Math.atan2(dx, dz);
+      if (Math.abs(wrapAngle(a - p.aim)) > PUNCH_HALF_ANGLE) continue;
+      this.damageEnemy(e, PUNCH_DAMAGE * mult, d > 0.01 ? dx / d : 0, d > 0.01 ? dz / d : 1, false, 1.1);
+      landed = true;
+    }
+    this.shakeAmt = Math.max(this.shakeAmt, landed ? 0.14 : 0.05);
+    if (landed) this.hitstop = Math.max(this.hitstop, 0.025);
+  }
+
+  /**
+   * Boost-hop: lock a direction (movement input, or aim if standing still) and commit to a
+   * short, fast leap. Invulnerable for its length like a dash, so a well-timed hop out of a
+   * telegraphed hit lands a Phase the same way a dash does. The vertical arc is carried by the
+   * rig's lift (Character.boostHop), not by a physical y position, since the world is flat
+   * and the camera and colliders all assume ground-level movement.
+   */
+  private startBoostHop(mv: { x: number; z: number }): void {
+    const p = this.p;
+    const ml = Math.hypot(mv.x, mv.z);
+    p.hopX = ml > 0.1 ? mv.x / ml : Math.sin(p.aim);
+    p.hopZ = ml > 0.1 ? mv.z / ml : Math.cos(p.aim);
+    p.hopT = BOOST_HOP_TIME;
+    p.hopCd = BOOST_HOP_COOLDOWN;
+    this.phased = false;
+    p.invuln = Math.max(p.invuln, BOOST_HOP_TIME * 0.85);
+    this.chagy.boostHop(BOOST_HOP_TIME, BOOST_HOP_HEIGHT * 0.35);
+    this.audio.dash();
+    this.fx.ring(p.x, p.z, 0xb7f7ff, 2.8, 0.4);
+    this.fx.burst(p.x, 0.4, p.z, 0xb7f7ff, 14, 5, 0.4, 0.2);
+    this.addDebt(BOOST_HOP_DEBT);
+  }
+
+  /**
+   * Visor charge shot. While V is held, charge builds toward `VISOR_CHARGE_TIME`; the visor's
+   * slit glows brighter and the lead arm raises as it climbs. On release, a beam fires with
+   * damage interpolated between `VISOR_MIN_DAMAGE` (a quick tap) and `VISOR_MAX_DAMAGE`
+   * (fully charged), at a width that also scales with charge. The shot has its own cooldown
+   * and costs Time Debt on release, independent of whatever weapon is equipped.
+   */
+  private updateVisorCharge(dt: number, canAct: boolean): void {
+    const p = this.p;
+    const held = canAct && this.input.isHeld('KeyV') && p.visorCd <= 0;
+    if (held) {
+      if (!p.visorCharging) {
+        p.visorCharging = true;
+        p.visorCharge = 0;
+        this.audio.telegraph();
+      }
+      p.visorCharge = Math.min(1, p.visorCharge + dt / VISOR_CHARGE_TIME);
+      // a rising glint at the eyes as the charge climbs, and a ground ring that tightens
+      // toward the player so the charge level reads from a distance, not only on the visor
+      if (this.rng.chance(0.3 + p.visorCharge * 0.5)) {
+        this.fx.mote(p.x + Math.sin(p.aim) * 0.3, 1.65, p.z + Math.cos(p.aim) * 0.3, 0xff6a80, 0.12, 0.35);
+      }
+    } else if (p.visorCharging) {
+      // released (or interrupted): fire if we were actually able to act, otherwise fizzle
+      const charge = p.visorCharge;
+      p.visorCharging = false;
+      p.visorCharge = 0;
+      if (canAct) this.fireVisorShot(charge);
+    }
+    this.chagy.setVisorCharge(p.visorCharging ? p.visorCharge : 0);
+    setVisorGlow(this.visorGear, p.visorCharging ? p.visorCharge : 0);
+  }
+
+  private fireVisorShot(charge01: number): void {
+    const p = this.p;
+    p.visorCd = VISOR_COOLDOWN;
+    const mult = damageDealtMultiplier(this.debt.stage());
+    const dmg = lerp(VISOR_MIN_DAMAGE, VISOR_MAX_DAMAGE, charge01) * mult;
+    const width = lerp(0.16, 0.55, charge01);
+    // from the eyes: a little forward and up from the root, not the hip-height weapon muzzle
+    const ox = p.x + Math.sin(p.aim) * 0.5;
+    const oz = p.z + Math.cos(p.aim) * 0.5;
+    const dx = Math.sin(p.aim);
+    const dz = Math.cos(p.aim);
+    let len = VISOR_RANGE;
+    const wall = this.grid.rayHit(ox, oz, dx, dz, len);
+    if (wall !== null && wall < len) len = wall;
+    let hitSpire: GlassSpire | null = null;
+    for (const sp of this.stage.spires) {
+      if (!sp.solid) continue;
+      const t = rayCircle({ x: ox, z: oz }, { x: dx, z: dz }, { x: sp.x, z: sp.z }, SPIRE_RADIUS);
+      if (t !== null && t < len) { len = t; hitSpire = sp; }
+    }
+    const ex = ox + dx * len;
+    const ez = oz + dz * len;
+    // a bright, wide beam from eye height, with a white-hot core overlaid on the red outer
+    // glow so it reads as a laser rather than another tracer round
+    this.fx.beam(ox, oz, ex, ez, 0xff3b6b, width, 0.22, 1.65);
+    this.fx.beam(ox, oz, ex, ez, 0xffffff, width * 0.4, 0.18, 1.65);
+    for (let d = 1.4; d < len; d += 1.4) this.stage.grass.addBurn(ox + dx * d, oz + dz * d, 0.6 + charge01 * 0.6, 0.92);
+    this.fx.burst(ox, 1.65, oz, 0xff6a80, 6 + Math.round(charge01 * 14), 6, 0.3, 0.2, 0, 0.1);
+    if (hitSpire) this.shatterSpire(hitSpire, ex, ez, dx, dz);
+    // wider than the weapon beams' ~0.15 m skin, scaled by charge so a full-power shot is
+    // forgiving to land, while a tap still needs decent aim
+    let hits = 0;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      if (distToSegment(e, { x: ox, z: oz }, { x: ex, z: ez }) < e.radius + width * 0.5) {
+        this.damageEnemy(e, dmg, dx, dz, false, 0.6 + charge01);
+        hits++;
+      }
+    }
+    this.chagy.shoot('laser');
+    this.audio.shoot('laser', false);
+    this.kickX -= dx * (0.1 + charge01 * 0.5);
+    this.kickZ -= dz * (0.1 + charge01 * 0.5);
+    this.shakeAmt = Math.max(this.shakeAmt, 0.05 + charge01 * 0.35);
+    this.kickCamera(charge01 * 3.5, 0);
+    this.alerts.push({ x: p.x, z: p.z, r: 16 });
+    if (hits > 0) this.hitstop = Math.max(this.hitstop, 0.02 + charge01 * 0.04);
+    // fully-charged shots cost more debt than a weak tap — the power is not free
+    this.addDebt(VISOR_DEBT * (0.4 + charge01 * 0.6));
   }
 
   // =====================================================================
@@ -2001,13 +2426,6 @@ export class Game {
     if (p.invuln > 0) {
       // dashing through a hit that would have landed is a Phase
       if (p.dashT > 0 && !this.phased) this.onPhase();
-      return;
-    }
-    if (p.parryT > 0) {
-      // perfect block: no damage, no debt, and the attacker is stunned and knocked back for
-      // punishing the read. The window is short, so this only pays off against a real telegraph.
-      p.parryT = 0;
-      this.onParry(fromX, fromZ);
       return;
     }
     let dmg = raw * damageTakenMultiplier(this.debt.stage());
@@ -2086,11 +2504,14 @@ export class Game {
     const L = this.layout;
     for (const c of L.circles) this.grid.addCircle(c);
     for (const b of L.buildings) this.grid.addBox(b);
+    // the scattered GLB buildings are solid, at every quality tier, so the world plays the same everywhere
+    for (const l of L.landmarks) this.grid.addCircle({ x: l.x, z: l.z, r: l.r });
+    this.gr.scene.add(this.landmarks.group);
 
     const colors = [0xffb347, 0x19e3c9, 0xff4da6, 0xbfefff, 0xb18cff, 0x6dff9c];
     L.vehicles.forEach((v, i) => {
       const color = colors[i % colors.length];
-      const mesh: RidableMesh = v.kind === 'hoverbike' ? new Hoverbike(color) : new Buggy(color);
+      const mesh: RidableMesh = v.kind === 'hoverbike' ? new Hoverbike(color) : v.kind === 'crab' ? new CrabVehicle(QUALITY_TIERS[this.gr.quality].modelLod) : new Buggy(color);
       this.gr.scene.add(mesh.group);
       this.vehicles.push({ st: newVehicle(v.x, v.z, v.heading), mesh, kind: v.kind, occupied: false, skidT: 0, home: { ...v } });
     });
@@ -2155,6 +2576,26 @@ export class Game {
       obj.add(bar);
       bars.push(bar);
     }
+    // transparent sci-fi containment: a hex prism of faint energy glass whose glowing edges run
+    // between the bars, capped by a floor and ceiling emitter plate. Aligned to the bars (which
+    // stand on its corners) so it reads as one cage, with the squirrel visible through the glass.
+    const glassMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.08, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 2.3, 6, 1, true), glassMat);
+    glass.rotation.y = Math.PI / 2;
+    glass.position.y = 1.15;
+    obj.add(glass);
+    const edgeMat = new THREE.LineBasicMaterial({ color: 0xe6b3ff, transparent: true, opacity: 0.85, fog: false });
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(0.9, 0.9, 2.3, 6, 1, false)), edgeMat);
+    edges.rotation.y = Math.PI / 2;
+    edges.position.y = 1.15;
+    obj.add(edges);
+    const plateMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(0.55), fog: false });
+    for (const py of [0.04, 2.3]) {
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.08, 6), plateMat);
+      plate.rotation.y = Math.PI / 2;
+      plate.position.y = py;
+      obj.add(plate);
+    }
     const shieldMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
     const shield = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15, 1), shieldMat);
     shield.position.y = 1.1;
@@ -2182,7 +2623,11 @@ export class Game {
     const cage = new RiftCage(variantId === 'prime' ? 2.4 : 1.6);
     cage.open();
     cage.openDone();
-    this.cages.push({ anchorId, variantId, cage, x: spot.x, z: spot.z, obj, bars, shield, shieldMat, ring, ringMat });
+    const captive = new SquirrelActor(this.squirrelGltf, SQUIRREL_VARIANTS[variantId]);
+    captive.setCaptive(true);
+    captive.place(spot.x, spot.z, 0);
+    this.gr.scene.add(captive.root);
+    this.cages.push({ anchorId, variantId, cage, x: spot.x, z: spot.z, obj, bars, shield, shieldMat, ring, ringMat, captive });
     this.fx.ring(spot.x, spot.z, 0xb24ae0, 3, 0.8);
   }
 
@@ -2205,9 +2650,16 @@ export class Game {
       const snap = c.cage.snapshot();
       if (snap.state === 'FREED') continue;
       const d = Math.hypot(c.x - p.x, c.z - p.z);
-      const heldInRange = active && c === this.nearCage && d < bestD + 0.001 && this.input.isHeld('KeyE');
+      // Unbinding has its own key (G), so it never has to "win" a shared press against
+      // vehicle entry (KeyE) — the two actions no longer compete for the same input at all.
+      const heldInRange = active && c === this.nearCage && d < bestD + 0.001 && this.input.isHeld('KeyG');
       c.cage.tick(heldInRange, dt);
       const next = c.cage.snapshot();
+
+      // the captive turns to watch the player and strains harder the closer it is to release
+      c.captive.place(c.x, c.z, Math.atan2(p.x - c.x, p.z - c.z));
+      c.captive.setCaptiveStrain(next.progress);
+      c.captive.update(dt, 'REBOOT', false);
 
       c.obj.rotation.y += dt * 0.4;
       c.shield.rotation.y -= dt * 0.6;
@@ -2227,6 +2679,10 @@ export class Game {
     this.gr.scene.remove(c.obj);
     c.shieldMat.dispose();
     c.ringMat.dispose();
+    // the cuffs and cage vanish in the burst below; the freed squirrel is built fresh as a
+    // squad member, so the captive copy is retired here
+    this.gr.scene.remove(c.captive.root);
+    c.captive.dispose();
     this.spawnDirector.markFreed(c.anchorId);
     this.freedCount++;
 
@@ -2254,43 +2710,69 @@ export class Game {
   private updateSquad(dt: number): void {
     const p = this.p;
     this.hackCd.t = Math.max(0, this.hackCd.t - dt);
-    const nearest = this.nearestEnemyTo(p.x, p.z, 20);
+    // every live, non-spawning enemy within engage range of the player, in the {x,z,id} shape
+    // Companion needs — each companion picks its own nearest out of this shared list, so the
+    // squad spreads across different targets instead of every member dog-piling one enemy
+    const nearby = this.enemiesNear(p.x, p.z, 20);
     // one active Hacker-capable member casts Hack Pulse automatically when off cooldown and
     // something is in range; keeps the ability alive without needing a dedicated keybind yet
     let hackCasterId: string | null = null;
-    if (this.hackCd.t <= 0 && nearest) {
-      const caster = this.squad.getActiveFollowers().find((m) => SQUIRREL_VARIANTS[m.variantId].abilities.includes('hackPulse'));
+    if (this.hackCd.t <= 0 && nearby.length) {
+      const caster = this.squad.getActiveFollowers().find((m) => ALLIES[m.variantId].abilities.includes('hackPulse'));
       if (caster) hackCasterId = caster.rosterId;
     }
 
-    const outputs = this.squad.step(p, nearest, hackCasterId, dt);
+    // focus fire: every ally prefers the enemy nearest the player, so the squad piles onto one
+    // target instead of spreading thin (each still picks its own if the focus is out of reach)
+    let focusId: string | null = null;
+    let focusD = Infinity;
+    for (const e of nearby) {
+      const d = Math.hypot(e.x - p.x, e.z - p.z);
+      if (d < focusD) { focusD = d; focusId = e.id; }
+    }
+    const outputs = this.squad.step(p, nearby, hackCasterId, dt, focusId);
     if (hackCasterId && outputs.get(hackCasterId)?.hackAt) this.hackCd.t = 6;
 
     for (const member of this.squad.getRoster()) {
       const out = outputs.get(member.rosterId);
       const actor = this.squadActors.get(member.rosterId);
       if (!actor) continue;
+      const variant = ALLIES[member.variantId];
+      const mpos = member.companion.getPosition();
+      if (out?.teleported) this.fx.ring(mpos.x, mpos.z, 0xb24ae0, 2.2, 0.35);
 
       if (out?.fireAt) {
         const target = this.enemyById(out.fireAt);
         if (target) {
-          const dx = target.x - member.companion.getPosition().x;
-          const dz = target.z - member.companion.getPosition().z;
+          const dx = target.x - mpos.x;
+          const dz = target.z - mpos.z;
           const d = Math.hypot(dx, dz) || 1;
-          this.damageEnemy(target, 7, dx / d, dz / d, false, 0.35);
-          this.fx.beam(member.companion.getPosition().x, member.companion.getPosition().z, target.x, target.z, 0xb24ae0, 0.05, 0.15);
+          this.damageEnemy(target, variant.zapDamage, dx / d, dz / d, false, 0.35, member.rosterId);
+          this.fx.beam(mpos.x, mpos.z, target.x, target.z, 0xb24ae0, 0.05, 0.15);
+        }
+      }
+      if (out?.meleeAt) {
+        const target = this.enemyById(out.meleeAt);
+        if (target) {
+          const dx = target.x - mpos.x;
+          const dz = target.z - mpos.z;
+          const d = Math.hypot(dx, dz) || 1;
+          this.damageEnemy(target, variant.meleeDamage, dx / d, dz / d, false, 1.4, member.rosterId);
+          this.fx.spray(target.x, 1.1, target.z, dx / d, dz / d, 0xe04ab2, 5);
+          this.audio.melee();
         }
       }
       if (out?.hackAt) {
         const target = this.enemyById(out.hackAt);
         if (target) {
-          target.stun = Math.max(target.stun, target.kind === 'maru' || target.kind === 'brute' ? 1.2 : 3);
+          target.stun = Math.max(target.stun, target.kind === 'maru' || isHeavy(target.kind) ? 1.2 : 3);
           this.fx.ring(target.x, target.z, 0x9a5be0, 1.6, 0.6);
         }
       }
 
-      let pos = member.companion.getPosition();
-      if (member.active) {
+      let pos = mpos;
+      const engaged = out?.state === 'CHASE' || out?.state === 'ATTACK' || out?.state === 'MELEE';
+      if (member.active && !engaged) {
         const slot = this.squad.formationSlot(member);
         const a = p.aim;
         const sx = p.x + slot.x * Math.cos(a) - slot.z * Math.sin(a);
@@ -2299,7 +2781,14 @@ export class Game {
         // members spread out instead of stacking on the single leash line Companion computes
         pos = { x: pos.x + (sx - pos.x) * Math.min(1, dt * 4), z: pos.z + (sz - pos.z) * Math.min(1, dt * 4) };
       }
-      this.grid.resolve(pos, 0.5);
+      const radius = this.squad.radiusOf(member);
+      this.grid.resolve(pos, radius);
+
+      // let nearby hunting enemies actually threaten an engaged squirrel: a squad member that
+      // closed into melee or ranged combat can get hurt back, with the same lunge-style melee
+      // hit every enemy kind already uses against the player, scaled down to a fair trade
+      // against a 40-80 HP companion rather than a 100 HP player
+      if (engaged) this.strikeSquirrelFromNearbyEnemies(member, pos, radius, dt);
 
       const last = this.squadLastPos.get(member.rosterId) ?? pos;
       const moveDist = Math.hypot(pos.x - last.x, pos.z - last.z);
@@ -2312,22 +2801,40 @@ export class Game {
     }
   }
 
-  /** Nearest live, non-spawning enemy to a point, in the `{x,z,id}` shape `Companion` needs.
-   *  Enemies have no stable id of their own, so one is derived from the array index each call
-   *  and resolved back through `enemyById` the same frame — cheap since the squad only needs
-   *  this once per tick, not per companion. */
-  private nearestEnemyTo(x: number, z: number, maxD: number): (Vec2 & { id: string }) | null {
-    let best: Enemy | null = null;
-    let bestI = -1;
-    let bestD = maxD;
+  /** Every live, non-spawning enemy within `maxD` of a point, in the `{x,z,id}` shape
+   *  `Companion` needs. Enemies have no stable id of their own, so one is derived from the
+   *  array index each call and resolved back through `enemyById` the same frame. */
+  private enemiesNear(x: number, z: number, maxD: number): (Vec2 & { id: string })[] {
+    const out: (Vec2 & { id: string })[] = [];
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
       if (e.dead || e.spawning) continue;
-      const d = Math.hypot(e.x - x, e.z - z);
-      if (d < bestD) { bestD = d; best = e; bestI = i; }
+      if (Math.hypot(e.x - x, e.z - z) <= maxD) out.push({ x: e.x, z: e.z, id: `e${i}` });
     }
-    if (!best) return null;
-    return { x: best.x, z: best.z, id: `e${bestI}` };
+    return out;
+  }
+
+  /** Any live, non-spawning, hunting enemy standing close enough to an engaged Squirrel gets a
+   *  simple proximity strike against it — the same close-range exposure the player risks in
+   *  melee, but scaled down so it is a fair trade against a companion's smaller health pool
+   *  rather than a one-shot. Throttled per-enemy (`squirrelStrikeCd`) so a crowd cannot shred
+   *  a squirrel every single frame. */
+  private strikeSquirrelFromNearbyEnemies(member: RosterMember, pos: Vec2, radius: number, dt: number): void {
+    void dt;
+    const STRIKE_RANGE = 1.5;
+    const STRIKE_DAMAGE = 9;
+    const STRIKE_INTERVAL = 0.5;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning || e.mode !== 'hunt' || e.stun > 0) continue;
+      const d = Math.hypot(e.x - pos.x, e.z - pos.z);
+      if (d > STRIKE_RANGE + radius + e.radius) continue;
+      const until = this.squirrelStrikeCd.get(e) ?? 0;
+      if (this.time < until) continue;
+      this.squirrelStrikeCd.set(e, this.time + STRIKE_INTERVAL);
+      member.companion.takeDamage(STRIKE_DAMAGE);
+      this.squadActors.get(member.rosterId)?.flashHit();
+      this.fx.spray(pos.x, 1.1, pos.z, (pos.x - e.x) / (d || 1), (pos.z - e.z) / (d || 1), 0xff6a80, 4);
+    }
   }
 
   private enemyById(id: string): Enemy | null {
@@ -2341,11 +2848,14 @@ export class Game {
       this.gr.scene.remove(c.obj);
       c.shieldMat.dispose();
       c.ringMat.dispose();
+      this.gr.scene.remove(c.captive.root);
+      c.captive.dispose();
     }
     this.cages = [];
     for (const actor of this.squadActors.values()) this.gr.scene.remove(actor.root);
     this.squadActors.clear();
     this.squadLastPos.clear();
+    this.squirrelStrikeCd.clear();
     this.squad.clear();
     this.freedCount = 0;
     this.nearCage = null;
@@ -2380,7 +2890,9 @@ export class Game {
       this.gradeT = 0.2;
       this.stage.setTarget(this.currentGrade());
     }
-    this.weather.update(dt, this.dayClock, regionWeights(p.x, p.z));
+    const rw = regionWeights(p.x, p.z);
+    this.updateStorm(dt, rw.dome);
+    this.weather.update(dt, this.dayClock, rw, this.storm.intensity);
     if (this.debugWeather) { this.weather.rain = this.debugWeather.rain; this.weather.dust = this.debugWeather.dust; this.weather.wet = this.debugWeather.wet; }
     this.audio.openness = region === 'savanna' || region === 'coast' || region === 'desert' ? 1 : region === 'city' || region === 'industrial' ? 0.15 : 0.5;
     this.scrubCd = Math.max(0, this.scrubCd - dt);
@@ -2630,6 +3142,25 @@ export class Game {
 
   // ---- vehicles ----
 
+  /** Movement input rotated to the camera's current orbit, so up is always up the screen. */
+  private screenMove(): { x: number; z: number } {
+    const m = this.input.move();
+    return screenToWorld(m.x, m.z, this.cam.yaw);
+  }
+
+  /** Aim-stick direction rotated the same way (touch aiming). Null when the stick is idle. */
+  private screenAimStick(): { x: number; z: number } | null {
+    const st = this.input.aimStick();
+    return st ? screenToWorld(st.x, st.z, this.cam.yaw) : null;
+  }
+
+  /** A short camera kick (field of view and roll). Skipped entirely under reduced motion. */
+  private kickCamera(fov: number, roll: number): void {
+    if (!this.reducedMotion) this.cam.impulse(fov, roll);
+  }
+
+  private static readonly SIDE_NAMES: Record<CameraSide, string> = { left: 'LEFT SHOULDER', center: 'CENTER', right: 'RIGHT SHOULDER' };
+
   private handleActions(active: boolean): void {
     const input = this.input;
     const p = this.p;
@@ -2642,17 +3173,16 @@ export class Game {
       }
       this.nearVehicle = best;
     } else this.nearVehicle = null;
+    // camera: B swaps shoulders (works on foot and while riding), N recenters, the wheel zooms
+    if (input.consume('KeyB')) this.hud.toast(`CAMERA · ${Game.SIDE_NAMES[this.cam.swap()]}`, 800);
+    if (input.consume('KeyN')) { this.cam.recenter(); this.hud.toast('CAMERA · CENTER', 800); }
+    const wheel = input.consumeWheel();
+    if (wheel !== 0) this.cam.nudgeZoom(wheel * 0.0007);
     if (!active) return;
+    // E is vehicle enter/exit only now — Unbinding has its own key (G, see updateRiftCages),
+    // so a nearby cage no longer needs to "win" the press against a nearby vehicle.
     if (input.consume('KeyE')) {
       if (this.driving) this.exitVehicle();
-      // A Rift Cage and a vehicle can both be in range at once (e.g. a bike parked near a cage
-      // inside Mend Dome). Unbinding is a hold-to-fill action read via isHeld elsewhere, so a
-      // cage only needs to "win" the tap when it's actually the closer of the two — otherwise a
-      // cage sitting nearby would silently swallow every E press and the vehicle could never be
-      // entered at all.
-      else if (this.nearCage && (!this.nearVehicle || this.cageDist(this.nearCage) <= this.vehicleDist(this.nearVehicle))) {
-        /* handled by updateRiftCages via isHeld */
-      }
       else if (this.nearVehicle) this.enterVehicle(this.nearVehicle);
     }
     if (input.consume('KeyR')) this.scrub();
@@ -2667,14 +3197,6 @@ export class Game {
     }
   }
 
-  private cageDist(c: CageEnt): number {
-    return Math.hypot(c.x - this.p.x, c.z - this.p.z);
-  }
-
-  private vehicleDist(v: VehicleEnt): number {
-    return Math.hypot(v.st.x - this.p.x, v.st.z - this.p.z);
-  }
-
   private enterVehicle(v: VehicleEnt): void {
     const p = this.p;
     this.driving = v;
@@ -2685,7 +3207,7 @@ export class Game {
     this.audio.enterVehicle();
     this.fx.ring(v.st.x, v.st.z, 0xffb347, 3, 0.4);
     if (this.station === 0) this.setStation(1);
-    this.hud.toast(this.input.touchMode ? 'STEER WITH THE LEFT STICK · AIM STICK TO SHOOT · DASH BOOSTS' : 'WASD STEER · AIM/FIRE WITH MOUSE · SPACE BOOST · SHIFT DRIFT · E EXIT · Q RADIO', 4200);
+    this.hud.toast(this.input.touchMode ? 'STEER WITH THE LEFT STICK · AIM STICK TO SHOOT · DASH BOOSTS' : 'WASD STEER · AIM/FIRE WITH MOUSE · F STRIKE · SPACE BOOST · SHIFT DRIFT · B CAMERA · E EXIT', 4200);
   }
 
   private exitVehicle(): void {
@@ -2712,13 +3234,14 @@ export class Game {
     const st = v.st;
     const p = this.p;
     const input = this.input;
-    const mv = active ? input.move() : { x: 0, z: 0 };
+    const mv = active ? this.screenMove() : { x: 0, z: 0 };
+    p.aim = this.rideAim; // the real aim from last frame (p.aim is reset to the heading below)
 
     // aim: same mouse/aim-stick input as on foot, but kept independent of the vehicle's
     // heading so CHAGY can track and shoot a target while steering somewhere else entirely.
     // falls back to facing straight ahead when there is no active aim input.
     if (input.touchMode) {
-      const stick = input.aimStick();
+      const stick = this.screenAimStick();
       if (active && stick) p.aim = Math.atan2(stick.x, stick.z);
       else if (active) p.aim = lerpAngle(p.aim, st.heading, damp(6, dt));
     } else if (active) {
@@ -2732,7 +3255,8 @@ export class Game {
 
     // fire: same gating as on foot (arsenal state, ammo, cooldown); materialize is handled
     // in handleActions for both on-foot and mounted, since it reads number keys either way.
-    if (active && input.firing) {
+    if (v.kind === 'crab') this.updateCrabGuns(v, dt, active && input.firing);
+    else if (active && input.firing) {
       if (this.arsenal.canFire()) {
         const over = this.powers.isActive('overclock');
         const id = this.arsenal.consumeShot(over ? { rate: 0.6, free: true } : {});
@@ -2748,6 +3272,13 @@ export class Game {
       }
     }
 
+    // seated melee: F throws a swing from the saddle at whatever is on that side of the bike
+    if (active && p.meleeCd <= 0 && input.consume('KeyF')) this.rideStrike(v);
+    if (this.rideHitIn >= 0) {
+      this.rideHitIn -= dt;
+      if (this.rideHitIn < 0) this.landRideStrike(v);
+    }
+
     let boost = false;
     if (active && p.dashCd <= 0 && input.consume('Space')) {
       boost = true;
@@ -2760,7 +3291,9 @@ export class Game {
     }
     this.driftHold = Math.max(0, this.driftHold - dt);
     const hand = this.input.isHeld('ShiftLeft') || this.input.isHeld('ShiftRight') || this.driftHold > 0;
-    const r = stepVehicle(st, { dx: mv.x, dz: mv.z, boost, handbrake: hand }, dt);
+    // ice: Pure Winter cuts grip and acceleration, so tracks slide and braking takes room
+    const traction = 1 - (1 - ICE_TRACTION) * smoothstep(0.15, 0.7, regionWeights(st.x, st.z).winter);
+    const r = stepVehicle(st, { dx: mv.x, dz: mv.z, boost, handbrake: hand, traction }, dt);
 
     // collisions
     const pre = { x: st.x, z: st.z };
@@ -2792,7 +3325,7 @@ export class Game {
         if (e.dead || e.spawning) continue;
         if (Math.hypot(e.x - st.x, e.z - st.z) < e.radius + 1.55 && (this.ramCd.get(e) ?? 0) <= this.time) {
           this.ramCd.set(e, this.time + 0.45);
-          const heavy = e.kind === 'brute' || e.kind === 'maru';
+          const heavy = isHeavy(e.kind);
           this.stats.rammed++;
           this.damageEnemy(e, sp * (heavy ? 2.2 : 4.2), st.vx / hl, st.vz / hl, false, heavy ? 0.5 : 3);
           this.fx.burst(e.x, 0.9, e.z, 0xffd27a, 12, 8, 0.4, 0.14);
@@ -2820,24 +3353,98 @@ export class Game {
       if (st.boost > 0) this.fx.mote(st.x - fx * 1.7, 0.45, st.z - fz * 1.7, 0x6ff7ff, 0.32, 0.45);
     }
 
+    this.rideAim = p.aim;
     // CHAGY rides along: the world sees him where the buggy is
     p.x = st.x; p.z = st.z; p.vx = st.vx; p.vz = st.vz; p.aim = st.heading;
-    this.aimPoint.set(st.x + Math.sin(st.heading) * 8, 1, st.z + Math.cos(st.heading) * 8);
+    // the camera leads toward the REAL aim point (mouse), not the vehicle's heading
+    if (input.touchMode) this.aimPoint.set(st.x + Math.sin(this.rideAim) * 8, 1, st.z + Math.cos(this.rideAim) * 8);
     this.replay.push(this.time, { x: p.x, z: p.z, facing: p.aim, speed: sp, dashing: st.boost > 0 });
     this.chagy.place(st.x, st.z, st.heading);
     // the hoverbike's seat sits lower than the buggy's bucket seat (see Hoverbike/Buggy place());
     // animateRiding additionally sinks the hips down onto the seat itself
-    this.chagy.root.position.y = v.kind === 'hoverbike' ? 0.42 : 0.5;
+    this.chagy.root.position.y = v.kind === 'hoverbike' ? 0.23 : v.kind === 'crab' ? 1.2 : v.mesh instanceof Buggy ? v.mesh.seat.y + v.mesh.lift() - BUGGY_SEAT_DROP : 0.5;
     this.chagy.setDead(p.dead);
     const armed = this.arsenal.current !== null;
     this.chagy.setArmed(armed);
     // aim yaw relative to the vehicle's own heading, so the torso/arm swing is measured from
     // "straight ahead on the bike", not from world zero
-    const aimYaw = wrapAngle(p.aim - st.heading);
-    this.chagy.animateRiding(dt, st.speed, st.slip, st.boost > 0, v.kind, aimYaw, armed);
+    const aimYaw = wrapAngle(this.rideAim - st.heading);
+    this.chagy.animateRiding(dt, st.speed, st.slip, st.boost > 0, v.kind === 'hoverbike' ? 'hoverbike' : 'buggy', armed ? aimYaw : 0, armed);
     // the weapon is parented to the hand bone (see mountWeaponHand) so it is carried by the
     // riding pose's aim swing automatically, same as on foot
     if (p.dead) this.exitVehicleAfterDeath();
+  }
+
+  /** The crab's twin gatlings: fire on the trigger, heat up, lock out when they overheat. */
+  private updateCrabGuns(v: VehicleEnt, dt: number, trigger: boolean): void {
+    const gun = (v.gun ??= new CrabGun());
+    const def = CRAB_WEAPON;
+    const wasLocked = gun.overheated;
+    const shots = gun.update(dt, trigger);
+    const mult = damageDealtMultiplier(this.debt.stage());
+    for (const s of shots) {
+      const m = muzzleWorld(def, s.muzzle, v.st.x, v.st.z, v.st.heading);
+      const a = this.rideAim + (this.rng.next() - 0.5) * def.spread * 2;
+      const mesh = this.acquireBullet(0xff7a3d, false, 0.9);
+      mesh.position.set(m.x, m.y, m.z);
+      mesh.rotation.y = a;
+      this.bullets.push({
+        mesh, x: m.x, z: m.z, vx: Math.sin(a) * def.speed, vz: Math.cos(a) * def.speed, life: def.life,
+        dmg: def.damage * mult, pierce: 0, hit: new Set(), echo: false, hostile: false, debt: 0, r: 0.2,
+      });
+      this.fx.burst(m.x, m.y, m.z, 0xffb347, 2, 4, 0.12, 0.1);
+      this.crabShots++;
+      if (this.crabShots % 3 === 0) this.audio.shoot('pistol', false);
+    }
+    if (shots.length) {
+      this.shakeAmt = Math.max(this.shakeAmt, 0.07);
+      this.alerts.push({ x: v.st.x, z: v.st.z, r: 24 });
+    }
+    if (gun.overheated && !wasLocked) this.hud.toast('CRAB GUNS OVERHEATED', 1400);
+    if (v.mesh instanceof CrabVehicle) v.mesh.setFiring(shots.length ? 1 : 0);
+  }
+
+  /**
+   * Starts a swing from the saddle. The side is whichever side of the bike CHAGY is aiming at, and
+   * the damage lands partway through the animation (when the arm whips through), not instantly.
+   */
+  private rideStrike(v: VehicleEnt): void {
+    const p = this.p;
+    p.meleeCd = MELEE_COOLDOWN;
+    const side: 1 | -1 = wrapAngle(this.rideAim - v.st.heading) >= 0 ? 1 : -1;
+    this.rideHitSide = side;
+    this.rideHitIn = RIDE_STRIKE_TIME * 0.4;
+    this.chagy.rideStrike(side);
+    this.audio.melee();
+    this.kickCamera(1.6, side * 0.012); // a small pull back as he winds up
+  }
+
+  /** The swing connects: damage everything in the arc, harder the faster the bike is moving. */
+  private landRideStrike(v: VehicleEnt): void {
+    const st = v.st;
+    const side = this.rideHitSide;
+    const speed01 = clamp(Math.hypot(st.vx, st.vz) / MAX_SPEED, 0, 1.4);
+    const mult = damageDealtMultiplier(this.debt.stage()) * (1.15 + RIDE_STRIKE_SPEED_BONUS * speed01);
+    const ox = st.x + Math.sin(this.rideAim) * 0.8;
+    const oz = st.z + Math.cos(this.rideAim) * 0.8;
+    this.fx.ring(ox, oz, 0xffd27a, RIDE_STRIKE_RANGE, 0.25);
+    let landed = false;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      const dx = e.x - st.x;
+      const dz = e.z - st.z;
+      const d = Math.hypot(dx, dz);
+      if (d > RIDE_STRIKE_RANGE + e.radius) continue;
+      if (Math.abs(wrapAngle(Math.atan2(dx, dz) - this.rideAim)) > RIDE_STRIKE_HALF_ANGLE) continue;
+      this.damageEnemy(e, MELEE_DAMAGE * mult, d > 0.01 ? dx / d : 0, d > 0.01 ? dz / d : 1, false, 2.4);
+      this.fx.burst(e.x, 1.1, e.z, 0xffe0a0, 10, 7, 0.4, 0.18);
+      landed = true;
+    }
+    this.shakeAmt = Math.max(this.shakeAmt, landed ? 0.25 : 0.08);
+    if (landed) {
+      this.hitstop = Math.max(this.hitstop, 0.06);
+      this.kickCamera(-3.8, -side * 0.03); // punch in as it connects
+    }
   }
 
   private exitVehicleAfterDeath(): void {
@@ -2902,8 +3509,22 @@ export class Game {
 
     // camera: top-down, pulling out and leading the car when driving; tilting up for the gunship
     const title = this.phase === 'title';
-    const zoomT = drv ? 1.28 + 0.5 * clamp(spd / MAX_SPEED, 0, 1.4) : 1;
-    this.camZoom += (zoomT - this.camZoom) * damp(2.4, raw);
+    let zoomT = drv ? 1.28 + 0.5 * clamp(spd / MAX_SPEED, 0, 1.4) : 1;
+    // combat framing: as hunters close in, the camera eases in and lowers so the fight fills the view
+    let nearest = Infinity;
+    if (!title && this.phase === 'playing') {
+      const fx = drv ? drv.st.x : p.x;
+      const fz = drv ? drv.st.z : p.z;
+      for (const e of this.enemies) if (!e.dead && !e.spawning && e.mode === 'hunt') nearest = Math.min(nearest, Math.hypot(e.x - fx, e.z - fz));
+    }
+    this.engage += (combatEngage(nearest) - this.engage) * damp(3, raw);
+    // riding is framed much tighter than walking (the default is pulled far back for speed), so a
+    // fight from the saddle fills the screen instead of being a few pixels wide
+    zoomT = lerp(zoomT, drv ? 0.68 : 0.9, this.engage * (drv ? 0.92 : 0.5));
+    // while riding, the camera leans toward where CHAGY is aiming so you can see what you shoot
+    const aimLean = drv && this.arsenal.current !== null ? clamp(wrapAngle(this.rideAim - drv.st.heading) / (Math.PI / 2), -1, 1) : 0;
+    this.cam.update(raw, aimLean, zoomT, this.reducedMotion || title);
+    this.camZoom = this.cam.zoom;
     const cineT = this.gunshipT >= 0 ? Math.sin(Math.min(1, this.gunshipT) * Math.PI) : 0;
     this.cine += (cineT - this.cine) * damp(2.5, raw);
     let tx = p.x;
@@ -2915,10 +3536,11 @@ export class Game {
     }
     this.camTarget.x += (tx - this.camTarget.x) * damp(drv ? 4 : 5, raw);
     this.camTarget.z += (tz - this.camTarget.z) * damp(drv ? 4 : 5, raw);
-    const shake = this.shakeAmt * 0.45 + (stage >= 3 ? 0.04 : 0);
-    let ox = 0;
-    let oz = CAMERA_BASE.oz * this.camZoom * lerp(1, 0.85, this.cine);
-    let oy = CAMERA_BASE.oy * this.camZoom * lerp(1, 0.68, this.cine);
+    const shake = this.reducedMotion ? 0 : this.shakeAmt * 0.45 + (stage >= 3 ? 0.04 : 0);
+    const orbit = orbitOffset(title ? 0 : this.cam.yaw, CAMERA_BASE.oz * this.camZoom * lerp(1, 0.85, this.cine));
+    let ox = orbit.x;
+    let oz = orbit.z;
+    let oy = CAMERA_BASE.oy * this.camZoom * lerp(1, 0.68, this.cine) * lerp(1, drv ? 0.78 : 0.85, this.engage * (drv ? 1 : 0.4));
     if (title) {
       // wide enough to hold the cage, the squirrel's rescue, and the scrap against the
       // scrappers in frame together, since the vignette now moves across ~9 m instead of
@@ -2929,7 +3551,10 @@ export class Game {
       oy = 4.6;
       this.camTarget.set(TITLE.x - 0.5, 0, TITLE.z);
     }
-    if (this.debugCloseup && !title) { ox = 3.2; oy = 2.4; oz = 5.6; }
+    if (this.debugCloseup && !title) {
+      const cu = orbitOffset(this.debugCloseupYaw + this.cam.yaw, 6.45);
+      ox = cu.x; oy = 2.4; oz = cu.z;
+    }
     gr.camera.position.set(
       this.camTarget.x + ox + (Math.random() - 0.5) * shake,
       oy + (Math.random() - 0.5) * shake * 0.6,
@@ -2940,6 +3565,9 @@ export class Game {
       (title ? 1.2 : this.debugCloseup ? 1.0 : 0.5) + this.cine * 8,
       this.camTarget.z - (title || this.debugCloseup ? 0 : 0.5) - this.cine * 6,
     );
+    // a touch of roll: the camera banks into a hard turn and carries any hit impulse
+    const bank = drv && !this.reducedMotion ? clamp(-drv.st.slip * 0.006, -0.05, 0.05) : 0;
+    if (bank + this.cam.roll !== 0) gr.camera.rotateZ(bank + this.cam.roll);
     gr.camera.updateMatrixWorld();
 
     // world
@@ -2954,7 +3582,14 @@ export class Game {
     env.dust = this.weather.dust;
     env.alarm = this.enemies.some((e) => e.kind === 'maru' && !e.dead) ? 1 : Math.max(0, 1 - Math.hypot(p.x - LAIR.x, p.z - LAIR.z) / 70) * 0.5;
     this.stage.update(raw, this.clock, this.displayDebt, stage, this.inst, this.domeUses, this.collectPushers(), env);
-    this.weatherFx.update(this.clock, this.camTarget.x, this.camTarget.z, env.rain, env.dust);
+    this.landmarks.update(this.gr.camera);
+    env.winter = regionWeights(p.x, p.z).winter;
+    env.snow = this.weather.snow;
+    env.storm = this.storm.intensity;
+    env.settled = this.weather.settled;
+    env.flash = this.stormFx.flash;
+    this.stormFx.reducedFlash = this.flashReduced;
+    this.weatherFx.update(this.clock, this.camTarget.x, this.camTarget.z, env.rain, env.dust, env.snow, 2 + this.storm.intensity * 6, window.innerHeight * this.gr.renderer.getPixelRatio());
     this.crowd.setLook(this.stage.live.hemiSky, this.stage.live.hemiGround, this.stage.live.fog, 0.0105 + env.dust * 0.016, night);
     this.crowd.sync(this.peds, this.camTarget.x, this.camTarget.z);
     if (drv) {
@@ -2974,7 +3609,7 @@ export class Game {
     this.pushHaunt(Math.min(glitch, 0.9));
     this.shieldFx.update(raw, this.clock, p.x, p.z, this.shield > 0 && this.phase !== 'title', this.shield / SHIELD_HP);
     // the camera widens with speed and tightens when time slows
-    const fovTarget = 50 + (this.powers.isActive('slipstream') ? 5 : 0) + (p.dashT > 0 ? 3 : 0) + (drv ? 7 * clamp(spd / MAX_SPEED, 0, 1.4) : 0) - this.dilateFx * 3;
+    const fovTarget = 50 + (this.powers.isActive('slipstream') ? 5 : 0) + (p.dashT > 0 ? 3 : 0) + (drv ? 7 * clamp(spd / MAX_SPEED, 0, 1.4) : 0) - this.dilateFx * 3 + this.cam.fov;
     if (Math.abs(gr.camera.fov - fovTarget) > 0.02) {
       gr.camera.fov += (fovTarget - gr.camera.fov) * damp(7, raw);
       gr.camera.updateProjectionMatrix();
@@ -2987,19 +3622,26 @@ export class Game {
       this.radioT += raw;
       if (this.station === 3 && this.radioT > 11) { this.radioT = 0; this.radioLine = (this.radioLine + 1) % RADIO_LORE.length; }
       const near = this.enemies.filter((e) => Math.hypot(e.x - p.x, e.z - p.z) < 45).length;
-      const cageIsCloser = this.nearCage && (!this.nearVehicle || this.cageDist(this.nearCage) <= this.vehicleDist(this.nearVehicle));
-      const prompt = this.nearCage && cageIsCloser && !this.input.touchMode ? 'HOLD E · UNBIND RIFT CAGE' : !drv && this.nearVehicle && !this.input.touchMode ? 'E · DRIVE BUGGY' : null;
+      // Unbinding (G) and vehicle entry (E) are independent keys now, so both prompts can show
+      // at once if a cage and a buggy both happen to be in range.
+      const prompt = !this.input.touchMode
+        ? [
+            this.nearCage ? 'HOLD G · UNBIND RIFT CAGE' : null,
+            !drv && this.nearVehicle ? 'E · DRIVE BUGGY' : null,
+          ].filter(Boolean).join('   ') || null
+        : null;
       const squadChips: SquadChip[] = this.squad.getRoster()
         .filter((m) => m.active || m.companion.getState() === 'REBOOT')
         .map((m) => ({
           id: m.rosterId,
-          label: SQUIRREL_VARIANTS[m.variantId].label,
-          hp01: m.companion.getHealth() / SQUIRREL_VARIANTS[m.variantId].maxHealth,
+          label: ALLIES[m.variantId].label,
+          hp01: m.companion.getHealth() / ALLIES[m.variantId].maxHealth,
           state: m.companion.getState(),
-          color: SQUIRREL_VARIANTS[m.variantId].glow !== '#00000000' ? SQUIRREL_VARIANTS[m.variantId].glow : '#b24ae0',
+          color: ALLIES[m.variantId].cyberLevel > 0 ? ALLIES[m.variantId].glow : '#b24ae0',
         }));
       this.hud.update({
         hp: p.hp, maxHp: PLAYER_MAX_HP, dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1),
+        lev01: this.air.energy, levitating: this.air.levitating,
         powers: this.powerChips(), flow: this.flow.count >= 2 ? { count: this.flow.count, frac: this.flow.fraction(), mult: this.flow.multiplier() } : null,
         region: REGION_NAMES[this.region], clock: clockLabel(phase), tier: this.tier, hostiles: near, score: this.stats.score,
         objective: this.objectiveText(), mission: this.missions.current ? missionLine(this.missions.current) : null,
@@ -3023,7 +3665,18 @@ export class Game {
       this.hud.setBacklash(this.backlashFx);
       const empty = !this.arsenal.current;
       this.crosshair.classList.toggle('empty', empty);
-      this.touch.update({ weapon: w, ammo01: w ? this.arsenal.ammo / WEAPONS[w].maxAmmo : 0, wavesCleared: this.wavesCleared, dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1), act: drv ? 'EXIT' : this.nearCage && cageIsCloser ? 'UNBIND' : this.nearVehicle ? 'DRIVE' : null, driving: !!drv });
+      this.touch.update({
+        weapon: w, ammo01: w ? this.arsenal.ammo / WEAPONS[w].maxAmmo : 0, wavesCleared: this.wavesCleared,
+        dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1),
+        act: drv ? 'EXIT' : this.nearVehicle ? 'DRIVE' : null,
+        unbind: !drv && !!this.nearCage,
+        driving: !!drv,
+        hop01: 1 - clamp(p.hopCd / BOOST_HOP_COOLDOWN, 0, 1),
+        lev01: this.air.energy,
+        airborne: !this.air.grounded,
+        visor01: p.visorCharging ? p.visorCharge : 1 - clamp(p.visorCd / VISOR_COOLDOWN, 0, 1),
+        visorCharging: p.visorCharging,
+      });
       this.audio.update(stage, p.hp < 30);
       this.audio.engine(!!drv && this.phase === 'playing' && !p.dead, clamp(spd / 26, 0, 1), !!drv && drv.st.boost > 0);
       this.audio.weather(this.phase === 'playing' ? env.rain : 0, this.phase === 'playing' ? env.dust : 0);
@@ -3272,6 +3925,14 @@ export class Game {
       setTier: (n: number) => { this.tier = n; this.stats.kills = Math.max(this.stats.kills, TIER_KILLS[n] ?? 0); },
       setTime: (phase: number) => { this.dayClock = phase * DAY_LENGTH; this.debugTimeLock = true; this.stage.snapTarget(this.currentGrade()); },
       unlockTime: () => { this.debugTimeLock = false; },
+      seatDrop: (n?: number) => { if (n !== undefined) BUGGY_SEAT_DROP = n; return BUGGY_SEAT_DROP; },
+      /** Force a storm state: 'clear' | 'building' | 'storm' | 'peak' | 'clearing'. */
+      storm: (state: StormState) => { this.storm.force(state); },
+      stormSeed: (seed: number) => { this.storm = new StormController(seed); this.thunderQueue = []; this.stormFx.clear(); this.stage.restoreTrees(); },
+      stormState: () => ({ state: this.storm.state, t: +this.storm.t.toFixed(1), dur: +this.storm.dur.toFixed(1), intensity: +this.storm.intensity.toFixed(2), tornado: this.storm.tornado ? { x: +this.storm.tornado.x.toFixed(1), z: +this.storm.tornado.z.toFixed(1), phase: this.storm.tornado.phase, strength: +this.storm.tornado.strength.toFixed(2) } : null, fx: this.stormFx.counts() }),
+      /** Spawn a tornado `dx, dz` metres from the player. */
+      tornado: (dx = 0, dz = -30) => { this.storm.force('peak'); this.storm.update(0.0001, this.p); const t = this.storm.spawnTornado(this.p.x + dx, this.p.z + dz, 0, 0); t.x = this.p.x + dx; t.z = this.p.z + dz; t.heading = Math.atan2(-dx, -dz); t.phase = 'travel'; t.t = 0; t.dur = 40; t.strength = 1; this.hud.showBanner('TORNADO', 'Get clear. Trees will fly.', true, 2400); },
+      lightning: (dx = 0, dz = -12) => this.strikeAt(this.p.x + dx, this.p.z + dz, Math.hypot(dx, dz)),
       weather: (rain: number, dust: number, wet = rain) => { this.debugWeather = rain || dust || wet ? { rain, dust, wet } : null; },
       kill: () => this.hurtPlayer(9999, 0, 0, 0, 0),
       givePower: (id: PowerUpId) => this.grantPower(id, this.p.x, this.p.z),
@@ -3289,7 +3950,7 @@ export class Game {
       gunship: () => { this.gunshipCd = 0; this.region = 'city'; this.tier = Math.max(1, this.tier); this.gunshipT = -1; },
       gunshipAt: (t: number) => { this.gunshipCd = 99999; this.gunshipT = t; this.gunshipFrom.set(this.p.x - 65, 8, this.p.z - 11); this.gunshipTo.set(this.p.x + 65, 7.5, this.p.z - 13); },
       scrub: () => this.scrub(),
-      closeup: (v: boolean) => { this.debugCloseup = v; },
+      closeup: (v: boolean, yaw = 0.52) => { this.debugCloseup = v; this.debugCloseupYaw = yaw; },
       hurt: () => this.hurtPlayer(5, 0, this.p.x, this.p.z - 2, 2),
       // visual-verification harness for the Squirrel model/animations (see SquirrelActor);
       // not the real companion system, just a way to look at the asset in-scene
@@ -3308,6 +3969,17 @@ export class Game {
       clearSquirrels: () => {
         for (const s of this.debugSquirrels) this.gr.scene.remove(s.actor.root);
         this.debugSquirrels = [];
+        for (const s of this.debugPakos) { this.gr.scene.remove(s.actor.root); s.actor.dispose(); }
+        this.debugPakos = [];
+      },
+      // visual-verification harness for PAKO (GLB if present, else the procedural fallback)
+      spawnPako: async (dx: number, dz: number, state: CompanionState = 'FOLLOW', moving = false, shield = false) => {
+        const actor = await createPako();
+        actor.place(this.p.x + dx, this.p.z + dz, 0);
+        actor.setShield(shield);
+        this.gr.scene.add(actor.root);
+        this.debugPakos.push({ actor, state, moving });
+        return this.debugPakos.length - 1;
       },
       pullBoss: () => { const b = this.enemies.find((e) => e.kind === 'maru'); if (b) { b.x = this.p.x + 1; b.z = this.p.z - 8; } },
       damageBoss: (n: number) => { const b = this.enemies.find((e) => e.kind === 'maru'); if (b) this.damageEnemy(b, n, 0, 1, false, 0); },

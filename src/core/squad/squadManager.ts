@@ -10,7 +10,8 @@
 import type { Vec2 } from '../math';
 import { Companion, type CompanionInput, type CompanionOutput } from '../companion/companion';
 import { DEFAULT_COMPANION_CONFIG } from '../companion/companionConfig';
-import { SQUIRREL_VARIANTS, type SquirrelVariantId } from './squirrelVariants';
+import { ALLIES, hasMelee, hasRanged } from '../allies/allyDefinitions';
+import type { AllyId } from '../allies/allyTypes';
 
 export type QualityTier = 'low' | 'medium' | 'high';
 
@@ -18,7 +19,7 @@ export const MAX_ACTIVE_FOLLOWERS: Record<QualityTier, number> = { low: 2, mediu
 
 export interface RosterMember {
   readonly rosterId: string;
-  readonly variantId: SquirrelVariantId;
+  readonly variantId: AllyId;
   readonly companion: Companion;
   /** True while this member currently holds one of the capped active-follower slots. */
   active: boolean;
@@ -68,9 +69,9 @@ export class SquadManager {
 
   /** Add a newly-freed squirrel to the roster (S3). Activates it immediately if there is a
    *  free slot under the cap; otherwise it stays in the roster as an idle reserve. */
-  free(variantId: SquirrelVariantId, startPosition: Vec2): RosterMember {
-    const variant = SQUIRREL_VARIANTS[variantId];
-    const config = { ...DEFAULT_COMPANION_CONFIG, maxHealth: variant.maxHealth };
+  free(variantId: AllyId, startPosition: Vec2): RosterMember {
+    const variant = ALLIES[variantId];
+    const config = { ...DEFAULT_COMPANION_CONFIG, maxHealth: variant.maxHealth, moveSpeed: variant.moveSpeed };
     const member: RosterMember = {
       rosterId: `sq-${this.nextId++}`,
       variantId,
@@ -81,17 +82,28 @@ export class SquadManager {
     return member;
   }
 
+  /** World-space collision/attack-reach radius for a roster member, matching the Squirrel's
+   *  human-scale model rather than the old fixed sidekick size. */
+  radiusOf(_member: RosterMember): number {
+    return DEFAULT_COMPANION_CONFIG.radius;
+  }
+
   /** Formation slot offset for an active follower, stable across frames by active-list index
    *  so followers do not visually swap places as others rotate in and out. */
   formationSlot(member: RosterMember): Vec2 {
+    // an ally with a fixed slot (PAKO, front-left) keeps it; everyone else takes an arc slot
+    const fixed = ALLIES[member.variantId].formationSlot;
+    if (fixed) return fixed;
     const idx = this.getActiveFollowers().indexOf(member);
     return FORMATION_SLOTS[idx % FORMATION_SLOTS.length] ?? FORMATION_SLOTS[0];
   }
 
   /** Advance every active follower one tick, then rotate in an idle roster member for any
    *  active slot that just went into REBOOT and freed up headroom (S4, S5). Returns each
-   *  active member's CompanionOutput for this tick, keyed by rosterId. */
-  step(playerPos: Vec2, nearestEnemy: (Vec2 & { id: string }) | null, hackCasterId: string | null, dt: number): Map<string, CompanionOutput> {
+   *  active member's CompanionOutput for this tick, keyed by rosterId. Each companion picks
+   *  its own nearest target out of `enemies` (see companion.ts), so passing the full list
+   *  rather than one shared nearest-enemy lets the squad spread across several targets. */
+  step(playerPos: Vec2, enemies: readonly (Vec2 & { id: string })[], hackCasterId: string | null, dt: number, focusId: string | null = null): Map<string, CompanionOutput> {
     this.enforceCap();
     const outputs = new Map<string, CompanionOutput>();
     for (const member of this.roster) {
@@ -100,11 +112,15 @@ export class SquadManager {
       // rebootT); everyone else only ticks while holding an active slot
       const rebooting = member.companion.getState() === 'REBOOT';
       if (!member.active && !rebooting) continue;
+      const def = ALLIES[member.variantId];
       const input: CompanionInput = {
         player: playerPos,
-        nearestEnemy,
+        enemies,
         active: member.active,
         wantsHack: member.active && hackCasterId === member.rosterId,
+        canMelee: hasMelee(def),
+        canZap: hasRanged(def),
+        focusId,
       };
       const out = member.companion.step(input, dt);
       if (member.active) outputs.set(member.rosterId, out);

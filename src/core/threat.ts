@@ -21,9 +21,23 @@ export function composeGroup(rng: Rng, tier: number, region: Region, size: numbe
     const r = rng.next();
     const droneP = (region === 'city' ? 0.4 : region === 'campus' ? 0.25 : region === 'desert' ? 0.34 : 0.14) + tier * 0.04;
     const bruteP = tier >= 2 ? (region === 'coast' || region === 'industrial' ? 0.3 : 0.1) + (tier - 2) * 0.06 : 0;
-    if (r < bruteP) out.push('brute');
-    else if (tier >= 1 && r < bruteP + droneP) out.push('drone');
-    else out.push('scrapper');
+    // the scavenged robot crews: soldiers from the start, duelists and crab-trackers from tier 1, colossi from tier 2
+    // soldiers take a share of whatever the other kinds leave, so scrappers never disappear from a group
+    const trooperShare = Math.min(0.5, 0.25 + tier * 0.04);
+    const sentinelP = tier >= 1 ? 0.1 + tier * 0.025 + (region === 'city' || region === 'campus' ? 0.06 : 0) : 0;
+    const trackerP = tier >= 1 ? 0.08 + tier * 0.02 + (region === 'desert' || region === 'coast' ? 0.07 : 0) : 0;
+    const colossusP = tier >= 2 ? 0.05 + (tier - 2) * 0.03 + (region === 'industrial' ? 0.08 : 0) : 0;
+    let edge = bruteP;
+    if (r < edge) { out.push('brute'); continue; }
+    edge += colossusP;
+    if (r < edge) { out.push('colossus'); continue; }
+    edge += tier >= 1 ? droneP : 0;
+    if (r < edge) { out.push('drone'); continue; }
+    edge += sentinelP;
+    if (r < edge) { out.push('sentinel'); continue; }
+    edge += trackerP;
+    if (r < edge) { out.push('tracker'); continue; }
+    out.push(r < edge + (1 - edge) * trooperShare ? 'trooper' : 'scrapper');
   }
   return out;
 }

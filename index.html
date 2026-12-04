@@ -27,6 +27,8 @@
           <div class="bar hp"><div id="hp-fill" class="fill"></div><span id="hp-text">100</span></div>
           <div class="label dash-label">DASH <span class="dim">· SPACE</span></div>
           <div class="bar dash"><div id="dash-fill" class="fill"></div></div>
+          <div class="label dash-label">LEVITATE <span class="dim">· C</span></div>
+          <div class="bar dash lev"><div id="lev-fill" class="fill"></div></div>
         </div>
 
         <div class="hud-tc">
@@ -46,14 +48,7 @@
           <div id="hiscore">BEST 0</div>
         </div>
 
-        <div class="hud-bl" id="weapons">
-          <div class="slot" data-w="pistol"><b>1</b><span class="wname">CHRONO PISTOL</span><i class="ammo"><u></u></i><em>+7 DEBT</em></div>
-          <div class="slot" data-w="scatter"><b>2</b><span class="wname">SCATTER COIL</span><i class="ammo"><u></u></i><em>+12 DEBT</em></div>
-          <div class="slot" data-w="lance"><b>3</b><span class="wname">TEMPORAL LANCE</span><i class="ammo"><u></u></i><em>+18 DEBT</em></div>
-          <div class="slot locked" data-w="laser"><b>4</b><span class="wname">VISOR LASER</span><i class="ammo"><u></u></i><em>LOCKED</em></div>
-          <div class="slot locked" data-w="hammer"><b>5</b><span class="wname">FRACTURE HAMMER</span><i class="ammo"><u></u></i><em>LOCKED</em></div>
-          <div class="slot locked" data-w="seeker"><b>6</b><span class="wname">RIFT SEEKER</span><i class="ammo"><u></u></i><em>LOCKED</em></div>
-        </div>
+        <div class="hud-bl" id="weapons" role="list" aria-label="Weapons"></div>
 
         <div class="hud-bc" id="debt-panel">
           <div class="debt-head">
@@ -102,9 +97,14 @@
         </div>
         <button id="t-dash" class="tbtn" aria-label="Dash or boost"><u></u><span>DASH</span></button>
         <button id="t-melee" class="tbtn small melee" aria-label="Melee strike"><span>MELEE</span></button>
-        <button id="t-parry" class="tbtn small parry" aria-label="Parry"><span>PARRY</span></button>
+        <button id="t-punch" class="tbtn small punch" aria-label="Punch"><span>PUNCH</span></button>
+        <button id="t-hop" class="tbtn small hop" aria-label="Boost hop"><u></u><span>HOP</span></button>
+        <button id="t-visor" class="tbtn small visor" aria-label="Visor charge shot, hold to charge"><u></u><span>VISOR</span></button>
+        <button id="t-jump" class="tbtn small jump" aria-label="Jump, hold to levitate"><u></u><span>JUMP</span></button>
         <button id="t-act" class="tbtn small act" aria-label="Drive or exit" hidden><span>DRIVE</span></button>
+        <button id="t-unbind" class="tbtn small unbind" aria-label="Unbind Rift Cage" hidden><span>UNBIND</span></button>
         <button id="t-scrub" class="tbtn small scrub" aria-label="Time scrub"><span>SCRUB</span></button>
+        <button id="t-cam" class="tbtn small cam" aria-label="Swap camera shoulder"><span>CAM</span></button>
         <button id="t-radio" class="tbtn small radio" aria-label="Radio" hidden><span>RADIO</span></button>
         <button id="t-pause" class="tbtn small" aria-label="Pause">II</button>
       </div>
@@ -121,6 +121,7 @@
             <div class="row">
               <button id="btn-quality" class="ghost">GRAPHICS: HIGH</button>
               <button id="btn-sound" class="ghost">SOUND: ON</button>
+              <button id="btn-flash" class="ghost">LIGHTNING: FULL</button>
               <button id="btn-fullscreen" class="ghost only-touch" hidden>FULLSCREEN</button>
             </div>
             <div class="ios-hint only-touch" id="ios-hint" hidden>
@@ -132,7 +133,8 @@
             <div><kbd>RIGHT THUMB</kbd> drag to aim and fire</div>
             <div><kbd>1</kbd>–<kbd>6</kbd> tap to materialize a weapon</div>
             <div><kbd>DASH</kbd> dash, or boost when driving · <kbd>II</kbd> pause</div>
-            <div><kbd>MELEE</kbd> free close strike · <kbd>PARRY</kbd> block and counter a telegraph</div>
+            <div><kbd>MELEE</kbd> swing · <kbd>PUNCH</kbd> quick jab · <kbd>JUMP</kbd> tap to jump, hold to levitate</div>
+            <div><kbd>HOP</kbd> leap · <kbd>VISOR</kbd> hold to charge a beam, release to fire · <kbd>CAM</kbd> swap camera shoulder</div>
             <div><kbd>DRIVE</kbd> hop in a nearby buggy · <kbd>SCRUB</kbd> rewind broken glass</div>
           </div>
           <div class="controls only-kbd">
@@ -140,8 +142,10 @@
             <div><kbd>MOUSE</kbd> aim · hold <kbd>LMB</kbd> fire</div>
             <div><kbd>1</kbd>–<kbd>6</kbd> materialize weapon</div>
             <div><kbd>SPACE</kbd> dash, or boost when driving · <kbd>ESC</kbd> pause</div>
-            <div><kbd>F</kbd> free melee strike · <kbd>C</kbd> parry a telegraphed attack</div>
-            <div><kbd>E</kbd> drive a buggy · <kbd>R</kbd> time-scrub broken glass · <kbd>Q</kbd> radio</div>
+            <div><kbd>F</kbd> melee swing · <kbd>X</kbd> quick punch · <kbd>C</kbd> tap to jump, hold to levitate</div>
+            <div><kbd>Z</kbd> boost-hop (leap) · <kbd>V</kbd> hold to charge the visor beam, release to fire</div>
+            <div><kbd>B</kbd> swap camera shoulder · <kbd>N</kbd> recenter · <kbd>WHEEL</kbd> zoom</div>
+            <div><kbd>E</kbd> drive a buggy · <kbd>G</kbd> hold to unbind a Rift Cage · <kbd>R</kbd> time-scrub broken glass · <kbd>Q</kbd> radio</div>
           </div>
           <p class="premise">
             A golden savanna, a city of glass and a frozen coast, all yours to cross on foot or by hover-buggy.
@@ -160,6 +164,7 @@
           <button id="btn-resume" class="primary">RESUME</button>
           <button id="btn-quality2" class="ghost">GRAPHICS: HIGH</button>
           <button id="btn-sound2" class="ghost">SOUND: ON</button>
+          <button id="btn-flash2" class="ghost">LIGHTNING: FULL</button>
           <button id="btn-endrun" class="ghost">END RUN</button>
           <button id="btn-restart" class="ghost">RESTART RUN</button>
         </div>
