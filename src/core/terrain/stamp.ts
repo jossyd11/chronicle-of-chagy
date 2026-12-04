@@ -19,6 +19,7 @@ export function stampPath(
   mode: 'set' | 'carve',
   patch: TerrainPatch,
   depth = 0,
+  mask: Float32Array | null = null,
 ): void {
   const reach = halfWidth + shoulder;
   const best = new Map<number, { d: number; y: number }>();
@@ -53,6 +54,7 @@ export function stampPath(
     if (mode === 'set') {
       const w = 1 - smoothstep(halfWidth, reach, d);
       g.data[k] = lerp(g.data[k], y, w);
+      if (mask) mask[k] = Math.max(mask[k], 1 - smoothstep(halfWidth * 0.7, halfWidth + 0.6, d));
     } else {
       g.data[k] -= depth * (1 - smoothstep(halfWidth * 0.45, reach, d));
     }

@@ -456,6 +456,8 @@ export class Game {
   private readonly crosshair = $('crosshair');
   private titleScene: TitleScene | null = null;
   private debugCloseup = false;
+  /** Debug-only fixed camera (position then look-at), for framing terrain in screenshots. */
+  private debugCam: [number, number, number, number, number, number] | null = null;
   /** Orbit angle of the debug close-up camera (0.52 is the original three-quarter view). */
   private debugCloseupYaw = 0.52;
   /** True when the OS asks for reduced motion: camera shake is disabled (requirement G7). */
@@ -3853,6 +3855,7 @@ export class Game {
     // a touch of roll: the camera banks into a hard turn and carries any hit impulse
     const bank = drv && !this.reducedMotion ? clamp(-drv.st.slip * 0.006, -0.05, 0.05) : 0;
     if (bank + this.cam.roll !== 0) gr.camera.rotateZ(bank + this.cam.roll);
+    if (this.debugCam) { const c = this.debugCam; gr.camera.position.set(c[0], c[1], c[2]); gr.camera.lookAt(c[3], c[4], c[5]); }
     gr.camera.updateMatrixWorld();
 
     // world
@@ -4240,6 +4243,13 @@ export class Game {
       gunshipAt: (t: number) => { this.gunshipCd = 99999; this.gunshipT = t; this.gunshipFrom.set(this.p.x - 65, 8, this.p.z - 11); this.gunshipTo.set(this.p.x + 65, 7.5, this.p.z - 13); },
       scrub: () => this.scrub(),
       closeup: (v: boolean, yaw = 0.52) => { this.debugCloseup = v; this.debugCloseupYaw = yaw; },
+      cam: (...c: number[]) => { this.debugCam = c.length === 6 ? (c as [number, number, number, number, number, number]) : null; },
+      /** Names of the first objects under a screen point (NDC), for visual debugging. */
+      pick: (nx: number, ny: number) => {
+        const rc = new THREE.Raycaster();
+        rc.setFromCamera(new THREE.Vector2(nx, ny), this.gr.camera);
+        return rc.intersectObjects(this.gr.scene.children, true).slice(0, 4).map((h) => `${h.object.name || h.object.type}/${(h.object as THREE.Mesh).geometry?.type}/${h.object.constructor.name}@${h.distance.toFixed(1)} p(${h.point.x.toFixed(1)},${h.point.y.toFixed(1)},${h.point.z.toFixed(1)})`);
+      },
       hurt: () => this.hurtPlayer(5, 0, this.p.x, this.p.z - 2, 2),
       // visual-verification harness for the Squirrel model/animations (see SquirrelActor);
       // not the real companion system, just a way to look at the asset in-scene

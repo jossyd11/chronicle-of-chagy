@@ -1,8 +1,10 @@
 import { Rng } from './rng';
 import { clamp } from './math';
+import { getTerrain } from './terrain';
 
-/** The world is a square, 2 * WORLD_HALF metres on a side. */
-export const WORLD_HALF = 130;
+import { MESA, WATERFALL, WORLD_HALF } from './worldConsts';
+
+export { MESA, WATERFALL, WORLD_HALF };
 
 export type Region = 'campus' | 'savanna' | 'city' | 'coast' | 'dome' | 'desert' | 'industrial' | 'winter';
 
@@ -34,15 +36,6 @@ export const DESERT = { x: -96, z: 96, r: 46 };
 /** Pure Winter: a snow and ice region in the south-east, between the campus and the coast. */
 export const WINTER = { x: 72, z: 78, r: 28 };
 export const INDUSTRIAL_BOX = { x0: -126, x1: -62, z0: -126, z1: -70 };
-/**
- * The Mesa: a raised plateau between the dunes and the Rustworks, ringed by sheer cliff walls
- * (solid boxes, same collider as a building) with one open ramp on its southern face. A waterfall
- * pours off its northern edge into a pool below. Elevation here is set dressing, not a true
- * heightfield: everything on top of the mesa still simulates on the flat y=0 plane: the plateau
- * reads as "up" visually (the ground mesh and props sit higher) while collision stays 2D.
- */
-export const MESA = { x: -92, z: -4, hw: 22, hd: 20, h: 9 };
-export const WATERFALL = { x: MESA.x - 4, z: MESA.z - MESA.hd, h: MESA.h };
 
 const sstep = (a: number, b: number, v: number): number => {
   const t = clamp((v - a) / (b - a), 0, 1);
@@ -160,6 +153,18 @@ export interface Layout {
 
 function clearOf(x: number, z: number, avoid: Circle[], pad: number): boolean {
   for (const a of avoid) if (Math.hypot(x - a.x, z - a.z) < a.r + pad) return false;
+  return offTerrain(x, z, pad);
+}
+
+/** True if nothing within `pad` of the point is raised or dug by a terrain feature, so a
+ *  generated building, prop or tree never stands on a slope (terrain requirement T6). */
+export function offTerrain(x: number, z: number, pad = 0): boolean {
+  const t = getTerrain();
+  if (!t.inPatch(x, z, pad + 1)) return true;
+  const r = Math.max(pad, 0.5);
+  for (const [ox, oz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [r * 0.7, r * 0.7], [-r * 0.7, r * 0.7], [r * 0.7, -r * 0.7], [-r * 0.7, -r * 0.7]]) {
+    if (t.shaped(x + ox, z + oz)) return false;
+  }
   return true;
 }
 
@@ -240,20 +245,8 @@ export function generateLayout(seed = 2026): Layout {
     out.flowerTrees.push({ x: p.x, z: p.z, s, rot: bloomRng.next() * 6.28, color: bloomRng.pick(colors) });
     out.circles.push({ x: p.x, z: p.z, r: 1.1 * s });
   }
-  // ---- the Mesa: a sheer cliff ring (solid boxes, same collider as a building) around the
-  //      plateau between the dunes and the Rustworks, with one gap left open on the south face
-  //      for a ramp up. The waterfall pours off the opposite (north) face. ----
-  {
-    const t = 2.2; // wall thickness
-    const gapHalf = 6; // ramp opening, centred on the south wall
-    // north wall is solid (the waterfall falls over it); south wall has the ramp gap either side
-    out.cliffs.push({ x: MESA.x, z: MESA.z - MESA.hd, hw: MESA.hw, hd: t, h: MESA.h, rot: 0 });
-    out.cliffs.push({ x: MESA.x - (MESA.hw + gapHalf) / 2, z: MESA.z + MESA.hd, hw: (MESA.hw - gapHalf) / 2, hd: t, h: MESA.h, rot: 0 });
-    out.cliffs.push({ x: MESA.x + (MESA.hw + gapHalf) / 2, z: MESA.z + MESA.hd, hw: (MESA.hw - gapHalf) / 2, hd: t, h: MESA.h, rot: 0 });
-    out.cliffs.push({ x: MESA.x - MESA.hw, z: MESA.z, hw: t, hd: MESA.hd, h: MESA.h, rot: 0 });
-    out.cliffs.push({ x: MESA.x + MESA.hw, z: MESA.z, hw: t, hd: MESA.hd, h: MESA.h, rot: 0 });
-    for (const c of out.cliffs) out.buildings.push({ ...c, tower: false });
-  }
+  // ---- the Mesa is real terrain now (src/core/terrain): its walls are the heightfield's
+  //      cliffs, not boxes, so `cliffs` stays empty and nothing here blocks the ramp ----
 
   // ---- desert dunes: long low ridges, mostly perpendicular to the prevailing wind ----
   const duneRng = new Rng(seed + 2210);
@@ -328,7 +321,7 @@ export function generateLayout(seed = 2026): Layout {
   // a mix of four-pad buggies and lean hoverbikes, spread across the start bays
   const bays: [number, number, 'buggy' | 'hoverbike'][] = [
     [-8, 92, 'buggy'], [8, 94, 'hoverbike'], [60, 70, 'buggy'],
-    [-62, 56, 'hoverbike'], [30, 20, 'buggy'], [-34, -6, 'hoverbike'],
+    [-36, 50, 'hoverbike'], [30, 20, 'buggy'], [-34, -6, 'hoverbike'],
   ];
   for (const [x, z, kind] of bays) out.vehicles.push({ x, z, heading: rng.range(-0.6, 0.6), kind });
   for (let i = 0; i < 54; i++) {
@@ -361,6 +354,8 @@ export function generateLayout(seed = 2026): Layout {
   };
   placeLandmarks('tower', 16, 21);
   placeLandmarks('cottage', 6.2, 8.4);
+  // a rare cache waits on every summit: the reward for the climb
+  for (const sm of getTerrain().summits) out.caches.push({ x: sm.x, z: sm.z, rarity: 2 });
   // the Robotic Crab waits near the start, in the grass west of the campus labs
   out.vehicles.push({ x: -34, z: 72, heading: 0.4, kind: 'crab' });
   return out;

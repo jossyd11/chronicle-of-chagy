@@ -42,6 +42,8 @@ export class Heightfield {
     readonly patches: readonly TerrainPatch[],
     readonly summits: readonly Summit[],
     readonly trails: readonly TrailPath[],
+    /** 0..1 per cell: how much of the cell is trail bench (1 on the path, fading at the shoulder). */
+    readonly trailMask: Float32Array = new Float32Array(data.length),
   ) {
     this.n = n;
   }
@@ -52,6 +54,24 @@ export class Heightfield {
     const ci = i < 0 ? 0 : i >= n ? n - 1 : i;
     const cj = j < 0 ? 0 : j >= n ? n - 1 : j;
     return this.data[cj * n + ci];
+  }
+
+  /** Bilinear trail mask at a world point. */
+  trailAt(x: number, z: number): number {
+    const gx = (x + this.half) / this.cell;
+    const gz = (z + this.half) / this.cell;
+    if (!(gx >= 0 && gz >= 0 && gx <= this.n - 1 && gz <= this.n - 1)) return 0;
+    const i = Math.floor(gx);
+    const j = Math.floor(gz);
+    const fx = gx - i;
+    const fz = gz - j;
+    const m = this.trailMask;
+    const n = this.n;
+    const a = m[j * n + i];
+    const b = m[j * n + Math.min(n - 1, i + 1)];
+    const c = m[Math.min(n - 1, j + 1) * n + i];
+    const d = m[Math.min(n - 1, j + 1) * n + Math.min(n - 1, i + 1)];
+    return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
   }
 
   /** World x or z of grid index i or j. */

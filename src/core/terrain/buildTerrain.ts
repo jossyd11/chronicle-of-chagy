@@ -17,6 +17,7 @@ export function buildTerrain(): Heightfield {
   const summits: Summit[] = [];
   const trails: TrailPath[] = [];
   const grid = { data, n, cell, half };
+  const trailMask = new Float32Array(n * n);
 
   for (const m of MOUNTAINS) {
     const patch = mountainPatch(m);
@@ -24,7 +25,7 @@ export function buildTerrain(): Heightfield {
     bakeMountain(grid, m, patch);
     const summitY = m.height * 0.97;
     const trail = traceTrail(grid, m, summitY);
-    stampPath(grid, trail.points, m.trail.halfWidth, 2.6, 'set', patch);
+    stampPath(grid, trail.points, m.trail.halfWidth, 2.6, 'set', patch, 0, trailMask);
     trails.push({ id: m.id, points: trail.points });
     flattenDisc(grid, m.x, m.z, m.summitR, summitY, 2.4, patch);
     summits.push({ id: m.id, name: m.name, x: m.x, z: m.z, y: summitY, r: m.summitR, snowLine: m.snowLine });
@@ -33,7 +34,7 @@ export function buildTerrain(): Heightfield {
   const mesaPatch = bakeMesa(grid);
   patches.push(mesaPatch);
 
-  return new Heightfield(data, n, cell, half, patches, summits, trails);
+  return new Heightfield(data, n, cell, half, patches, summits, trails, trailMask);
 }
 
 export interface Grid {
@@ -69,11 +70,24 @@ export function mountainHeight(m: MountainDef, x: number, z: number): number {
   const wob = (valueNoise(Math.cos(theta) * 2.2 + 7, Math.sin(theta) * 2.2 + 7, m.seed) * 2 - 1) * m.wobble;
   const t = Math.hypot(dx, dz) / (m.radius * (1 + wob));
   if (t >= 1) return 0;
-  const base = Math.pow(1 - smoothstep(0, 1, t), m.sharpness);
+  let base = Math.pow(1 - smoothstep(0, 1, t), m.sharpness);
+  // spurs: lesser peaks on the flanks break up the cone into a real skyline
+  for (const sp of m.spurs) {
+    const sx = m.x + Math.sin(sp.angle) * sp.at * m.radius;
+    const sz = m.z + Math.cos(sp.angle) * sp.at * m.radius;
+    const ds = Math.hypot(x - sx, z - sz) / (sp.r * m.radius);
+    if (ds < 1) base = Math.max(base, sp.height * Math.pow(1 - smoothstep(0, 1, ds), 1.4) * (1 - smoothstep(0.92, 1, t)));
+  }
+  // gullies: water-cut channels running straight down the flanks, sharpest mid-slope
+  // (noise sampled around a circle, so there is no seam where the angle wraps)
+  const gk = m.gullies * 0.32;
+  const rr = Math.hypot(dx, dz) * 0.03;
+  const gully = ridged(Math.cos(theta) * gk + rr, Math.sin(theta) * gk - rr * 0.5, 3, m.seed + 21);
+  const flank = smoothstep(0.08, 0.4, base) * (1 - smoothstep(0.75, 0.95, base));
   // craggy relief grows with height, so the skirts stay smooth and the peak gets rocky
   const relief = (ridged(x * 0.07, z * 0.07, 4, m.seed) - 0.45) * m.relief * m.height * Math.pow(base, 0.6);
   const lumps = (fbm(x * 0.025, z * 0.025, 3, m.seed + 5) - 0.5) * 0.12 * m.height * base;
-  let h = Math.max(0, base * m.height + relief + lumps);
+  let h = Math.max(0, base * m.height + relief + lumps - (1 - gully) * flank * m.height * 0.09);
   // cliff bands: flat shelves with steep risers between them (T3)
   const q = h / m.terraceStep;
   const f = Math.floor(q);

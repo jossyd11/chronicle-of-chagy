@@ -1,4 +1,4 @@
-import { MESA, WATERFALL, WORLD_HALF } from '../map';
+import { MESA, WATERFALL, WORLD_HALF } from '../worldConsts';
 import type { Vec2 } from '../math';
 
 /**
@@ -70,6 +70,10 @@ export interface MountainDef {
   /** Height (m) above which rock gives way to snow, or null for no snow. */
   snowLine: number | null;
   seed: number;
+  /** Number of gully channels around the flanks. */
+  gullies: number;
+  /** Lesser peaks: angle, distance (fraction of radius), size (fraction of radius), height (fraction). */
+  spurs: { angle: number; at: number; r: number; height: number }[];
   trail: TrailDef;
   /** Flat shelves part-way up: sniping perches and rest stops (requirement T3). */
   shelves: ShelfDef[];
@@ -79,19 +83,22 @@ export interface MountainDef {
 export const MOUNTAINS: readonly MountainDef[] = [
   {
     id: 'ember-peak', name: 'EMBER PEAK', x: 62, z: -12, radius: 28, height: 34, sharpness: 1.35,
-    relief: 0.16, wobble: 0.16, terraceStep: 6.5, terraceMix: 0.6, summitR: 4.6, snowLine: 23, seed: 11,
+    relief: 0.26, wobble: 0.16, terraceStep: 6.5, terraceMix: 0.6, summitR: 4.6, snowLine: 19, seed: 11, gullies: 9,
+    spurs: [{ angle: 1.1, at: 0.5, r: 0.42, height: 0.62 }, { angle: 3.6, at: 0.55, r: 0.38, height: 0.5 }],
     trail: { startAngle: -Math.PI / 2, direction: 1, grade: 0.42, halfWidth: 2.1 },
     shelves: [{ angle: 0.6, at: 0.55, r: 4.2 }, { angle: 2.6, at: 0.42, r: 4.6 }],
   },
   {
     id: 'dome-watch', name: 'DOME WATCH', x: -52, z: -28, radius: 18, height: 24, sharpness: 1.15,
-    relief: 0.14, wobble: 0.15, terraceStep: 5.5, terraceMix: 0.55, summitR: 4.2, snowLine: null, seed: 23,
+    relief: 0.24, wobble: 0.15, terraceStep: 5.5, terraceMix: 0.65, summitR: 4.2, snowLine: null, seed: 23, gullies: 7,
+    spurs: [{ angle: -2.2, at: 0.5, r: 0.45, height: 0.55 }],
     trail: { startAngle: Math.PI / 2, direction: -1, grade: 0.44, halfWidth: 2 },
     shelves: [{ angle: 1.1, at: 0.5, r: 3.6 }],
   },
   {
     id: 'ashen-butte', name: 'ASHEN BUTTE', x: -60, z: 66, radius: 20, height: 21, sharpness: 0.95,
-    relief: 0.12, wobble: 0.17, terraceStep: 5, terraceMix: 0.7, summitR: 5.2, snowLine: null, seed: 37,
+    relief: 0.2, wobble: 0.17, terraceStep: 4.5, terraceMix: 0.8, summitR: 5.2, snowLine: null, seed: 37, gullies: 8,
+    spurs: [{ angle: 0.4, at: 0.55, r: 0.4, height: 0.48 }, { angle: 2.9, at: 0.5, r: 0.36, height: 0.4 }],
     trail: { startAngle: Math.PI * 0.85, direction: 1, grade: 0.44, halfWidth: 2 },
     shelves: [{ angle: -0.8, at: 0.48, r: 4 }],
   },

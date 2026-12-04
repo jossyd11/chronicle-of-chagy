@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import { MESA } from '../core/map';
 import { REGION_GLSL } from './regionGlsl';
+import { TERRAIN_GLSL } from './terrain/heightTexture';
 
 /** Side of the square patch of grass that follows the player. */
 export const GRASS_TILE = 76;
@@ -34,7 +35,7 @@ export class Grass {
   /** Called when a fire spreads or smoulders so the game can add embers. */
   onEmber: ((x: number, z: number) => void) | null = null;
 
-  constructor(count: number) {
+  constructor(count: number, terrain: Record<string, THREE.IUniform>) {
     const rng = new Rng(5);
     this.total = count;
     // one blade: five vertices, tapering to a tip
@@ -69,6 +70,7 @@ export class Grass {
       uDesat: { value: 0 },
       uFogColor: { value: new THREE.Color(0.36, 0.24, 0.14) },
       uFogDensity: { value: 0.011 },
+      ...terrain,
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
@@ -88,6 +90,7 @@ export class Grass {
         varying float vTint;
         varying float vFogDepth;
         ${REGION_GLSL}
+        ${TERRAIN_GLSL}
         float hash12(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -99,8 +102,15 @@ export class Grass {
           vec2 rw2 = regionW2(wpos);
           float density = (1.0 - max(max(rw.x, rw.y), rw.w)) * (1.0 - smoothstep(4.5, 3.0, riverD(wpos)) * 0.88) * (1.0 - rw.z * 0.8);
           density *= (1.0 - rw2.x) * (1.0 - rw2.y) * (1.0 - smoothstep(0.15, 0.7, winterW(wpos)));
+          // terrain: grass climbs gentle slopes, thins out on rock, high ground and water, and
+          // stays sparse on the Mesa's sandstone top
+          float gh = terrainH(wpos);
+          float gs = terrainSlope(wpos);
           float onMesa = step(abs(wpos.x - ${MESA.x.toFixed(2)}), ${MESA.hw.toFixed(2)}) * step(abs(wpos.y - ${MESA.z.toFixed(2)}), ${MESA.hd.toFixed(2)});
-          density *= (1.0 - onMesa);
+          density *= 1.0 - onMesa * 0.85 * step(2.0, gh);
+          density *= 1.0 - smoothstep(0.5, 0.85, gs);
+          density *= 1.0 - smoothstep(11.0, 19.0, gh) * 0.85;
+          density *= step(-0.05, gh);
           density *= 0.5 + 0.7 * vn(wpos * 0.07);
           density *= step(max(abs(wpos.x), abs(wpos.y)), WORLD_HALF_F - 0.5);
           float edge = smoothstep(uTile * 0.5 - 7.0, uTile * 0.5 - 1.0, max(abs(rel.x), abs(rel.y)));
@@ -108,7 +118,7 @@ export class Grass {
           float h = aRand.y * 0.95 * (1.0 - edge);
           float cs = cos(aRand.x), sn = sin(aRand.x);
           float w = 0.085 * (1.0 - position.y * 0.15);
-          vec3 wp = vec3(wpos.x + position.x * w * cs, position.y * h, wpos.y + position.x * w * sn);
+          vec3 wp = vec3(wpos.x + position.x * w * cs, gh + position.y * h, wpos.y + position.x * w * sn);
           float bend = position.y * position.y;
 
           // wind rolls across the field in gusts
@@ -136,7 +146,7 @@ export class Grass {
             burn = max(burn, k * step(0.001, b.w));
             heat = max(heat, k * b.w);
           }
-          wp.y *= 1.0 - burn * 0.82;
+          wp.y = gh + (wp.y - gh) * (1.0 - burn * 0.82);
 
           vY = position.y;
           vBurn = burn;
