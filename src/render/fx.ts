@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundY } from '../core/terrain';
 
 const POOL = 2600;
 
@@ -92,7 +93,10 @@ class Particles {
       this.pos[p] += this.vel[p] * dt;
       this.pos[p + 1] += this.vel[p + 1] * dt;
       this.pos[p + 2] += this.vel[p + 2] * dt;
-      if (this.pos[p + 1] < 0.02 && this.grav[i] > 0) { this.pos[p + 1] = 0.02; this.vel[p + 1] *= -0.3; }
+      if (this.grav[i] > 0 && this.vel[p + 1] < 0) {
+        const floor = groundY(this.pos[p], this.pos[p + 2]) + 0.02;
+        if (this.pos[p + 1] < floor) { this.pos[p + 1] = floor; this.vel[p + 1] *= -0.3; }
+      }
       const k = Math.max(this.life[i] / this.maxLife[i], 0);
       this.alpha[i] = k;
       this.size[i] = this.baseSize[i] * (0.4 + 0.6 * k);
@@ -177,6 +181,7 @@ export class Fx {
   }
 
   burst(x: number, y: number, z: number, color: number, count: number, speed: number, life: number, size = 0.22, gravity = 6, upBias = 0.6): void {
+    y += groundY(x, z);
     this.tmpColor.setHex(color).multiplyScalar(1.8);
     const n = Math.max(1, Math.round(count * this.particles.density));
     for (let i = 0; i < n; i++) {
@@ -189,6 +194,7 @@ export class Fx {
 
   /** Directional spray (for hits). */
   spray(x: number, y: number, z: number, dirX: number, dirZ: number, color: number, count: number): void {
+    y += groundY(x, z);
     this.tmpColor.setHex(color).multiplyScalar(2);
     const n = Math.max(1, Math.round(count * this.particles.density));
     for (let i = 0; i < n; i++) {
@@ -202,6 +208,7 @@ export class Fx {
 
   /** Slow rising motes (ambient and materialize sparkle). */
   mote(x: number, y: number, z: number, color: number, size = 0.12, life = 1.2): void {
+    y += groundY(x, z);
     this.tmpColor.setHex(color).multiplyScalar(1.5);
     this.particles.emit(x, y, z, (Math.random() - 0.5) * 0.6, 0.5 + Math.random() * 1.2, (Math.random() - 0.5) * 0.6, this.tmpColor, size, life, -0.4);
   }
@@ -211,7 +218,7 @@ export class Fx {
     if (!r) return;
     r.active = true; r.t = 0; r.dur = dur; r.radius = radius;
     r.mesh.visible = true;
-    r.mesh.position.set(x, y, z);
+    r.mesh.position.set(x, y + groundY(x, z), z);
     (r.mesh.material as THREE.MeshBasicMaterial).color.setHex(color).multiplyScalar(1.6);
     r.mesh.scale.setScalar(0.01);
   }
@@ -223,7 +230,7 @@ export class Fx {
     const len = Math.hypot(dx, dz);
     b.active = true; b.t = 0; b.dur = dur; b.radius = width;
     b.mesh.visible = true;
-    b.mesh.position.set((ax + bx) / 2, y, (az + bz) / 2);
+    b.mesh.position.set((ax + bx) / 2, y + Math.max(groundY(ax, az), groundY(bx, bz)), (az + bz) / 2);
     b.mesh.rotation.set(0, Math.atan2(dx, dz), 0);
     b.mesh.scale.set(width, width, len);
     (b.mesh.material as THREE.MeshBasicMaterial).color.setHex(color).multiplyScalar(2.2);
@@ -235,7 +242,7 @@ export class Fx {
     if (!t || !t.fill) return;
     t.active = true; t.t = 0; t.dur = dur; t.radius = radius;
     t.mesh.visible = true;
-    t.mesh.position.set(x, 0.07, z);
+    t.mesh.position.set(x, 0.07 + groundY(x, z), z);
     t.mesh.scale.setScalar(radius);
     (t.mesh.material as THREE.MeshBasicMaterial).color.setHex(color).multiplyScalar(1.4);
     (t.fill.material as THREE.MeshBasicMaterial).color.setHex(color).multiplyScalar(1.2);

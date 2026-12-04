@@ -160,17 +160,19 @@ function traceTrail(g: Grid, m: MountainDef, summitY: number): { points: (Vec2 &
       pts.push({ x: m.x + Math.sin(a) * r, z: m.z + Math.cos(a) * r });
       if (s > 0) len += Math.hypot(pts[s].x - pts[s - 1].x, pts[s].z - pts[s - 1].z);
     }
-    if (len * m.trail.grade < summitY * 1.08) continue;
+    // generous slack, so the trail can follow the gentle skirts instead of riding a causeway
+    if (len * m.trail.grade < summitY * 1.7) continue;
     const res = resample(pts, step);
-    const grade = m.trail.grade * step;
+    // allowed rise into each point, from the real segment length (the last one can be short)
+    const grade = res.map((q, i) => (i === 0 ? 0 : m.trail.grade * Math.hypot(q.x - res[i - 1].x, q.z - res[i - 1].z)));
     const y = res.map((q) => sampleGrid(g, q.x, q.z));
     y[0] = 0;
     // forward: never climb faster than the grade (cut into steep ground)
-    for (let i = 1; i < y.length; i++) y[i] = Math.min(y[i], y[i - 1] + grade);
+    for (let i = 1; i < y.length; i++) y[i] = Math.min(y[i], y[i - 1] + grade[i]);
     // backward: must arrive at the summit; never drop faster than the grade
     y[y.length - 1] = summitY;
-    for (let i = y.length - 2; i >= 0; i--) y[i] = clamp(y[i], y[i + 1] - grade, y[i + 1] + grade);
-    for (let i = 1; i < y.length; i++) y[i] = clamp(y[i], y[i - 1] - grade, y[i - 1] + grade);
+    for (let i = y.length - 2; i >= 0; i--) y[i] = clamp(y[i], y[i + 1] - grade[i + 1], y[i + 1] + grade[i + 1]);
+    for (let i = 1; i < y.length; i++) y[i] = clamp(y[i], y[i - 1] - grade[i], y[i - 1] + grade[i]);
     y[0] = 0;
     return { points: res.map((q, i) => ({ x: q.x, z: q.z, y: y[i] })) };
   }

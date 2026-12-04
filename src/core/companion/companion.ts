@@ -79,6 +79,12 @@ export class Companion {
     return { ...this.position };
   }
 
+  /** Moves the companion to where the world allowed it to go (colliders, terrain). Non-finite
+   *  input is ignored. */
+  setPosition(p: Vec2): void {
+    if (Number.isFinite(p.x) && Number.isFinite(p.z)) this.position = { x: p.x, z: p.z };
+  }
+
   /** Apply damage. Never drops health below zero; triggers REBOOT, never permanent death (C3). */
   takeDamage(amount: number): void {
     if (this.state === 'REBOOT') return;

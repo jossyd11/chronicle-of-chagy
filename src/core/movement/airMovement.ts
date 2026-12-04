@@ -31,6 +31,14 @@ export const AIR = {
   clearHeight: 0.9,
   /** Apex height from which a landing becomes a ground-pound. */
   poundHeight: 1.6,
+  /** A ground drop larger than this in one tick (a ledge, a cliff) turns into a fall. */
+  stepDown: 0.65,
+  /** Holding levitate this far above the ground turns the fall into a glide. */
+  glideHeight: 2.6,
+  /** Steady sink speed while gliding, m/s. */
+  glideSink: 2.4,
+  /** Meter drain while gliding, as a fraction of the levitation drain. */
+  glideDrainMul: 0.35,
 } as const;
 
 export interface LandingEvent {
@@ -41,11 +49,34 @@ export interface LandingEvent {
 }
 
 export class AirState {
+  /** Height above the ground directly under CHAGY (not world height: add the terrain for that). */
   y = 0;
   vy = 0;
   /** Levitation meter, 0..1. */
   energy = 1;
   levitating = false;
+  /** Levitating high above the ground: a slow sink with faster travel. */
+  gliding = false;
+
+  /**
+   * The ground under CHAGY moved by `delta` metres since last tick (he walked up or down a slope,
+   * or over a ledge). On foot a small change is followed; a drop larger than `stepDown` makes
+   * him fall from where he was. In the air, his world height stays put, so his height above the
+   * ground changes by the opposite amount.
+   */
+  groundShift(delta: number): void {
+    if (!Number.isFinite(delta) || delta === 0) return;
+    if (this.grounded) {
+      if (delta >= -AIR.stepDown) return;
+      this.y = -delta;
+      this.vy = 0;
+      this.apex = this.y;
+      this.heldFor = 0;
+      return;
+    }
+    this.y = Math.max(1e-4, this.y - delta);
+    this.apex = Math.max(0, this.apex - delta);
+  }
   private apex = 0;
   /** How long the levitate button has been held without a break, while airborne. */
   private heldFor = 0;
@@ -75,6 +106,7 @@ export class AirState {
     this.vy = 0;
     this.energy = 1;
     this.levitating = false;
+    this.gliding = false;
     this.apex = 0;
     this.heldFor = 0;
   }
@@ -89,6 +121,7 @@ export class AirState {
       this.y = 0;
       this.vy = 0;
       this.levitating = false;
+      this.gliding = false;
       this.heldFor = 0;
       this.energy = clamp(this.energy + AIR.levitateRegen * dt, 0, 1);
       return null;
@@ -98,14 +131,18 @@ export class AirState {
     const canStart = this.energy >= AIR.levitateMinEnergy && this.heldFor >= AIR.levitateHoldDelay;
     if (held && this.energy > 0 && (this.levitating || canStart)) {
       this.levitating = true;
-      // climb toward the hover height, easing in so the rise and settle are smooth, not snapped
-      const target = clamp((AIR.levitateHeight - this.y) * 6, -3, AIR.levitateRise);
-      this.vy += (target - this.vy) * Math.min(1, dt * 10);
-      this.energy = Math.max(0, this.energy - AIR.levitateDrain * dt);
-      if (this.energy <= 0) this.levitating = false;
+      // high above the ground (off a cliff, a summit) the hover becomes a glide: a slow, steady
+      // sink that costs far less meter, so a dive off Ember Peak can carry across the valley
+      this.gliding = this.y > AIR.glideHeight;
+      // otherwise climb toward the hover height, easing in so the rise and settle are smooth
+      const target = this.gliding ? -AIR.glideSink : clamp((AIR.levitateHeight - this.y) * 6, -3, AIR.levitateRise);
+      this.vy += (target - this.vy) * Math.min(1, dt * (this.gliding ? 4 : 10));
+      this.energy = Math.max(0, this.energy - AIR.levitateDrain * (this.gliding ? AIR.glideDrainMul : 1) * dt);
+      if (this.energy <= 0) { this.levitating = false; this.gliding = false; }
       this.y += this.vy * dt;
     } else {
       this.levitating = false;
+      this.gliding = false;
       // exact for constant gravity (not "apply gravity, then move"), so jump height does not
       // depend on the frame rate: a slow machine jumps exactly as high as a fast one
       this.y += this.vy * dt - 0.5 * AIR.gravity * dt * dt;
@@ -119,6 +156,7 @@ export class AirState {
       this.y = 0;
       this.vy = 0;
       this.levitating = false;
+      this.gliding = false;
       this.apex = 0;
       return { apex, pound: apex >= AIR.poundHeight };
     }

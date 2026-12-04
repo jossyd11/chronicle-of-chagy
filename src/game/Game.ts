@@ -44,6 +44,7 @@ import { THAW_DURATION, THAW_HOLD_SECONDS, THAW_JOIN_AT, thawLineAt } from '../c
 import { SQUIRREL_VARIANTS, type SquirrelVariantId } from '../core/squad/squirrelVariants';
 import { ALLIES } from '../core/allies/allyDefinitions';
 import { AirState, type LandingEvent } from '../core/movement/airMovement';
+import { getTerrain, groundY, moveOnTerrain, standable, WALK } from '../core/terrain';
 import { CameraRig, combatEngage, orbitOffset, screenToWorld, type CameraSide } from '../core/camera/cameraRig';
 import type { CompanionState } from '../core/companion/companion';
 import { SquadManager, type RosterMember } from '../core/squad/squadManager';
@@ -458,6 +459,10 @@ export class Game {
   private debugCloseup = false;
   /** Debug-only fixed camera (position then look-at), for framing terrain in screenshots. */
   private debugCam: [number, number, number, number, number, number] | null = null;
+  /** Enemy positions before this tick's AI step, for the terrain fence. */
+  private readonly enemyPrev: number[] = [];
+  /** The camera's smoothed ground height, so it rides up the mountains without bobbing. */
+  private camGround = 0;
   /** Orbit angle of the debug close-up camera (0.52 is the original three-quarter view). */
   private debugCloseupYaw = 0.52;
   /** True when the OS asks for reduced motion: camera shake is disabled (requirement G7). */
@@ -931,6 +936,7 @@ export class Game {
     }
     this.visuals(raw);
     this.updateDebugSquirrels(raw);
+    this.liftToGround();
     this.gr.render();
     this.input.endFrame();
   };
@@ -1279,7 +1285,11 @@ export class Game {
     }
     const kd = Math.exp(-8 * dt);
     p.kx *= kd; p.kz *= kd;
-    this.moveCircle(p, (p.vx + p.kx) * dt, (p.vz + p.kz) * dt, PLAYER_RADIUS);
+    const glideMul = this.air.gliding ? WALK.glideSpeedMul : 1;
+    const g0 = groundY(p.x, p.z);
+    this.moveCircle(p, (p.vx + p.kx) * dt * glideMul, (p.vz + p.kz) * dt * glideMul, PLAYER_RADIUS, this.air.y);
+    // walking off a ledge becomes a fall; flying over rising ground keeps his world height
+    this.air.groundShift(groundY(p.x, p.z) - g0);
 
     // dash
     if (active && input.consume('Space') && p.dashCd <= 0) {
@@ -1414,13 +1424,80 @@ export class Game {
     return id === 'laser' ? this.visorMount : this.hand;
   }
 
-  private moveCircle(o: { x: number; z: number }, dx: number, dz: number, r: number): void {
+  private moveCircle(o: { x: number; z: number }, dx: number, dz: number, r: number, above = 0): void {
+    const px = o.x;
+    const pz = o.z;
     o.x += dx;
     o.z += dz;
     this.grid.resolve(o, r);
     const lim = WORLD_HALF - r;
     o.x = clamp(o.x, -lim, lim);
     o.z = clamp(o.z, -lim, lim);
+    this.fence(o, px, pz, WALK.maxSlope, above);
+  }
+
+  /**
+   * Terrain rule for anything on foot or wheels (requirement M2): the move from (px, pz) to the
+   * object's current spot is projected onto what the slope allows, so steep faces and cliffs
+   * stop it or slide it along the contour. `above` is how high it is above the ground at the
+   * start: something in the air passes over any ground lower than itself.
+   */
+  private fence(o: { x: number; z: number }, px: number, pz: number, maxSlope: number = WALK.maxSlope, above = 0): void {
+    const dx = o.x - px;
+    const dz = o.z - pz;
+    if (dx === 0 && dz === 0) return;
+    const hf = getTerrain();
+    if (!hf.inPatch(o.x, o.z, 1) && !hf.inPatch(px, pz, 1)) return;
+    if (above > 0 && hf.heightAt(o.x, o.z) <= hf.heightAt(px, pz) + above) return;
+    const m = moveOnTerrain(hf, px, pz, dx, dz, maxSlope);
+    o.x = px + m.dx;
+    o.z = pz + m.dz;
+  }
+
+  /**
+   * Sets every world object on the terrain (requirement M3). Game code and actors keep placing
+   * things at their height above the ground; this pass adds the ground under each top-level
+   * scene object. An object whose height was not reset since the last pass keeps its old base,
+   * so static props are lifted once, not every frame. Objects at the origin (the stage, effect
+   * pools, the crowd) are on flat ground and stay where they are.
+   */
+  /** Pitches and rolls a vehicle (and its rider) to sit flat on the slope under it, eased so a
+   *  ridge does not snap the body. */
+  private tiltToTerrain(o: THREE.Object3D, heading: number, dt: number): void {
+    const hf = getTerrain();
+    const x = o.position.x;
+    const z = o.position.z;
+    let pitch = 0;
+    let roll = 0;
+    if (hf.inPatch(x, z, 2)) {
+      // sample over the wheelbase, not one cell, so the body follows the slope, not the gravel
+      const s = 1.4;
+      const fx = Math.sin(heading);
+      const fz = Math.cos(heading);
+      const rx = Math.cos(heading);
+      const rz = -Math.sin(heading);
+      pitch = -Math.atan((hf.heightAt(x + fx * s, z + fz * s) - hf.heightAt(x - fx * s, z - fz * s)) / (2 * s));
+      roll = Math.atan((hf.heightAt(x + rx * s, z + rz * s) - hf.heightAt(x - rx * s, z - rz * s)) / (2 * s));
+    }
+    const ud = o.userData as { tp?: number; tr?: number };
+    const k = damp(10, dt);
+    ud.tp = (ud.tp ?? 0) + (pitch - (ud.tp ?? 0)) * k;
+    ud.tr = (ud.tr ?? 0) + (roll - (ud.tr ?? 0)) * k;
+    o.rotation.order = 'YXZ';
+    o.rotation.set(ud.tp, heading, ud.tr);
+  }
+
+  private liftToGround(): void {
+    const hf = getTerrain();
+    for (const o of this.gr.scene.children) {
+      if (o === this.stage.group || o.userData.noGround || (o as THREE.Light).isLight && !(o as THREE.PointLight).isPointLight || (o as THREE.Camera).isCamera) continue;
+      const ud = o.userData as { gBase?: number; gOut?: number };
+      const base = ud.gOut !== undefined && o.position.y === ud.gOut ? (ud.gBase ?? 0) : o.position.y;
+      const gy = hf.inPatch(o.position.x, o.position.z) ? hf.heightAt(o.position.x, o.position.z) : 0;
+      o.position.y = base + gy;
+      ud.gBase = base;
+      ud.gOut = o.position.y;
+    }
   }
 
   private materialize(id: WeaponId): void {
@@ -1825,7 +1902,7 @@ export class Game {
         const r = 30 + this.rng.next() * 12;
         sx = p.x + Math.cos(a) * r;
         sz = p.z + Math.sin(a) * r;
-        if (inWorld(sx, sz, 4) && !this.grid.blocked(sx, sz, 1.6)) break;
+        if (inWorld(sx, sz, 4) && !this.grid.blocked(sx, sz, 1.6) && standable(getTerrain(), sx, sz)) break;
       }
     }
     const pos = { x: clamp(sx ?? 0, -WORLD_HALF + 2, WORLD_HALF - 2), z: clamp(sz ?? 0, -WORLD_HALF + 2, WORLD_HALF - 2) };
@@ -1846,7 +1923,10 @@ export class Game {
   private updateEnemies(dt: number): void {
     this.ctx.time = this.time;
     const live = this.enemies;
+    const prev = this.enemyPrev;
+    prev.length = 0;
     for (const e of live) {
+      prev.push(e.x, e.z);
       if (!e.dead) updateEnemy(e, this.ctx, insideAny(e.x, e.z, this.riftZones) ? dt * 0.6 : dt);
     }
     // separation so crowds do not stack into one body
@@ -1871,6 +1951,8 @@ export class Game {
       if (a.kind !== 'drone' && a.kind !== 'maru') {
         this.grid.resolve(a, a.radius);
       }
+      // walkers keep to slopes they can climb; drones fly over everything
+      if (a.kind !== 'drone') this.fence(a, prev[i * 2], prev[i * 2 + 1]);
     }
     // patrols left far behind are folded away so the world stays cheap
     const p = this.p;
@@ -2829,6 +2911,15 @@ export class Game {
       }
       const radius = this.squad.radiusOf(member);
       this.grid.resolve(pos, radius);
+      const from = this.squadLastPos.get(member.rosterId);
+      if (from && !out?.teleported) {
+        const fx0 = pos.x;
+        const fz0 = pos.z;
+        this.fence(pos, from.x, from.z);
+        // a slope or cliff stopped it: the companion's own position must agree, or it would keep
+        // walking through the mountain while its body stays at the foot
+        if (pos.x !== fx0 || pos.z !== fz0) member.companion.setPosition(pos);
+      }
 
       // let nearby hunting enemies actually threaten an engaged squirrel: a squad member that
       // closed into melee or ranged combat can get hurt back, with the same lunge-style melee
@@ -3421,9 +3512,13 @@ export class Game {
       st.speed *= Math.exp(-2.2 * dt);
       st.vx *= Math.exp(-2.2 * dt);
       st.vz *= Math.exp(-2.2 * dt);
+      const cx0 = st.x;
+      const cz0 = st.z;
       st.x += st.vx * dt;
       st.z += st.vz * dt;
+      this.fence(st, cx0, cz0, WALK.vehicleMaxSlope);
       v.mesh.place(st.x, st.z, st.heading, st.speed, 0, this.clock, false);
+      this.tiltToTerrain(v.mesh.group, st.heading, dt);
     }
   }
 
@@ -3512,6 +3607,8 @@ export class Game {
     this.driving = null;
     v.occupied = false;
     this.chagy.root.position.y = 0;
+    this.chagy.root.rotation.x = 0;
+    this.chagy.root.rotation.z = 0;
     this.setStation(0);
     this.audio.engine(false, 0, false);
   }
@@ -3580,14 +3677,17 @@ export class Game {
     const hand = this.input.isHeld('ShiftLeft') || this.input.isHeld('ShiftRight') || this.driftHold > 0;
     // ice: Pure Winter cuts grip and acceleration, so tracks slide and braking takes room
     const traction = 1 - (1 - ICE_TRACTION) * smoothstep(0.15, 0.7, regionWeights(st.x, st.z).winter);
+    const sx0 = st.x;
+    const sz0 = st.z;
     const r = stepVehicle(st, { dx: mv.x, dz: mv.z, boost, handbrake: hand, traction }, dt);
 
-    // collisions
+    // collisions: colliders, the world edge, and slopes too steep for wheels (a cliff is a wall)
     const pre = { x: st.x, z: st.z };
     this.grid.resolve(st, VEHICLE_RADIUS);
     const lim = WORLD_HALF - 2;
     st.x = clamp(st.x, -lim, lim);
     st.z = clamp(st.z, -lim, lim);
+    this.fence(st, sx0, sz0, WALK.vehicleMaxSlope);
     const px = st.x - pre.x;
     const pz = st.z - pre.z;
     const pl = Math.hypot(px, pz);
@@ -3737,6 +3837,8 @@ export class Game {
   private exitVehicleAfterDeath(): void {
     if (this.driving) { this.driving.occupied = false; this.driving = null; }
     this.chagy.root.position.y = 0;
+    this.chagy.root.rotation.x = 0;
+    this.chagy.root.rotation.z = 0;
     this.audio.engine(false, 0, false);
   }
 
@@ -3842,14 +3944,20 @@ export class Game {
       const cu = orbitOffset(this.debugCloseupYaw + this.cam.yaw, 6.45);
       ox = cu.x; oy = 2.4; oz = cu.z;
     }
+    // ride up the mountains with the player: the ground under the focus, eased so walking over
+    // rubble does not bob the view, and never letting the lens dip under the slope behind
+    const gFocus = groundY(this.camTarget.x, this.camTarget.z);
+    this.camGround += (gFocus - this.camGround) * damp(Math.abs(gFocus - this.camGround) > 6 ? 9 : 4, raw);
+    const gCam = groundY(this.camTarget.x + ox, this.camTarget.z + oz);
+    const lift = this.camGround + Math.max(0, gCam + 1.5 - (this.camGround + oy));
     gr.camera.position.set(
       this.camTarget.x + ox + (Math.random() - 0.5) * shake,
-      oy + (Math.random() - 0.5) * shake * 0.6,
+      oy + lift + (Math.random() - 0.5) * shake * 0.6,
       this.camTarget.z + oz + (Math.random() - 0.5) * shake,
     );
     gr.camera.lookAt(
       this.camTarget.x,
-      (title ? 1.2 : this.debugCloseup ? 1.0 : 0.5) + this.cine * 8,
+      (title ? 1.2 : this.debugCloseup ? 1.0 : 0.5) + this.cine * 8 + this.camGround,
       this.camTarget.z - (title || this.debugCloseup ? 0 : 0.5) - this.cine * 6,
     );
     // a touch of roll: the camera banks into a hard turn and carries any hit impulse
@@ -3862,7 +3970,7 @@ export class Game {
     const kd = Math.exp(-9 * raw);
     this.kickX *= kd;
     this.kickZ *= kd;
-    this.stage.follow(p.x, p.z);
+    this.stage.follow(p.x, p.z, groundY(p.x, p.z));
     const env = this.env;
     env.night = night;
     env.wet = this.weather.wet;
@@ -3883,6 +3991,11 @@ export class Game {
     if (drv) {
       const st = drv.st;
       drv.mesh.place(st.x, st.z, st.heading, st.speed, st.slip, this.clock, true);
+      this.tiltToTerrain(drv.mesh.group, st.heading, raw);
+      // the rider leans with the machine
+      this.chagy.root.rotation.order = 'YXZ';
+      this.chagy.root.rotation.x = drv.mesh.group.rotation.x;
+      this.chagy.root.rotation.z = drv.mesh.group.rotation.z;
     }
     // one shared headlight rides on whichever buggy is being driven
     this.headlight.intensity += ((drv && night > 0.15 ? 16 : 0) - this.headlight.intensity) * damp(8, raw);
