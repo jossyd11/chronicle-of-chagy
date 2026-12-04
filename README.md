@@ -18,7 +18,7 @@ that repeats his moves half a second late.
 | `Space` | Dash (invulnerable for a moment, costs debt) |
 | `F` | Melee swing (free) |
 | `X` | Quick punch (free, faster and shorter than the swing) |
-| `C` | Parry a telegraphed attack |
+| `C` | Tap to jump, hold to levitate. The levitation meter drains while you hover and recharges on the ground |
 | `Z` | Boost-hop: a short leap, invulnerable while airborne (costs a little debt) |
 | `V` (hold, release) | Charge the visor beam, then fire it. A tap fires a weak shot, a full charge hits hard |
 | `G` (hold) | Unbind a Rift Cage |
@@ -36,7 +36,8 @@ Play in **landscape**. Touch controls appear automatically.
 | Drag anywhere on the left half | Move (floating stick, analog speed) |
 | Drag on the right half | Aim and fire (auto-fire while held, with light aim assist) |
 | Weapon buttons `1`-`6` (right edge) | Materialize a weapon |
-| `DASH`, `MELEE`, `PARRY`, `PUNCH`, `HOP` | The matching actions above |
+| `DASH`, `MELEE`, `PUNCH`, `HOP` | The matching actions above |
+| `JUMP` (tap to jump, hold to levitate) | Fills as the levitation meter recharges |
 | `VISOR` (hold) | Charge the visor beam, release to fire |
 | `UNBIND` (hold, appears near a cage) | Unbind a Rift Cage |
 | `II` button | Pause |
@@ -61,6 +62,13 @@ Orbs drop from enemies and glow with a light beam you can see across the arena. 
 - **Brutes** always drop one. Drones and scrappers sometimes do, and a pity timer guarantees one every 28 s of kills.
 - **Wave clears** and **each MARU phase** drop one.
 - Your first Echo Shadow is guaranteed by your 4th kill in wave 1.
+
+## Jumping and levitating
+Tap `C` to jump. Slams and lunges are ground attacks, so they pass underneath you: dodge one in the air and it scores
+like a Phase. Hold `C` after take-off to levitate: CHAGY rises to a hover height while the levitation meter drains, and the
+meter only recharges on the ground. Falling from a levitation lands as a **ground pound**, a shockwave that damages and
+shoves back everything close. A melee swing thrown from the air hits harder and reaches further. Bullets still hit you in
+the air. This replaced the old parry.
 
 ## The Squirrel and Rift Cages
 A paradox tore open around the Hedonistic Squirrel and keeps shedding copies of him from different days: Rookie,

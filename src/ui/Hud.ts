@@ -7,6 +7,9 @@ export interface HudState {
   hp: number;
   maxHp: number;
   dash01: number;
+  /** Levitation meter, 0..1, and whether CHAGY is hovering right now. */
+  lev01: number;
+  levitating: boolean;
   region: string;
   clock: string;
   tier: number;
@@ -64,6 +67,8 @@ export class Hud {
   private readonly hpText = $('hp-text');
   private readonly hpBar = this.hpFill.parentElement as HTMLElement;
   private readonly dashFill = $('dash-fill');
+  private readonly levFill = $('lev-fill');
+  private readonly levBar = $('lev-fill').parentElement as HTMLElement;
   private readonly waveLabel = $('wave-label');
   private readonly enemyCount = $('enemy-count');
   private readonly clockLabel = $('clock-label');
@@ -124,6 +129,8 @@ export class Hud {
     this.hpBar.classList.toggle('low', hpPct < 0.3);
     this.set('hp', this.hpText, String(Math.ceil(s.hp)));
     this.dashFill.style.transform = `scaleX(${s.dash01})`;
+    this.levFill.style.transform = `scaleX(${s.lev01})`;
+    this.levBar.classList.toggle('hover', s.levitating);
     this.set('wave', this.waveLabel, s.region);
     this.set('en', this.enemyCount, `TIER ${s.tier} · ${s.hostiles} HOSTILE${s.hostiles === 1 ? '' : 'S'} NEAR`);
     this.set('clock', this.clockLabel, s.clock);

@@ -34,6 +34,7 @@ import type { AllyAsset } from '../render/loadAlly';
 import { PakoActor, createPako } from '../render/ally/PakoActor';
 import { SQUIRREL_VARIANTS, type SquirrelVariantId } from '../core/squad/squirrelVariants';
 import { ALLIES } from '../core/allies/allyDefinitions';
+import { AirState, type LandingEvent } from '../core/movement/airMovement';
 import type { CompanionState } from '../core/companion/companion';
 import { SquadManager, type RosterMember } from '../core/squad/squadManager';
 import { RiftCage } from '../core/rift/riftCage';
@@ -57,7 +58,7 @@ import { ENEMY_NAMES, LOSE_TEXT, RADIO_LORE, REGION_BLURBS, STATION_NAMES, WHISP
 import {
   BACKLASH_DAMAGE, DASH_COOLDOWN, DASH_DEBT, DASH_SPEED, DASH_TIME, ECHO_DASH_DEBT,
   ECHO_STRIKE_DAMAGE, ECHO_STRIKE_RADIUS, ECHO_STRIKE_WINDOW, MELEE_ANIM_TIME, MELEE_COOLDOWN, MELEE_DAMAGE,
-  MELEE_HALF_ANGLE, MELEE_RANGE, PARRY_COOLDOWN, PARRY_DEBT_RELIEF, PARRY_WINDOW,
+  MELEE_HALF_ANGLE, MELEE_RANGE, POUND_DAMAGE, POUND_RADIUS, AIR_MELEE_DAMAGE_MULT, AIR_MELEE_RANGE_BONUS,
   PLAYER_MAX_HP, PLAYER_RADIUS, PLAYER_SPEED,
   PUNCH_RANGE, PUNCH_HALF_ANGLE, PUNCH_DAMAGE, PUNCH_COOLDOWN, PUNCH_ANIM_TIME,
   BOOST_HOP_TIME, BOOST_HOP_HEIGHT, BOOST_HOP_SPEED, BOOST_HOP_COOLDOWN, BOOST_HOP_DEBT,
@@ -348,11 +349,14 @@ export class Game {
   private readonly p = {
     x: 0, z: 0, vx: 0, vz: 0, kx: 0, kz: 0, aim: 0, hp: PLAYER_MAX_HP,
     dashT: 0, dashCd: 0, dashX: 0, dashZ: 1, stun: 0, invuln: 0, dead: false,
-    meleeCd: 0, meleeT: 0, parryCd: 0, parryT: 0,
+    meleeCd: 0, meleeT: 0,
     punchCd: 0,
     hopT: 0, hopCd: 0, hopX: 0, hopZ: 1,
     visorCd: 0, visorCharge: 0, visorCharging: false,
   };
+  /** CHAGY's height, jump and levitation (see core/movement/airMovement.ts). */
+  private readonly air = new AirState();
+  private levFxT = 0;
   private enemies: Enemy[] = [];
   private corpses: { e: Enemy; t: number; dur: number }[] = [];
   private bullets: Bullet[] = [];
@@ -635,9 +639,11 @@ export class Game {
     this.echoLog.clear();
     Object.assign(this.p, {
       x: START.x, z: START.z, vx: 0, vz: 0, kx: 0, kz: 0, aim: 0, hp: PLAYER_MAX_HP, dashT: 0, dashCd: 0, stun: 0, invuln: 0, dead: false,
-      meleeCd: 0, meleeT: 0, parryCd: 0, parryT: 0, punchCd: 0, hopT: 0, hopCd: 0, visorCd: 0, visorCharge: 0, visorCharging: false,
+      meleeCd: 0, meleeT: 0, punchCd: 0, hopT: 0, hopCd: 0, visorCd: 0, visorCharge: 0, visorCharging: false,
     });
     this.ending = null;
+    this.air.reset();
+    this.chagy.setAirborne(0, false);
     this.strikeT = 0;
     this.strikeHit.clear();
     this.shakeAmt = this.hitstop = this.slowT = this.backlashFx = this.hurtFx = this.glitchSpike = this.displayDebt = 0;
@@ -1032,8 +1038,6 @@ export class Game {
     p.dashCd = Math.max(0, p.dashCd - dt);
     p.meleeCd = Math.max(0, p.meleeCd - dt);
     p.meleeT = Math.max(0, p.meleeT - dt);
-    p.parryCd = Math.max(0, p.parryCd - dt);
-    p.parryT = Math.max(0, p.parryT - dt);
     p.punchCd = Math.max(0, p.punchCd - dt);
     p.hopCd = Math.max(0, p.hopCd - dt);
     p.hopT = Math.max(0, p.hopT - dt);
@@ -1045,6 +1049,8 @@ export class Game {
       // neither can resume or fire from a stale held state the moment CHAGY steps back off
       if (p.visorCharging) { p.visorCharging = false; p.visorCharge = 0; }
       p.hopT = 0;
+      this.air.reset();
+      this.chagy.setAirborne(0, false);
       this.chagy.setVisorCharge(0);
       setVisorGlow(this.visorGear, 0);
       this.updateDriving(dt, active);
@@ -1120,15 +1126,13 @@ export class Game {
       this.meleeStrike();
     }
 
-    // parry: a short window that negates damage from a telegraphed hit and counters it.
-    // Landed on cooldown rather than wasted: a parry attempt always starts the cooldown, whether
-    // or not anything was actually blocked, so it stays a read-and-commit skill, not a safety spam.
-    if (active && p.dashT <= 0 && input.consume('KeyC') && p.parryCd <= 0) {
-      p.parryT = PARRY_WINDOW;
-      p.parryCd = PARRY_COOLDOWN;
-      this.chagy.parryStance();
-      this.audio.parryReady();
-    }
+    // jump (tap C) and levitate (hold C): this key used to be the parry. A jump leaves the ground,
+    // so slams and lunges pass underneath; holding it hovers while the levitation meter drains.
+    const air = this.air;
+    if (active && p.dashT <= 0 && p.hopT <= 0 && input.consume('KeyC') && air.jump()) this.onJump();
+    const landing = air.step(dt, active && input.isHeld('KeyC'));
+    if (landing) this.onLand(landing);
+    if (air.levitating) this.levitateFx(dt);
 
     // punch: a quick jab on its own cooldown (separate from the melee swing's), alternating
     // hands. Free like melee, so the two together give a faster combined strike rate than
@@ -1140,7 +1144,7 @@ export class Game {
     // boost-hop: a forward-and-up leap — the "fly-like" move. Locks direction at launch
     // (movement input, or aim if standing still), grants dash-style invulnerability for its
     // length so it doubles as an evasive hop, and costs a little Time Debt like a dash does.
-    if (active && p.dashT <= 0 && p.hopT <= 0 && input.consume('KeyZ') && p.hopCd <= 0) {
+    if (active && p.dashT <= 0 && p.hopT <= 0 && input.consume('KeyZ') && p.hopCd <= 0 && air.grounded) {
       this.startBoostHop(mv);
     }
 
@@ -1168,7 +1172,8 @@ export class Game {
     // record for the shadow
     const speed = Math.hypot(p.vx + p.kx, p.vz + p.kz);
     this.replay.push(this.time, { x: p.x, z: p.z, facing: p.aim, speed, dashing: p.dashT > 0 });
-    this.chagy.place(p.x, p.z, p.aim);
+    this.chagy.place(p.x, p.z, p.aim, air.y);
+    this.chagy.setAirborne(air.y, air.levitating);
     this.chagy.setDead(p.dead);
     this.chagy.setArmed(this.arsenal.current !== null && p.dashT <= 0);
     this.chagy.animate(dt, speed, p.dashT > 0, p.stun > 0 && !p.dead);
@@ -1616,7 +1621,12 @@ export class Game {
       mesh.rotation.y = dir;
       this.bullets.push({ mesh, x, z, vx: Math.sin(dir) * speed, vz: Math.cos(dir) * speed, life: 4, dmg: damage, pierce: 0, hit: new Set(), echo: false, hostile: true, debt, r: 0.28 });
     },
-    damagePlayer: (damage, debt, fx, fz, knock) => this.hurtPlayer(damage, debt, fx, fz, knock),
+    // slams and lunges are ground attacks: they pass underneath a player who is clear of the ground
+    // (bullets are not, they go through hurtPlayer directly and still hit)
+    damagePlayer: (damage, debt, fx, fz, knock) => {
+      if (this.air.clearsGround && !this.p.dead) { this.onAirDodge(); return; }
+      this.hurtPlayer(damage, debt, fx, fz, knock);
+    },
     spawn: (kind, x, z) => this.spawnEnemy(kind, x, z),
     announce: (title, sub) => {
       this.hud.showBanner(title, sub, true, 2200);
@@ -2029,37 +2039,64 @@ export class Game {
     this.awardFlow();
   }
 
-  /**
-   * Blocked a hit with a correctly timed parry. The attacker nearest the hit's origin is stunned
-   * and shoved back, Time Debt falls a little (the reward mirrors Phase, through a block instead
-   * of a dash), and the streak keeps going rather than breaking as a normal hit would.
-   */
-  private onParry(fromX: number, fromZ: number): void {
+  /** Took off: a small burst at the feet. */
+  private onJump(): void {
     const p = this.p;
-    this.stats.score += 75;
-    this.audio.parryHit();
-    this.fx.ring(p.x, p.z, 0xffffff, 2.4, 0.3);
-    this.fx.burst(p.x, 1.2, p.z, 0x6ff7ff, 20, 7, 0.45, 0.22);
-    this.hitstop = Math.max(this.hitstop, 0.08);
-    this.hud.toast('PARRY · +75', 1000);
-    this.debt.reduce(PARRY_DEBT_RELIEF);
-    this.awardFlow();
-    let best: Enemy | null = null;
-    let bestD = 6;
+    this.phased = false; // a fresh jump can dodge a fresh attack
+    this.audio.jumpUp();
+    this.fx.ring(p.x, p.z, 0xb7f7ff, 1.8, 0.3);
+    this.fx.burst(p.x, 0.2, p.z, 0xdff8ff, 8, 4, 0.3, 0.16);
+  }
+
+  /** Touched down. A fall from levitation height is a ground-pound: a shockwave that damages and
+   *  shoves back everything close; a plain jump just kicks up dust. */
+  private onLand(landing: LandingEvent): void {
+    const p = this.p;
+    this.audio.land();
+    if (!landing.pound) {
+      this.fx.ring(p.x, p.z, 0xdff8ff, 1.6, 0.25);
+      this.shakeAmt = Math.max(this.shakeAmt, 0.04);
+      return;
+    }
+    const mult = damageDealtMultiplier(this.debt.stage());
+    this.fx.ring(p.x, p.z, 0xffd27a, POUND_RADIUS, 0.4);
+    this.fx.ring(p.x, p.z, 0xffffff, POUND_RADIUS * 0.6, 0.25);
+    this.fx.burst(p.x, 0.3, p.z, 0xffd27a, 24, 8, 0.5, 0.24);
+    this.stage.grass.addBurn(p.x, p.z, POUND_RADIUS * 0.7, 0.5);
+    this.audio.slam();
+    this.shakeAmt = Math.max(this.shakeAmt, 0.3);
+    let hit = false;
     for (const e of this.enemies) {
       if (e.dead || e.spawning) continue;
-      const d = Math.hypot(e.x - fromX, e.z - fromZ);
-      if (d < bestD) { bestD = d; best = e; }
+      const dx = e.x - p.x;
+      const dz = e.z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d > POUND_RADIUS + e.radius) continue;
+      this.damageEnemy(e, POUND_DAMAGE * mult, d > 0.01 ? dx / d : 0, d > 0.01 ? dz / d : 1, false, 2.2);
+      hit = true;
     }
-    if (best) {
-      best.stun = Math.max(best.stun, best.kind === 'maru' ? 0.4 : 1.1);
-      best.windup = 0;
-      best.pending = null;
-      const l = Math.hypot(best.x - p.x, best.z - p.z) || 1;
-      best.kx += ((best.x - p.x) / l) * 10;
-      best.kz += ((best.z - p.z) / l) * 10;
-      this.fx.burst(best.x, 1.1, best.z, 0xffffff, 14, 6, 0.4, 0.2);
-    }
+    if (hit) this.hitstop = Math.max(this.hitstop, 0.05);
+    this.hud.toast('GROUND POUND', 700);
+  }
+
+  /** A ground attack (slam or lunge) passed underneath a jump: scores like a Phase, once per jump. */
+  private onAirDodge(): void {
+    if (this.phased) return;
+    this.phased = true;
+    this.stats.phases++;
+    this.stats.score += 50;
+    this.audio.phase();
+    this.fx.ring(this.p.x, this.p.z, 0xffffff, 3, 0.4);
+    this.hud.toast('AIR DODGE · +50', 900);
+    this.awardFlow();
+  }
+
+  /** Light trail under CHAGY while he hovers. */
+  private levitateFx(dt: number): void {
+    const p = this.p;
+    this.levFxT -= dt;
+    if (this.rng.chance(0.6)) this.fx.mote(p.x + (this.rng.next() - 0.5) * 0.6, 0.1 + this.rng.next() * 0.5, p.z + (this.rng.next() - 0.5) * 0.6, 0xb7f7ff, 0.14, 0.4);
+    if (this.levFxT <= 0) { this.levFxT = 0.28; this.fx.ring(p.x, p.z, 0x6ff7ff, 1.5, 0.35); }
   }
 
   /**
@@ -2072,16 +2109,18 @@ export class Game {
     p.meleeT = MELEE_ANIM_TIME;
     this.chagy.melee();
     this.audio.melee();
-    const mult = damageDealtMultiplier(this.debt.stage());
+    const aerial = this.air.y > 0.4;
+    const mult = damageDealtMultiplier(this.debt.stage()) * (aerial ? AIR_MELEE_DAMAGE_MULT : 1);
+    const reach = MELEE_RANGE + (aerial ? AIR_MELEE_RANGE_BONUS : 0);
     const ox = p.x + Math.sin(p.aim) * 0.6;
     const oz = p.z + Math.cos(p.aim) * 0.6;
-    this.fx.ring(ox, oz, 0x6ff7ff, MELEE_RANGE, 0.22);
+    this.fx.ring(ox, oz, aerial ? 0xffd27a : 0x6ff7ff, reach, 0.22);
     for (const e of this.enemies) {
       if (e.dead || e.spawning) continue;
       const dx = e.x - p.x;
       const dz = e.z - p.z;
       const d = Math.hypot(dx, dz);
-      if (d > MELEE_RANGE + e.radius) continue;
+      if (d > reach + e.radius) continue;
       const a = Math.atan2(dx, dz);
       if (Math.abs(wrapAngle(a - p.aim)) > MELEE_HALF_ANGLE) continue;
       this.damageEnemy(e, MELEE_DAMAGE * mult, d > 0.01 ? dx / d : 0, d > 0.01 ? dz / d : 1, false, 1.6);
@@ -2237,13 +2276,6 @@ export class Game {
     if (p.invuln > 0) {
       // dashing through a hit that would have landed is a Phase
       if (p.dashT > 0 && !this.phased) this.onPhase();
-      return;
-    }
-    if (p.parryT > 0) {
-      // perfect block: no damage, no debt, and the attacker is stunned and knocked back for
-      // punishing the read. The window is short, so this only pays off against a real telegraph.
-      p.parryT = 0;
-      this.onParry(fromX, fromZ);
       return;
     }
     let dmg = raw * damageTakenMultiplier(this.debt.stage());
@@ -3317,6 +3349,7 @@ export class Game {
         }));
       this.hud.update({
         hp: p.hp, maxHp: PLAYER_MAX_HP, dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1),
+        lev01: this.air.energy, levitating: this.air.levitating,
         powers: this.powerChips(), flow: this.flow.count >= 2 ? { count: this.flow.count, frac: this.flow.fraction(), mult: this.flow.multiplier() } : null,
         region: REGION_NAMES[this.region], clock: clockLabel(phase), tier: this.tier, hostiles: near, score: this.stats.score,
         objective: this.objectiveText(), mission: this.missions.current ? missionLine(this.missions.current) : null,
@@ -3347,6 +3380,8 @@ export class Game {
         unbind: !drv && !!this.nearCage,
         driving: !!drv,
         hop01: 1 - clamp(p.hopCd / BOOST_HOP_COOLDOWN, 0, 1),
+        lev01: this.air.energy,
+        airborne: !this.air.grounded,
         visor01: p.visorCharging ? p.visorCharge : 1 - clamp(p.visorCd / VISOR_COOLDOWN, 0, 1),
         visorCharging: p.visorCharging,
       });

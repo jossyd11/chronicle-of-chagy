@@ -193,7 +193,12 @@ export class Character {
   private meleeT = 0;
   private punchT = 0;
   private punchSide: 1 | -1 = 1;
-  private parryGuard = 0;
+  /** CHAGY's height above the ground, and whether he is levitating (set by the game each frame). */
+  private airY = 0;
+  private levitating = false;
+  /** 0..1 eased blends for the airborne pose (a jump tuck) and the levitating pose (loose hover). */
+  private airBlend = 0;
+  private levBlend = 0;
   /** Boost-hop (the "fly-like" ability): 0..1 over the hop's airtime, driving an arc of lift
    *  plus a tucked, forward-leaning pose. Set by `boostHop()`, decayed in `animate`. */
   private hopT = 0;
@@ -350,9 +355,10 @@ export class Character {
     this.visorCharge = clamp(charge01, 0, 1);
   }
 
-  /** Parry window opened: both forearms snap up to brace, holding for the window's duration. */
-  parryStance(): void {
-    this.parryGuard = 1;
+  /** Height above the ground and whether he is hovering; drives the jump tuck and levitation pose. */
+  setAirborne(y: number, levitating: boolean): void {
+    this.airY = Math.max(0, y);
+    this.levitating = levitating;
   }
 
 
@@ -373,7 +379,9 @@ export class Character {
     this.legYaw = 0;
     this.flipped = false;
     this.recoil = this.hitT = this.drawT = this.crouch = this.deadBlend = this.dashBlend = 0;
-    this.meleeT = this.parryGuard = this.punchT = this.hopT = this.visorCharge = 0;
+    this.meleeT = this.punchT = this.hopT = this.visorCharge = 0;
+    this.airY = this.airBlend = this.levBlend = 0;
+    this.levitating = false;
     this.ridingBlend = this.rideRoll = this.ridePitch = this.rideAimYaw = this.rideAimArm = 0;
     this.dead = false;
   }
@@ -389,8 +397,8 @@ export class Character {
     for (const m of this.ghostMats) m.color.setRGB(0.3 + debt01 * 1.4, 0.95 - debt01 * 0.55, 1.0 - debt01 * 0.4).multiplyScalar(1.6);
   }
 
-  place(x: number, z: number, facing: number): void {
-    this.root.position.set(x, 0, z);
+  place(x: number, z: number, facing: number, y = 0): void {
+    this.root.position.set(x, y, z);
     this.root.rotation.y = facing;
   }
 
@@ -565,7 +573,8 @@ export class Character {
     this.meleeT = Math.max(0, this.meleeT - dt * 4.6);
     this.punchT = Math.max(0, this.punchT - dt * 8.5); // snappier than the melee swing
     this.hopT = Math.max(0, this.hopT - dt / this.hopDuration);
-    this.parryGuard = Math.max(0, this.parryGuard - dt * 3.2);
+    this.airBlend += ((this.airY > 0.12 ? 1 : 0) - this.airBlend) * damp(14, dt);
+    this.levBlend += ((this.levitating ? 1 : 0) - this.levBlend) * damp(8, dt);
     const d = this.dashBlend;
     const crouch = this.crouch;
     const dead = this.deadBlend;
@@ -629,6 +638,9 @@ export class Character {
       // boost-hop: tuck both legs up under the body through the airborne arc
       hip -= 0.5 * hopArcLeg;
       knee += 1.1 * hopArcLeg;
+      // airborne: legs tuck on a jump, then hang loose and bent while levitating
+      hip -= 0.32 * this.airBlend + 0.12 * this.levBlend;
+      knee += 0.65 * this.airBlend + 0.45 * this.levBlend;
       rig.set(L.hip, hip, 0, -L.s * inward);
       rig.set(L.knee, knee);
       const shin = hip + knee;
@@ -692,9 +704,11 @@ export class Character {
       // boost-hop: both arms tuck in and back, swept by the airborne arc
       sh = lerp(sh, 0.5, hopArcLeg * 0.8);
       el = lerp(el, 1.6, hopArcLeg * 0.8);
-      // parry guard: both forearms snap up to brace, decaying back to normal pose
-      sh = lerp(sh, -0.5, this.parryGuard * 0.9);
-      el = lerp(el, 1.7, this.parryGuard * 0.9);
+      // levitating: the arms drift out to the sides, relaxed. A jump swings them up for lift.
+      sh = lerp(sh, 0.15, this.levBlend * 0.85);
+      el = lerp(el, 0.5, this.levBlend * 0.85);
+      lower = lerp(lower, 0.65, this.levBlend);
+      sh -= 0.5 * this.airBlend * (1 - this.levBlend);
       rig.set(shName, sh, 0, -s * lower, true);
       rig.set(elName, -el);
     }
@@ -706,7 +720,9 @@ export class Character {
     rig.apply();
 
     // ---- whole body ----
-    this.pivot.position.y = bodyY - 0.05 * crouch - 0.05 * dead - 0.02 * settle;
+    // a slow bob while hovering so levitation reads as floating, not as a frozen jump
+    const hover = Math.sin(this.clock * 3.2) * 0.05 * this.levBlend;
+    this.pivot.position.y = bodyY - 0.05 * crouch - 0.05 * dead - 0.02 * settle + hover;
     const stretch = 1 + 0.12 * d;
     this.pivot.scale.set(1 / Math.sqrt(stretch), 1, stretch);
 

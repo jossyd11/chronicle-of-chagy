@@ -50,10 +50,12 @@ export const VISOR_RANGE = 24;
 export const VISOR_COOLDOWN = 3.2;
 export const VISOR_DEBT = 5;
 
-/** Parry: a short window that blocks a hit outright and counters it. */
-export const PARRY_WINDOW = 0.25;
-export const PARRY_COOLDOWN = 1.6;
-export const PARRY_DEBT_RELIEF = 6;
+/** Jump and levitate: combat payoffs. (Height, meter and timings live in core/movement/airMovement.ts.) */
+export const POUND_RADIUS = 3.4;
+export const POUND_DAMAGE = 18;
+/** A melee swing thrown from the air hits harder and reaches a little further. */
+export const AIR_MELEE_DAMAGE_MULT = 1.4;
+export const AIR_MELEE_RANGE_BONUS = 0.4;
 
 /** Squirrel melee (Dash Slash): close range, a fast lunge-strike. */
 export const SQUIRREL_MELEE_RANGE = 2.1;

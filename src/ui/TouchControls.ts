@@ -16,6 +16,9 @@ export interface TouchState {
   dash01: number;
   /** 0..1 boost-hop readiness (1 = ready). */
   hop01: number;
+  /** 0..1 levitation meter, and whether CHAGY is off the ground. */
+  lev01: number;
+  airborne: boolean;
   /** While charging: 0..1 charge level. Otherwise: 0..1 cooldown readiness (1 = ready). */
   visor01: number;
   visorCharging: boolean;
@@ -47,6 +50,8 @@ export class TouchControls {
   private readonly weaponBtns = new Map<WeaponId, HTMLElement>();
   private readonly dashBtn = $('t-dash');
   private readonly dashFill = this.dashBtn.querySelector<HTMLElement>('u');
+  private readonly jumpBtn = $('t-jump');
+  private readonly jumpFill = this.jumpBtn.querySelector<HTMLElement>('u');
   private readonly hopBtn = $('t-hop');
   private readonly hopFill = this.hopBtn.querySelector<HTMLElement>('u');
   private readonly visorBtn = $('t-visor');
@@ -80,7 +85,8 @@ export class TouchControls {
     this.bindButton($('t-scrub'), 'KeyR');
     this.bindButton(this.radioBtn, 'KeyQ');
     this.bindButton($('t-melee'), 'KeyF');
-    this.bindButton($('t-parry'), 'KeyC');
+    // tap to jump, hold to levitate (the same key the parry used to take)
+    this.bindButton(this.jumpBtn, 'KeyC');
     this.bindButton($('t-punch'), 'KeyX');
     this.bindButton(this.hopBtn, 'KeyZ');
     // visor is hold-to-charge: bindButton already maps pointerdown/up to virtualPress/Release,
@@ -193,6 +199,9 @@ export class TouchControls {
     this.radioBtn.hidden = !s.driving;
     this.dashBtn.classList.toggle('ready', s.dash01 >= 1);
     if (this.dashFill) this.dashFill.style.transform = `scaleY(${s.dash01})`;
+    this.jumpBtn.classList.toggle('ready', !s.airborne && s.lev01 >= 1);
+    this.jumpBtn.classList.toggle('hover', s.airborne);
+    if (this.jumpFill) this.jumpFill.style.transform = `scaleY(${s.lev01})`;
     this.hopBtn.classList.toggle('ready', s.hop01 >= 1);
     if (this.hopFill) this.hopFill.style.transform = `scaleY(${s.hop01})`;
     this.visorBtn.classList.toggle('ready', !s.visorCharging && s.visor01 >= 1);

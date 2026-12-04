@@ -70,8 +70,11 @@ vehicles had cost about 80 of 238 calls at medium. Initial JS is about 276 kB gz
 ## Weapon list (post-Phase H addition)
 New `src/ui/WeaponList.ts` and `src/ui/weaponIcons.ts`: six original SVG weapon icons, role tags, Time Debt cost, per-round ammo pips (or a segmented bar for the 40 and 70 round weapons), a low-ammo warning, an unlock-tier line for locked weapons, and Damage / Rate / Reach bars on the weapon in hand. The bars are computed from the real weapon definitions. The touch weapon buttons use the same icons and colours. Weapon balance numbers were not changed.
 
+## Jump and levitate (replaced the parry)
+`C` is now jump (tap) and levitate (hold). Rules are pure and tested in `src/core/movement/airMovement.ts` (height never below ground, meter within 0..1, one landing per airtime, jump height independent of frame rate, a quick tap is never cut short). In the game: ground slams and lunges miss an airborne player (scored like a Phase), melee from the air hits harder, a fall from hover height is a ground-pound shockwave. Verified through the real keyboard path in headless Chromium, measured in game time: tap apex 1.40 m and a 0.65 s airtime, hold reaches the 2.4 m hover and drains the meter. Not done: the Echo Shadow does not replay height; bullets still hit airborne (by design); collisions stay 2D, so CHAGY cannot jump onto props.
+
 ## Known issues
-- **Touch layout is crowded** at 844x390: SCRUB overlaps the weapon list, HOP and PARRY sit over the hint toast, and VISOR takes space from the aim area. All buttons work; the layout needs a designed pass.
+- **Touch layout is crowded** at 844x390: SCRUB overlaps the weapon list, HOP and JUMP sit over the hint toast, and VISOR takes space from the aim area. All buttons work; the layout needs a designed pass.
 - **Grass reads silver-blue** near the Mend Dome even though the chapter grades define golden grass. Root cause not investigated.
 - **`Game.ts` is about 3,600 lines** (limit about 300). New work went into new modules; the file itself was not split.
 - **`heightAt` ground undulation** and wiring `EnvironmentProfile` into `Stage` were not done.

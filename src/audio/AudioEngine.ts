@@ -278,8 +278,8 @@ export class AudioEngine {
   telegraph(): void { this.tone(220, 330, 0.5, 'triangle', 0.07, 0.2); }
   slam(): void { this.tone(80, 28, 0.5, 'sine', 0.5, 0.3); this.noise(0.4, 300, 0.5, 0.3, 'lowpass', 60); }
   melee(): void { this.noise(0.1, 2600, 1.3, 0.16, 'highpass', undefined, 0.05); this.tone(180, 70, 0.1, 'triangle', 0.14); }
-  parryReady(): void { this.tone(900, 1300, 0.08, 'sine', 0.08, 0.1); }
-  parryHit(): void { this.tone(1800, 300, 0.22, 'square', 0.16, 0.3); this.noise(0.12, 3400, 1.1, 0.14, 'highpass', undefined, 0.05); }
+  jumpUp(): void { this.tone(260, 640, 0.14, 'sine', 0.09, 0.1); }
+  land(): void { this.tone(140, 70, 0.12, 'sine', 0.12, 0.18); this.noise(0.1, 520, 0.9, 0.12, 'lowpass', undefined, 0.03); }
 
   materialize(id: WeaponId): void {
     const base = { pistol: 520, scatter: 380, lance: 260, laser: 700, hammer: 180, seeker: 440 }[id];

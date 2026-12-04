@@ -47,6 +47,8 @@ body.playing, body.playing * { cursor: none !important; }
 .bar.hp span { position: absolute; right: 6px; top: -1px; font-size: 11px; color: #fff; text-shadow: 0 0 4px #000; }
 .bar.dash { height: 5px; margin-top: 2px; }
 .bar.dash .fill { background: var(--echo); }
+.bar.lev .fill { background: linear-gradient(90deg, #7ad6ff, #e9fbff); }
+.bar.lev.hover .fill { box-shadow: 0 0 10px rgba(183,247,255,0.9); }
 .bar.boss { height: 12px; border-color: rgba(255,59,92,0.5); }
 .bar.boss .fill { background: linear-gradient(90deg, #8a1230, var(--maru)); box-shadow: 0 0 14px rgba(255,59,92,0.6); }
 .dash-label { margin-top: 10px; }
@@ -337,7 +339,11 @@ body.touch #whisper { font-size: 17px; }
 #t-scrub { right: calc(14px + var(--sr)); bottom: calc(104px + var(--sb)); }
 #t-radio { right: calc(78px + var(--sr)); bottom: calc(184px + var(--sb)); }
 #t-melee { right: calc(174px + var(--sr)); bottom: calc(16px + var(--sb)); border-color: var(--amber); }
-#t-parry { right: calc(174px + var(--sr)); bottom: calc(78px + var(--sb)); border-color: #6ff7ff; }
+#t-jump { right: calc(174px + var(--sr)); bottom: calc(78px + var(--sb)); border-color: #b7f7ff; }
+#t-jump u { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: rgba(183,247,255,0.28); transform: scaleY(0); transform-origin: bottom; text-decoration: none; }
+#t-jump span { position: relative; }
+#t-jump.ready { box-shadow: 0 0 14px rgba(183,247,255,0.5); }
+#t-jump.hover { background: rgba(40,90,110,0.85); box-shadow: 0 0 20px rgba(183,247,255,0.7); }
 /* second column of attack buttons, one step further left: punch (fast jab), boost-hop (the
    fly-like leap), and the visor charge shot, which fills its own cooldown/charge bar */
 #t-punch { right: calc(236px + var(--sr)); bottom: calc(16px + var(--sb)); border-color: #ffd27a; }
