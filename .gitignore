@@ -2,3 +2,7 @@ node_modules
 dist
 *.log
 .DS_Store
+
+# Pre-optimization backup of the Squirrel model (42 MB); kept locally for reference,
+# not worth tracking in git. The optimized src/assets/squirrel.glb is what ships.
+src/assets/source/

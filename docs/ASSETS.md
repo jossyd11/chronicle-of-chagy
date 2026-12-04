@@ -9,7 +9,7 @@ The Kiroween rules require disclosure of anything not built during the submissio
 | Story bible "YAWA ZONE: The Chronicle of CHAGY" (Draft 1) | Written lore, 6 chapters | Lore steering doc, UI text |
 | Xand3dmachine (fork of Sandflow-ai/sand3d) | 3D effect code | Weapon materialization VFX (if integrated). **Check its licence is compatible before including.** |
 | CHAGY character and brand | Mascot of @chasingjiggy | Protagonist |
-| Squirrel 3D model (`src/assets/squirrel.glb`), rigged with Mixamo animation clips | Fetched from IPFS via Pinata gateway (`bafybeiedrjbihqfzu67o5yf4ouyv7kbxngnuj7n2hy2b6vzqjudz7yufkq`). Rights to use confirmed by the project owner. | Hedonistic Squirrel companion model, all variants (Section 4.1 / Addendum A.2) |
+| Squirrel 3D model (`src/assets/squirrel.glb`), rigged with Mixamo animation clips | Fetched from IPFS via Pinata gateway (`bafybeiedrjbihqfzu67o5yf4ouyv7kbxngnuj7n2hy2b6vzqjudz7yufkq`). Rights to use confirmed by the project owner. Optimized during the submission period with `@gltf-transform/cli` (dedupe, prune, textures resized from 4096px to 1024px and re-encoded as WebP): 42.24 MB &rarr; 2.6 MB, geometry/skeleton/all 20 animation clips unchanged. Unoptimized original kept locally at `src/assets/source/squirrel.original.glb` (git-ignored, not committed). | Hedonistic Squirrel companion model, all variants (Section 4.1 / Addendum A.2) |
 
 ## Created during the submission period
 | Item | Source/tool | Licence |
