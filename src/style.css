@@ -152,6 +152,12 @@ body.touch #squad { bottom: 150px; }
 #toast { position: absolute; bottom: 150px; left: 50%; translate: -50% 0; padding: 6px 16px; font-size: 12px; letter-spacing: 0.25em; color: var(--amber); background: rgba(5,12,18,0.7); border: 1px solid rgba(255,179,71,0.4); opacity: 0; transition: opacity 0.25s; white-space: nowrap; }
 #toast.show { opacity: 1; }
 
+#dialogue { position: absolute; bottom: 196px; left: 0; right: 0; margin: 0 auto; width: fit-content; max-width: min(760px, 88vw); padding: 8px 18px 9px; text-align: center; background: rgba(5,12,18,0.72); border-left: 3px solid #3ee08a; border-right: 3px solid #ffc857; opacity: 0; transform: translateY(6px); transition: opacity 0.3s, transform 0.3s; pointer-events: none; }
+#dialogue.show { opacity: 1; transform: none; }
+#dialogue-who { display: block; font-size: 11px; font-weight: 800; letter-spacing: 0.3em; color: #ffc857; text-shadow: 0 0 10px rgba(62,224,138,0.7); }
+#dialogue-line { display: block; margin-top: 3px; font-family: var(--font-body); font-size: clamp(16px, 1.9vw, 22px); font-weight: 600; letter-spacing: 0.03em; color: var(--ink); }
+body.touch #dialogue { bottom: 46%; }
+
 #whisper { position: absolute; font-family: var(--font-body); font-size: clamp(18px, 2.4vw, 30px); font-weight: 500; letter-spacing: 0.08em; color: #ffd9e0; opacity: 0; transition: opacity 1.2s; text-shadow: 0 0 12px rgba(255,59,92,0.9); mix-blend-mode: screen; max-width: 60vw; }
 #whisper.show { opacity: 0.55; }
 

@@ -5,26 +5,78 @@ import { clamp, damp } from '../../core/math';
 import { loadAllyAsset, normaliseAlly, type AllyAsset } from '../loadAlly';
 import { buildPoseRig, poseAlly, type PoseRig } from './proceduralPose';
 
-/** PAKO's palette: emerald-gold with red accents. Used for the hit/reboot glow. */
+/** PAKO's palette: emerald-gold with red accents. Used for the hit glow and the shield dome. */
 const PAKO_GLOW = new THREE.Color(0x3ee08a);
+const SHIELD_GOLD = new THREE.Color(0xffc857);
+
+/** World radius of the Stasis Shield dome. Anyone standing inside it is covered (see Game). */
+export const STASIS_DOME_RADIUS = 3.2;
+
+/** Clips baked into pako.glb (Mixamo export). */
+const CLIP = {
+  walk: 'Walking',
+  run: 'Running',
+  guard: 'Block5',
+  fire: 'Weapon_Combo_1',
+  startle: 'Back_Jump_inplace',
+  stagger: 'Stumble_Walk_inplace',
+} as const;
+
+/** How long one Merc Barrage burst holds the firing clip, so the shot actually reads on screen. */
+const FIRE_HOLD = 0.9;
+/** How long PAKO braces (guard clip) after the shield soaks a hit. */
+const BRACE_HOLD = 0.55;
 
 /**
- * PAKO in the scene. Works with a real GLB or the procedural fallback: when the model has named
- * joint groups (the fallback) it is posed per joint; when it is a plain GLB with no known rig, the
- * whole body gets bob, lean and recoil instead. Mirrors `SquirrelActor`'s public shape so the
- * squad layer can drive either.
+ * Removes the horizontal travel some Mixamo clips bake into the hips (Weapon_Combo_1 walks
+ * forward 1.3 m), so every clip plays in place and the squad layer alone decides where PAKO is.
+ * Vertical motion is kept so crouches and hops still read.
+ */
+function inPlace(clip: THREE.AnimationClip): THREE.AnimationClip {
+  const c = clip.clone();
+  for (const t of c.tracks) {
+    if (!/Hips\.position$/.test(t.name)) continue;
+    const v = t.values;
+    const x0 = v[0];
+    const z0 = v[2];
+    for (let i = 0; i < v.length; i += 3) {
+      v[i] = x0;
+      v[i + 2] = z0;
+    }
+  }
+  return c;
+}
+
+/**
+ * PAKO in the scene. With the real GLB it drives an AnimationMixer over his Mixamo clips; with
+ * the procedural fallback it poses named joints instead. Mirrors `SquirrelActor`'s public shape
+ * (`root`, `place`, `update`, `flashHit`, `dispose`) so the squad layer drives either.
+ *
+ * Also owns the Stasis Shield dome (a gold-emerald shell around him) and the frozen look used
+ * while he is still trapped in the stasis bubble.
  */
 export class PakoActor {
   readonly root = new THREE.Group();
   private readonly model: THREE.Object3D;
   private readonly rig: PoseRig | null;
   private readonly mats: THREE.MeshStandardMaterial[] = [];
+  private readonly mixer: THREE.AnimationMixer | null = null;
+  private readonly actions = new Map<string, THREE.AnimationAction>();
+  private current: THREE.AnimationAction | null = null;
   private clock = 0;
   private baseY = 0;
   private hitFlash = 0;
   private recoil = 0;
+  private fireHold = 0;
+  private braceHold = 0;
+  private startleHold = 0;
+  private frozen = false;
   private shield = 0;
   private shieldTarget = 0;
+  private shieldCharge = 1;
+  private shieldFlare = 0;
+  private readonly dome: THREE.Mesh;
+  private readonly domeMat: THREE.ShaderMaterial;
 
   constructor(asset: AllyAsset) {
     this.model = SkeletonUtils.clone(asset.scene);
@@ -33,16 +85,73 @@ export class PakoActor {
     this.baseY = yOffset;
     this.model.position.y = yOffset;
     this.root.add(this.model);
-    this.rig = buildPoseRig('pako', this.model);
+    this.rig = asset.source === 'fallback' ? buildPoseRig('pako', this.model) : null;
     this.model.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       m.castShadow = true;
+      // skinned bounds come from the bind pose; animated limbs can leave them and pop out
+      m.frustumCulled = false;
       // materials are cloned per actor so the hit flash never bleeds between allies
       const mat = (m.material as THREE.MeshStandardMaterial).clone();
       m.material = mat;
       this.mats.push(mat);
     });
+
+    if (!this.rig && asset.animations.length) {
+      this.mixer = new THREE.AnimationMixer(this.model);
+      for (const clip of asset.animations) this.actions.set(clip.name, this.mixer.clipAction(inPlace(clip), this.model));
+      const startle = this.actions.get(CLIP.startle);
+      if (startle) { startle.setLoop(THREE.LoopOnce, 1); startle.clampWhenFinished = true; }
+      this.play(CLIP.guard, 0);
+    }
+
+    // Stasis Shield dome: fresnel shell, bright at the rim, nearly clear facing the camera
+    this.domeMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.FrontSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uA: { value: PAKO_GLOW.clone() },
+        uB: { value: SHIELD_GOLD.clone() },
+        uOpacity: { value: 0 },
+        uTime: { value: 0 },
+        uFlare: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vN; varying vec3 vV; varying vec3 vP;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vP = position;
+          vN = normalize(mat3(modelMatrix) * normal);
+          vV = normalize(cameraPosition - wp.xyz);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uA; uniform vec3 uB; uniform float uOpacity; uniform float uTime; uniform float uFlare;
+        varying vec3 vN; varying vec3 vV; varying vec3 vP;
+        void main() {
+          float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2);
+          // slow hex-ish banding that drifts upward, so the shell reads as an energy field
+          float bands = 0.5 + 0.5 * sin(vP.y * 9.0 - uTime * 2.4) * sin(atan(vP.z, vP.x) * 7.0 + uTime * 0.7);
+          float a = (rim * 0.5 + bands * rim * 0.18 + uFlare * 0.35) * uOpacity;
+          vec3 col = mix(uA, uB, clamp(rim + uFlare, 0.0, 1.0));
+          gl_FragColor = vec4(col * (0.8 + uFlare), a);
+        }`,
+    });
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(STASIS_DOME_RADIUS, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), this.domeMat);
+    this.dome.renderOrder = 5;
+    this.dome.visible = false;
+    this.root.add(this.dome);
+  }
+
+  private play(name: string, fade = 0.25): void {
+    const next = this.actions.get(name);
+    if (!next || next === this.current) return;
+    next.reset().setEffectiveWeight(1).fadeIn(fade).play();
+    this.current?.fadeOut(fade);
+    this.current = next;
   }
 
   place(x: number, z: number, heading: number): void {
@@ -54,14 +163,47 @@ export class PakoActor {
     this.hitFlash = 1;
   }
 
-  /** Kick the firing arm back (Merc Barrage shot). */
+  /** Merc Barrage shot: hold the firing clip briefly (or kick the arm back on the fallback). */
   fire(): void {
     this.recoil = 1;
+    this.fireHold = FIRE_HOLD;
   }
 
-  /** Raise or lower the Stasis Shield. */
-  setShield(on: boolean): void {
+  /** Raise or lower the Stasis Shield dome. */
+  setShield(on: boolean, charge01 = 1): void {
     this.shieldTarget = on ? 1 : 0;
+    this.shieldCharge = clamp(charge01, 0, 1);
+  }
+
+  /** The shield soaked a hit: the dome flares and PAKO braces behind it. */
+  shieldHit(): void {
+    this.shieldFlare = 1;
+    this.braceHold = BRACE_HOLD;
+  }
+
+  /** Frozen mid-reach inside the stasis bubble: the pose is held and the body tinted ice-gold. */
+  setFrozen(on: boolean): void {
+    this.frozen = on;
+    if (!this.mixer) return;
+    const walk = this.actions.get(CLIP.walk);
+    if (on && walk) {
+      this.play(CLIP.walk, 0);
+      // mid-stride with the leading arm out: "still reaching for the switch"
+      walk.time = walk.getClip().duration * 0.27;
+      walk.paused = true;
+      this.mixer.update(0);
+    } else if (walk) {
+      walk.paused = false;
+    }
+  }
+
+  /** The moment the bubble breaks: a startled hop back, then normal behaviour resumes. */
+  thaw(): void {
+    this.setFrozen(false);
+    this.startleHold = this.actions.get(CLIP.startle)?.getClip().duration ?? 0.9;
+    this.play(CLIP.startle, 0.08);
+    const a = this.actions.get(CLIP.startle);
+    if (a) { a.reset(); a.play(); }
   }
 
   update(dt: number, state: CompanionState, moving: boolean): void {
@@ -69,22 +211,51 @@ export class PakoActor {
     this.clock += dt;
     this.hitFlash = Math.max(0, this.hitFlash - dt * 4);
     this.recoil = Math.max(0, this.recoil - dt * 6);
-    this.shield += (this.shieldTarget - this.shield) * damp(10, dt);
+    this.fireHold = Math.max(0, this.fireHold - dt);
+    this.braceHold = Math.max(0, this.braceHold - dt);
+    this.startleHold = Math.max(0, this.startleHold - dt);
+    this.shieldFlare = Math.max(0, this.shieldFlare - dt * 3);
+    this.shield += (this.shieldTarget - this.shield) * damp(8, dt);
+
     let bob = 0;
-    if (this.rig) bob = poseAlly(this.rig, { clock: this.clock, state, moving, shield01: this.shield, recoil: this.recoil });
-    else {
-      // plain GLB without a known rig: whole-body bob and lean only
-      const walk = moving ? 1 : 0;
-      bob = Math.abs(Math.sin(this.clock * 5.5)) * 0.04 * walk;
-      this.model.rotation.x = 0.05 * walk - this.recoil * 0.08;
-      this.root.visible = state !== 'REBOOT' || Math.sin(this.clock * 40) > -0.3;
+    if (this.frozen) {
+      // the mixer holds the paused pose; a faint shiver says he is alive in there
+      this.mixer?.update(0);
+      this.model.rotation.z = Math.sin(this.clock * 23) * 0.004;
+    } else if (this.mixer) {
+      this.model.rotation.z = 0;
+      this.mixer.timeScale = 1;
+      if (this.startleHold > 0) this.play(CLIP.startle, 0.08);
+      else if (state === 'REBOOT') { this.play(CLIP.stagger, 0.3); this.mixer.timeScale = 0.45; }
+      else if (this.braceHold > 0) this.play(CLIP.guard, 0.1);
+      else if (this.fireHold > 0 && !moving) this.play(CLIP.fire, 0.12);
+      else if (moving) this.play(CLIP.run, 0.2);
+      else this.play(CLIP.guard, 0.3);
+      this.mixer.update(dt);
+    } else if (this.rig) {
+      bob = poseAlly(this.rig, { clock: this.clock, state, moving, shield01: this.shield, recoil: this.recoil });
     }
     this.model.position.y = this.baseY + bob;
+
     const glow = clamp(this.hitFlash, 0, 1);
     for (const m of this.mats) {
-      m.emissive.copy(PAKO_GLOW).multiplyScalar(glow);
-      m.emissiveIntensity = glow * 1.5;
+      if (this.frozen) {
+        m.emissive.copy(SHIELD_GOLD).multiplyScalar(0.35 + 0.1 * Math.sin(this.clock * 2));
+        m.emissiveIntensity = 1;
+      } else {
+        m.emissive.copy(PAKO_GLOW).multiplyScalar(glow);
+        m.emissiveIntensity = glow * 1.5;
+      }
     }
+
+    const vis = this.shield * (0.35 + 0.65 * this.shieldCharge);
+    this.dome.visible = vis > 0.02;
+    this.domeMat.uniforms.uOpacity.value = vis;
+    this.domeMat.uniforms.uTime.value = this.clock;
+    this.domeMat.uniforms.uFlare.value = this.shieldFlare;
+    this.dome.scale.setScalar(0.92 + 0.08 * this.shield + this.shieldFlare * 0.04);
+    // the dome is centred on PAKO in world space; cancel the root's heading so the bands do not spin with him
+    this.dome.rotation.y = -this.root.rotation.y;
   }
 
   setOpacity(v: number): void {
@@ -97,6 +268,9 @@ export class PakoActor {
   dispose(): void {
     for (const m of this.mats) m.dispose();
     this.mats.length = 0;
+    this.dome.geometry.dispose();
+    this.domeMat.dispose();
+    this.mixer?.stopAllAction();
   }
 }
 

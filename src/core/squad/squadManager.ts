@@ -34,6 +34,11 @@ const FORMATION_SLOTS: Vec2[] = [
   { x: 3.4, z: 3.6 },
 ];
 
+/** Story allies (thawed, never rolled by the Spawn Director) keep their active slot over squirrels. */
+function isPriorityAlly(id: AllyId): boolean {
+  return ALLIES[id].introSequence === 'thaw';
+}
+
 export class SquadManager {
   private readonly roster: RosterMember[] = [];
   private nextId = 0;
@@ -78,6 +83,12 @@ export class SquadManager {
       companion: new Companion(config, startPosition),
       active: this.getActiveFollowers().length < this.cap,
     };
+    // a story ally (PAKO) always fights: if the squad is full, the newest squirrel stands down
+    // to the reserve and makes room, rather than the story ally sitting idle after his thaw
+    if (!member.active && isPriorityAlly(variantId)) {
+      const bump = [...this.getActiveFollowers()].reverse().find((m) => !isPriorityAlly(m.variantId));
+      if (bump) { bump.active = false; member.active = true; }
+    }
     this.roster.push(member);
     return member;
   }
@@ -137,9 +148,14 @@ export class SquadManager {
    *  deactivate the newest active members first, keeping the longest-serving ones fighting. */
   private enforceCap(): void {
     const active = this.getActiveFollowers();
-    const excess = active.length - this.cap;
+    let excess = active.length - this.cap;
     if (excess <= 0) return;
-    for (let i = 0; i < excess; i++) active[active.length - 1 - i].active = false;
+    // newest first, but a story ally (PAKO) is the last to stand down
+    const order = [...active].reverse().sort((a, b) => Number(isPriorityAlly(a.variantId)) - Number(isPriorityAlly(b.variantId)));
+    for (const m of order) {
+      if (excess-- <= 0) break;
+      m.active = false;
+    }
   }
 
   /** Fill any open active slot with the next idle roster member (S5). A member whose

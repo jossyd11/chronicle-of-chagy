@@ -34,7 +34,7 @@ vehicles had cost about 80 of 238 calls at medium. Initial JS is about 276 kB gz
 | ~~`THREE.Color: Invalid hex color #00000000` console warning~~ fixed in Phase B | `squirrelVariants.ts` | done |
 | `src/game/Game.ts` is ~3,600 lines (limit ~300 per file) | `src/game/Game.ts` | known debt; new code goes in new modules |
 | `src/render/trees.ts` (536 lines), `chagy.ts` (738), `stage.ts` (699), `AudioEngine.ts` (627) over the limit | various | known debt |
-| `src/assets/pako.glb` does not exist | assets | B (blocker, see below) |
+| ~~`src/assets/pako.glb` does not exist~~ Supplied and optimised (1.26 MB) | assets | B (resolved) |
 | "Limp" injury framing in lore, steering, docs | `lore.ts`, `story-bible.md`, `.kiro/steering/lore.md`, `chronicle-core/design.md` | A/H |
 | Initial JS is ~264 kB gzip (budget 1.5 MB), fine | build | ok |
 
@@ -51,15 +51,15 @@ vehicles had cost about 80 of 238 calls at medium. Initial JS is about 276 kB gz
 | Composer: render, bloom (high only), haunt pass, output | `src/render/GameRenderer.ts`, `src/render/haunt.ts` |
 
 ## Known blockers and decisions needed from the owner
-1. **`src/assets/pako.glb` is not in the repository.** Phase B step 1 (inspect/optimise PAKO) cannot
-   run on a real model. PAKO will use a procedural fallback until the file is supplied.
+1. ~~**`src/assets/pako.glb` is not in the repository.**~~ Resolved: supplied by the owner and optimised.
+   Its original source and rights still need confirming in `docs/ASSETS.md`.
 2. **"Limp City" vs the no-limp rule.** The brief names a region "Limp City" while also asking to
    remove limp/injury framing. The region id is kept as `limp-city`; the display name needs a decision.
 3. **PR #2 is unmerged.** This branch builds on it. Merging order matters for review.
 
 ## Phase checklist
 - [x] A audit, status, steering, specs
-- [~] B assets: Squirrel optimised (2.6 MB to 914 KB), shared loader with fallback, PAKO procedural placeholder. PAKO GLB still missing (blocked on owner).
+- [~] B assets: Squirrel optimised (2.6 MB to 914 KB), shared loader with fallback, PAKO GLB supplied and optimised (37.8 MB to 1.26 MB, 11 clips).
 - [x] C trees: 3 acacia + 1 baobab via `forestConfig.ts`, one `Stage.buildForest` path, denser olive canopy, tests. Not done: `heightAt` (ground is flat), medium tier (arrives with Phase D tiers).
 - [~] D visual foundation: tiers, MSAA, antialias, bloom 0.85/0.6, reduced motion, hidden tab, `EnvironmentProfile` type + blend (tested), draw calls under 200. NOT done: profile wiring into `Stage`, `src/render/environment/` modules, `heightAt` undulation, grass colour (reads silver-blue near the Dome), player-following shadow frustum unverified.
 - [~] E ally system (core, tested): `AllyDefinition` data for all six allies incl. PAKO, Stasis Shield, Legion Sync plan, focus fire, teleport-to-player, PAKO in the squad (cap, fixed front-left slot, ranged-only). Existing and reused: Hackable + stun controller, Legion charge, reboot rotation. NOT done: ability *effects* for snackBomb, swarmDrone, mercBarrage, tauntFire, lastPresent, absorbRelease and the Stasis Shield in live combat (data and rules only); staggered AI updates and pooled bolt effects (skipped: at most 4 followers); PAKO is not spawnable in the game yet.
@@ -90,7 +90,7 @@ New `src/ui/WeaponList.ts` and `src/ui/weaponIcons.ts`: six original SVG weapon 
 - **Fallback Squirrel has no cuffs** (the placeholder has no wrist or ankle bones); the GLB does.
 
 ## What the owner must do by hand
-1. Supply `src/assets/pako.glb` and fill the source, tool and date TODO in `docs/ASSETS.md`. Until then PAKO is a procedural placeholder (and PAKO is not in the game yet).
+1. Confirm the PAKO model's original source and rights in `docs/ASSETS.md`. PAKO himself is in the game: thaw in the Yawa Zone, squad join, Stasis Shield.
 2. Decide the display name of the region currently called "Limp City" (`name` in `src/core/regions/regionData.ts`; the id is `limp-city`).
 3. Decide whether to keep CHAGY's gait animation: the lore no longer says he limps, but `src/render/chagy.ts` still animates an uneven stride.
 4. Review and merge PR #2 (combat controls, captive cages) and this branch's PR; neither is merged.

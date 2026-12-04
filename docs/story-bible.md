@@ -119,5 +119,6 @@ CHAGY's door in time, the Squirrel's singularity and PAKO's machine are three ac
 
 ## Build status of this story
 
-The Squirrel arc is playable in part: cuffed captives in Rift Cages, unbinding, and fighting allies. PAKO, BIGBANG and the
+The Squirrel arc is playable in part: cuffed captives in Rift Cages, unbinding, and fighting allies. PAKO is playable: he
+waits frozen in the Yawa Zone, thaws with the lines above, and joins the squad behind his Stasis Shield. BIGBANG and the
 Knot exist in this bible and as tested rules in the code, but are not yet playable. See `docs/STATUS.md`.

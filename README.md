@@ -112,7 +112,7 @@ This branch adds a large amount of **rules and data** that is tested but not yet
 |---|---|
 | Combat controls (punch, boost-hop, visor beam), fighting squirrels, cuffed captives in cages | Playable |
 | Three graphics tiers, 4x MSAA, procedural forest of three acacias and a baobab, draw calls under 200 | Playable |
-| Ally data for all six allies including PAKO, Stasis Shield, Legion Sync plan, focus fire | Rules and tests only. PAKO is not in the game yet |
+| Ally data for all six allies including PAKO, Stasis Shield, Legion Sync plan, focus fire | PAKO is playable: frozen in a stasis bubble in the Yawa Zone, thawed by CHAGY (hold G) with his story-bible lines, then fights in the squad behind his Stasis Shield. Legion Sync and PAKO's other abilities are still rules only |
 | BIGBANG boss rules, Stasis Bubble | Rules and tests only. No arena, model or cinematic |
 | 15 regions, 14 missions, liberation, saves, region streaming limits | Rules, data and tests only. The open world is still one map |
 | Cage Chamber scene, the full Unbinding cinematic, PAKO's Thaw, mission board, region scenes | Not built |
