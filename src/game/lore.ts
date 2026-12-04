@@ -85,4 +85,5 @@ export const REGION_BLURBS: Record<string, string> = {
   dome: 'The Mend Dome. Breathe. It remembers every use.',
   desert: 'The Ashen Dunes. Wind-carved and empty. Nothing to hide behind, nowhere to hide.',
   industrial: 'The Rustworks. Tanks, pipe and rebar. The Mesa looms over all of it.',
+  winter: 'Pure Winter. Snow, ice and hard cold. Tracks slide here, and the wind bites.',
 };

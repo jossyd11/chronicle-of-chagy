@@ -4,7 +4,7 @@ import { clamp } from './math';
 /** The world is a square, 2 * WORLD_HALF metres on a side. */
 export const WORLD_HALF = 130;
 
-export type Region = 'campus' | 'savanna' | 'city' | 'coast' | 'dome' | 'desert' | 'industrial';
+export type Region = 'campus' | 'savanna' | 'city' | 'coast' | 'dome' | 'desert' | 'industrial' | 'winter';
 
 export const REGION_NAMES: Record<Region, string> = {
   campus: 'BIOCHEMICAL CAMPUS',
@@ -14,6 +14,7 @@ export const REGION_NAMES: Record<Region, string> = {
   dome: 'MEND DOME DISTRICT',
   desert: 'THE ASHEN DUNES',
   industrial: 'THE RUSTWORKS',
+  winter: 'PURE WINTER',
 };
 
 export interface Circle { x: number; z: number; r: number }
@@ -30,6 +31,8 @@ export const LAIR = { x: 112, z: -62, r: 14 };
 /** The ashen dunes: a sea of sand in the far southwest, away from the city and campus. */
 export const DESERT = { x: -96, z: 96, r: 46 };
 /** The Rustworks: an abandoned refinery district in the northwest. */
+/** Pure Winter: a snow and ice region in the south-east, between the campus and the coast. */
+export const WINTER = { x: 72, z: 78, r: 28 };
 export const INDUSTRIAL_BOX = { x0: -126, x1: -62, z0: -126, z1: -70 };
 /**
  * The Mesa: a raised plateau between the dunes and the Rustworks, ringed by sheer cliff walls
@@ -46,7 +49,7 @@ const sstep = (a: number, b: number, v: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-export interface RegionWeights { campus: number; city: number; coast: number; dome: number; desert: number; industrial: number }
+export interface RegionWeights { campus: number; city: number; coast: number; dome: number; desert: number; industrial: number; winter: number }
 
 /** Smooth 0..1 weight of every region at a point. The GLSL in the ground shader mirrors this. */
 export function regionWeights(x: number, z: number): RegionWeights {
@@ -65,6 +68,7 @@ export function regionWeights(x: number, z: number): RegionWeights {
     dome: 1 - sstep(DOME.r + 2, DOME.r + 12, Math.hypot(x - DOME.x, z - DOME.z)),
     desert: 1 - sstep(DESERT.r - 6, DESERT.r + 14, Math.hypot(x - DESERT.x, z - DESERT.z)),
     industrial: 1 - sstep(-2, 8, Math.max(iqx, iqz)),
+    winter: 1 - sstep(WINTER.r - 10, WINTER.r + 10, Math.hypot(x - WINTER.x, z - WINTER.z)),
   };
 }
 
@@ -72,6 +76,7 @@ export function regionAt(x: number, z: number): Region {
   const w = regionWeights(x, z);
   if (w.dome > 0.5) return 'dome';
   if (w.campus > 0.5) return 'campus';
+  if (w.winter > 0.5) return 'winter';
   if (w.city > 0.5) return 'city';
   if (w.coast > 0.5) return 'coast';
   if (w.industrial > 0.5) return 'industrial';
@@ -200,7 +205,12 @@ export function generateLayout(seed = 2026): Layout {
   const solid = (): Circle[] => [...keepClear, ...out.circles];
   const inOpen = (x: number, z: number): boolean => {
     const w = regionWeights(x, z);
-    return w.city < 0.2 && w.campus < 0.2 && w.dome < 0.2 && w.desert < 0.2 && w.industrial < 0.2 && !inRiver(x, z) && !onMesa(x, z);
+    return w.city < 0.2 && w.campus < 0.2 && w.dome < 0.2 && w.desert < 0.2 && w.industrial < 0.2 && w.winter < 0.2 && !inRiver(x, z) && !onMesa(x, z);
+  };
+  /** Open ground for the GLB buildings: savanna or snow, so some cottages stand in Pure Winter. */
+  const inOpenOrSnow = (x: number, z: number): boolean => {
+    const w = regionWeights(x, z);
+    return w.city < 0.2 && w.campus < 0.2 && w.dome < 0.2 && w.desert < 0.2 && w.industrial < 0.2 && w.coast < 0.5 && !inRiver(x, z) && !onMesa(x, z);
   };
   let guard = 0;
   while (out.pillars.length < 44 && guard++ < 2000) {
@@ -344,7 +354,7 @@ export function generateLayout(seed = 2026): Layout {
       const z = lrng.range(-(WORLD_HALF - 16), WORLD_HALF - 16);
       const height = lrng.range(hLo, hHi);
       const r = height * LANDMARK_ASPECT[kind] * 0.5 * 0.92;
-      if (!inOpen(x, z) || !clearOf(x, z, solid(), r + 3) || !awayFromPoints(x, z, r)) continue;
+      if (!inOpenOrSnow(x, z) || !clearOf(x, z, solid(), r + 3) || !awayFromPoints(x, z, r)) continue;
       if (out.landmarks.some((l) => Math.hypot(l.x - x, l.z - z) < (l.kind === kind ? lmSpacing[kind] : 20) + r)) continue;
       out.landmarks.push({ kind, x, z, rot: lrng.next() * Math.PI * 2, height, r, rank: rank++ });
     }

@@ -98,7 +98,7 @@ export class Grass {
           vec4 rw = regionW(wpos);
           vec2 rw2 = regionW2(wpos);
           float density = (1.0 - max(max(rw.x, rw.y), rw.w)) * (1.0 - smoothstep(4.5, 3.0, riverD(wpos)) * 0.88) * (1.0 - rw.z * 0.8);
-          density *= (1.0 - rw2.x) * (1.0 - rw2.y);
+          density *= (1.0 - rw2.x) * (1.0 - rw2.y) * (1.0 - smoothstep(0.15, 0.7, winterW(wpos)));
           float onMesa = step(abs(wpos.x - ${MESA.x.toFixed(2)}), ${MESA.hw.toFixed(2)}) * step(abs(wpos.y - ${MESA.z.toFixed(2)}), ${MESA.hd.toFixed(2)});
           density *= (1.0 - onMesa);
           density *= 0.5 + 0.7 * vn(wpos * 0.07);

@@ -16,6 +16,16 @@ export interface Env {
   wet: number;
   rain: number;
   dust: number;
+  /** Player-region weight of Pure Winter, 0..1: cools the fog and sky. */
+  winter: number;
+  /** Falling snow, 0..1. */
+  snow: number;
+  /** Storm intensity, 0..1, for the whiteout and the lightning-lit sky. */
+  storm: number;
+  /** Snow lying on the ground, 0..1. */
+  settled: number;
+  /** 0..1 flash from a lightning strike, decays on its own. */
+  flash: number;
   /** 0..1: MARU is stirring. Tints the horizon and pulses the sky. */
   alarm: number;
 }
@@ -54,6 +64,8 @@ class LiveGrade {
 const RED = new THREE.Color(1.0, 0.16, 0.28);
 const DUST = new THREE.Color(0.55, 0.38, 0.22);
 const RAIN = new THREE.Color(0.18, 0.22, 0.3);
+const COLD = new THREE.Color(0.62, 0.74, 0.88);
+const FLASH = new THREE.Color(0.85, 0.92, 1.0);
 
 function sunTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -194,7 +206,7 @@ export class Stage {
       transparent: true,
       defines: { BURN_N: 40 },
       uniforms: {
-        uTime: { value: 0 }, uDebt: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 },
+        uTime: { value: 0 }, uDebt: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 },
         uEarth: { value: new THREE.Color(0.2, 0.12, 0.06) }, uNeon: { value: new THREE.Color(0.1, 0.9, 0.8) }, uGold: { value: new THREE.Color(1.0, 0.7, 0.25) },
         uBurn: this.grass.burnUniform, uPulseR: { value: 0 }, uPulseA: { value: 0 }, uPulseC: { value: new THREE.Vector2(DOME.x, DOME.z) },
         uSky: { value: new THREE.Color(1, 0.6, 0.3) },
@@ -202,7 +214,7 @@ export class Stage {
       vertexShader: /* glsl */ `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: /* glsl */ `
         varying vec3 vW;
-        uniform float uTime, uDebt, uNight, uWet, uPulseR, uPulseA;
+        uniform float uTime, uDebt, uNight, uWet, uSnow, uPulseR, uPulseA;
         uniform vec2 uPulseC;
         uniform vec3 uEarth, uNeon, uGold, uSky;
         uniform vec4 uBurn[BURN_N];
@@ -281,6 +293,27 @@ export class Stage {
           col += vec3(0.9, 0.5, 0.15) * mesaEdge * mesaIn * 0.35;
           float mesaSkirt = 1.0 - smoothstep(0.0, 5.0, min(abs(p.x - ${MESA.x.toFixed(2)}) - ${MESA.hw.toFixed(2)}, abs(p.y - ${MESA.z.toFixed(2)}) - ${MESA.hd.toFixed(2)}));
           col = mix(col, col * 0.4, clamp(mesaSkirt, 0.0, 1.0) * (1.0 - mesaIn));
+
+          // Pure Winter: drifted snow, glassy ice patches with cracks, and a ragged transition band.
+          // The world is flat, so snow cover is blended by region and noise rather than by slope.
+          float wn = winterW(p);
+          float wpatch = clamp(wn + (n - 0.5) * 0.7, 0.0, 1.0);
+          float cover = smoothstep(0.38, 0.62, wpatch);
+          cover = max(cover, uSnow * 0.65 * smoothstep(0.5, 0.75, n) * (1.0 - rw.y) * (1.0 - rw.x));
+          cover *= 1.0 - rw.w;
+          float drift = vnoise(p * 0.18) * 0.6 + vnoise(p * 0.9) * 0.25;
+          vec3 snowCol = mix(vec3(0.66, 0.74, 0.88), vec3(0.95, 0.97, 1.0), clamp(drift + 0.25, 0.0, 1.0));
+          float iceP = smoothstep(0.58, 0.7, vnoise(p * 0.09 + 4.0)) * smoothstep(0.55, 0.9, wn);
+          float iceCrack = 1.0 - smoothstep(0.0, 0.035, abs(vnoise(p * 0.75 + 9.0) - 0.5));
+          vec3 iceCol = vec3(0.38, 0.6, 0.78) * (0.75 + 0.4 * vnoise(p * 0.6)) * (1.0 - iceCrack * 0.35);
+          iceCol += vec3(0.5, 0.75, 0.95) * iceCrack * 0.18;
+          vec3 winterCol = mix(snowCol, iceCol, iceP);
+          winterCol *= mix(1.0, 0.42, uNight);
+          winterCol += vec3(0.02, 0.05, 0.12) * uNight;
+          float sparkH = hash(floor(p * 16.0));
+          float spark = step(0.993, sparkH) * (0.35 + 0.65 * sin(uTime * 3.0 + sparkH * 90.0));
+          winterCol += vec3(0.9, 0.95, 1.0) * max(spark, 0.0) * (0.35 + uNight * 0.9) * (1.0 - iceP * 0.5);
+          col = mix(col, winterCol, cover);
 
           // Mend Dome district: golden circuitry rings
           float dd = length(p - vec2(${DOME.x.toFixed(2)}, ${DOME.z.toFixed(2)}));
@@ -591,6 +624,15 @@ export class Stage {
     });
   }
 
+  /** Tear loose the trees a tornado reaches. See `Forest.uproot`. */
+  uprootTrees(x: number, z: number, radius: number, pick: (distance: number) => boolean): { x: number; z: number; scale: number }[] {
+    return this.forest.uproot(x, z, radius, pick).map((p) => ({ x: p.x, z: p.z, scale: p.scale }));
+  }
+
+  restoreTrees(): void {
+    this.forest.restore();
+  }
+
   update(dt: number, time: number, debt01: number, stageIdx: number, inst: number, domeUses: number, pushers: readonly Pusher[], env: Env): void {
     this.live.toward(this.target, Math.min(1, dt * 0.9));
     const g = this.live;
@@ -599,7 +641,12 @@ export class Stage {
     const horizon = g.horizon.clone().lerp(RED, Math.min(1, debt01 * 0.65 + this.alarm * 0.45)).multiplyScalar(strobe);
     const fogC = g.fog.clone().lerp(new THREE.Color(0.35, 0.05, 0.1), debt01 * 0.6).lerp(DUST, env.dust * 0.7).lerp(RAIN, env.rain * 0.5);
     this.fog.color.copy(fogC);
-    this.fog.density = 0.0105 + 0.006 * debt01 + 0.004 * inst + env.dust * 0.016 + env.rain * 0.006;
+    // cold air: a pale blue haze over Pure Winter, thick and white in a blizzard
+    fogC.lerp(COLD, Math.min(1, env.winter * 0.55 + env.snow * 0.35));
+    fogC.lerp(FLASH, env.flash * 0.5);
+    horizon.lerp(COLD, env.winter * 0.4).lerp(FLASH, env.flash * 0.6);
+    this.fog.color.copy(fogC);
+    this.fog.density = 0.0105 + 0.006 * debt01 + 0.004 * inst + env.dust * 0.016 + env.rain * 0.006 + env.winter * 0.004 + env.snow * 0.014 * (0.4 + env.storm);
     (this.group.parent as THREE.Scene | null)?.background && ((this.group.parent as THREE.Scene).background as THREE.Color).copy(fogC);
 
     // sky + sun
@@ -642,6 +689,7 @@ export class Stage {
     ground.uDebt.value = debt01;
     ground.uNight.value = env.night;
     ground.uWet.value = env.wet;
+    ground.uSnow.value = env.settled;
     ground.uSky.value.copy(g.horizon);
     ground.uEarth.value.copy(g.grassBase).multiplyScalar(0.9).add(new THREE.Color(0.1, 0.06, 0.03));
     this.floorMat.color.copy(g.grassBase).multiplyScalar(0.55);

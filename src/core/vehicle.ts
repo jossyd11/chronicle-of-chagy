@@ -3,6 +3,8 @@ import { clamp, wrapAngle } from './math';
 export const VEHICLE_RADIUS = 1.35;
 export const MAX_SPEED = 17;
 export const BOOST_SPEED = 26;
+/** Grip left on full ice, as a fraction of normal. */
+export const ICE_TRACTION = 0.38;
 
 export interface VehicleState {
   x: number;
@@ -24,6 +26,8 @@ export interface VehicleInput {
   dz: number;
   boost: boolean;
   handbrake: boolean;
+  /** 1 = normal ground, lower = slippery. Scales grip and acceleration. Defaults to 1. */
+  traction?: number;
 }
 
 export function newVehicle(x: number, z: number, heading: number): VehicleState {
@@ -51,7 +55,8 @@ export function stepVehicle(v: VehicleState, input: VehicleInput, dt: number): {
   // throttle: full when pointing roughly ahead, coasting when pointing behind
   const ahead = mag > 0.12 && Math.abs(diff) < 1.75;
   const target = ahead ? maxSpeed * mag * (1 - 0.35 * clamp(Math.abs(diff) / 1.75, 0, 1)) : 0;
-  const accel = target > v.speed ? (v.boost > 0 ? 34 : 19) : input.handbrake ? 26 : 12;
+  const tr = clamp(input.traction ?? 1, 0.1, 1);
+  const accel = (target > v.speed ? (v.boost > 0 ? 34 : 19) : input.handbrake ? 26 : 12) * (0.45 + 0.55 * tr);
   v.speed += clamp(target - v.speed, -accel * dt, accel * dt);
   if (v.speed > maxSpeed) v.speed += (maxSpeed - v.speed) * clamp(dt * 3, 0, 1);
 
@@ -61,7 +66,7 @@ export function stepVehicle(v: VehicleState, input: VehicleInput, dt: number): {
   const rx = fz;
   const rz = -fx;
   let side = v.vx * rx + v.vz * rz;
-  const grip = input.handbrake ? 1.8 : 6.5;
+  const grip = (input.handbrake ? 1.8 : 6.5) * tr;
   // turning at speed throws the tail out
   side += rx * 0 + Math.sin(diff) * v.speed * 0.9 * (mag > 0.12 ? dt * (input.handbrake ? 4 : 1.2) : 0);
   side *= Math.exp(-grip * dt);

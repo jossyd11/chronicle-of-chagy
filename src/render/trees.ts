@@ -457,6 +457,12 @@ export interface Forest {
   /** Pushes the current `TreeWind` state (time + push field) into every material. Call once
    *  per frame after `updateTreeWind`. */
   sync(): void;
+  /**
+   * Hides every standing tree within `radius` of (x, z) for which `pick(distance)` is true, and returns them
+   * so the caller can fly them away. Hidden trees come back on `restore()`.
+   */
+  uproot(x: number, z: number, radius: number, pick: (distance: number, placement: Placement) => boolean): Placement[];
+  restore(): void;
   dispose(): void;
 }
 
@@ -475,6 +481,7 @@ export function createForest(variants: TreeVariant[], placements: readonly Place
     else byVariant.set(p.variant, [p]);
   }
 
+  const entries: { trunk: THREE.InstancedMesh; foliage: THREE.InstancedMesh; i: number; p: Placement; gone: boolean }[] = [];
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
@@ -502,6 +509,7 @@ export function createForest(variants: TreeVariant[], placements: readonly Place
       m.compose(posV.set(p.x, 0, p.z), q, scaleV.setScalar(p.scale));
       trunkMesh.setMatrixAt(i, m);
       foliageMesh.setMatrixAt(i, m);
+      entries.push({ trunk: trunkMesh, foliage: foliageMesh, i, p, gone: false });
     });
     trunkMesh.instanceMatrix.needsUpdate = true;
     foliageMesh.instanceMatrix.needsUpdate = true;
@@ -525,9 +533,39 @@ export function createForest(variants: TreeVariant[], placements: readonly Place
   // tick once up front so the first frame already has the right wind/push state
   sync();
 
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  const setGone = (e: (typeof entries)[number], gone: boolean): void => {
+    e.gone = gone;
+    if (gone) {
+      e.trunk.setMatrixAt(e.i, zero);
+      e.foliage.setMatrixAt(e.i, zero);
+    } else {
+      const qq = new THREE.Quaternion().setFromAxisAngle(up, e.p.rot);
+      const mm = new THREE.Matrix4().compose(new THREE.Vector3(e.p.x, 0, e.p.z), qq, new THREE.Vector3().setScalar(e.p.scale));
+      e.trunk.setMatrixAt(e.i, mm);
+      e.foliage.setMatrixAt(e.i, mm);
+    }
+    e.trunk.instanceMatrix.needsUpdate = true;
+    e.foliage.instanceMatrix.needsUpdate = true;
+  };
+
   return {
     group,
     sync,
+    uproot(x, z, radius, pick): Placement[] {
+      const out: Placement[] = [];
+      for (const e of entries) {
+        if (e.gone) continue;
+        const d = Math.hypot(e.p.x - x, e.p.z - z);
+        if (d > radius || !pick(d, e.p)) continue;
+        setGone(e, true);
+        out.push(e.p);
+      }
+      return out;
+    },
+    restore(): void {
+      for (const e of entries) if (e.gone) setGone(e, false);
+    },
     dispose(): void {
       for (const mesh of meshes) group.remove(mesh);
       for (const v of variants) { geometriesOwned.push(v.trunk, v.foliage); }

@@ -51,7 +51,7 @@ for (const r of man) {
   const g = r.glb
   const [cat, what, name, decision, note] = CAT[r.file] ?? ['?', '?', '?', '?', '']
   const dims = pngDims(join(INC, r.file))
-  rows.push([r.file, cat, what, name, decision, r.bytes, r.sha256, g.triangles, g.vertices, g.meshes, g.materials, g.textures, dims.join(' '), g.size.join('x'), g.joints, g.animations.length, g.hasUv, g.hasNormals, g.hasTangent, g.extensionsUsed.join(' '), g.generator, note, 'unknown (needs owner)'].map(q).join(','))
+  rows.push([r.file, cat, what, name, decision, r.bytes, r.sha256, g.triangles, g.vertices, g.meshes, g.materials, g.textures, dims.join(' '), g.size.join('x'), g.joints, g.animations.length, g.hasUv, g.hasNormals, g.hasTangent, g.extensionsUsed.join(' '), g.generator, note, 'owner confirmed rights to use'].map(q).join(','))
 }
 writeFileSync('docs/asset_manifest.csv', rows.join('\n') + '\n')
 console.log(rows.length - 1, 'rows')

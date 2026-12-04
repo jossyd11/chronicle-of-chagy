@@ -13,13 +13,15 @@ import { CAMPUS, CITY_BOX, LANDMARK_COUNT, DOME, LAIR, START, REGION_NAMES, WORL
 import { ColliderGrid } from '../core/colliders';
 import { DAY_LENGTH, clockLabel, gradeAtPhase, mixGrade, nightness, phaseAt } from '../core/daynight';
 import { GRADES, type Grade } from '../core/grade';
-import { MAX_SPEED, VEHICLE_RADIUS, crash, newVehicle, stepVehicle, type VehicleState } from '../core/vehicle';
+import { ICE_TRACTION, MAX_SPEED, VEHICLE_RADIUS, crash, newVehicle, stepVehicle, type VehicleState } from '../core/vehicle';
 import { newPed, stepPed, type Alert, type Ped } from '../core/crowd';
 import { TIER_KILLS, ThreatDirector, campSize, composeGroup, maxAlive, tierFor } from '../core/threat';
 import { MissionDirector, missionLine } from '../core/missions';
 import { Weather } from '../core/weather';
 import { GameRenderer } from '../render/GameRenderer';
 import { Landmarks } from '../render/landmarks';
+import { StormFx } from '../render/stormFx';
+import { SPEED_OF_SOUND, StormController, tornadoPull, uproots, type StormState } from '../core/storm';
 import { preloadEnemyGlbs, setEnemyLod } from '../render/enemyGlb';
 import { GRASS_BASE_COUNT, QUALITY_TIERS, nextLowerQuality, nextQualityInCycle, parseQuality, type Quality } from '../render/qualityConfig';
 import { Stage, type Env } from '../render/stage';
@@ -243,6 +245,13 @@ export class Game {
   private readonly crowd = new CrowdMesh(64);
   private readonly weatherFx = new WeatherFx();
   private readonly weather = new Weather();
+  /** The storm front, lightning and tornado. Seeded per run; `__chagy.stormSeed(n)` restarts it with a chosen seed. */
+  private storm = new StormController((Date.now() ^ 0x5f3759df) >>> 0);
+  private readonly stormFx = new StormFx();
+  private thunderQueue: { at: number; distance: number }[] = [];
+  private tornadoTick = 0;
+  private tornadoRumble = 0;
+  private flashReduced = STORE.get('flash', '') === 'reduced' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly gunship = new Gunship();
   private readonly minimap: Minimap;
   private readonly director2: ThreatDirector;
@@ -294,7 +303,7 @@ export class Game {
   private cine = 0;
   private riftT = 0;
   private readonly headlight = new THREE.PointLight(0xfff0cc, 0, 22, 1.5);
-  private readonly env: Env = { night: 0, wet: 0, rain: 0, dust: 0, alarm: 0 };
+  private readonly env: Env = { night: 0, wet: 0, rain: 0, dust: 0, alarm: 0, winter: 0, snow: 0, storm: 0, settled: 0, flash: 0 };
   private rifts: RiftVisual[] = [];
   private riftZones: Circle2[] = [];
   private riftIn = 0;
@@ -432,7 +441,7 @@ export class Game {
     this.missions = new MissionDirector(this.rng);
     this.minimap = new Minimap(this.layout);
     this.gr.scene.add(this.fx.group);
-    this.gr.scene.add(this.decals.mesh, this.crowd.mesh, this.weatherFx.rain, this.weatherFx.dust, this.gunship.group, this.muzzle, this.headlight);
+    this.gr.scene.add(this.decals.mesh, this.crowd.mesh, this.weatherFx.rain, this.weatherFx.dust, this.weatherFx.snow, this.stormFx.group, this.gunship.group, this.muzzle, this.headlight);
     this.buildWorldEntities();
     findTitleSpot(this.grid);
     this.gr.scene.add(this.shieldFx.mesh);
@@ -479,6 +488,7 @@ export class Game {
       this.finish(true, 'retire');
     });
     for (const id of ['btn-quality', 'btn-quality2']) $(id).addEventListener('click', () => this.applyQuality(nextQualityInCycle(this.gr.quality)));
+    for (const id of ['btn-flash', 'btn-flash2']) $(id).addEventListener('click', () => { this.flashReduced = !this.flashReduced; STORE.set('flash', this.flashReduced ? 'reduced' : 'full'); this.refreshToggleLabels(); });
     for (const id of ['btn-sound', 'btn-sound2']) $(id).addEventListener('click', () => this.toggleSound());
 
     this.onResize();
@@ -526,6 +536,9 @@ export class Game {
     $('btn-quality2').textContent = q;
     $('btn-sound').textContent = s;
     $('btn-sound2').textContent = s;
+    const f = `LIGHTNING: ${this.flashReduced ? 'REDUCED' : 'FULL'}`;
+    $('btn-flash').textContent = f;
+    $('btn-flash2').textContent = f;
   }
 
   private onResize(): void {
@@ -614,6 +627,95 @@ export class Game {
     this.hud.toast(this.input.touchMode ? 'TAP A WEAPON BUTTON · THE DOME GLOWS TO THE NORTH' : 'PRESS 1 TO MATERIALIZE A WEAPON · THE DOME GLOWS TO THE NORTH', 5200);
   }
 
+  /** Advance the storm, then apply what it did: lightning, thunder, the tornado and its pull. */
+  private updateStorm(dt: number, domeWeight: number): void {
+    const p = this.p;
+    for (const ev of this.storm.update(dt, p)) {
+      if (ev.type === 'strike') this.strikeAt(ev.x, ev.z, ev.distance);
+      else if (ev.type === 'tornado') this.hud.showBanner('TORNADO WARNING', 'A funnel is forming. Find cover, or get away from the trees.', true, 3200);
+      else if (ev.type === 'state' && ev.state === 'building') this.hud.toast('A STORM FRONT IS ROLLING IN', 2600);
+    }
+    // thunder arrives after the flash, at the speed of sound
+    const due = this.thunderQueue.filter((q) => q.at <= this.time);
+    if (due.length) {
+      this.thunderQueue = this.thunderQueue.filter((q) => q.at > this.time);
+      for (const q of due) this.audio.thunder(q.distance, 0);
+    }
+    const t = this.storm.tornado;
+    const cam = this.gr.camera.position;
+    const landed = this.stormFx.update(dt, t, cam, QUALITY_TIERS[this.gr.quality].fxDensity);
+    for (const l of landed) this.fx.burst(l.x, 0.4, l.z, 0x8b7a68, 10, 5, 0.5, 0.3);
+    if (!t) return;
+    this.tornadoTick -= dt;
+    this.tornadoRumble -= dt;
+    const dPlayer = Math.hypot(p.x - t.x, p.z - t.z);
+    if (this.tornadoRumble <= 0 && dPlayer < t.radius * 9) {
+      this.tornadoRumble = 1.1;
+      this.audio.rumble(1 - dPlayer / (t.radius * 9));
+    }
+    // the player: pulled round and in, hurt in the core. The dome is a sanctuary.
+    const pull = tornadoPull(t, dPlayer);
+    if (pull > 0 && domeWeight < 0.5 && !p.dead) {
+      const dx = t.x - p.x;
+      const dz = t.z - p.z;
+      const d = Math.hypot(dx, dz) || 1;
+      const f = pull * 22;
+      const ax = (dx / d) * f + (-dz / d) * f * 0.8;
+      const az = (dz / d) * f + (dx / d) * f * 0.8;
+      if (this.driving) { this.driving.st.x += ax * dt * 0.12; this.driving.st.z += az * dt * 0.12; } else { p.kx += ax * dt; p.kz += az * dt; }
+      this.shakeAmt = Math.max(this.shakeAmt, Math.min(0.4, pull * 0.8));
+      if (dPlayer < t.radius * 0.7 && this.tornadoTick <= 0) {
+        this.tornadoTick = 0.5;
+        this.hurtPlayer(7 * t.strength, 0, t.x, t.z, 6);
+      }
+    }
+    // enemies are thrown about too
+    {
+      for (const e of this.enemies) {
+        if (e.dead) continue;
+        const d = Math.hypot(e.x - t.x, e.z - t.z);
+        const k = tornadoPull(t, d);
+        if (k <= 0) continue;
+        const dx = t.x - e.x;
+        const dz = t.z - e.z;
+        const dd = d || 1;
+        const heavy = isHeavy(e.kind) ? 0.35 : 1;
+        e.kx += ((dx / dd) * 10 + (-dz / dd) * 8) * k * heavy * dt * 6;
+        e.kz += ((dz / dd) * 10 + (dx / dd) * 8) * k * heavy * dt * 6;
+        if (d < t.radius * 0.8 && (this.ramCd.get(e) ?? 0) <= this.time) {
+          this.ramCd.set(e, this.time + 0.6);
+          this.damageEnemy(e, 14 * t.strength * heavy, -dz / dd, dx / dd, false, 3);
+        }
+      }
+    }
+    // trees are torn out of the ground, a few at a time
+    if (t.phase !== 'forming' && Math.floor(this.time * 4) !== Math.floor((this.time - dt) * 4)) {
+      const slots = this.stormFx.counts().trees;
+      if (slots < 8) {
+        const gone = this.stage.uprootTrees(t.x, t.z, t.radius * 2.6, (d) => uproots(t, d, 'tree') && this.rng.next() < 0.6);
+        for (const tr of gone.slice(0, 8 - slots)) {
+          if (!this.stormFx.launchTree(tr.x, tr.z, tr.scale, t)) break;
+          this.fx.burst(tr.x, 0.4, tr.z, 0x6b5a48, 8, 4, 0.5, 0.25);
+        }
+      }
+    }
+  }
+
+  /** Lightning at (x, z): a bolt and flash now, thunder later, and anything standing right there is hit. */
+  private strikeAt(x: number, z: number, distance: number): void {
+    this.stormFx.strike(x, z, 1 / (1 + distance / 80));
+    this.thunderQueue.push({ at: this.time + distance / SPEED_OF_SOUND, distance });
+    this.fx.ring(x, z, 0xcfe3ff, 4, 0.5);
+    this.fx.burst(x, 0.6, z, 0xdbe9ff, 16, 9, 0.5, 0.2);
+    this.stage.grass.addBurn(x, z, 1.6, 0.6);
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      if (Math.hypot(e.x - x, e.z - z) < 5) this.damageEnemy(e, 70, 0, 1, false, 4);
+    }
+    if (Math.hypot(this.p.x - x, this.p.z - z) < 3 && regionAt(this.p.x, this.p.z) !== 'dome') this.hurtPlayer(18, 0, x, z, 8);
+    this.alerts.push({ x, z, r: 28 });
+  }
+
   private resetWorld(): void {
     for (const e of this.enemies) this.retire(e);
     this.enemies = [];
@@ -634,6 +736,10 @@ export class Game {
     this.dayClock = 0;
     this.tier = 0;
     this.weather.reset();
+    this.storm = new StormController((Date.now() ^ 0x5f3759df) >>> 0);
+    this.stormFx.clear();
+    this.stage.restoreTrees();
+    this.thunderQueue = [];
     this.decals.clear();
     this.director2.reset();
     this.missions.reset();
@@ -2782,7 +2888,9 @@ export class Game {
       this.gradeT = 0.2;
       this.stage.setTarget(this.currentGrade());
     }
-    this.weather.update(dt, this.dayClock, regionWeights(p.x, p.z));
+    const rw = regionWeights(p.x, p.z);
+    this.updateStorm(dt, rw.dome);
+    this.weather.update(dt, this.dayClock, rw, this.storm.intensity);
     if (this.debugWeather) { this.weather.rain = this.debugWeather.rain; this.weather.dust = this.debugWeather.dust; this.weather.wet = this.debugWeather.wet; }
     this.audio.openness = region === 'savanna' || region === 'coast' || region === 'desert' ? 1 : region === 'city' || region === 'industrial' ? 0.15 : 0.5;
     this.scrubCd = Math.max(0, this.scrubCd - dt);
@@ -3181,7 +3289,9 @@ export class Game {
     }
     this.driftHold = Math.max(0, this.driftHold - dt);
     const hand = this.input.isHeld('ShiftLeft') || this.input.isHeld('ShiftRight') || this.driftHold > 0;
-    const r = stepVehicle(st, { dx: mv.x, dz: mv.z, boost, handbrake: hand }, dt);
+    // ice: Pure Winter cuts grip and acceleration, so tracks slide and braking takes room
+    const traction = 1 - (1 - ICE_TRACTION) * smoothstep(0.15, 0.7, regionWeights(st.x, st.z).winter);
+    const r = stepVehicle(st, { dx: mv.x, dz: mv.z, boost, handbrake: hand, traction }, dt);
 
     // collisions
     const pre = { x: st.x, z: st.z };
@@ -3471,7 +3581,13 @@ export class Game {
     env.alarm = this.enemies.some((e) => e.kind === 'maru' && !e.dead) ? 1 : Math.max(0, 1 - Math.hypot(p.x - LAIR.x, p.z - LAIR.z) / 70) * 0.5;
     this.stage.update(raw, this.clock, this.displayDebt, stage, this.inst, this.domeUses, this.collectPushers(), env);
     this.landmarks.update(this.gr.camera);
-    this.weatherFx.update(this.clock, this.camTarget.x, this.camTarget.z, env.rain, env.dust);
+    env.winter = regionWeights(p.x, p.z).winter;
+    env.snow = this.weather.snow;
+    env.storm = this.storm.intensity;
+    env.settled = this.weather.settled;
+    env.flash = this.stormFx.flash;
+    this.stormFx.reducedFlash = this.flashReduced;
+    this.weatherFx.update(this.clock, this.camTarget.x, this.camTarget.z, env.rain, env.dust, env.snow, 2 + this.storm.intensity * 6, window.innerHeight * this.gr.renderer.getPixelRatio());
     this.crowd.setLook(this.stage.live.hemiSky, this.stage.live.hemiGround, this.stage.live.fog, 0.0105 + env.dust * 0.016, night);
     this.crowd.sync(this.peds, this.camTarget.x, this.camTarget.z);
     if (drv) {
@@ -3807,6 +3923,13 @@ export class Game {
       setTier: (n: number) => { this.tier = n; this.stats.kills = Math.max(this.stats.kills, TIER_KILLS[n] ?? 0); },
       setTime: (phase: number) => { this.dayClock = phase * DAY_LENGTH; this.debugTimeLock = true; this.stage.snapTarget(this.currentGrade()); },
       unlockTime: () => { this.debugTimeLock = false; },
+      /** Force a storm state: 'clear' | 'building' | 'storm' | 'peak' | 'clearing'. */
+      storm: (state: StormState) => { this.storm.force(state); },
+      stormSeed: (seed: number) => { this.storm = new StormController(seed); this.thunderQueue = []; this.stormFx.clear(); this.stage.restoreTrees(); },
+      stormState: () => ({ state: this.storm.state, t: +this.storm.t.toFixed(1), dur: +this.storm.dur.toFixed(1), intensity: +this.storm.intensity.toFixed(2), tornado: this.storm.tornado ? { x: +this.storm.tornado.x.toFixed(1), z: +this.storm.tornado.z.toFixed(1), phase: this.storm.tornado.phase, strength: +this.storm.tornado.strength.toFixed(2) } : null, fx: this.stormFx.counts() }),
+      /** Spawn a tornado `dx, dz` metres from the player. */
+      tornado: (dx = 0, dz = -30) => { this.storm.force('peak'); this.storm.update(0.0001, this.p); const t = this.storm.spawnTornado(this.p.x + dx, this.p.z + dz, 0, 0); t.x = this.p.x + dx; t.z = this.p.z + dz; t.heading = Math.atan2(-dx, -dz); t.phase = 'travel'; t.t = 0; t.dur = 40; t.strength = 1; this.hud.showBanner('TORNADO', 'Get clear. Trees will fly.', true, 2400); },
+      lightning: (dx = 0, dz = -12) => this.strikeAt(this.p.x + dx, this.p.z + dz, Math.hypot(dx, dz)),
       weather: (rain: number, dust: number, wet = rain) => { this.debugWeather = rain || dust || wet ? { rain, dust, wet } : null; },
       kill: () => this.hurtPlayer(9999, 0, 0, 0, 0),
       givePower: (id: PowerUpId) => this.grantPower(id, this.p.x, this.p.z),
