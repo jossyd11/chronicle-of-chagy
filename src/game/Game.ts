@@ -74,6 +74,8 @@ import {
 } from './constants';
 
 const PIZZAS_PER_RUN = 6;
+/** How far CHAGY's seated pelvis hangs below his root, so the root height that puts him on the cushion is seat - this. */
+let BUGGY_SEAT_DROP = 0.5;
 const ENEMY_RADIUS = Object.fromEntries(Object.entries(ENEMY_STATS).map(([k, v]) => [k, v.radius])) as Record<EnemyKind, number>;
 /** Heavy kinds shrug off knockback and fall slowly. */
 const isHeavy = (k: EnemyKind): boolean => k === 'brute' || k === 'maru' || k === 'colossus';
@@ -3360,7 +3362,7 @@ export class Game {
     this.chagy.place(st.x, st.z, st.heading);
     // the hoverbike's seat sits lower than the buggy's bucket seat (see Hoverbike/Buggy place());
     // animateRiding additionally sinks the hips down onto the seat itself
-    this.chagy.root.position.y = v.kind === 'hoverbike' ? 0.23 : v.kind === 'crab' ? 1.2 : 0.5;
+    this.chagy.root.position.y = v.kind === 'hoverbike' ? 0.23 : v.kind === 'crab' ? 1.2 : v.mesh instanceof Buggy ? v.mesh.seat.y + v.mesh.lift() - BUGGY_SEAT_DROP : 0.5;
     this.chagy.setDead(p.dead);
     const armed = this.arsenal.current !== null;
     this.chagy.setArmed(armed);
@@ -3923,6 +3925,7 @@ export class Game {
       setTier: (n: number) => { this.tier = n; this.stats.kills = Math.max(this.stats.kills, TIER_KILLS[n] ?? 0); },
       setTime: (phase: number) => { this.dayClock = phase * DAY_LENGTH; this.debugTimeLock = true; this.stage.snapTarget(this.currentGrade()); },
       unlockTime: () => { this.debugTimeLock = false; },
+      seatDrop: (n?: number) => { if (n !== undefined) BUGGY_SEAT_DROP = n; return BUGGY_SEAT_DROP; },
       /** Force a storm state: 'clear' | 'building' | 'storm' | 'peak' | 'clearing'. */
       storm: (state: StormState) => { this.storm.force(state); },
       stormSeed: (seed: number) => { this.storm = new StormController(seed); this.thunderQueue = []; this.stormFx.clear(); this.stage.restoreTrees(); },
