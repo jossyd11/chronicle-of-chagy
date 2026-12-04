@@ -41,7 +41,7 @@ export const INDUSTRIAL_BOX = { x0: -126, x1: -62, z0: -126, z1: -70 };
  * heightfield: everything on top of the mesa still simulates on the flat y=0 plane: the plateau
  * reads as "up" visually (the ground mesh and props sit higher) while collision stays 2D.
  */
-export const MESA = { x: -92, z: -4, hw: 22, hd: 20, h: 6.5 };
+export const MESA = { x: -92, z: -4, hw: 22, hd: 20, h: 9 };
 export const WATERFALL = { x: MESA.x - 4, z: MESA.z - MESA.hd, h: MESA.h };
 
 const sstep = (a: number, b: number, v: number): number => {
