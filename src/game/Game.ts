@@ -1,0 +1,3320 @@
+import * as THREE from 'three';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { Rng } from '../core/rng';
+import { clamp, damp, distToSegment, lerp, lerpAngle, rayCircle, smoothstep, wrapAngle, type Vec2 } from '../core/math';
+import { instability, insideAny, type Circle2 } from '../core/world';
+import { ReplayBuffer, type Pose } from '../core/replayBuffer';
+import { ECHO_DELAY, EchoEventLog, type EchoEvent } from '../core/echoEvents';
+import { TimeDebt, type DebtStage } from '../core/timeDebt';
+import { Arsenal, WEAPONS, WEAPON_ORDER, isUnlocked, type WeaponId } from '../core/weapons';
+import { ECHO_DAMAGE_MULT, applyDamage, damageDealtMultiplier, damageTakenMultiplier, scoreMultiplier } from '../core/combat';
+import type { EnemyKind } from '../core/waves';
+import { CAMPUS, CITY_BOX, DOME, LAIR, START, REGION_NAMES, WORLD_HALF, generateLayout, inWorld, regionAt, regionWeights, type Layout, type Region } from '../core/map';
+import { ColliderGrid } from '../core/colliders';
+import { DAY_LENGTH, clockLabel, gradeAtPhase, mixGrade, nightness, phaseAt } from '../core/daynight';
+import { GRADES, type Grade } from '../core/grade';
+import { MAX_SPEED, VEHICLE_RADIUS, crash, newVehicle, stepVehicle, type VehicleState } from '../core/vehicle';
+import { newPed, stepPed, type Alert, type Ped } from '../core/crowd';
+import { TIER_KILLS, ThreatDirector, campSize, composeGroup, maxAlive, tierFor } from '../core/threat';
+import { MissionDirector, missionLine } from '../core/missions';
+import { Weather } from '../core/weather';
+import { GameRenderer, type Quality } from '../render/GameRenderer';
+import { Stage, type Env } from '../render/stage';
+import { Buggy, Hoverbike, type RidableMesh } from '../render/buggy';
+import { Decals } from '../render/decals';
+import { CrowdMesh } from '../render/crowd';
+import { WeatherFx } from '../render/weather';
+import { Gunship } from '../render/gunship';
+import { Minimap } from '../ui/Minimap';
+import { Fx } from '../render/fx';
+import { Character, loadChagy } from '../render/chagy';
+import { SquirrelActor, loadSquirrel } from '../render/SquirrelActor';
+import { SQUIRREL_VARIANTS, type SquirrelVariantId } from '../core/squad/squirrelVariants';
+import type { CompanionState } from '../core/companion/companion';
+import { SquadManager } from '../core/squad/squadManager';
+import { RiftCage } from '../core/rift/riftCage';
+import { SpawnDirector, type Anchor } from '../core/rift/spawnDirector';
+import { DissolveMaterialize, createWeaponMesh, type MaterializeEffect } from '../render/materialize';
+import { PowerUps, DropDirector, POWERUPS, SHIELD_HP, type PowerUpId } from '../core/powerups';
+import { Flow } from '../core/flow';
+import { buildOrb, ShieldBubble, type Orb } from '../render/powerupModels';
+import { AudioEngine } from '../audio/AudioEngine';
+import { Hud, type PowerChip, type SquadChip } from '../ui/Hud';
+import { RiftVisual } from '../render/rift';
+import { Wreckage } from '../render/wreckage';
+import { buildPizzaSlice } from '../render/pizza';
+import { SPIRE_RADIUS, type GlassSpire } from '../render/glass';
+import { MAX_PUSH, type Pusher } from '../render/grass';
+import { MAX_RIFT_FX, type HauntParams } from '../render/haunt';
+import { TouchControls } from '../ui/TouchControls';
+import { Input } from './input';
+import { Enemy, ENEMY_STATS, updateEnemy, type EnemyContext } from './enemies';
+import { ENEMY_NAMES, LOSE_TEXT, RADIO_LORE, REGION_BLURBS, STATION_NAMES, WHISPERS, WIN_TEXT, WIN_TEXT_SQUAD } from './lore';
+import {
+  BACKLASH_DAMAGE, DASH_COOLDOWN, DASH_DEBT, DASH_SPEED, DASH_TIME, ECHO_DASH_DEBT,
+  ECHO_STRIKE_DAMAGE, ECHO_STRIKE_RADIUS, ECHO_STRIKE_WINDOW, MELEE_ANIM_TIME, MELEE_COOLDOWN, MELEE_DAMAGE,
+  MELEE_HALF_ANGLE, MELEE_RANGE, PARRY_COOLDOWN, PARRY_DEBT_RELIEF, PARRY_WINDOW,
+  PLAYER_MAX_HP, PLAYER_RADIUS, PLAYER_SPEED,
+} from './constants';
+
+const PIZZAS_PER_RUN = 6;
+const ENEMY_RADIUS: Record<EnemyKind, number> = { scrapper: ENEMY_STATS.scrapper.radius, drone: ENEMY_STATS.drone.radius, brute: ENEMY_STATS.brute.radius, maru: ENEMY_STATS.maru.radius };
+const CAMERA_BASE = { oy: 12.5, oz: 18.5 };
+/** Where the title screen's cinematic camera looks: a quiet stretch of savanna under the Dome. */
+const TITLE = { x: 26, z: -2 };
+
+/** The nearest spot to `TITLE` with nothing solid within 11 m, so the title shot is not blocked by a pillar. */
+function findTitleSpot(grid: ColliderGrid): void {
+  for (let r = 0; r < 60; r += 3) {
+    for (let a = 0; a < 12; a++) {
+      const x = 30 + Math.cos((a / 12) * Math.PI * 2) * r;
+      const z = 8 + Math.sin((a / 12) * Math.PI * 2) * r;
+      let clear = true;
+      for (let k = 0; k < 10 && clear; k++) clear = !grid.blocked(x + Math.cos(k * 0.628) * 11, z + Math.sin(k * 0.628) * 11, 1.5);
+      if (clear && !grid.blocked(x, z, 4)) { TITLE.x = x; TITLE.z = z; return; }
+    }
+  }
+}
+
+type Phase = 'title' | 'playing' | 'paused' | 'ended';
+
+interface Bullet {
+  mesh: THREE.Mesh;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  life: number;
+  dmg: number;
+  pierce: number;
+  hit: Set<Enemy>;
+  echo: boolean;
+  hostile: boolean;
+  debt: number;
+  r: number;
+  /** Rift Seeker only: steers gently toward the nearest live enemy each tick. */
+  homing?: boolean;
+}
+
+interface Pickup {
+  obj: THREE.Object3D;
+  kind: 'shard' | 'heal' | 'power';
+  power?: PowerUpId;
+  orb?: Orb;
+  x: number;
+  z: number;
+  life: number;
+  age: number;
+}
+
+interface Ending {
+  win: boolean;
+  t: number;
+  cause: 'robots' | 'collapse' | 'retire';
+}
+
+interface VehicleEnt {
+  st: VehicleState;
+  mesh: RidableMesh;
+  kind: 'buggy' | 'hoverbike';
+  occupied: boolean;
+  skidT: number;
+  home: { x: number; z: number; heading: number };
+}
+
+interface CacheEnt {
+  x: number;
+  z: number;
+  rarity: 0 | 1 | 2;
+  obj: THREE.Group;
+  beam: THREE.MeshBasicMaterial;
+  respawn: number;
+}
+
+interface CampEnt {
+  x: number;
+  z: number;
+  region: Region;
+  cool: number;
+  garrison: Enemy[];
+}
+
+/** A Rift Cage placed in the world: the pure state machine plus everything the render layer
+ *  needs to draw bars/shield/ring and know when to free the squirrel inside. */
+/** The title screen's looping rescue-and-fight vignette: one cage, the squirrel it frees (once
+ *  freed), and the scrapper puppets it fights alongside CHAGY. Separate from the real
+ *  `CageEnt`/`SquadManager`/`enemies` machinery, which all depend on a live player — this runs
+ *  purely on a script clock while `phase === 'title'`. */
+interface TitleScene {
+  t: number;
+  cage: RiftCage;
+  mesh: { obj: THREE.Group; bars: THREE.Mesh[]; shield: THREE.Mesh; shieldMat: THREE.MeshBasicMaterial; ring: THREE.Mesh; ringMat: THREE.MeshBasicMaterial };
+  squirrel: SquirrelActor | null;
+  freedThisCycle: boolean;
+  enemiesOut: boolean;
+  enemies: Enemy[];
+  nextStrike: number;
+}
+
+interface CageEnt {
+  anchorId: string;
+  variantId: SquirrelVariantId;
+  cage: RiftCage;
+  x: number;
+  z: number;
+  obj: THREE.Group;
+  bars: THREE.Mesh[];
+  shield: THREE.Mesh;
+  shieldMat: THREE.MeshBasicMaterial;
+  ring: THREE.Mesh;
+  ringMat: THREE.MeshBasicMaterial;
+}
+
+/** Hand-authored Rift Cage spots (Addendum A.4: never raycast at runtime), one per region so
+ *  cages are spread across the map. Validated against the collider grid at spawn time, not
+ *  just trusted blindly, since the generated layout can place a building near any fixed point. */
+const RIFT_CAGE_ANCHORS: Anchor[] = [
+  { id: 'dome-east', x: 14, y: 0, z: -22 },
+  { id: 'dome-west', x: -14, y: 0, z: -22 },
+  { id: 'savanna-east', x: 50, z: 20, y: 0 },
+  { id: 'savanna-west', x: -40, z: 20, y: 0 },
+  { id: 'coast', x: 104, z: 8, y: 0 },
+  { id: 'mesa', x: -92, z: -4, y: 0 },
+];
+
+const STORE = {
+  get(key: string, fallback: string): string {
+    try { return localStorage.getItem(`chagy.${key}`) ?? fallback; } catch { return fallback; }
+  },
+  set(key: string, value: string): void {
+    try { localStorage.setItem(`chagy.${key}`, value); } catch { /* storage unavailable */ }
+  },
+};
+
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+export class Game {
+  static async create(canvas: HTMLCanvasElement): Promise<Game> {
+    const [gltf, squirrelGltf] = await Promise.all([loadChagy(), loadSquirrel()]);
+    return new Game(canvas, gltf, squirrelGltf);
+  }
+
+  // ---- systems ----
+  private readonly gr: GameRenderer;
+  private readonly stage: Stage;
+  private readonly fx = new Fx();
+  private readonly input = new Input();
+  private readonly touch = new TouchControls(this.input);
+  private readonly hud = new Hud();
+  private readonly audio = new AudioEngine();
+  private readonly materializer: MaterializeEffect = new DissolveMaterialize();
+  private readonly rng = new Rng(Date.now() & 0xffffffff);
+
+  // ---- world ----
+  private readonly layout: Layout = generateLayout();
+  private readonly grid = new ColliderGrid();
+  private readonly wreck = new Wreckage();
+  private readonly decals = new Decals();
+  private readonly crowd = new CrowdMesh(64);
+  private readonly weatherFx = new WeatherFx();
+  private readonly weather = new Weather();
+  private readonly gunship = new Gunship();
+  private readonly minimap: Minimap;
+  private readonly director2: ThreatDirector;
+  private readonly missions: MissionDirector;
+  private vehicles: VehicleEnt[] = [];
+  private driving: VehicleEnt | null = null;
+  private caches: CacheEnt[] = [];
+  private camps: CampEnt[] = [];
+  private peds: Ped[] = [];
+  private alerts: Alert[] = [];
+  private region: Region = 'campus';
+  private dayClock = 0;
+  private tier = 0;
+  private camZoom = 1;
+  private muzzleT = 0;
+  private readonly muzzle = new THREE.PointLight(0xffffff, 0, 12, 1.8);
+  private scrubCd = 0;
+  private scrubT = 0;
+  private domeCd = 0;
+  private station = 0;
+  private radioLine = 0;
+  private radioT = 0;
+  private bossState: 'sleeping' | 'alive' | 'down' = 'sleeping';
+  private bossRearm = 0;
+  private bossHint = 0;
+  private gunshipT = -1;
+  private gunshipCd = 0;
+  private gunshipFrom = new THREE.Vector3();
+  private gunshipTo = new THREE.Vector3();
+  private strikes: { x: number; z: number; t: number }[] = [];
+  private nearVehicle: VehicleEnt | null = null;
+  private nearCage: CageEnt | null = null;
+  private driftHold = 0;
+  private ramCd = new Map<Enemy, number>();
+  private debugTimeLock = false;
+  private debugWeather: { rain: number; dust: number; wet: number } | null = null;
+  private gunshipStrikes = 0;
+  private gunshipDropped = false;
+  private cine = 0;
+  private riftT = 0;
+  private readonly headlight = new THREE.PointLight(0xfff0cc, 0, 22, 1.5);
+  private readonly env: Env = { night: 0, wet: 0, rain: 0, dust: 0, alarm: 0 };
+  private rifts: RiftVisual[] = [];
+  private riftZones: Circle2[] = [];
+  private riftIn = 0;
+  private domeUses = 0;
+  private inst = 0;
+  private dimT = 0;
+  private finisherT = 0;
+  private kickX = 0;
+  private kickZ = 0;
+  private pizzas: { obj: THREE.Group; x: number; z: number; got: boolean }[] = [];
+  private pizzaFound = 0;
+  private readonly handPos = new THREE.Vector3();
+  private readonly tmpV = new THREE.Vector3();
+  private readonly hauntParams: HauntParams = {
+    time: 0, debt: 0, glitch: 0, backlash: 0, hurt: 0, dilate: 0, tint: new THREE.Color(1, 1, 1), sat: 1, dim: 0, pulse: 0,
+    sunUv: new THREE.Vector2(0.5, 0.9), sunVisible: false, sunColor: new THREE.Color(1, 0.75, 0.4), god: 1, aspect: 1.7, riftDesat: 0,
+  };
+
+  // ---- power-ups ----
+  private readonly powers = new PowerUps();
+  private readonly flow = new Flow();
+  private readonly director = new DropDirector(this.rng);
+  private readonly shieldFx = new ShieldBubble();
+  private shield = 0;
+  private echoAlpha = 0;
+  private phased = false;
+  private dilateFx = 0;
+  private dashCdMax = DASH_COOLDOWN;
+
+  // ---- characters ----
+  private readonly chagy: Character;
+  private readonly echo: Character;
+  private readonly ghost: Character;
+  // ---- squirrel debug harness (visual verification only; real squad wiring comes later) ----
+  private debugSquirrels: { actor: SquirrelActor; state: CompanionState; moving: boolean }[] = [];
+
+  // ---- Hedonistic Squirrel arc: rift cages + squad (see docs/blueprint-squirrel-arc.md) ----
+  private readonly squad = new SquadManager('high');
+  private readonly squadActors = new Map<string, SquirrelActor>();
+  /** Last known world position per roster member, used to derive heading/moving for the actor
+   *  since `Companion` only outputs a position, not a velocity. */
+  private readonly squadLastPos = new Map<string, { x: number; z: number }>();
+  private readonly spawnDirector = new SpawnDirector({
+    seed: 1337,
+    maxActive: 2,
+    totalToSpawn: 4,
+    minDistanceFromPlayer: 22,
+    respawnDelaySeconds: 45,
+    anchors: RIFT_CAGE_ANCHORS,
+  });
+  private cages: CageEnt[] = [];
+  private freedCount = 0;
+  private readonly hackCd = { t: 0 };
+  private readonly hand = new THREE.Group();
+  private readonly visorMount = new THREE.Group();
+  private held: THREE.Group | null = null;
+
+  // ---- sim state ----
+  phase: Phase = 'title';
+  private time = 0;
+  private clock = 0;
+  private last = performance.now();
+  private readonly debt = new TimeDebt();
+  private readonly arsenal = new Arsenal();
+  private readonly replay = new ReplayBuffer();
+  private readonly echoLog = new EchoEventLog(ECHO_DELAY);
+  private readonly p = {
+    x: 0, z: 0, vx: 0, vz: 0, kx: 0, kz: 0, aim: 0, hp: PLAYER_MAX_HP,
+    dashT: 0, dashCd: 0, dashX: 0, dashZ: 1, stun: 0, invuln: 0, dead: false,
+    meleeCd: 0, meleeT: 0, parryCd: 0, parryT: 0,
+  };
+  private enemies: Enemy[] = [];
+  private corpses: { e: Enemy; t: number; dur: number }[] = [];
+  private bullets: Bullet[] = [];
+  private bulletPool: THREE.Mesh[] = [];
+  private pickups: Pickup[] = [];
+  private stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: 0, powerups: 0, phases: 0, reflected: 0, shattered: 0, pizzas: 0, caches: 0, scrubs: 0, maruDown: false, rammed: 0 };
+  private best = Number(STORE.get('best', '0')) || 0;
+  private ending: Ending | null = null;
+  private get wavesCleared(): number {
+    return this.tier;
+  }
+  private strikeT = 0;
+  private strikeHit = new Set<Enemy>();
+  private lastEchoPing = 0;
+  private lastHitSound = 0;
+
+  // ---- feel ----
+  private shakeAmt = 0;
+  private hitstop = 0;
+  private slowT = 0;
+  private backlashFx = 0;
+  private hurtFx = 0;
+  private glitchSpike = 0;
+  private displayDebt = 0;
+  private whisperT = 8;
+  private lastStage: DebtStage = 0;
+  private readonly camTarget = new THREE.Vector3();
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1);
+  private readonly aimPoint = new THREE.Vector3();
+  private readonly crosshair = $('crosshair');
+  private titleScene: TitleScene | null = null;
+  private debugCloseup = false;
+  private fpsT = 0;
+  private fpsN = 0;
+  private fpsChecks = 0;
+  private readonly shardGeo = new THREE.OctahedronGeometry(0.32, 0);
+  private readonly healGeo = new THREE.IcosahedronGeometry(0.3, 0);
+  private readonly bulletGeo = new THREE.BoxGeometry(0.14, 0.14, 0.8);
+  private readonly bulletMats = new Map<string, THREE.MeshBasicMaterial>();
+
+  private constructor(canvas: HTMLCanvasElement, gltf: GLTF, private readonly squirrelGltf: GLTF) {
+    this.gr = new GameRenderer(canvas);
+    this.stage = new Stage(this.gr.scene, this.layout);
+    this.director2 = new ThreatDirector(this.rng);
+    this.missions = new MissionDirector(this.rng);
+    this.minimap = new Minimap(this.layout);
+    this.gr.scene.add(this.fx.group);
+    this.gr.scene.add(this.decals.mesh, this.crowd.mesh, this.weatherFx.rain, this.weatherFx.dust, this.gunship.group, this.muzzle, this.headlight);
+    this.buildWorldEntities();
+    findTitleSpot(this.grid);
+    this.gr.scene.add(this.shieldFx.mesh);
+    this.gr.scene.add(this.wreck.mesh);
+    this.stage.grass.onEmber = (x, z) => this.fx.mote(x, 0.25 + Math.random() * 0.4, z, 0xff9a3a, 0.13, 0.9);
+    this.rebuildWalls();
+
+    this.chagy = new Character(gltf, 'player');
+    this.echo = new Character(gltf, 'echo');
+    this.ghost = new Character(gltf, 'ghost');
+    this.echo.setOpacity(0.5);
+    this.ghost.setOpacity(0);
+    // hand-held weapons parent to the real wrist bone, so they inherit the arm's actual aim,
+    // recoil, draw and flinch animation instead of sitting at a fixed offset. The visor laser
+    // is head-mounted by design, so it gets its own anchor on the head/neck bone.
+    this.mountWeaponHand(this.chagy);
+    this.gr.scene.add(this.chagy.root, this.echo.root, this.ghost.root);
+
+    const q = (STORE.get('quality', '') as Quality) || (this.input.touchMode || window.matchMedia('(max-width: 900px)').matches ? 'low' : 'high');
+    this.applyQuality(q === 'low' ? 'low' : 'high');
+    this.audio.muted = STORE.get('muted', '0') === '1';
+    this.refreshToggleLabels();
+
+    window.addEventListener('resize', () => this.onResize());
+    window.addEventListener('chagy:resize', () => this.fx.setCameraScale(window.innerHeight * this.gr.renderer.getPixelRatio(), this.gr.camera.fov));
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.phase === 'playing') this.pause(); });
+    window.addEventListener('blur', () => { if (this.phase === 'playing') this.pause(); });
+
+    window.addEventListener('orientationchange', () => window.setTimeout(() => this.onResize(), 250));
+    window.addEventListener('chagy:touchmode', () => { this.setPlayUi(this.phase === 'playing'); this.refreshTouchTitle(); });
+    $('btn-fullscreen').addEventListener('click', () => this.toggleFullscreen());
+    this.refreshTouchTitle();
+
+    $('btn-start').addEventListener('click', () => this.startRun());
+    $('btn-again').addEventListener('click', () => this.startRun());
+    $('btn-restart').addEventListener('click', () => this.startRun());
+    $('btn-resume').addEventListener('click', () => this.resume());
+    $('btn-endrun').addEventListener('click', () => {
+      if (this.phase !== 'paused') return;
+      this.phase = 'playing';
+      document.body.classList.add('playing');
+      $('pause').hidden = true;
+      this.finish(true, 'retire');
+    });
+    for (const id of ['btn-quality', 'btn-quality2']) $(id).addEventListener('click', () => this.applyQuality(this.gr.quality === 'high' ? 'low' : 'high'));
+    for (const id of ['btn-sound', 'btn-sound2']) $(id).addEventListener('click', () => this.toggleSound());
+
+    this.onResize();
+    this.showTitle();
+    requestAnimationFrame(this.frame);
+  }
+
+  // =====================================================================
+  // lifecycle
+  // =====================================================================
+
+  private applyQuality(q: Quality): void {
+    this.gr.setQuality(q);
+    this.fx.setDensity(q === 'high' ? 1 : 0.5);
+    this.stage.grass.setDensity(q === 'high' ? 1 : 0.36);
+    this.stage.setTreeQuality(q === 'high' ? 'high' : 'low');
+    this.fx.setCameraScale(window.innerHeight * this.gr.renderer.getPixelRatio(), this.gr.camera.fov);
+    this.squad.setQuality(q === 'high' ? 'high' : 'low');
+    STORE.set('quality', q);
+    this.refreshToggleLabels();
+  }
+
+  private toggleSound(): void {
+    this.audio.unlock();
+    this.audio.setMuted(!this.audio.muted);
+    STORE.set('muted', this.audio.muted ? '1' : '0');
+    this.refreshToggleLabels();
+  }
+
+  private refreshToggleLabels(): void {
+    const q = `GRAPHICS: ${this.gr.quality.toUpperCase()}`;
+    const s = `SOUND: ${this.audio.muted ? 'OFF' : 'ON'}`;
+    $('btn-quality').textContent = q;
+    $('btn-quality2').textContent = q;
+    $('btn-sound').textContent = s;
+    $('btn-sound2').textContent = s;
+  }
+
+  private onResize(): void {
+    this.gr.resize();
+    this.fx.setCameraScale(window.innerHeight * this.gr.renderer.getPixelRatio(), this.gr.camera.fov);
+    // phones held upright show a "rotate your device" card, so stop the clock behind it
+    if (this.phase === 'playing' && this.input.touchMode && window.matchMedia('(orientation: portrait) and (max-width: 767px)').matches) this.pause();
+  }
+
+  // ---- touch, fullscreen -------------------------------------------------
+
+  private get tapWord(): string {
+    return this.input.touchMode ? 'TAP' : 'PRESS';
+  }
+
+  /** Crosshair for mouse play, sticks and buttons for touch play. */
+  private setPlayUi(playing: boolean): void {
+    const touch = this.input.touchMode;
+    $('crosshair').hidden = !(playing && !touch);
+    this.touch.show(playing && touch);
+  }
+
+  private fullscreenSupported(): boolean {
+    const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+    return !!(el.requestFullscreen ?? el.webkitRequestFullscreen);
+  }
+
+  private refreshTouchTitle(): void {
+    const touch = this.input.touchMode;
+    $('btn-fullscreen').hidden = !(touch && this.fullscreenSupported());
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const standalone = window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    $('ios-hint').hidden = !(touch && ios && !standalone);
+  }
+
+  private async enterFullscreen(): Promise<void> {
+    const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+    try {
+      if (!document.fullscreenElement && this.fullscreenSupported()) {
+        await (el.requestFullscreen?.({ navigationUI: 'hide' }) ?? el.webkitRequestFullscreen?.());
+      }
+      await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape');
+    } catch {
+      /* fullscreen or orientation lock refused: the game still works without them */
+    }
+  }
+
+  private toggleFullscreen(): void {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void this.enterFullscreen();
+  }
+
+  setReady(): void {
+    const b = $('btn-start') as HTMLButtonElement;
+    b.disabled = false;
+    b.textContent = 'ENTER YAWA ZONE';
+    $('title-best').textContent = this.best > 0 ? `BEST SCORE ${this.best.toLocaleString()}` : '';
+  }
+
+  private showTitle(): void {
+    this.phase = 'title';
+    document.body.classList.remove('playing');
+    for (const id of ['pause', 'end']) $(id).hidden = true;
+    $('title').hidden = false;
+    this.setPlayUi(false);
+    this.hud.show(false);
+    this.resetWorld();
+    this.chagy.root.visible = true;
+  }
+
+  startRun(): void {
+    this.audio.unlock();
+    this.teardownTitleScene();
+    this.resetWorld();
+    this.stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: this.time, powerups: 0, phases: 0, reflected: 0, shattered: 0, pizzas: 0, caches: 0, scrubs: 0, maruDown: false, rammed: 0 };
+    this.phase = 'playing';
+    document.body.classList.add('playing');
+    for (const id of ['title', 'pause', 'end']) $(id).hidden = true;
+    this.setPlayUi(true);
+    if (this.input.touchMode) void this.enterFullscreen();
+    this.hud.clearTransient();
+    this.hud.show(true);
+    this.input.reset();
+    this.placePizzas();
+    this.hud.showBanner(REGION_NAMES.campus, REGION_BLURBS.campus, false, 3200);
+    this.hud.toast(this.input.touchMode ? 'TAP A WEAPON BUTTON · THE DOME GLOWS TO THE NORTH' : 'PRESS 1 TO MATERIALIZE A WEAPON · THE DOME GLOWS TO THE NORTH', 5200);
+  }
+
+  private resetWorld(): void {
+    for (const e of this.enemies) this.retire(e);
+    this.enemies = [];
+    for (const c of this.corpses) this.retire(c.e);
+    this.corpses = [];
+    for (const b of this.bullets) this.releaseBullet(b);
+    this.bullets = [];
+    for (const k of this.pickups) this.disposePickup(k);
+    this.pickups = [];
+    this.wreck.clear();
+    for (const r of this.rifts) { this.gr.scene.remove(r.group); r.dispose(); }
+    this.rifts = [];
+    this.riftZones = [];
+    this.riftIn = 0;
+    for (const sp of this.stage.spires) sp.reset();
+    this.rebuildWalls();
+    this.stage.grass.reset();
+    this.dayClock = 0;
+    this.tier = 0;
+    this.weather.reset();
+    this.decals.clear();
+    this.director2.reset();
+    this.missions.reset();
+    this.alerts = [];
+    this.strikes = [];
+    this.camZoom = 1;
+    this.muzzleT = 0;
+    this.scrubCd = this.scrubT = this.domeCd = 0;
+    this.bossState = 'sleeping';
+    this.bossRearm = this.bossHint = this.gunshipCd = 0;
+    this.gunshipT = -1;
+    this.gunship.group.visible = false;
+    this.ramCd.clear();
+    this.setStation(0);
+    this.resetWorldEntities();
+    this.region = 'campus';
+    this.stage.snapTarget(this.currentGrade());
+    this.domeUses = 0;
+    this.inst = 0;
+    this.dimT = this.finisherT = this.kickX = this.kickZ = 0;
+    for (const pz of this.pizzas) this.gr.scene.remove(pz.obj);
+    this.pizzas = [];
+    this.pizzaFound = 0;
+    this.powers.clear();
+    this.flow.reset();
+    this.director.reset(this.time);
+    this.shield = 0;
+    this.echoAlpha = 0;
+    this.phased = false;
+    this.dilateFx = 0;
+    this.dashCdMax = DASH_COOLDOWN;
+    this.fx.clear();
+    this.removeHeld();
+    this.arsenal.dematerialize();
+    this.debt.reset();
+    this.replay.clear();
+    this.echoLog.clear();
+    Object.assign(this.p, { x: START.x, z: START.z, vx: 0, vz: 0, kx: 0, kz: 0, aim: 0, hp: PLAYER_MAX_HP, dashT: 0, dashCd: 0, stun: 0, invuln: 0, dead: false, meleeCd: 0, meleeT: 0, parryCd: 0, parryT: 0 });
+    this.ending = null;
+    this.strikeT = 0;
+    this.strikeHit.clear();
+    this.shakeAmt = this.hitstop = this.slowT = this.backlashFx = this.hurtFx = this.glitchSpike = this.displayDebt = 0;
+    this.whisperT = 8;
+    this.lastStage = 0;
+    this.camTarget.set(START.x, 0, START.z);
+    this.chagy.root.rotation.set(0, 0, 0);
+    this.chagy.root.position.y = 0;
+    for (const c of [this.chagy, this.echo, this.ghost]) c.resetMotion();
+  }
+
+  private pause(): void {
+    if (this.phase !== 'playing') return;
+    this.phase = 'paused';
+    document.body.classList.remove('playing');
+    $('pause').hidden = false;
+    this.setPlayUi(false);
+    this.input.reset();
+  }
+
+  private resume(): void {
+    if (this.phase !== 'paused') return;
+    this.phase = 'playing';
+    document.body.classList.add('playing');
+    $('pause').hidden = true;
+    this.setPlayUi(true);
+    this.input.reset();
+    this.audio.unlock();
+  }
+
+  private finish(win: boolean, cause: 'robots' | 'collapse' | 'retire'): void {
+    if (this.ending) return;
+    this.ending = { win, t: win ? 2.4 : 1.8, cause };
+    if (!win) this.p.dead = true;
+    this.slowT = this.ending.t;
+  }
+
+  private showEnd(): void {
+    const e = this.ending!;
+    this.phase = 'ended';
+    document.body.classList.remove('playing');
+    this.setPlayUi(false);
+    this.hud.show(false);
+    if (this.stats.score > this.best) {
+      this.best = this.stats.score;
+      STORE.set('best', String(this.best));
+    }
+    const text = e.cause === 'retire' ? LOSE_TEXT.retire : e.win ? (this.freedCount > 0 ? WIN_TEXT_SQUAD : WIN_TEXT) : LOSE_TEXT[e.cause];
+    const panel = document.querySelector('#end .panel') as HTMLElement;
+    panel.classList.toggle('win', e.win);
+    panel.classList.toggle('lose', !e.win);
+    $('end-kicker').textContent = e.win ? 'RUN COMPLETE' : `TIER ${this.tier} · ${REGION_NAMES[this.region]}`;
+    $('end-title').textContent = text.title;
+    $('end-text').textContent = text.text;
+    const secs = Math.floor(this.time - this.stats.started);
+    const rows: [string, string][] = [
+      ['SCORE', this.stats.score.toLocaleString()],
+      ['BEST', this.best.toLocaleString()],
+      ['HOSTILES DOWN', String(this.stats.kills)],
+      ['ECHO KILLS', String(this.stats.echoKills)],
+      ['ECHO STRIKES', String(this.stats.echoStrikes)],
+      ['ECHO SHOTS', String(this.stats.echoShots)],
+      ['BEST FLOW', `x${this.flow.best}`],
+      ['GLASS SHATTERED', String(this.stats.shattered)],
+      ['PIZZA SLICES', `${this.pizzaFound}/${PIZZAS_PER_RUN}`],
+      ['MARU', this.bossState === 'down' || this.stats.maruDown ? 'DEFEATED' : 'AT LARGE'],
+      ['TIER', String(this.tier)],
+      ['SQUIRRELS FREED', `${this.freedCount}/4`],
+      ['CACHES OPENED', String(this.stats.caches)],
+      ['GLASS SCRUBBED', String(this.stats.scrubs)],
+      ['POWER-UPS', String(this.stats.powerups)],
+      ['PHASE DODGES', String(this.stats.phases)],
+      ['PEAK DEBT', String(Math.floor(this.debt.peak))],
+      ['BACKLASHES', String(this.debt.backlashes)],
+      ['TIME', `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`],
+    ];
+    $('end-stats').innerHTML = rows.map(([k, v]) => `<div>${k}<span>${v}</span></div>`).join('');
+    $('end').hidden = false;
+    if (e.win) this.audio.win(); else this.audio.lose();
+  }
+
+  // =====================================================================
+  // main loop
+  // =====================================================================
+
+  private frame = (now: number): void => {
+    requestAnimationFrame(this.frame);
+    const raw = Math.min((now - this.last) / 1000, 0.05);
+    this.last = now;
+    this.clock += raw;
+
+    if (this.phase === 'playing') this.watchFrameRate(raw);
+    if (this.phase === 'playing') {
+      let scale = 1;
+      if (this.slowT > 0) { this.slowT -= raw; scale = this.ending ? 0.3 : lerp(0.25, 1, clamp(1 - this.slowT / 1.0, 0, 1)); }
+      if (this.hitstop > 0) { this.hitstop -= raw; scale *= 0.08; }
+      if (this.finisherT > 0) { this.finisherT -= raw; scale *= 0.3; }
+      this.step(raw * scale, raw);
+    } else if (this.phase === 'title') {
+      this.attract(raw);
+    }
+
+    if (this.phase !== 'paused') {
+      this.fx.update(raw);
+      this.materializer.update(raw);
+    }
+    this.visuals(raw);
+    this.updateDebugSquirrels(raw);
+    this.gr.render();
+    this.input.endFrame();
+  };
+
+  /** Visual-verification harness only (see debugApi().spawnSquirrel): animates any
+   *  debug-spawned SquirrelActors so screenshots can confirm the model/clips/tint look right
+   *  before the real squad system drives them. Not part of the shipped companion loop. */
+  private updateDebugSquirrels(dt: number): void {
+    for (const s of this.debugSquirrels) s.actor.update(dt, s.state, s.moving);
+  }
+
+  /** If the device cannot hold ~30 fps on high, drop to low once and say so. */
+  private watchFrameRate(raw: number): void {
+    if (this.fpsChecks >= 3 || this.gr.quality === 'low') return;
+    this.fpsT += raw;
+    this.fpsN++;
+    if (this.fpsT < 5) return;
+    const avg = this.fpsT / this.fpsN;
+    this.fpsT = 0;
+    this.fpsN = 0;
+    this.fpsChecks++;
+    if (avg > 0.034) {
+      this.applyQuality('low');
+      this.hud.toast('GRAPHICS SET TO LOW FOR SMOOTHER PLAY', 3200);
+    }
+  }
+
+  private step(dt: number, raw: number): void {
+    this.time += dt;
+    const input = this.input;
+    if (input.consume('Escape') || input.consume('KeyP')) { this.pause(); return; }
+
+    if (this.ending) {
+      this.ending.t -= raw;
+      if (this.ending.t <= 0) { this.showEnd(); return; }
+    }
+
+    // Time Dilation slows the world (enemies, their bullets, their corpses) but never the player
+    this.inst = instability(this.debt.normalized(), this.stats.powerups, this.domeUses);
+    // Time Dilation and standing inside a rift both slow the world, never the player
+    const wdt = (this.powers.isActive('dilation') ? dt * 0.45 : dt) * lerp(1, 0.5, this.riftIn);
+    this.updateWorld(dt);
+    this.updatePlayer(dt);
+    this.updateEcho(dt);
+    this.updateEnemies(wdt);
+    this.updateRiftCages(dt);
+    this.updateSquad(dt);
+    this.updateCorpses(wdt);
+    this.updateBullets(dt, wdt);
+    this.updatePickups(dt);
+    this.updatePowers(dt);
+    this.updateSpires(dt);
+    this.updateRifts(dt);
+    this.updatePizzas(dt);
+    this.wreck.update(dt);
+    this.dimT = Math.max(0, this.dimT - dt);
+    this.arsenal.update(dt);
+    this.debt.update(dt);
+
+    this.backlashFx = Math.max(0, this.backlashFx - raw * 1.1);
+    this.hurtFx = Math.max(0, this.hurtFx - raw * 2.4);
+    this.glitchSpike = Math.max(0, this.glitchSpike - raw * 1.4);
+    this.shakeAmt = Math.max(0, this.shakeAmt - raw * 2.2);
+
+    // stage change feedback
+    const st = this.debt.stage();
+    if (st !== this.lastStage) {
+      if (st > this.lastStage) {
+        this.glitchSpike = 0.8;
+        this.shakeAmt = Math.max(this.shakeAmt, 0.35);
+        if (st >= 1) this.whisper();
+      }
+      this.lastStage = st;
+    }
+    if (st >= 1) {
+      this.whisperT -= dt;
+      if (this.whisperT <= 0) { this.whisper(); this.whisperT = lerp(14, 4, st / 3) + this.rng.next() * 4; }
+    }
+  }
+
+  /** Title screen: CHAGY frees a Hedonistic Squirrel from a Rift Cage, then the two of them
+   *  fight off a couple of Maru's scrappers together, looping. Replaces the old attract mode
+   *  (CHAGY wandering with a trailing echo ghost) with a scripted preview of the game's real
+   *  rescue-and-fight-alongside hook, built from the same actors as live gameplay: the real
+   *  `RiftCage` state machine, the real `SquirrelActor`, and real `Enemy` instances — just
+   *  driven by a timer instead of player input, and never touching `this.enemies`/`this.p`. */
+  private attract(raw: number): void {
+    this.titleScene ??= this.buildTitleScene();
+    const s = this.titleScene;
+    s.t += raw;
+    this.time += raw;
+
+    const CAGE_X = TITLE.x - 3.5;
+    const CAGE_Z = TITLE.z + 1.5;
+    const FIGHT_X = TITLE.x + 2.5;
+    const FIGHT_Z = TITLE.z - 1;
+
+    // Phase lengths (seconds): approach + unbind, the free moment, the scrap, a short rest.
+    const T_APPROACH = 4.2;
+    const T_FREE = 1.4;
+    const T_FIGHT = 8.5;
+    const T_REST = 2.2;
+    const CYCLE = T_APPROACH + T_FREE + T_FIGHT + T_REST;
+    const ct = s.t % CYCLE;
+
+    let x: number;
+    let z: number;
+    let heading: number;
+    let moving = true;
+
+    // Each branch below also "catches up" any step it should have already done by this point
+    // (free the squirrel, release the enemies, reset for the next lap) rather than relying on
+    // catching the exact frame a threshold is crossed. A big raf delta — a backgrounded tab, a
+    // dropped frame, or a debug time-jump — can otherwise skip a one-shot transition entirely
+    // and leave a stale cage or squad member stuck in the scene.
+    if (ct < T_APPROACH) {
+      if (s.freedThisCycle) this.titleResetCycle(s);
+      // walk up to the cage and hold the unbind key the whole way once in range
+      const p0 = ct / T_APPROACH;
+      x = lerp(TITLE.x + 6, CAGE_X + 1.1, clamp(p0 * 1.3, 0, 1));
+      z = lerp(TITLE.z + 3, CAGE_Z, clamp(p0 * 1.3, 0, 1));
+      heading = Math.atan2(CAGE_X - x, CAGE_Z - z);
+      const inRange = Math.hypot(x - CAGE_X, z - CAGE_Z) < 2;
+      s.cage.tick(inRange, raw);
+      moving = p0 < 0.95;
+      if (s.cage.snapshot().state === 'FREED') this.titleFreeSquirrel(s, CAGE_X, CAGE_Z);
+    } else if (ct < T_APPROACH + T_FREE) {
+      if (!s.freedThisCycle) this.titleFreeSquirrel(s, CAGE_X, CAGE_Z);
+      x = CAGE_X + 1.1; z = CAGE_Z; heading = Math.atan2(CAGE_X - x, CAGE_Z - z); moving = false;
+    } else if (ct < T_APPROACH + T_FREE + T_FIGHT) {
+      if (!s.freedThisCycle) this.titleFreeSquirrel(s, CAGE_X, CAGE_Z);
+      if (!s.enemiesOut) this.titleReleaseEnemies(s, FIGHT_X, FIGHT_Z);
+      const ft = ct - T_APPROACH - T_FREE;
+      x = lerp(CAGE_X + 1.1, FIGHT_X, clamp(ft / 1.5, 0, 1));
+      z = lerp(CAGE_Z, FIGHT_Z + 1.5, clamp(ft / 1.5, 0, 1));
+      const orbit = ft * 0.7;
+      x += Math.sin(orbit) * 2.1;
+      z += Math.cos(orbit) * 1.4;
+      heading = Math.atan2(Math.sin(orbit + 1.4), Math.cos(orbit + 1.4));
+      this.titleRunFight(s, raw, FIGHT_X, FIGHT_Z);
+    } else {
+      // rest: enemies are gone, squirrel idles by CHAGY, everyone resets for the next loop
+      if (!s.freedThisCycle) this.titleFreeSquirrel(s, CAGE_X, CAGE_Z);
+      const rt = ct - T_APPROACH - T_FREE - T_FIGHT;
+      x = lerp(FIGHT_X, TITLE.x + 6, clamp(rt / T_REST, 0, 1));
+      z = lerp(FIGHT_Z, TITLE.z + 3, clamp(rt / T_REST, 0, 1));
+      heading = Math.atan2(TITLE.x - x, TITLE.z - z);
+      moving = true;
+      if (rt > T_REST * 0.5) this.titleResetCycle(s);
+    }
+
+    const speed = moving ? 2.6 : 0;
+    this.chagy.place(x, z, heading);
+    this.chagy.animate(raw, speed, false, false);
+    this.updateEchoVisual(raw, false);
+
+    if (s.squirrel) {
+      const state: CompanionState = ct >= T_APPROACH + T_FREE && ct < T_APPROACH + T_FREE + T_FIGHT ? 'ATTACK' : 'FOLLOW';
+      const sx = x + Math.sin(heading + 2.3) * 1.6;
+      const sz = z + Math.cos(heading + 2.3) * 1.6;
+      s.squirrel.place(sx, sz, heading);
+      s.squirrel.update(raw, state, state === 'FOLLOW');
+    }
+  }
+
+  /** Lazily builds the title screen's cage, and leaves the squirrel/enemies to spawn in as
+   *  the script reaches them. Called once, the first time the title screen plays. */
+  private buildTitleScene(): TitleScene {
+    const cageX = TITLE.x - 3.5;
+    const cageZ = TITLE.z + 1.5;
+    const mesh = this.buildCageMesh(cageX, cageZ);
+    this.gr.scene.add(mesh.obj);
+    const cage = new RiftCage(0.9);
+    cage.open();
+    cage.openDone();
+    return { t: 0, cage, mesh, squirrel: null, freedThisCycle: false, enemiesOut: false, enemies: [], nextStrike: 0 };
+  }
+
+  private titleFreeSquirrel(s: TitleScene, x: number, z: number): void {
+    s.freedThisCycle = true;
+    this.gr.scene.remove(s.mesh.obj);
+    this.fx.ring(x, z, 0xffffff, 1.6, 0.5);
+    this.fx.ring(x, z, 0xb24ae0, 3.4, 0.9);
+    this.fx.burst(x, 1, z, 0xb24ae0, 28, 8, 0.8, 0.2);
+    s.squirrel = new SquirrelActor(this.squirrelGltf, SQUIRREL_VARIANTS.rookie);
+    s.squirrel.place(x, z, 0);
+    this.gr.scene.add(s.squirrel.root);
+  }
+
+  private titleReleaseEnemies(s: TitleScene, fx: number, fz: number): void {
+    s.enemiesOut = true;
+    for (let i = 0; i < 2; i++) {
+      const a = (i / 2) * Math.PI * 2;
+      // close enough in that they visibly reach CHAGY and the squirrel well within the fight
+      // window, instead of spending most of it drifting in from off-screen
+      const e = new Enemy('scrapper', fx + Math.cos(a) * 4, fz + Math.sin(a) * 4, 1, this.rng);
+      this.gr.scene.add(e.group);
+      s.enemies.push(e);
+    }
+  }
+
+  /** Hand-animates the two scrapper puppets closing in and flinching on a beat, and has CHAGY
+   *  and the squirrel throw a scripted strike every couple of seconds — cosmetic only, no real
+   *  damage or AI, so it never touches the real `enemies` array or combat resolution. */
+  private titleRunFight(s: TitleScene, raw: number, fx: number, fz: number): void {
+    s.nextStrike -= raw;
+    const strike = s.nextStrike <= 0;
+    if (strike) { s.nextStrike = 1.1 + this.rng.next() * 0.6; this.chagy.melee(); }
+    for (const e of s.enemies) {
+      const toward = Math.atan2(fx - e.x, fz - e.z);
+      const hover = ENEMY_STATS.scrapper.hover;
+      const orbitR = 1.8 + Math.sin(this.clock * 0.6 + e.x) * 0.5;
+      const d = Math.hypot(e.x - fx, e.z - fz);
+      // close in briskly until in striking range, then just circle rather than crowding CHAGY
+      if (d > orbitR + 0.3) { e.x += Math.sin(toward) * raw * 1.8; e.z += Math.cos(toward) * raw * 1.8; }
+      e.facing = toward + Math.PI;
+      e.moving = 1;
+      e.gait += raw * 8;
+      e.group.position.set(e.x, hover, e.z);
+      e.group.rotation.y = e.facing;
+      e.model.animate(this.clock, 1, 0, e.gait);
+      if (strike && Math.hypot(e.x - fx, e.z - fz) < orbitR + 4) {
+        e.flash = 1;
+        this.fx.burst(e.x, 1, e.z, 0xff3b5c, 10, 5, 0.5, 0.18);
+      }
+      e.flash = Math.max(0, e.flash - raw * 3);
+      e.applyFlash();
+    }
+  }
+
+  private titleResetCycle(s: TitleScene): void {
+    if (s.squirrel) { this.gr.scene.remove(s.squirrel.root); s.squirrel = null; }
+    for (const e of s.enemies) this.gr.scene.remove(e.group);
+    s.enemies = [];
+    s.enemiesOut = false;
+    s.freedThisCycle = false;
+    s.cage = new RiftCage(0.9);
+    s.cage.open();
+    s.cage.openDone();
+    this.gr.scene.add(s.mesh.obj);
+  }
+
+  /** Tears down the title vignette's actors so they stop rendering/ticking once a real run
+   *  starts, and rebuilds fresh next time the title screen comes back. */
+  private teardownTitleScene(): void {
+    const s = this.titleScene;
+    if (!s) return;
+    this.gr.scene.remove(s.mesh.obj);
+    if (s.squirrel) this.gr.scene.remove(s.squirrel.root);
+    for (const e of s.enemies) this.gr.scene.remove(e.group);
+    s.mesh.shieldMat.dispose();
+    s.mesh.ringMat.dispose();
+    this.titleScene = null;
+  }
+
+  // =====================================================================
+  // player
+  // =====================================================================
+
+  private updatePlayer(dt: number): void {
+    const p = this.p;
+    const input = this.input;
+    p.stun = Math.max(0, p.stun - dt);
+    p.invuln = Math.max(0, p.invuln - dt);
+    p.dashCd = Math.max(0, p.dashCd - dt);
+    p.meleeCd = Math.max(0, p.meleeCd - dt);
+    p.meleeT = Math.max(0, p.meleeT - dt);
+    p.parryCd = Math.max(0, p.parryCd - dt);
+    p.parryT = Math.max(0, p.parryT - dt);
+    const active = !p.dead && p.stun <= 0 && !this.ending;
+    this.handleActions(active);
+    if (this.driving) {
+      this.updateDriving(dt, active);
+      return;
+    }
+
+    const mv = active ? input.move() : { x: 0, z: 0 };
+
+    // aim: the mouse on desktop, the right stick on touch
+    if (input.touchMode) {
+      const st = input.aimStick();
+      if (active && st) {
+        p.aim = this.assistAim(Math.atan2(st.x, st.z));
+        const sx = Math.sin(p.aim);
+        const sz = Math.cos(p.aim);
+        this.fx.beam(p.x + sx * 1.3, p.z + sz * 1.3, p.x + sx * 6, p.z + sz * 6, 0x6ff7ff, 0.03, 0.06, 0.12);
+      } else if (active && Math.hypot(mv.x, mv.z) > 0.2) {
+        p.aim = lerpAngle(p.aim, Math.atan2(mv.x, mv.z), damp(12, dt));
+      }
+      this.aimPoint.set(p.x + Math.sin(p.aim) * 7, 1, p.z + Math.cos(p.aim) * 7);
+    } else {
+      this.gr.camera.updateMatrixWorld();
+      const ndc = new THREE.Vector2((input.mouseX / window.innerWidth) * 2 - 1, -(input.mouseY / window.innerHeight) * 2 + 1);
+      this.raycaster.setFromCamera(ndc, this.gr.camera);
+      if (this.raycaster.ray.intersectPlane(this.aimPlane, this.aimPoint) && active) {
+        p.aim = Math.atan2(this.aimPoint.x - p.x, this.aimPoint.z - p.z);
+      }
+    }
+
+    // move
+    if (p.dashT > 0) {
+      p.dashT -= dt;
+      p.vx = p.dashX * DASH_SPEED;
+      p.vz = p.dashZ * DASH_SPEED;
+      if (this.rng.chance(0.9)) this.fx.mote(p.x + (this.rng.next() - 0.5) * 0.5, 0.3 + this.rng.next() * 1.4, p.z + (this.rng.next() - 0.5) * 0.5, 0x6ff7ff, 0.18, 0.5);
+    } else {
+      const k = damp(active ? 18 : 8, dt);
+      const sp = PLAYER_SPEED * (this.powers.isActive('slipstream') ? 1.35 : 1);
+      p.vx += (mv.x * sp - p.vx) * k;
+      p.vz += (mv.z * sp - p.vz) * k;
+    }
+    const kd = Math.exp(-8 * dt);
+    p.kx *= kd; p.kz *= kd;
+    this.moveCircle(p, (p.vx + p.kx) * dt, (p.vz + p.kz) * dt, PLAYER_RADIUS);
+
+    // dash
+    if (active && input.consume('Space') && p.dashCd <= 0) {
+      const dl = Math.hypot(mv.x, mv.z);
+      p.dashX = dl > 0 ? mv.x / dl : Math.sin(p.aim);
+      p.dashZ = dl > 0 ? mv.z / dl : Math.cos(p.aim);
+      const slip = this.powers.isActive('slipstream');
+      p.dashT = DASH_TIME;
+      this.dashCdMax = DASH_COOLDOWN * (slip ? 0.5 : 1);
+      p.dashCd = this.dashCdMax;
+      this.phased = false;
+      p.invuln = Math.max(p.invuln, DASH_TIME + 0.1);
+      this.audio.dash();
+      this.fx.ring(p.x, p.z, 0x6ff7ff, 2.4, 0.35);
+      if (this.powers.isActive('echo')) this.echoLog.push({ t: this.time, kind: 'dash', x: p.x, z: p.z, dir: Math.atan2(p.dashX, p.dashZ), weapon: null });
+      if (!slip) this.addDebt(DASH_DEBT);
+    }
+
+    // melee strike: free, no ammo, fast and close — always available, rewards staying in the fight
+    if (active && p.dashT <= 0 && input.consume('KeyF') && p.meleeCd <= 0) {
+      this.meleeStrike();
+    }
+
+    // parry: a short window that negates damage from a telegraphed hit and counters it.
+    // Landed on cooldown rather than wasted: a parry attempt always starts the cooldown, whether
+    // or not anything was actually blocked, so it stays a read-and-commit skill, not a safety spam.
+    if (active && p.dashT <= 0 && input.consume('KeyC') && p.parryCd <= 0) {
+      p.parryT = PARRY_WINDOW;
+      p.parryCd = PARRY_COOLDOWN;
+      this.chagy.parryStance();
+      this.audio.parryReady();
+    }
+
+    // fire
+    if (active && p.dashT <= 0 && input.firing) {
+      if (this.arsenal.canFire()) {
+        const over = this.powers.isActive('overclock');
+        const id = this.arsenal.consumeShot(over ? { rate: 0.6, free: true } : {});
+        if (id) {
+          this.stats.shots++;
+          this.fireWeapon(id, p.x, p.z, p.aim, false);
+          if (this.powers.isActive('echo')) this.echoLog.push({ t: this.time, kind: 'fire', x: p.x, z: p.z, dir: p.aim, weapon: id });
+          if (this.arsenal.current === null) this.onWeaponEmpty();
+        }
+      } else if (this.arsenal.current === null && input.consumeClick()) {
+        this.audio.empty();
+        this.hud.toast(`NO WEAPON · ${this.tapWord} 1 TO 6 TO MATERIALIZE`, 1800);
+      }
+    }
+
+    // record for the shadow
+    const speed = Math.hypot(p.vx + p.kx, p.vz + p.kz);
+    this.replay.push(this.time, { x: p.x, z: p.z, facing: p.aim, speed, dashing: p.dashT > 0 });
+    this.chagy.place(p.x, p.z, p.aim);
+    this.chagy.setDead(p.dead);
+    this.chagy.setArmed(this.arsenal.current !== null && p.dashT <= 0);
+    this.chagy.animate(dt, speed, p.dashT > 0, p.stun > 0 && !p.dead);
+    if (p.dead) {
+      this.chagy.root.rotation.x = Math.min(this.chagy.root.rotation.x + dt * 2.2, Math.PI / 2 - 0.15);
+    }
+    // the weapon is parented to the hand or visor bone (see mountWeaponHand), so it is already
+    // carried by the rig's animation each frame; nothing to reposition here.
+  }
+
+  /** Touch aiming is coarse, so nudge toward an enemy that is almost in line. */
+  private assistAim(ang: number): number {
+    const p = this.p;
+    let best = ang;
+    let bestDiff = 0.24;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning || Math.hypot(e.x - p.x, e.z - p.z) > 16) continue;
+      const a = Math.atan2(e.x - p.x, e.z - p.z);
+      const diff = Math.abs(wrapAngle(a - ang));
+      if (diff < bestDiff) { bestDiff = diff; best = a; }
+    }
+    return ang + wrapAngle(best - ang) * 0.65;
+  }
+
+  /**
+   * Anchor hand-held weapons to CHAGY's real wrist bone and the visor laser to his head bone, so
+   * every weapon tracks the animated rig (aim raise, per-shot recoil, draw flick, hit flinch)
+   * instead of sitting at a fixed offset from the hip that ignored the pose entirely.
+   */
+  private mountWeaponHand(c: Character): void {
+    // bones inherit the model's bind-scale (CHAGY_HEIGHT / raw GLB height), so a weapon parented
+    // to one must counter-scale back to world size, or it renders that many times too big.
+    const counterScale = 1 / c.modelScale;
+    if (c.handBone) {
+      c.handBone.add(this.hand);
+      this.hand.position.copy(c.handGrip.pos);
+      this.hand.quaternion.copy(c.handGrip.quat);
+    } else {
+      c.root.add(this.hand);
+      this.hand.position.set(0.4, 1.15, 0.35);
+    }
+    this.hand.scale.setScalar(counterScale);
+    // the visor sits just in front of the head bone, slightly low and forward like a HUD lens
+    if (c.headBone) {
+      c.headBone.add(this.visorMount);
+      this.visorMount.position.set(0, 0.05, 0.18);
+    } else {
+      c.root.add(this.visorMount);
+      this.visorMount.position.set(0, 1.77, 0.3);
+    }
+    this.visorMount.scale.setScalar(counterScale);
+  }
+
+  /** Which anchor a weapon mounts to: the hand for everything except the head-mounted laser. */
+  private weaponAnchor(id: WeaponId): THREE.Group {
+    return id === 'laser' ? this.visorMount : this.hand;
+  }
+
+  private moveCircle(o: { x: number; z: number }, dx: number, dz: number, r: number): void {
+    o.x += dx;
+    o.z += dz;
+    this.grid.resolve(o, r);
+    const lim = WORLD_HALF - r;
+    o.x = clamp(o.x, -lim, lim);
+    o.z = clamp(o.z, -lim, lim);
+  }
+
+  private materialize(id: WeaponId): void {
+    if (!isUnlocked(id, this.wavesCleared)) {
+      this.hud.toast(`${WEAPONS[id].name} LOCKED · REACH TIER ${WEAPONS[id].unlockAfterWave} (${TIER_KILLS[WEAPONS[id].unlockAfterWave]} KILLS)`, 2200);
+      this.audio.empty();
+      return;
+    }
+    const res = this.arsenal.materialize(id, this.debt, this.wavesCleared);
+    if (!res) return;
+    this.removeHeld();
+    const mesh = createWeaponMesh(id);
+    this.weaponAnchor(id).add(mesh);
+    mesh.visible = false;
+    this.held = mesh;
+    this.chagy.draw();
+    this.audio.materialize(id);
+    this.audio.swarmShimmer();
+    const col = WEAPONS[id].color;
+    // fragments of light stream in from the air, assemble in his hand, and the world dims for a heartbeat
+    this.dimT = 0.45;
+    this.arsenal.cooldown = Math.max(this.arsenal.cooldown, 0.4);
+    const anchor = this.weaponAnchor(id);
+    this.fx.ring(this.p.x, this.p.z, col, 2.6, 0.5);
+    this.tmpV.set(this.p.x, 1.3, this.p.z);
+    this.fx.swarm(46, col, this.tmpV, () => anchor.getWorldPosition(this.handPos), 0.42, 3.6, () => {
+      if (this.held !== mesh) return;
+      mesh.visible = true;
+      this.materializer.materialize(mesh, 0.25);
+      this.audio.weaponClick();
+      anchor.getWorldPosition(this.handPos);
+      this.fx.ring(this.handPos.x, this.handPos.z, 0xffffff, 1.8, 0.3);
+      this.fx.burst(this.handPos.x, this.handPos.y, this.handPos.z, col, 16, 6, 0.4, 0.2, 0, 0.3);
+    });
+    if (res.backlash) this.triggerBacklash();
+  }
+
+  private removeHeld(): void {
+    if (this.held) {
+      this.held.parent?.remove(this.held);
+      this.held = null;
+    }
+  }
+
+  private onWeaponEmpty(): void {
+    const mesh = this.held;
+    this.held = null;
+    if (mesh) this.materializer.dematerialize(mesh, () => mesh.parent?.remove(mesh), 0.3);
+    this.hud.toast('WEAPON DEMATERIALIZED', 1400);
+    this.audio.empty();
+  }
+
+  private addDebt(n: number): void {
+    if (this.debt.add(n)) this.triggerBacklash();
+  }
+
+  // =====================================================================
+  // weapons and bullets
+  // =====================================================================
+
+  private bulletMat(color: number, echo: boolean): THREE.MeshBasicMaterial {
+    const key = `${color}:${echo}`;
+    let m = this.bulletMats.get(key);
+    if (!m) {
+      m = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(echo ? 0x4df3ff : color).multiplyScalar(echo ? 2.2 : 3.2),
+        transparent: echo,
+        opacity: echo ? 0.75 : 1,
+        blending: echo ? THREE.AdditiveBlending : THREE.NormalBlending,
+      });
+      this.bulletMats.set(key, m);
+    }
+    return m;
+  }
+
+  private acquireBullet(color: number, echo: boolean, scale: number): THREE.Mesh {
+    let m = this.bulletPool.pop();
+    if (!m) {
+      m = new THREE.Mesh(this.bulletGeo, this.bulletMat(color, echo));
+      this.gr.scene.add(m);
+    }
+    m.material = this.bulletMat(color, echo);
+    m.scale.setScalar(scale);
+    m.visible = true;
+    return m;
+  }
+
+  private releaseBullet(b: Bullet): void {
+    b.mesh.visible = false;
+    this.bulletPool.push(b.mesh);
+  }
+
+  /** Spawn the shots of a weapon from (x,z) in direction dir. Used for both CHAGY and his echo. */
+  private fireWeapon(id: WeaponId, x: number, z: number, dir: number, echo: boolean): void {
+    const def = WEAPONS[id];
+    const mult = damageDealtMultiplier(this.debt.stage()) * (echo ? ECHO_DAMAGE_MULT : 1);
+    const ox = x + Math.sin(dir) * 0.95;
+    const oz = z + Math.cos(dir) * 0.95;
+    this.audio.shoot(id, echo);
+    (echo ? this.echo : this.chagy).shoot(id);
+    if (!echo) {
+      const k = { pistol: 0.12, scatter: 0.42, lance: 0.5, laser: 0.03, hammer: 0.08, seeker: 0.35 }[id];
+      this.kickX -= Math.sin(dir) * k;
+      this.kickZ -= Math.cos(dir) * k;
+    }
+    this.fx.burst(ox, 1.2, oz, echo ? 0x4df3ff : def.color, id === 'laser' ? 1 : 5, 4, 0.18, 0.14, 0, 0.1);
+    if (!echo) {
+      // muzzle flash lights the ground, a shell spins out, the camera kicks, nearby civilians bolt
+      this.muzzleT = 1;
+      this.muzzle.color.setHex(def.color);
+      if (id !== 'laser') this.fx.burst(x + Math.cos(dir) * 0.35, 1.15, z - Math.sin(dir) * 0.35, 0xffd27a, 1, 3.2, 0.7, 0.07, 14, 1.4);
+      this.shakeAmt = Math.max(this.shakeAmt, id === 'scatter' ? 0.2 : id === 'lance' ? 0.28 : id === 'pistol' ? 0.05 : id === 'hammer' ? 0.45 : 0.02);
+      this.alerts.push({ x, z, r: id === 'laser' ? 10 : id === 'hammer' ? 14 : 22 });
+    }
+
+    if (id === 'hammer') {
+      this.fireHammer(x, z, dir, def.damage * mult, def.range, def.spread, echo);
+      return;
+    }
+    if (def.hitscan) {
+      this.fireBeam(def.color, ox, oz, dir, def.damage * mult, def.range, echo);
+      return;
+    }
+    for (let i = 0; i < def.pellets; i++) {
+      const a = dir + (def.pellets > 1 ? lerp(-def.spread / 2, def.spread / 2, i / (def.pellets - 1)) + (this.rng.next() - 0.5) * 0.06 : (this.rng.next() - 0.5) * def.spread * 2);
+      const mesh = this.acquireBullet(def.color, echo, id === 'lance' ? 1.6 : id === 'scatter' ? 0.7 : id === 'seeker' ? 1.3 : 1);
+      mesh.position.set(ox, 1.2, oz);
+      mesh.rotation.y = a;
+      this.bullets.push({
+        mesh, x: ox, z: oz, vx: Math.sin(a) * def.speed, vz: Math.cos(a) * def.speed, life: def.life,
+        dmg: def.damage * mult, pierce: def.pierce, hit: new Set(), echo, hostile: false, debt: 0, r: id === 'lance' ? 0.3 : 0.18,
+        homing: id === 'seeker',
+      });
+    }
+  }
+
+  /**
+   * The Fracture Hammer: a close-range shockwave swept through an arc in front of CHAGY. Every
+   * enemy caught inside both the range and the half-angle (`spread`, used as a half-angle here
+   * rather than a projectile spread) takes damage and a heavy knockback, same as a brute's slam.
+   */
+  private fireHammer(x: number, z: number, dir: number, dmg: number, range: number, halfAngle: number, echo: boolean): void {
+    this.fx.ring(x, z, echo ? 0x4df3ff : WEAPONS.hammer.color, range, 0.3);
+    this.stage.grass.addBurn(x, z, range * 0.8, 0.6);
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      const ddx = e.x - x;
+      const ddz = e.z - z;
+      const d = Math.hypot(ddx, ddz);
+      if (d > range + e.radius) continue;
+      const a = Math.atan2(ddx, ddz);
+      if (Math.abs(wrapAngle(a - dir)) > halfAngle) continue;
+      this.damageEnemy(e, dmg, d > 0.01 ? ddx / d : 0, d > 0.01 ? ddz / d : 1, echo, 2.4);
+    }
+    if (!echo) this.audio.slam();
+  }
+
+  private fireBeam(color: number, ox: number, oz: number, dir: number, dmg: number, range: number, echo: boolean): void {
+    const dx = Math.sin(dir);
+    const dz = Math.cos(dir);
+    let len = range;
+    let hitSpire: GlassSpire | null = null;
+    const wall = this.grid.rayHit(ox, oz, dx, dz, len);
+    if (wall !== null && wall < len) { len = wall; hitSpire = null; }
+    for (const sp of this.stage.spires) {
+      if (!sp.solid) continue;
+      const t = rayCircle({ x: ox, z: oz }, { x: dx, z: dz }, { x: sp.x, z: sp.z }, SPIRE_RADIUS);
+      if (t !== null && t < len) { len = t; hitSpire = sp; }
+    }
+    const ex = ox + dx * len;
+    const ez = oz + dz * len;
+    // a laser cuts a glowing scar through the grass
+    for (let d = 1.4; d < len; d += 1.7) this.stage.grass.addBurn(ox + dx * d, oz + dz * d, 0.8, 0.92);
+    if (hitSpire) this.shatterSpire(hitSpire, ex, ez, dx, dz);
+    this.fx.beam(ox, oz, ex, ez, echo ? 0x4df3ff : color, echo ? 0.1 : 0.16, 0.09);
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      if (distToSegment(e, { x: ox, z: oz }, { x: ex, z: ez }) < e.radius + 0.15) {
+        this.damageEnemy(e, dmg, dx, dz, echo, 0.4);
+      }
+    }
+  }
+
+  /** Rift Seeker: bend velocity gently toward the nearest live enemy within range, each tick. */
+  private steerSeeker(b: Bullet, dt: number): void {
+    let best: Enemy | null = null;
+    let bestD = 11;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning || b.hit.has(e)) continue;
+      const d = Math.hypot(e.x - b.x, e.z - b.z);
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    if (!best) return;
+    const speed = Math.hypot(b.vx, b.vz) || 1;
+    const wantX = (best.x - b.x) / (bestD || 1);
+    const wantZ = (best.z - b.z) / (bestD || 1);
+    const turn = Math.min(1, dt * 5.5);
+    const nx = b.vx / speed + (wantX - b.vx / speed) * turn;
+    const nz = b.vz / speed + (wantZ - b.vz / speed) * turn;
+    const l = Math.hypot(nx, nz) || 1;
+    b.vx = (nx / l) * speed;
+    b.vz = (nz / l) * speed;
+  }
+
+  private updateBullets(dt: number, wdt: number): void {
+    const p = this.p;
+    const remaining: Bullet[] = [];
+    for (const b of this.bullets) {
+      let alive = true;
+      const bdt = b.hostile ? wdt : dt;
+      if (b.homing) this.steerSeeker(b, bdt);
+      const dist = Math.hypot(b.vx, b.vz) * bdt;
+      const steps = Math.max(1, Math.ceil(dist / 0.45));
+      const sdt = bdt / steps;
+      for (let s = 0; s < steps && alive; s++) {
+        b.x += b.vx * sdt;
+        b.z += b.vz * sdt;
+        if (this.grid.blocked(b.x, b.z, 0.05)) {
+          alive = false;
+          this.fx.burst(b.x, 1.1, b.z, 0xaadddd, 4, 4, 0.25, 0.12);
+          if (!b.hostile && this.rng.chance(0.5)) this.decals.add('pit', b.x, b.z, this.rng.next() * 3, 0.45);
+          break;
+        }
+        if (!alive) break;
+        for (const sp of this.stage.spires) {
+          if (sp.solid && Math.hypot(b.x - sp.x, b.z - sp.z) < SPIRE_RADIUS * 0.95) {
+            if (!b.hostile) {
+              const l = Math.hypot(b.vx, b.vz) || 1;
+              this.shatterSpire(sp, b.x, b.z, b.vx / l, b.vz / l);
+            } else this.fx.burst(b.x, 1.2, b.z, 0xffd27a, 4, 4, 0.25, 0.12);
+            alive = false;
+            break;
+          }
+        }
+        if (!alive) break;
+        if (!inWorld(b.x, b.z, -3)) { alive = false; break; }
+        if (b.hostile && this.shield > 0 && !p.dead && Math.hypot(b.x - p.x, b.z - p.z) < 1.75) {
+          // Aegis throws it back, harder
+          b.hostile = false;
+          b.vx *= -1.25;
+          b.vz *= -1.25;
+          b.dmg *= 1.6;
+          b.echo = false;
+          b.life = 1.4;
+          b.pierce = 0;
+          b.r = 0.3;
+          b.hit.clear();
+          b.mesh.material = this.bulletMat(0x4da3ff, false);
+          b.mesh.rotation.y = Math.atan2(b.vx, b.vz);
+          this.shield = Math.max(0, this.shield - 3);
+          this.shieldFx.flare();
+          this.audio.shieldHit();
+          this.stats.reflected++;
+          this.fx.burst(b.x, 1.2, b.z, 0x4da3ff, 8, 5, 0.3, 0.16);
+          continue;
+        }
+        if (b.hostile) {
+          if (!p.dead && Math.hypot(b.x - p.x, b.z - p.z) < PLAYER_RADIUS + b.r) {
+            this.hurtPlayer(b.dmg, b.debt, b.x - b.vx, b.z - b.vz, 3);
+            alive = false;
+          }
+        } else {
+          for (const e of this.enemies) {
+            if (e.dead || e.spawning || b.hit.has(e)) continue;
+            if (Math.hypot(b.x - e.x, b.z - e.z) < e.radius + b.r) {
+              b.hit.add(e);
+              const l = Math.hypot(b.vx, b.vz) || 1;
+              this.damageEnemy(e, b.dmg, b.vx / l, b.vz / l, b.echo, b.pierce > 5 ? 0.5 : 1);
+              if (b.pierce <= 0) { alive = false; break; }
+              b.pierce--;
+            }
+          }
+        }
+      }
+      b.life -= bdt;
+      if (alive && b.life > 0) {
+        b.mesh.position.set(b.x, 1.2, b.z);
+        remaining.push(b);
+      } else {
+        this.releaseBullet(b);
+      }
+    }
+    this.bullets = remaining;
+  }
+
+  // =====================================================================
+  // Echo Shadow
+  // =====================================================================
+
+  private updateEcho(dt: number): void {
+    // replay recorded actions that have come due
+    for (const ev of this.echoLog.drainDue(this.time)) this.playEcho(ev);
+
+    // echo strike: while an echoed dash is active the shadow cuts through anything it touches
+    const pose = this.replay.readDelayed(ECHO_DELAY);
+    if (pose && this.strikeT > 0) {
+      this.strikeT -= dt;
+      const mult = damageDealtMultiplier(this.debt.stage()) * ECHO_DAMAGE_MULT;
+      for (const e of this.enemies) {
+        if (e.dead || e.spawning || this.strikeHit.has(e)) continue;
+        if (Math.hypot(pose.x - e.x, pose.z - e.z) < ECHO_STRIKE_RADIUS + e.radius) {
+          this.strikeHit.add(e);
+          if (e.invuln > 0) continue;
+          this.stats.echoStrikes++;
+          const l = Math.hypot(e.x - pose.x, e.z - pose.z) || 1;
+          this.damageEnemy(e, ECHO_STRIKE_DAMAGE * mult, (e.x - pose.x) / l, (e.z - pose.z) / l, true, 1.8);
+          e.stun = Math.max(e.stun, e.kind === 'maru' ? 0 : 0.5);
+          this.fx.ring(e.x, e.z, 0x6ff7ff, 3, 0.4);
+          this.fx.burst(e.x, 1, e.z, 0x6ff7ff, 18, 7, 0.5, 0.2);
+          this.audio.echoPing();
+          this.hitstop = Math.max(this.hitstop, 0.05);
+        }
+      }
+    }
+    this.updateEchoVisual(dt, this.powers.isActive('echo'));
+  }
+
+  private playEcho(ev: EchoEvent): void {
+    if (ev.kind === 'dash') {
+      this.strikeT = ECHO_STRIKE_WINDOW;
+      this.strikeHit.clear();
+      this.fx.ring(ev.x, ev.z, 0x6ff7ff, 2.4, 0.35);
+      this.audio.dash();
+      this.addDebt(ECHO_DASH_DEBT);
+      return;
+    }
+    if (!ev.weapon) return;
+    this.stats.echoShots++;
+    this.fireWeapon(ev.weapon, ev.x, ev.z, ev.dir, true);
+    if (ev.weapon !== 'laser' && this.time - this.lastEchoPing > 0.12) { this.audio.echoPing(); this.lastEchoPing = this.time; }
+    this.addDebt(WEAPONS[ev.weapon].echoDebt);
+  }
+
+  private updateEchoVisual(dt: number, visible: boolean): void {
+    // the shadow only exists while the Echo Shadow power-up runs (and on the title screen)
+    this.echoAlpha += ((visible ? 1 : 0) - this.echoAlpha) * damp(visible ? 8 : 5, dt);
+    if (this.echoAlpha < 0.03) {
+      this.echo.setOpacity(0);
+      this.ghost.setOpacity(0);
+      return;
+    }
+    const pose: Pose | null = this.replay.readDelayed(ECHO_DELAY);
+    if (!pose) return;
+    const d01 = this.debt.normalized();
+    const stage = this.debt.stage();
+    this.echo.place(pose.x, pose.z, pose.facing);
+    this.echo.animate(dt, pose.speed, pose.dashing, false);
+    this.echo.setEchoTint(d01);
+    this.echo.setOpacity((0.38 + 0.1 * Math.sin(this.clock * 6) + (pose.dashing ? 0.25 : 0)) * this.echoAlpha);
+    if (pose.dashing && this.rng.chance(0.8)) this.fx.mote(pose.x, 0.4 + this.rng.next() * 1.3, pose.z, 0x6ff7ff, 0.2, 0.6);
+    // from FRACTURE onwards a second, older ghost shows up, a full second behind
+    const g = this.replay.readDelayed(ECHO_DELAY * 2);
+    if (g && stage >= 2 && visible && this.gr.quality === 'high') {
+      this.ghost.place(g.x, g.z, g.facing);
+      this.ghost.animate(dt, g.speed, g.dashing, false);
+      this.ghost.setOpacity((stage === 2 ? 0.16 : 0.28) * (0.7 + 0.3 * Math.sin(this.clock * 17)) * this.echoAlpha);
+    } else {
+      this.ghost.setOpacity(0);
+    }
+  }
+
+  // =====================================================================
+  // enemies
+  // =====================================================================
+
+  private readonly ctx: EnemyContext = {
+    player: this.p,
+    time: 0,
+    rng: this.rng,
+    fx: this.fx,
+    audio: this.audio,
+    fireBullet: (x, z, dir, speed, damage, debt, color = 0xff3b5c) => {
+      const mesh = this.acquireBullet(color, false, 0.9);
+      mesh.position.set(x, 1.3, z);
+      mesh.rotation.y = dir;
+      this.bullets.push({ mesh, x, z, vx: Math.sin(dir) * speed, vz: Math.cos(dir) * speed, life: 4, dmg: damage, pierce: 0, hit: new Set(), echo: false, hostile: true, debt, r: 0.28 });
+    },
+    damagePlayer: (damage, debt, fx, fz, knock) => this.hurtPlayer(damage, debt, fx, fz, knock),
+    spawn: (kind, x, z) => this.spawnEnemy(kind, x, z),
+    announce: (title, sub) => {
+      this.hud.showBanner(title, sub, true, 2200);
+      if (title.startsWith('MARU') && title !== 'MARU CALLS') this.earnPower('BOSS PHASE');
+    },
+    shake: (a) => { this.shakeAmt = Math.max(this.shakeAmt, a); },
+    playerDistanceTo: (x, z) => Math.hypot(this.p.x - x, this.p.z - z),
+  };
+
+  private spawnEnemy(kind: EnemyKind, x?: number, z?: number, mode: 'patrol' | 'hunt' = 'hunt'): Enemy {
+    let sx = x;
+    let sz = z;
+    const p = this.p;
+    if (sx === undefined || sz === undefined) {
+      // out of sight: on a ring around the player, on open ground
+      for (let tries = 0; tries < 20; tries++) {
+        const a = this.rng.next() * Math.PI * 2;
+        const r = 30 + this.rng.next() * 12;
+        sx = p.x + Math.cos(a) * r;
+        sz = p.z + Math.sin(a) * r;
+        if (inWorld(sx, sz, 4) && !this.grid.blocked(sx, sz, 1.6)) break;
+      }
+    }
+    const pos = { x: clamp(sx ?? 0, -WORLD_HALF + 2, WORLD_HALF - 2), z: clamp(sz ?? 0, -WORLD_HALF + 2, WORLD_HALF - 2) };
+    if (kind !== 'drone') this.grid.resolve(pos, ENEMY_RADIUS[kind]);
+    const hpScale = 1 + 0.08 * this.tier;
+    const e = new Enemy(kind, pos.x, pos.z, hpScale, this.rng);
+    e.mode = mode;
+    this.enemies.push(e);
+    this.gr.scene.add(e.group);
+    if (Math.hypot(e.x - p.x, e.z - p.z) < 40) {
+      this.fx.ring(e.x, e.z, 0xff3b5c, kind === 'maru' ? 6 : 2.2, 0.8);
+      this.fx.burst(e.x, 0.3, e.z, 0xff3b5c, kind === 'maru' ? 40 : 8, 5, 0.7, 0.2, -1);
+      this.audio.spawn();
+    }
+    return e;
+  }
+
+  private updateEnemies(dt: number): void {
+    this.ctx.time = this.time;
+    const live = this.enemies;
+    for (const e of live) {
+      if (!e.dead) updateEnemy(e, this.ctx, insideAny(e.x, e.z, this.riftZones) ? dt * 0.6 : dt);
+    }
+    // separation so crowds do not stack into one body
+    for (let i = 0; i < live.length; i++) {
+      const a = live[i];
+      if (a.dead) continue;
+      for (let j = i + 1; j < live.length; j++) {
+        const b = live[j];
+        if (b.dead) continue;
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const d = Math.hypot(dx, dz);
+        const min = (a.radius + b.radius) * 0.85;
+        if (d < min && d > 0.0001) {
+          const push = ((min - d) / 2) * Math.min(1, dt * 10);
+          const wa = a.kind === 'maru' ? 0 : a.kind === 'brute' ? 0.3 : 1;
+          const wb = b.kind === 'maru' ? 0 : b.kind === 'brute' ? 0.3 : 1;
+          a.x -= (dx / d) * push * wa; a.z -= (dz / d) * push * wa;
+          b.x += (dx / d) * push * wb; b.z += (dz / d) * push * wb;
+        }
+      }
+      if (a.kind !== 'drone' && a.kind !== 'maru') {
+        this.grid.resolve(a, a.radius);
+      }
+    }
+    // patrols left far behind are folded away so the world stays cheap
+    const p = this.p;
+    for (const e of live) {
+      if (!e.dead && e.kind !== 'maru' && e.mode === 'patrol' && Math.hypot(e.x - p.x, e.z - p.z) > 115) {
+        e.dead = true;
+        this.retire(e);
+      }
+    }
+    this.enemies = live.filter((e) => !e.dead);
+  }
+
+  /** Remove an enemy from the scene and free its GPU resources. */
+  private retire(e: Enemy): void {
+    this.gr.scene.remove(e.group);
+    e.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.geometry.dispose();
+      const mat = m.material as THREE.Material | THREE.Material[];
+      if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
+      else mat.dispose();
+    });
+  }
+
+  /** Defeated enemies do not vanish: they fall, tumble or break apart first. */
+  private updateCorpses(dt: number): void {
+    const keep: { e: Enemy; t: number; dur: number }[] = [];
+    for (const c of this.corpses) {
+      c.t += dt;
+      const k = Math.min(1, c.t / c.dur);
+      const e = c.e;
+      const ease = 1 - (1 - k) * (1 - k);
+      const m = e.model.group;
+      if (e.kind === 'drone') {
+        m.rotation.z = k * 5.5;
+        m.rotation.x = k * 2.4;
+        e.group.position.y = Math.max(0.15, e.stats.hover * (1 - k * k));
+      } else if (e.kind === 'maru') {
+        m.rotation.y += dt * (3 + 12 * k);
+        e.group.position.y = e.stats.hover + k * 0.8;
+        e.group.position.x = e.x + (Math.random() - 0.5) * 0.25 * (1 - k);
+      } else {
+        m.rotation.x = -ease * 1.35;
+        e.group.position.y = -ease * 0.12;
+        e.group.position.x = e.x + e.kx * 0.04 * ease;
+        e.group.position.z = e.z + e.kz * 0.04 * ease;
+      }
+      e.group.scale.setScalar(1 - smoothstep(0.72, 1, k));
+      e.flash = 1 - k;
+      e.applyFlash();
+      if (k >= 1) this.retire(e);
+      else keep.push(c);
+    }
+    this.corpses = keep;
+  }
+
+  private damageEnemy(e: Enemy, dmg: number, dirX: number, dirZ: number, echo: boolean, knock: number): void {
+    if (e.dead || e.spawning || e.invuln > 0) return;
+    const r = applyDamage(e.hp, dmg);
+    e.hp = r.hp;
+    e.flash = 1;
+    e.stagger = 1;
+    const heavy = e.kind === 'brute' || e.kind === 'maru';
+    if (!heavy) { e.kx += dirX * 5 * knock; e.kz += dirZ * 5 * knock; }
+    this.fx.spray(e.x, 1.1, e.z, dirX, dirZ, echo ? 0x6ff7ff : 0xffe0a0, 4);
+    if (this.time - this.lastHitSound > 0.04) { this.audio.hit(); this.lastHitSound = this.time; }
+    if (e.hp <= 0) this.killEnemy(e, echo);
+  }
+
+  private killEnemy(e: Enemy, echo: boolean): void {
+    e.dead = true;
+    this.corpses.push({ e, t: 0, dur: e.kind === 'maru' ? 1.4 : e.kind === 'brute' ? 0.8 : 0.55 });
+    this.stats.kills++;
+    if (echo) this.stats.echoKills++;
+    this.awardFlow();
+    const mult = scoreMultiplier(this.debt.stage()) * this.flow.multiplier();
+    this.stats.score += Math.round(e.stats.score * mult * (echo ? 1.25 : 1));
+    this.audio.kill();
+    const big = e.kind === 'brute' || e.kind === 'maru';
+    this.wreck.add(e.x, e.z, e.kind === 'maru' ? 4 : e.kind === 'brute' ? 2 : 1);
+    if (big) this.stage.grass.addBurn(e.x, e.z, e.kind === 'maru' ? 3 : 1.8, 1);
+    this.director2.onKill();
+    this.missions.onKill(e.kind);
+    this.bumpTier();
+    this.alerts.push({ x: e.x, z: e.z, r: 14 });
+    this.decals.add('scorch', e.x, e.z, this.rng.next() * 3, big ? 3 : 1.4);
+    if (big) {
+      this.finisherT = Math.max(this.finisherT, 0.32);
+      this.audio.duck(0.55, 0.8);
+    }
+    if (big) {
+      this.finisherT = Math.max(this.finisherT, big ? 0.32 : 0.4);
+      this.audio.finisher();
+    }
+    this.fx.burst(e.x, 1, e.z, e.kind === 'maru' ? 0xff3b5c : 0xffb347, big ? 50 : 18, big ? 11 : 7, 0.7, big ? 0.34 : 0.22);
+    this.fx.burst(e.x, 1, e.z, echo ? 0x6ff7ff : 0xffffff, 8, 5, 0.5, 0.16);
+    this.fx.ring(e.x, e.z, echo ? 0x6ff7ff : 0xffb347, big ? 5 : 2.4, 0.45);
+    if (big) { this.shakeAmt = Math.max(this.shakeAmt, 0.5); this.hitstop = Math.max(this.hitstop, 0.08); }
+
+    // drops: shards pay the debt down, repair cells heal
+    const shardChance = e.kind === 'brute' ? 1 : e.kind === 'drone' ? 0.4 : 0.22;
+    if (this.rng.chance(shardChance)) this.dropPickup('shard', e.x, e.z);
+    if (this.rng.chance(e.kind === 'brute' ? 0.7 : 0.08)) this.dropPickup('heal', e.x + 0.6, e.z);
+    const power = this.director.onKill(e.kind, this.time, this.tier + 1, this.orbCount());
+    if (power) this.dropPower(power, e.x, e.z, true);
+
+    if (e.kind === 'maru') {
+      this.stats.score += 5000;
+      this.stats.maruDown = true;
+      this.bossState = 'down';
+      this.bossRearm = 300;
+      for (const o of this.enemies) {
+        if (o !== e && !o.dead && o.mode === 'hunt' && Math.hypot(o.x - e.x, o.z - e.z) < 30) {
+          o.hp = 0;
+          o.dead = true;
+          this.corpses.push({ e: o, t: 0, dur: 0.5 });
+          this.fx.burst(o.x, 1, o.z, 0xff3b5c, 16, 8, 0.6, 0.25);
+        }
+      }
+      this.bullets.forEach((b) => { if (b.hostile) b.life = 0; });
+      this.shakeAmt = 1;
+      this.audio.backlash();
+      this.hud.showBanner('MARU FALLS SILENT', 'The red signal gutters out. +5000', false, 4200);
+      this.earnPower('MARU');
+      this.earnPower('MARU');
+      this.debt.reduce(40);
+      this.p.hp = PLAYER_MAX_HP;
+    }
+  }
+
+  // =====================================================================
+  // pickups
+  // =====================================================================
+
+  private dropPickup(kind: 'shard' | 'heal', x: number, z: number): void {
+    const mesh = new THREE.Mesh(
+      kind === 'shard' ? this.shardGeo : this.healGeo,
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(kind === 'shard' ? 0x6ff7ff : 0x6dff9c).multiplyScalar(2.4), transparent: true, opacity: 0.95 }),
+    );
+    mesh.position.set(x, 0.8, z);
+    this.gr.scene.add(mesh);
+    this.pickups.push({ obj: mesh, kind, x, z, life: 14, age: 0 });
+  }
+
+  private orbCount(): number {
+    let n = 0;
+    for (const k of this.pickups) if (k.kind === 'power') n++;
+    return n;
+  }
+
+  private dropPower(id: PowerUpId, x: number, z: number, announce = false): void {
+    const orb = buildOrb(id);
+    orb.group.position.set(x, 0.9, z);
+    this.gr.scene.add(orb.group);
+    this.pickups.push({ obj: orb.group, kind: 'power', power: id, orb, x, z, life: 18, age: 0 });
+    const def = POWERUPS[id];
+    this.fx.ring(x, z, def.color, 3, 0.6);
+    this.fx.burst(x, 0.9, z, def.color, 16, 5, 0.6, 0.2, -1);
+    if (announce) this.audio.pickup();
+  }
+
+  /** A reward drop placed a few steps from the player, away from pillars. */
+  private earnPower(reason: string): void {
+    const id = this.director.reward(this.time);
+    const p = this.p;
+    let x = p.x;
+    let z = p.z;
+    for (let i = 0; i < 12; i++) {
+      const a = this.rng.next() * Math.PI * 2;
+      const r = 3.5 + this.rng.next() * 2.5;
+      x = p.x + Math.cos(a) * r;
+      z = p.z + Math.sin(a) * r;
+      if (inWorld(x, z, 3) && !this.grid.blocked(x, z, 1.2)) break;
+    }
+    if (this.orbCount() >= 4) return;
+    this.dropPower(id, x, z);
+    this.hud.toast(`${reason} · ${POWERUPS[id].name} DROPPED`, 2200);
+  }
+
+  private disposePickup(k: Pickup): void {
+    this.gr.scene.remove(k.obj);
+    if (k.orb) k.orb.dispose();
+    else ((k.obj as THREE.Mesh).material as THREE.Material).dispose();
+  }
+
+  private updatePickups(dt: number): void {
+    const p = this.p;
+    const keep: Pickup[] = [];
+    for (const k of this.pickups) {
+      k.life -= dt;
+      k.age += dt;
+      const power = k.kind === 'power';
+      const d = Math.hypot(p.x - k.x, p.z - k.z);
+      const reach = power ? 6.5 : 5;
+      if (d < reach && !p.dead) {
+        const pull = (1 - d / reach) * (power ? 16 : 14) * dt;
+        k.x += ((p.x - k.x) / (d || 1)) * pull;
+        k.z += ((p.z - k.z) / (d || 1)) * pull;
+      }
+      if (d < (power ? 1.5 : 1.1) && !p.dead) {
+        if (k.kind === 'shard') {
+          this.debt.reduce(10);
+          this.hud.toast('TIME SHARD · DEBT −10', 1200);
+        } else if (k.kind === 'heal') {
+          p.hp = Math.min(PLAYER_MAX_HP, p.hp + 15);
+          this.hud.toast('REPAIR CELL · +15 HP', 1200);
+        } else if (k.power) {
+          this.grantPower(k.power, k.x, k.z);
+        }
+        if (!power) {
+          this.audio.pickup();
+          this.fx.burst(k.x, 0.8, k.z, k.kind === 'shard' ? 0x6ff7ff : 0x6dff9c, 14, 5, 0.5, 0.18);
+        }
+        this.disposePickup(k);
+        continue;
+      }
+      if (k.life <= 0) {
+        this.disposePickup(k);
+        continue;
+      }
+      if (k.orb) {
+        k.obj.position.set(k.x, 0.95 + Math.sin(k.age * 3) * 0.18, k.z);
+        k.orb.update(k.age, k.life);
+      } else {
+        const m = k.obj as THREE.Mesh;
+        m.position.set(k.x, 0.8 + Math.sin(this.time * 4 + k.x) * 0.15, k.z);
+        m.rotation.y += dt * 3;
+        (m.material as THREE.MeshBasicMaterial).opacity = k.life < 3 ? 0.4 + 0.5 * Math.sin(k.life * 14) : 0.95;
+      }
+      keep.push(k);
+    }
+    this.pickups = keep;
+  }
+
+  // =====================================================================
+  // power-ups and flow
+  // =====================================================================
+
+  private grantPower(id: PowerUpId, x: number, z: number): void {
+    const def = POWERUPS[id];
+    const state = this.powers.activate(id);
+    this.stats.powerups++;
+    this.audio.powerUp(id);
+    this.fx.ring(x, z, def.color, 4.5, 0.6);
+    this.fx.burst(x, 1, z, def.color, 34, 9, 0.8, 0.26);
+    this.hud.toast(`${def.name} · ${def.blurb}`, 3200);
+    this.glitchSpike = Math.max(this.glitchSpike, 0.25);
+    switch (id) {
+      case 'echo':
+        if (state === 'started') this.onEchoStart();
+        break;
+      case 'aegis':
+        this.shield = Math.min(SHIELD_HP * 1.4, this.shield + SHIELD_HP);
+        this.shieldFx.flare();
+        break;
+      case 'nova':
+        this.nova();
+        break;
+      default:
+        break;
+    }
+  }
+
+  /** The shadow steps out of the recent past. */
+  private onEchoStart(): void {
+    this.echoLog.clear();
+    this.strikeT = 0;
+    const pose = this.replay.readDelayed(ECHO_DELAY);
+    if (pose) {
+      this.fx.ring(pose.x, pose.z, 0x6ff7ff, 3.2, 0.7);
+      this.fx.burst(pose.x, 1, pose.z, 0x6ff7ff, 26, 6, 0.8, 0.22);
+    }
+    this.audio.echoPing();
+  }
+
+  /** Chrono Nova: a shockwave that damages, hurls back and stuns everything near, and erases bullets. */
+  private nova(): void {
+    const p = this.p;
+    const dmg = 70 * damageDealtMultiplier(this.debt.stage());
+    this.fx.ring(p.x, p.z, 0xff6a4d, 16, 0.7);
+    this.fx.ring(p.x, p.z, 0xffffff, 11, 0.5);
+    this.fx.burst(p.x, 1, p.z, 0xff6a4d, 70, 14, 0.9, 0.36);
+    this.audio.nova();
+    this.shakeAmt = Math.max(this.shakeAmt, 0.9);
+    this.hitstop = Math.max(this.hitstop, 0.07);
+    for (const e of [...this.enemies]) {
+      if (e.dead || e.spawning) continue;
+      const dx = e.x - p.x;
+      const dz = e.z - p.z;
+      const d = Math.hypot(dx, dz) || 1;
+      if (d > 12) continue;
+      const falloff = 1 - d / 16;
+      if (e.kind !== 'maru' && e.kind !== 'brute') { e.kx += (dx / d) * 22 * falloff; e.kz += (dz / d) * 22 * falloff; }
+      e.stun = Math.max(e.stun, e.kind === 'maru' ? 0 : 1.1);
+      this.damageEnemy(e, dmg * falloff + 15, dx / d, dz / d, false, 0.2);
+    }
+    for (const b of this.bullets) if (b.hostile && Math.hypot(b.x - p.x, b.z - p.z) < 13) b.life = 0;
+  }
+
+  private updatePowers(dt: number): void {
+    const p = this.p;
+    for (const id of this.powers.update(dt)) {
+      this.audio.powerDown();
+      this.hud.toast(`${POWERUPS[id].name} FADES`, 1400);
+      if (id === 'aegis') this.shield = 0;
+      this.fx.ring(p.x, p.z, POWERUPS[id].color, 2.5, 0.4);
+    }
+    if (this.shield <= 0 && this.powers.isActive('aegis')) this.powers.deactivate('aegis');
+    this.flow.update(dt);
+
+    // ambient flavour while a power-up runs
+    if (this.powers.isActive('overclock') && this.rng.chance(0.55)) this.fx.mote(p.x + (this.rng.next() - 0.5) * 0.9, 0.3 + this.rng.next() * 1.6, p.z + (this.rng.next() - 0.5) * 0.9, 0xffb347, 0.14, 0.6);
+    if (this.powers.isActive('slipstream') && Math.hypot(p.vx, p.vz) > 2 && this.rng.chance(0.8)) this.fx.mote(p.x - p.vx * 0.04, 0.15 + this.rng.next() * 0.5, p.z - p.vz * 0.04, 0x6dff9c, 0.2, 0.5);
+    if (this.powers.isActive('dilation') && this.rng.chance(0.3)) this.fx.mote(p.x + (this.rng.next() - 0.5) * 9, 0.4 + this.rng.next() * 3, p.z + (this.rng.next() - 0.5) * 9, 0xb18cff, 0.1, 1.4);
+  }
+
+  /** One point of Flow: a kill or a Phase dodge. Every sixth point earns a power-up. */
+  private awardFlow(): void {
+    const r = this.flow.hit();
+    if (r.count >= 2) this.audio.flowTick(r.count);
+    if (r.award) {
+      this.hud.showBanner(`FLOW x${r.count}`, 'Power-up earned', false, 1400);
+      this.earnPower(`FLOW x${r.count}`);
+    }
+  }
+
+  /** Dashed through something that would have hurt. */
+  private onPhase(): void {
+    this.phased = true;
+    this.stats.phases++;
+    this.stats.score += 50;
+    this.audio.phase();
+    this.fx.ring(this.p.x, this.p.z, 0xffffff, 3.2, 0.4);
+    this.hud.toast('PHASE · +50', 900);
+    this.awardFlow();
+  }
+
+  /**
+   * Blocked a hit with a correctly timed parry. The attacker nearest the hit's origin is stunned
+   * and shoved back, Time Debt falls a little (the reward mirrors Phase, through a block instead
+   * of a dash), and the streak keeps going rather than breaking as a normal hit would.
+   */
+  private onParry(fromX: number, fromZ: number): void {
+    const p = this.p;
+    this.stats.score += 75;
+    this.audio.parryHit();
+    this.fx.ring(p.x, p.z, 0xffffff, 2.4, 0.3);
+    this.fx.burst(p.x, 1.2, p.z, 0x6ff7ff, 20, 7, 0.45, 0.22);
+    this.hitstop = Math.max(this.hitstop, 0.08);
+    this.hud.toast('PARRY · +75', 1000);
+    this.debt.reduce(PARRY_DEBT_RELIEF);
+    this.awardFlow();
+    let best: Enemy | null = null;
+    let bestD = 6;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      const d = Math.hypot(e.x - fromX, e.z - fromZ);
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    if (best) {
+      best.stun = Math.max(best.stun, best.kind === 'maru' ? 0.4 : 1.1);
+      best.windup = 0;
+      best.pending = null;
+      const l = Math.hypot(best.x - p.x, best.z - p.z) || 1;
+      best.kx += ((best.x - p.x) / l) * 10;
+      best.kz += ((best.z - p.z) / l) * 10;
+      this.fx.burst(best.x, 1.1, best.z, 0xffffff, 14, 6, 0.4, 0.2);
+    }
+  }
+
+  /**
+   * Free melee swing: short arc in front of CHAGY, no ammo, fast cooldown. The skill-expression
+   * option that costs nothing but position and timing, so running dry on ammo is never a dead end.
+   */
+  private meleeStrike(): void {
+    const p = this.p;
+    p.meleeCd = MELEE_COOLDOWN;
+    p.meleeT = MELEE_ANIM_TIME;
+    this.chagy.melee();
+    this.audio.melee();
+    const mult = damageDealtMultiplier(this.debt.stage());
+    const ox = p.x + Math.sin(p.aim) * 0.6;
+    const oz = p.z + Math.cos(p.aim) * 0.6;
+    this.fx.ring(ox, oz, 0x6ff7ff, MELEE_RANGE, 0.22);
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      const dx = e.x - p.x;
+      const dz = e.z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d > MELEE_RANGE + e.radius) continue;
+      const a = Math.atan2(dx, dz);
+      if (Math.abs(wrapAngle(a - p.aim)) > MELEE_HALF_ANGLE) continue;
+      this.damageEnemy(e, MELEE_DAMAGE * mult, d > 0.01 ? dx / d : 0, d > 0.01 ? dz / d : 1, false, 1.6);
+    }
+    this.shakeAmt = Math.max(this.shakeAmt, 0.12);
+  }
+
+  // =====================================================================
+  // damage, backlash, waves
+  // =====================================================================
+
+  private hurtPlayer(raw: number, debtGain: number, fromX: number, fromZ: number, knock: number): void {
+    const p = this.p;
+    if (p.dead || this.ending) return;
+    if (p.invuln > 0) {
+      // dashing through a hit that would have landed is a Phase
+      if (p.dashT > 0 && !this.phased) this.onPhase();
+      return;
+    }
+    if (p.parryT > 0) {
+      // perfect block: no damage, no debt, and the attacker is stunned and knocked back for
+      // punishing the read. The window is short, so this only pays off against a real telegraph.
+      p.parryT = 0;
+      this.onParry(fromX, fromZ);
+      return;
+    }
+    let dmg = raw * damageTakenMultiplier(this.debt.stage());
+    if (this.shield > 0) {
+      const soak = Math.min(this.shield, dmg);
+      this.shield -= soak;
+      dmg -= soak;
+      p.invuln = 0.25;
+      this.shieldFx.flare();
+      this.audio.shieldHit();
+      this.fx.ring(p.x, p.z, 0x4da3ff, 2.8, 0.3);
+      this.fx.burst(p.x, 1.2, p.z, 0x4da3ff, 12, 6, 0.35, 0.16);
+      if (dmg <= 0.01) return;
+      debtGain = 0;
+    }
+    this.flow.breakStreak();
+    const r = applyDamage(p.hp, dmg);
+    p.hp = r.hp;
+    p.invuln = 0.45;
+    const l = Math.hypot(p.x - fromX, p.z - fromZ) || 1;
+    p.kx += ((p.x - fromX) / l) * knock * 2;
+    p.kz += ((p.z - fromZ) / l) * knock * 2;
+    this.hurtFx = 1;
+    this.chagy.flash = 1;
+    this.chagy.hit();
+    this.shakeAmt = Math.max(this.shakeAmt, 0.4);
+    this.audio.hurt();
+    this.fx.burst(p.x, 1.2, p.z, 0xff3b5c, 10, 5, 0.4, 0.2);
+    if (debtGain > 0) { this.addDebt(debtGain); }
+    if (p.hp <= 0) this.finish(false, 'robots');
+  }
+
+  private triggerBacklash(): void {
+    const p = this.p;
+    if (this.ending) return;
+    this.backlashFx = 1;
+    this.glitchSpike = 1;
+    this.shakeAmt = 1.2;
+    this.slowT = 1.0;
+    this.audio.backlash();
+    this.hud.showBanner('TEMPORAL BACKLASH', 'Time tampers back.', true, 2200);
+    this.fx.ring(p.x, p.z, 0xffffff, 20, 0.9);
+    this.fx.ring(p.x, p.z, 0xff3b5c, 28, 1.2);
+    this.fx.burst(p.x, 1.2, p.z, 0xffffff, 60, 14, 1, 0.4);
+    p.stun = 1.1;
+    p.dashT = 0;
+    for (const e of this.enemies) {
+      const dx = e.x - p.x;
+      const dz = e.z - p.z;
+      const d = Math.hypot(dx, dz) || 1;
+      if (d < 15) {
+        if (e.kind !== 'maru') { e.kx += (dx / d) * 20; e.kz += (dz / d) * 20; }
+        e.stun = Math.max(e.stun, e.kind === 'maru' ? 0.6 : 1.5);
+      }
+    }
+    for (const b of this.bullets) if (b.hostile) b.life = 0;
+    this.flow.breakStreak();
+    // time bites back, but not while we are already counting down to a loss
+    const dmg = BACKLASH_DAMAGE;
+    const r = applyDamage(p.hp, dmg);
+    p.hp = r.hp;
+    this.hurtFx = 1;
+    if (p.hp <= 0) this.finish(false, 'collapse');
+  }
+
+  private whisper(): void {
+    this.hud.whisper(this.rng.pick(WHISPERS), this.debt.stage());
+    this.audio.whisper(this.debt.stage() / 3);
+  }
+
+  // =====================================================================
+  // the open world: day and night, districts, patrols, camps, the boss
+  // =====================================================================
+
+  private buildWorldEntities(): void {
+    const L = this.layout;
+    for (const c of L.circles) this.grid.addCircle(c);
+    for (const b of L.buildings) this.grid.addBox(b);
+
+    const colors = [0xffb347, 0x19e3c9, 0xff4da6, 0xbfefff, 0xb18cff, 0x6dff9c];
+    L.vehicles.forEach((v, i) => {
+      const color = colors[i % colors.length];
+      const mesh: RidableMesh = v.kind === 'hoverbike' ? new Hoverbike(color) : new Buggy(color);
+      this.gr.scene.add(mesh.group);
+      this.vehicles.push({ st: newVehicle(v.x, v.z, v.heading), mesh, kind: v.kind, occupied: false, skidT: 0, home: { ...v } });
+    });
+
+    const rar = [0xffd27a, 0x6ff7ff, 0xff4da6];
+    for (const c of L.caches) {
+      const obj = new THREE.Group();
+      const col = new THREE.Color(rar[c.rarity]).multiplyScalar(2.3);
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.42 + c.rarity * 0.08, 0), new THREE.MeshBasicMaterial({ color: col }));
+      core.position.y = 1.1;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.05, 6, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: col }));
+      ring.position.y = 0.1;
+      const beamMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.18 + c.rarity * 0.07, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.34, 26, 8, 1, true), beamMat);
+      beam.position.y = 13;
+      obj.add(core, ring, beam);
+      obj.position.set(c.x, 0, c.z);
+      this.gr.scene.add(obj);
+      this.caches.push({ x: c.x, z: c.z, rarity: c.rarity, obj, beam: beamMat, respawn: 0 });
+    }
+
+    this.camps = L.camps.map((c) => ({ x: c.x, z: c.z, region: c.region, cool: 0, garrison: [] }));
+
+    const rng = new Rng(55);
+    const cityHome = { cx: (CITY_BOX.x0 + CITY_BOX.x1) / 2, cz: (CITY_BOX.z0 + CITY_BOX.z1) / 2, hw: (CITY_BOX.x1 - CITY_BOX.x0) / 2 - 2, hd: (CITY_BOX.z1 - CITY_BOX.z0) / 2 - 2 };
+    const campusHome = { cx: CAMPUS.x, cz: CAMPUS.z, hw: 24, hd: 24 };
+    L.pedSpawns.forEach((sp, i) => this.peds.push(newPed(sp.x, sp.z, i < 34 ? cityHome : campusHome, rng)));
+  }
+
+  private resetWorldEntities(): void {
+    this.driving = null;
+    this.nearVehicle = null;
+    for (const v of this.vehicles) {
+      v.occupied = false;
+      v.st = newVehicle(v.home.x, v.home.z, v.home.heading);
+      v.mesh.place(v.st.x, v.st.z, v.st.heading, 0, 0, 0, false);
+    }
+    for (const c of this.caches) { c.respawn = 0; c.obj.visible = true; }
+    for (const c of this.camps) { c.cool = 0; c.garrison = []; }
+    const spawns = this.layout.pedSpawns;
+    this.peds.forEach((q, i) => { q.x = q.tx = spawns[i].x; q.z = q.tz = spawns[i].z; q.fleeT = 0; });
+    this.audio.engine(false, 0, false);
+    this.resetSquadAndCages();
+  }
+
+  // =====================================================================
+  // the Hedonistic Squirrel arc: rift cages, unbinding, and the squad fighting with CHAGY
+  // =====================================================================
+
+  /** Builds one cage's visuals at an anchor: bars, a hex-ish shield shell, and a ground ring
+   *  that will show unbind progress once the player holds interact in range. Violet/magenta,
+   *  never cyan, so it never reads as CHAGY's own colour language. */
+  private buildCageMesh(x: number, z: number): { obj: THREE.Group; bars: THREE.Mesh[]; shield: THREE.Mesh; shieldMat: THREE.MeshBasicMaterial; ring: THREE.Mesh; ringMat: THREE.MeshBasicMaterial } {
+    const obj = new THREE.Group();
+    const col = 0xb24ae0;
+    const bars: THREE.Mesh[] = [];
+    const barMat = new THREE.MeshBasicMaterial({ color: col });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6), barMat);
+      bar.position.set(Math.cos(a) * 0.9, 1.1, Math.sin(a) * 0.9);
+      obj.add(bar);
+      bars.push(bar);
+    }
+    const shieldMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    const shield = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15, 1), shieldMat);
+    shield.position.y = 1.1;
+    obj.add(shield);
+    const ringMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, depthWrite: false, fog: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.3, 1.5, 32, 1, 0, 0.001), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.05;
+    obj.add(ring);
+    obj.position.set(x, 0, z);
+    return { obj, bars, shield, shieldMat, ring, ringMat };
+  }
+
+  /** Places a new cage from a `SpawnedCage` decision and adds it to the scene. */
+  private spawnCageAt(anchorId: string, variantId: SquirrelVariantId): void {
+    const anchor = RIFT_CAGE_ANCHORS.find((a) => a.id === anchorId);
+    if (!anchor) return;
+    // Anchors are hand-picked map coordinates, not generated from the layout, so a procedural
+    // building could in principle land on top of one. Nudge clear of any blocker before placing
+    // the mesh so the cage never spawns inside a wall.
+    const spot = { x: anchor.x, z: anchor.z };
+    this.grid.resolve(spot, 1.8);
+    const { obj, bars, shield, shieldMat, ring, ringMat } = this.buildCageMesh(spot.x, spot.z);
+    this.gr.scene.add(obj);
+    const cage = new RiftCage(variantId === 'prime' ? 2.4 : 1.6);
+    cage.open();
+    cage.openDone();
+    this.cages.push({ anchorId, variantId, cage, x: spot.x, z: spot.z, obj, bars, shield, shieldMat, ring, ringMat });
+    this.fx.ring(spot.x, spot.z, 0xb24ae0, 3, 0.8);
+  }
+
+  /** Runs the Spawn Director, animates every active cage, drives the hold-to-unbind ring from
+   *  player input, and frees the squirrel into the squad the instant a cage's progress hits 1. */
+  private updateRiftCages(dt: number): void {
+    const p = this.p;
+    const spawned = this.spawnDirector.update(dt, p);
+    if (spawned) this.spawnCageAt(spawned.anchorId, spawned.variantId);
+
+    this.nearCage = null;
+    let bestD = 3.2;
+    for (const c of this.cages) {
+      const d = Math.hypot(c.x - p.x, c.z - p.z);
+      if (c.cage.snapshot().state !== 'FREED' && d < bestD) { bestD = d; this.nearCage = c; }
+    }
+
+    const active = !this.p.dead && this.p.stun <= 0 && !this.ending && !this.driving;
+    for (const c of this.cages) {
+      const snap = c.cage.snapshot();
+      if (snap.state === 'FREED') continue;
+      const d = Math.hypot(c.x - p.x, c.z - p.z);
+      const heldInRange = active && c === this.nearCage && d < bestD + 0.001 && this.input.isHeld('KeyE');
+      c.cage.tick(heldInRange, dt);
+      const next = c.cage.snapshot();
+
+      c.obj.rotation.y += dt * 0.4;
+      c.shield.rotation.y -= dt * 0.6;
+      c.shieldMat.opacity = 0.14 + next.progress * 0.1 + Math.sin(this.clock * 3) * 0.03;
+      c.ringMat.opacity = next.progress > 0 ? 0.95 : 0.55 + Math.sin(this.clock * 2) * 0.15;
+      (c.ring.geometry as THREE.RingGeometry).dispose();
+      c.ring.geometry = new THREE.RingGeometry(1.3, 1.5, 32, 1, 0, Math.max(0.001, next.progress * Math.PI * 2));
+
+      if (next.state === 'FREED') this.onCageFreed(c);
+    }
+  }
+
+  /** The Unbinding: a trimmed but real version (dissolve + shockwave + one burst of motes),
+   *  shorter for Paradox copies than it would be for a full cinematic Prime sequence, per
+   *  Addendum A.3 — the squirrel then actually joins the fight as a squad member. */
+  private onCageFreed(c: CageEnt): void {
+    this.gr.scene.remove(c.obj);
+    c.shieldMat.dispose();
+    c.ringMat.dispose();
+    this.spawnDirector.markFreed(c.anchorId);
+    this.freedCount++;
+
+    this.fx.ring(c.x, c.z, 0xffffff, 1.6, 0.5);
+    this.fx.ring(c.x, c.z, 0xb24ae0, 3.4, 0.9);
+    this.fx.burst(c.x, 1, c.z, 0xb24ae0, 36, 9, 0.9, 0.22);
+    this.audio.cache(2);
+
+    const member = this.squad.free(c.variantId, { x: c.x, z: c.z });
+    const actor = new SquirrelActor(this.squirrelGltf, SQUIRREL_VARIANTS[c.variantId]);
+    actor.place(c.x, c.z, 0);
+    this.gr.scene.add(actor.root);
+    this.squadActors.set(member.rosterId, actor);
+    this.squadLastPos.set(member.rosterId, { x: c.x, z: c.z });
+
+    const label = SQUIRREL_VARIANTS[c.variantId].label;
+    this.hud.toast(`RIFT CAGE UNBOUND · ${label.toUpperCase()} JOINED THE SQUAD`, 2600);
+    this.hud.showBanner('THE UNBINDING', `${label} is free.`, false, 2200);
+  }
+
+  /** One frame of the whole squad: steps every roster member's state machine (leash, engage,
+   *  reboot), resolves Zap Drone / Hack Pulse hits against real enemies, and keeps each
+   *  `SquirrelActor` in formation and animated to match. Runs on the gameplay `dt` (not
+   *  `raw`), so the squad pauses and slows with the rest of the world, same as enemies. */
+  private updateSquad(dt: number): void {
+    const p = this.p;
+    this.hackCd.t = Math.max(0, this.hackCd.t - dt);
+    const nearest = this.nearestEnemyTo(p.x, p.z, 20);
+    // one active Hacker-capable member casts Hack Pulse automatically when off cooldown and
+    // something is in range; keeps the ability alive without needing a dedicated keybind yet
+    let hackCasterId: string | null = null;
+    if (this.hackCd.t <= 0 && nearest) {
+      const caster = this.squad.getActiveFollowers().find((m) => SQUIRREL_VARIANTS[m.variantId].abilities.includes('hackPulse'));
+      if (caster) hackCasterId = caster.rosterId;
+    }
+
+    const outputs = this.squad.step(p, nearest, hackCasterId, dt);
+    if (hackCasterId && outputs.get(hackCasterId)?.hackAt) this.hackCd.t = 6;
+
+    for (const member of this.squad.getRoster()) {
+      const out = outputs.get(member.rosterId);
+      const actor = this.squadActors.get(member.rosterId);
+      if (!actor) continue;
+
+      if (out?.fireAt) {
+        const target = this.enemyById(out.fireAt);
+        if (target) {
+          const dx = target.x - member.companion.getPosition().x;
+          const dz = target.z - member.companion.getPosition().z;
+          const d = Math.hypot(dx, dz) || 1;
+          this.damageEnemy(target, 7, dx / d, dz / d, false, 0.35);
+          this.fx.beam(member.companion.getPosition().x, member.companion.getPosition().z, target.x, target.z, 0xb24ae0, 0.05, 0.15);
+        }
+      }
+      if (out?.hackAt) {
+        const target = this.enemyById(out.hackAt);
+        if (target) {
+          target.stun = Math.max(target.stun, target.kind === 'maru' || target.kind === 'brute' ? 1.2 : 3);
+          this.fx.ring(target.x, target.z, 0x9a5be0, 1.6, 0.6);
+        }
+      }
+
+      let pos = member.companion.getPosition();
+      if (member.active) {
+        const slot = this.squad.formationSlot(member);
+        const a = p.aim;
+        const sx = p.x + slot.x * Math.cos(a) - slot.z * Math.sin(a);
+        const sz = p.z - slot.x * Math.sin(a) - slot.z * Math.cos(a);
+        // nudge the companion's own leash position toward its formation slot so active
+        // members spread out instead of stacking on the single leash line Companion computes
+        pos = { x: pos.x + (sx - pos.x) * Math.min(1, dt * 4), z: pos.z + (sz - pos.z) * Math.min(1, dt * 4) };
+      }
+      this.grid.resolve(pos, 0.5);
+
+      const last = this.squadLastPos.get(member.rosterId) ?? pos;
+      const moveDist = Math.hypot(pos.x - last.x, pos.z - last.z);
+      const moving = moveDist > 0.002;
+      const heading = moving ? Math.atan2(pos.x - last.x, pos.z - last.z) : actor.root.rotation.y;
+      this.squadLastPos.set(member.rosterId, pos);
+
+      actor.place(pos.x, pos.z, heading);
+      actor.update(dt, out?.state ?? member.companion.getState(), moving);
+    }
+  }
+
+  /** Nearest live, non-spawning enemy to a point, in the `{x,z,id}` shape `Companion` needs.
+   *  Enemies have no stable id of their own, so one is derived from the array index each call
+   *  and resolved back through `enemyById` the same frame — cheap since the squad only needs
+   *  this once per tick, not per companion. */
+  private nearestEnemyTo(x: number, z: number, maxD: number): (Vec2 & { id: string }) | null {
+    let best: Enemy | null = null;
+    let bestI = -1;
+    let bestD = maxD;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.dead || e.spawning) continue;
+      const d = Math.hypot(e.x - x, e.z - z);
+      if (d < bestD) { bestD = d; best = e; bestI = i; }
+    }
+    if (!best) return null;
+    return { x: best.x, z: best.z, id: `e${bestI}` };
+  }
+
+  private enemyById(id: string): Enemy | null {
+    const i = Number(id.slice(1));
+    const e = this.enemies[i];
+    return e && !e.dead ? e : null;
+  }
+
+  private resetSquadAndCages(): void {
+    for (const c of this.cages) {
+      this.gr.scene.remove(c.obj);
+      c.shieldMat.dispose();
+      c.ringMat.dispose();
+    }
+    this.cages = [];
+    for (const actor of this.squadActors.values()) this.gr.scene.remove(actor.root);
+    this.squadActors.clear();
+    this.squadLastPos.clear();
+    this.squad.clear();
+    this.freedCount = 0;
+    this.nearCage = null;
+  }
+
+  /** Time of day blended with the district you stand in. */
+  private currentGrade(): Grade {
+    const p = this.p;
+    const w = regionWeights(p.x, p.z);
+    let g = gradeAtPhase(phaseAt(this.dayClock));
+    g = mixGrade(g, GRADES[3], w.city * 0.3);
+    g = mixGrade(g, GRADES[2], w.coast * 0.45);
+    g = mixGrade(g, GRADES[4], w.dome * 0.22);
+    g = mixGrade(g, GRADES[1], w.desert * 0.4);
+    g = mixGrade(g, GRADES[5], w.industrial * 0.22);
+    return g;
+  }
+
+  private gradeT = 0;
+
+  private updateWorld(dt: number): void {
+    const p = this.p;
+    if (!this.debugTimeLock) this.dayClock += dt;
+    const region = regionAt(p.x, p.z);
+    if (region !== this.region) {
+      this.region = region;
+      this.hud.showBanner(REGION_NAMES[region], REGION_BLURBS[region], false, 2800);
+      this.audio.pickup();
+    }
+    this.gradeT -= dt;
+    if (this.gradeT <= 0) {
+      this.gradeT = 0.2;
+      this.stage.setTarget(this.currentGrade());
+    }
+    this.weather.update(dt, this.dayClock, regionWeights(p.x, p.z));
+    if (this.debugWeather) { this.weather.rain = this.debugWeather.rain; this.weather.dust = this.debugWeather.dust; this.weather.wet = this.debugWeather.wet; }
+    this.audio.openness = region === 'savanna' || region === 'coast' || region === 'desert' ? 1 : region === 'city' || region === 'industrial' ? 0.15 : 0.5;
+    this.scrubCd = Math.max(0, this.scrubCd - dt);
+    this.scrubT = Math.max(0, this.scrubT - dt);
+
+    const patrol = this.director2.update(dt, this.enemies.length, this.tier, region, region === 'dome' || !!this.ending || p.dead);
+    if (patrol) this.spawnPatrol(patrol);
+    this.updateCamps(dt);
+    this.updateMissions(dt, region);
+    this.updateBoss(dt);
+    this.updateDome(dt);
+    this.updateGunship(dt);
+    this.updateCaches(dt);
+    this.updatePeds(dt);
+    this.updateVehicles(dt);
+    this.decals.update(dt);
+  }
+
+  private bumpTier(): void {
+    const t = tierFor(this.stats.kills);
+    if (t <= this.tier) return;
+    this.tier = t;
+    const unlocked = WEAPON_ORDER.find((id) => WEAPONS[id].unlockAfterWave === t && t > 0);
+    this.hud.showBanner(`TIER ${t}`, unlocked ? `${WEAPONS[unlocked].name} ONLINE · ${this.tapWord} ${WEAPONS[unlocked].key}` : 'The world takes notice.', false, 3000);
+    this.audio.waveClear();
+    this.p.hp = Math.min(PLAYER_MAX_HP, this.p.hp + 20);
+    this.debt.reduce(10);
+    this.earnPower(`TIER ${t}`);
+    if (t === 3 && this.bossState === 'sleeping') window.setTimeout(() => this.hud.toast('A RED SIGNAL BURNS ON THE EASTERN COAST', 4200), 3200);
+  }
+
+  /** A roaming patrol that wanders toward where the player is. */
+  private spawnPatrol(kinds: EnemyKind[]): void {
+    const p = this.p;
+    const a = this.rng.next() * Math.PI * 2;
+    const r = 42 + this.rng.next() * 10;
+    const cx = p.x + Math.cos(a) * r;
+    const cz = p.z + Math.sin(a) * r;
+    if (!inWorld(cx, cz, 8)) return;
+    for (const k of kinds) {
+      const e = this.spawnEnemy(k, cx + this.rng.range(-4, 4), cz + this.rng.range(-4, 4), 'patrol');
+      e.homeX = e.wx = p.x + this.rng.range(-8, 8);
+      e.homeZ = e.wz = p.z + this.rng.range(-8, 8);
+    }
+  }
+
+  private updateCamps(dt: number): void {
+    const p = this.p;
+    this.camps.forEach((c, i) => {
+      const hadGarrison = c.garrison.length > 0;
+      c.garrison = c.garrison.filter((e) => !e.dead && this.enemies.includes(e));
+      if (hadGarrison && c.garrison.length === 0) this.missions.onCampCleared(i);
+      c.cool = Math.max(0, c.cool - dt);
+      const d = Math.hypot(c.x - p.x, c.z - p.z);
+      if (c.garrison.length === 0 && c.cool <= 0 && d < 58 && d > 26 && !this.ending && this.enemies.length < maxAlive(this.tier) + 4) {
+        const kinds = composeGroup(this.rng, this.tier, c.region, campSize(this.rng, this.tier));
+        c.garrison = kinds.map((k) => this.spawnEnemy(k, c.x + this.rng.range(-4, 4), c.z + this.rng.range(-4, 4), 'patrol'));
+        c.cool = 150;
+        this.decals.add('scorch', c.x, c.z, 0, 5);
+        this.stage.grass.addBurn(c.x, c.z, 2.4, 0.55);
+      }
+    });
+  }
+
+  private updateMissions(dt: number, region: Region): void {
+    const p = this.p;
+    if (this.ending || p.dead) return;
+    this.missions.update(dt, this.tier, region, p.x, p.z, this.camps.length);
+    const m = this.missions.current;
+    if (m?.def.kind === 'survive' && m.anchor) {
+      this.missions.tickSurvive(dt, Math.hypot(p.x - m.anchor.x, p.z - m.anchor.z));
+    }
+    const reward = this.missions.claim();
+    if (reward) {
+      this.stats.score += reward.scoreAward;
+      this.debt.reduce(reward.debtRelief);
+      this.audio.waveClear();
+      this.hud.toast(`CONTRACT CLEAR · +${reward.scoreAward} · -${reward.debtRelief} DEBT`, 2600);
+      this.fx.ring(p.x, p.z, 0xffd27a, 3, 0.5);
+      if (this.missions.completedCount % 3 === 0) this.earnPower('CONTRACT STREAK');
+    }
+  }
+
+  private updateBoss(dt: number): void {
+    const p = this.p;
+    const dl = Math.hypot(p.x - LAIR.x, p.z - LAIR.z);
+    if (this.bossState === 'down') {
+      this.bossRearm -= dt;
+      if (this.bossRearm <= 0) this.bossState = 'sleeping';
+    }
+    if (this.bossState === 'sleeping' && dl < 42) {
+      if (this.tier >= 3) {
+        const e = this.spawnEnemy('maru', LAIR.x, LAIR.z, 'hunt');
+        e.cd = 2;
+        this.bossState = 'alive';
+        this.hud.showBanner('MARU', 'The signal answers.', true, 3000);
+        this.audio.waveStart(true);
+      } else if (this.time > this.bossHint) {
+        this.bossHint = this.time + 20;
+        this.hud.toast(`THE SIGNAL IS TOO STRONG · REACH TIER 3 (${TIER_KILLS[3]} KILLS)`, 3200);
+      }
+    }
+  }
+
+  private updateDome(dt: number): void {
+    const p = this.p;
+    this.domeCd = Math.max(0, this.domeCd - dt);
+    const inside = !p.dead && Math.hypot(p.x - DOME.x, p.z - DOME.z) < DOME.r;
+    if (inside) {
+      p.hp = Math.min(PLAYER_MAX_HP, p.hp + 7 * dt);
+      this.debt.reduce(3 * dt);
+      if (this.domeCd <= 0) {
+        this.domeCd = 120;
+        this.mendDome();
+        this.hud.toast('THE DOME BREATHES · SAFE GROUND', 2800);
+      }
+    }
+    // hostiles cannot stand under the Dome
+    for (const e of this.enemies) {
+      const dx = e.x - DOME.x;
+      const dz = e.z - DOME.z;
+      const d = Math.hypot(dx, dz) || 1;
+      if (d < DOME.r + 1) {
+        e.x += (dx / d) * 9 * dt;
+        e.z += (dz / d) * 9 * dt;
+        if (d < DOME.r - 4) { e.x = DOME.x + (dx / d) * (DOME.r - 4); e.z = DOME.z + (dz / d) * (DOME.r - 4); }
+      }
+    }
+  }
+
+  /** Set piece one: MARU's gunship crosses the glass skyline and rakes the street. */
+  private updateGunship(dt: number): void {
+    const p = this.p;
+    this.gunshipCd = Math.max(0, this.gunshipCd - dt);
+    if (this.gunshipT < 0 && this.region === 'city' && this.gunshipCd <= 0 && !this.ending && !p.dead && this.tier >= 1) {
+      this.gunshipT = 0;
+      this.gunshipStrikes = 0;
+      this.gunshipDropped = false;
+      this.gunshipFrom.set(p.x - 65, 8, p.z - 11);
+      this.gunshipTo.set(p.x + 65, 7.5, p.z - 13);
+      this.gunshipCd = 240;
+      this.hud.showBanner('MARU GUNSHIP', 'It has seen you. Keep moving.', true, 3200);
+      this.audio.gunship();
+    }
+    if (this.gunshipT >= 0) {
+      this.gunshipT += dt / 17;
+      const t = Math.min(1, this.gunshipT);
+      // it keeps pace with the player's position so it stays in frame
+      this.gunshipFrom.z += (p.z - 11 - this.gunshipFrom.z) * dt;
+      this.gunshipTo.z += (p.z - 13 - this.gunshipTo.z) * dt;
+      this.gunship.fly(t, this.gunshipFrom, this.gunshipTo, this.clock);
+      if (t > 0.2 && t < 0.8) this.shakeAmt = Math.max(this.shakeAmt, 0.1);
+      const sched = [0.4, 0.46, 0.52, 0.58, 0.64];
+      while (this.gunshipStrikes < sched.length && t >= sched[this.gunshipStrikes]) {
+        const tx = p.x + p.vx * 0.9 + this.rng.range(-1.5, 1.5);
+        const tz = p.z + p.vz * 0.9 + this.rng.range(-1.5, 1.5);
+        this.strikes.push({ x: tx, z: tz, t: 1.0 });
+        this.fx.telegraph(tx, tz, 3, 1.0);
+        this.audio.telegraph();
+        this.gunshipStrikes++;
+      }
+      if (t >= 0.6 && !this.gunshipDropped) {
+        this.gunshipDropped = true;
+        for (let i = 0; i < 2; i++) this.spawnEnemy('drone', p.x + this.rng.range(-14, 14), p.z - 18 + this.rng.range(-4, 4), 'hunt');
+      }
+      if (this.gunshipT >= 1) { this.gunshipT = -1; this.gunship.group.visible = false; this.gunship.light.intensity = 0; }
+    }
+    for (const s of this.strikes) s.t -= dt;
+    for (const s of this.strikes) {
+      if (s.t > 0) continue;
+      this.fx.burst(s.x, 0.6, s.z, 0xffb347, 40, 12, 0.7, 0.32);
+      this.fx.ring(s.x, s.z, 0xff6a4d, 7, 0.5);
+      this.audio.slam();
+      this.audio.duck(0.4, 0.5);
+      this.shakeAmt = Math.max(this.shakeAmt, 0.5);
+      this.decals.add('scorch', s.x, s.z, this.rng.next() * 3, 3.4);
+      this.stage.grass.addBurn(s.x, s.z, 2.2, 1);
+      if (!p.dead && Math.hypot(p.x - s.x, p.z - s.z) < 3.1) this.hurtPlayer(18, 0, s.x, s.z, 8);
+    }
+    this.strikes = this.strikes.filter((s) => s.t > 0);
+  }
+
+  private updateCaches(dt: number): void {
+    const p = this.p;
+    for (const c of this.caches) {
+      if (c.respawn > 0) {
+        c.respawn -= dt;
+        if (c.respawn <= 0) c.obj.visible = true;
+        else continue;
+      }
+      const d = Math.hypot(c.x - p.x, c.z - p.z);
+      c.obj.visible = d < 95;
+      if (!c.obj.visible) continue;
+      c.obj.rotation.y += dt * 1.6;
+      c.obj.children[0].position.y = 1.1 + Math.sin(this.clock * 2.4 + c.x) * 0.15;
+      if (d < 1.8 && !p.dead) this.openCache(c);
+    }
+  }
+
+  private openCache(c: CacheEnt): void {
+    const p = this.p;
+    c.respawn = 150;
+    c.obj.visible = false;
+    this.stats.caches++;
+    this.stats.score += 100 * (c.rarity + 1);
+    this.audio.cache(c.rarity);
+    const col = [0xffd27a, 0x6ff7ff, 0xff4da6][c.rarity];
+    this.fx.ring(c.x, c.z, col, 4 + c.rarity, 0.6);
+    this.fx.burst(c.x, 1, c.z, col, 24 + c.rarity * 10, 8, 0.8, 0.22);
+    if (c.rarity === 0) {
+      this.debt.reduce(25);
+      p.hp = Math.min(PLAYER_MAX_HP, p.hp + 12);
+      this.hud.toast('TIME BATTERY · DEBT −25 · +12 HP', 2200);
+    } else {
+      const id = c.rarity === 1 ? this.rng.pick<PowerUpId>(['aegis', 'slipstream', 'overclock']) : this.director.reward(this.time);
+      this.grantPower(id, c.x, c.z);
+      if (c.rarity === 2) {
+        const w = this.arsenal.current;
+        if (w) this.arsenal.ammo = WEAPONS[w].maxAmmo;
+        this.hud.toast(`RARE CACHE · ${POWERUPS[id].name} · AMMO REFILLED`, 2600);
+      }
+    }
+  }
+
+  private updatePeds(dt: number): void {
+    const p = this.p;
+    for (const q of this.peds) {
+      if (Math.abs(q.x - p.x) > 90 || Math.abs(q.z - p.z) > 90) continue;
+      stepPed(q, dt, this.rng, this.alerts);
+      this.grid.resolve(q, 0.35);
+    }
+    this.alerts.length = 0;
+  }
+
+  private updateVehicles(dt: number): void {
+    for (const v of this.vehicles) {
+      if (v.occupied) continue;
+      const st = v.st;
+      st.speed *= Math.exp(-2.2 * dt);
+      st.vx *= Math.exp(-2.2 * dt);
+      st.vz *= Math.exp(-2.2 * dt);
+      st.x += st.vx * dt;
+      st.z += st.vz * dt;
+      v.mesh.place(st.x, st.z, st.heading, st.speed, 0, this.clock, false);
+    }
+  }
+
+  // ---- vehicles ----
+
+  private handleActions(active: boolean): void {
+    const input = this.input;
+    const p = this.p;
+    if (!this.driving) {
+      let best: VehicleEnt | null = null;
+      let bd = 3.8;
+      for (const v of this.vehicles) {
+        const d = Math.hypot(v.st.x - p.x, v.st.z - p.z);
+        if (!v.occupied && d < bd) { bd = d; best = v; }
+      }
+      this.nearVehicle = best;
+    } else this.nearVehicle = null;
+    if (!active) return;
+    if (input.consume('KeyE')) {
+      if (this.driving) this.exitVehicle();
+      // A Rift Cage and a vehicle can both be in range at once (e.g. a bike parked near a cage
+      // inside Mend Dome). Unbinding is a hold-to-fill action read via isHeld elsewhere, so a
+      // cage only needs to "win" the tap when it's actually the closer of the two — otherwise a
+      // cage sitting nearby would silently swallow every E press and the vehicle could never be
+      // entered at all.
+      else if (this.nearCage && (!this.nearVehicle || this.cageDist(this.nearCage) <= this.vehicleDist(this.nearVehicle))) {
+        /* handled by updateRiftCages via isHeld */
+      }
+      else if (this.nearVehicle) this.enterVehicle(this.nearVehicle);
+    }
+    if (input.consume('KeyR')) this.scrub();
+    if (input.consume('KeyQ')) {
+      if (this.driving) this.setStation((this.station + 1) % STATION_NAMES.length);
+      else this.hud.toast('GET IN A BUGGY TO TUNE THE RADIO', 1600);
+    }
+    // materialize a weapon: available on foot and mounted alike, so CHAGY can draw a gun
+    // without having to stop and dismount first
+    for (const [i, id] of WEAPON_ORDER.entries()) {
+      if (input.consume(`Digit${i + 1}`) || input.consume(`Numpad${i + 1}`)) this.materialize(id);
+    }
+  }
+
+  private cageDist(c: CageEnt): number {
+    return Math.hypot(c.x - this.p.x, c.z - this.p.z);
+  }
+
+  private vehicleDist(v: VehicleEnt): number {
+    return Math.hypot(v.st.x - this.p.x, v.st.z - this.p.z);
+  }
+
+  private enterVehicle(v: VehicleEnt): void {
+    const p = this.p;
+    this.driving = v;
+    v.occupied = true;
+    p.vx = p.vz = p.kx = p.kz = 0;
+    p.dashT = 0;
+    this.phased = false;
+    this.audio.enterVehicle();
+    this.fx.ring(v.st.x, v.st.z, 0xffb347, 3, 0.4);
+    if (this.station === 0) this.setStation(1);
+    this.hud.toast(this.input.touchMode ? 'STEER WITH THE LEFT STICK · AIM STICK TO SHOOT · DASH BOOSTS' : 'WASD STEER · AIM/FIRE WITH MOUSE · SPACE BOOST · SHIFT DRIFT · E EXIT · Q RADIO', 4200);
+  }
+
+  private exitVehicle(): void {
+    const v = this.driving;
+    if (!v) return;
+    const sp = Math.hypot(v.st.vx, v.st.vz);
+    if (sp > 10) { this.hud.toast('SLOW DOWN TO GET OUT', 1200); return; }
+    const p = this.p;
+    const fx = Math.sin(v.st.heading);
+    const fz = Math.cos(v.st.heading);
+    const spot = { x: v.st.x + fz * 2.5, z: v.st.z - fx * 2.5 };
+    this.grid.resolve(spot, PLAYER_RADIUS);
+    p.x = spot.x;
+    p.z = spot.z;
+    this.driving = null;
+    v.occupied = false;
+    this.chagy.root.position.y = 0;
+    this.setStation(0);
+    this.audio.engine(false, 0, false);
+  }
+
+  private updateDriving(dt: number, active: boolean): void {
+    const v = this.driving!;
+    const st = v.st;
+    const p = this.p;
+    const input = this.input;
+    const mv = active ? input.move() : { x: 0, z: 0 };
+
+    // aim: same mouse/aim-stick input as on foot, but kept independent of the vehicle's
+    // heading so CHAGY can track and shoot a target while steering somewhere else entirely.
+    // falls back to facing straight ahead when there is no active aim input.
+    if (input.touchMode) {
+      const stick = input.aimStick();
+      if (active && stick) p.aim = Math.atan2(stick.x, stick.z);
+      else if (active) p.aim = lerpAngle(p.aim, st.heading, damp(6, dt));
+    } else if (active) {
+      this.gr.camera.updateMatrixWorld();
+      const ndc = new THREE.Vector2((input.mouseX / window.innerWidth) * 2 - 1, -(input.mouseY / window.innerHeight) * 2 + 1);
+      this.raycaster.setFromCamera(ndc, this.gr.camera);
+      if (this.raycaster.ray.intersectPlane(this.aimPlane, this.aimPoint)) {
+        p.aim = Math.atan2(this.aimPoint.x - st.x, this.aimPoint.z - st.z);
+      }
+    }
+
+    // fire: same gating as on foot (arsenal state, ammo, cooldown); materialize is handled
+    // in handleActions for both on-foot and mounted, since it reads number keys either way.
+    if (active && input.firing) {
+      if (this.arsenal.canFire()) {
+        const over = this.powers.isActive('overclock');
+        const id = this.arsenal.consumeShot(over ? { rate: 0.6, free: true } : {});
+        if (id) {
+          this.stats.shots++;
+          this.fireWeapon(id, st.x, st.z, p.aim, false);
+          if (this.powers.isActive('echo')) this.echoLog.push({ t: this.time, kind: 'fire', x: st.x, z: st.z, dir: p.aim, weapon: id });
+          if (this.arsenal.current === null) this.onWeaponEmpty();
+        }
+      } else if (this.arsenal.current === null && input.consumeClick()) {
+        this.audio.empty();
+        this.hud.toast(`NO WEAPON · ${this.tapWord} 1 TO 6 TO MATERIALIZE`, 1800);
+      }
+    }
+
+    let boost = false;
+    if (active && p.dashCd <= 0 && input.consume('Space')) {
+      boost = true;
+      this.dashCdMax = 4;
+      p.dashCd = 4;
+      this.audio.dash();
+      this.fx.ring(st.x, st.z, 0x6ff7ff, 3.4, 0.4);
+      // on touch there is no handbrake key, so boosting into a sharp turn drifts
+      if (Math.hypot(mv.x, mv.z) > 0.3 && Math.abs(wrapAngle(Math.atan2(mv.x, mv.z) - st.heading)) > 0.8) this.driftHold = 0.8;
+    }
+    this.driftHold = Math.max(0, this.driftHold - dt);
+    const hand = this.input.isHeld('ShiftLeft') || this.input.isHeld('ShiftRight') || this.driftHold > 0;
+    const r = stepVehicle(st, { dx: mv.x, dz: mv.z, boost, handbrake: hand }, dt);
+
+    // collisions
+    const pre = { x: st.x, z: st.z };
+    this.grid.resolve(st, VEHICLE_RADIUS);
+    const lim = WORLD_HALF - 2;
+    st.x = clamp(st.x, -lim, lim);
+    st.z = clamp(st.z, -lim, lim);
+    const px = st.x - pre.x;
+    const pz = st.z - pre.z;
+    const pl = Math.hypot(px, pz);
+    if (pl > 0.001) {
+      const into = crash(st, px / pl, pz / pl);
+      if (into > 5) {
+        this.audio.crash(Math.min(1, into / 18));
+        this.shakeAmt = Math.max(this.shakeAmt, Math.min(0.6, into / 28));
+        this.fx.burst(st.x + (px / pl) * -1.3, 0.7, st.z + (pz / pl) * -1.3, 0xffd27a, 14, 8, 0.4, 0.12, 8);
+        if (into > 13) this.hurtPlayer((into - 13) * 1.4, 0, st.x - px / pl, st.z - pz / pl, 2);
+      }
+    }
+    const sp = Math.hypot(st.vx, st.vz);
+    const hl = sp || 1;
+    // ram the glass
+    for (const sq of this.stage.spires) {
+      if (sq.solid && sp > 8 && Math.hypot(st.x - sq.x, st.z - sq.z) < VEHICLE_RADIUS + SPIRE_RADIUS + 0.45) this.shatterSpire(sq, sq.x, sq.z, st.vx / hl, st.vz / hl);
+    }
+    // ram the robots
+    if (sp > 6) {
+      for (const e of this.enemies) {
+        if (e.dead || e.spawning) continue;
+        if (Math.hypot(e.x - st.x, e.z - st.z) < e.radius + 1.55 && (this.ramCd.get(e) ?? 0) <= this.time) {
+          this.ramCd.set(e, this.time + 0.45);
+          const heavy = e.kind === 'brute' || e.kind === 'maru';
+          this.stats.rammed++;
+          this.damageEnemy(e, sp * (heavy ? 2.2 : 4.2), st.vx / hl, st.vz / hl, false, heavy ? 0.5 : 3);
+          this.fx.burst(e.x, 0.9, e.z, 0xffd27a, 12, 8, 0.4, 0.14);
+          this.hitstop = Math.max(this.hitstop, 0.035);
+          this.audio.crash(0.4);
+        }
+      }
+    }
+    if (sp > 4) this.alerts.push({ x: st.x, z: st.z, r: 6 + sp * 0.4 });
+
+    // marks and smoke
+    v.skidT -= dt;
+    const skidding = r.drift || Math.abs(st.slip) > 2.4 || (hand && sp > 5);
+    if ((skidding || st.boost > 0) && sp > 4) {
+      const fx = Math.sin(st.heading);
+      const fz = Math.cos(st.heading);
+      if (skidding && v.skidT <= 0) {
+        v.skidT = 0.045;
+        const rot = -Math.atan2(st.vx, st.vz);
+        for (const sd of [-1, 1]) this.decals.add('skid', st.x - fx * 1.1 + fz * 0.95 * sd, st.z - fz * 1.1 - fx * 0.95 * sd, rot, 0.9 + sp * 0.03);
+      }
+      if (skidding) {
+        for (let i = 0; i < 2; i++) this.fx.mote(st.x - fx * 1.3 + (this.rng.next() - 0.5) * 1.6, 0.25 + this.rng.next() * 0.5, st.z - fz * 1.3 + (this.rng.next() - 0.5) * 1.6, 0x8c7f70, 0.5 + this.rng.next() * 0.3, 0.9);
+      }
+      if (st.boost > 0) this.fx.mote(st.x - fx * 1.7, 0.45, st.z - fz * 1.7, 0x6ff7ff, 0.32, 0.45);
+    }
+
+    // CHAGY rides along: the world sees him where the buggy is
+    p.x = st.x; p.z = st.z; p.vx = st.vx; p.vz = st.vz; p.aim = st.heading;
+    this.aimPoint.set(st.x + Math.sin(st.heading) * 8, 1, st.z + Math.cos(st.heading) * 8);
+    this.replay.push(this.time, { x: p.x, z: p.z, facing: p.aim, speed: sp, dashing: st.boost > 0 });
+    this.chagy.place(st.x, st.z, st.heading);
+    // the hoverbike's seat sits lower than the buggy's bucket seat (see Hoverbike/Buggy place());
+    // animateRiding additionally sinks the hips down onto the seat itself
+    this.chagy.root.position.y = v.kind === 'hoverbike' ? 0.42 : 0.5;
+    this.chagy.setDead(p.dead);
+    const armed = this.arsenal.current !== null;
+    this.chagy.setArmed(armed);
+    // aim yaw relative to the vehicle's own heading, so the torso/arm swing is measured from
+    // "straight ahead on the bike", not from world zero
+    const aimYaw = wrapAngle(p.aim - st.heading);
+    this.chagy.animateRiding(dt, st.speed, st.slip, st.boost > 0, v.kind, aimYaw, armed);
+    // the weapon is parented to the hand bone (see mountWeaponHand) so it is carried by the
+    // riding pose's aim swing automatically, same as on foot
+    if (p.dead) this.exitVehicleAfterDeath();
+  }
+
+  private exitVehicleAfterDeath(): void {
+    if (this.driving) { this.driving.occupied = false; this.driving = null; }
+    this.chagy.root.position.y = 0;
+    this.audio.engine(false, 0, false);
+  }
+
+  private setStation(n: number): void {
+    this.station = n;
+    this.audio.setStation(n);
+    this.radioT = 0;
+    this.radioLine = 0;
+    if (n > 0 || this.driving) this.hud.toast(STATION_NAMES[n], 1800);
+  }
+
+  /** Time-scrub: rewind broken glass near you, wipe hostile fire from the air, pay a little debt. */
+  private scrub(): void {
+    const p = this.p;
+    if (this.scrubCd > 0) { this.hud.toast(`TIME SCRUB RECHARGING · ${Math.ceil(this.scrubCd)} S`, 1200); return; }
+    this.scrubCd = 12;
+    this.scrubT = 1.8;
+    this.stats.scrubs++;
+    this.audio.scrub();
+    this.dimT = 0.45;
+    this.glitchSpike = Math.max(this.glitchSpike, 0.5);
+    this.fx.ring(p.x, p.z, 0x6ff7ff, 26, 0.9);
+    this.fx.ring(p.x, p.z, 0xffffff, 15, 0.6);
+    for (const b of this.bullets) if (b.hostile && Math.hypot(b.x - p.x, b.z - p.z) < 18) b.life = 0;
+    this.hud.toast('TIME SCRUB · GLASS REMADE · FIRE ERASED', 2200);
+    this.addDebt(8);
+  }
+
+  private objectiveText(): string {
+    const p = this.p;
+    const toLair = this.tier >= 3 && this.bossState !== 'down';
+    const t = toLair ? LAIR : DOME;
+    const dx = t.x - p.x;
+    const dz = t.z - p.z;
+    const d = Math.hypot(dx, dz);
+    const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    const ang = Math.atan2(dx, -dz);
+    const dir = dirs[((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8];
+    const base = `${toLair ? 'MARU' : 'MEND DOME'} · ${dir} · ${Math.round(d)} M`;
+    return this.nearCage || this.freedCount > 0 ? `${base} · SQUIRRELS FREED ${this.freedCount}/4` : base;
+  }
+
+  // =====================================================================
+  // presentation
+  // =====================================================================
+
+  private visuals(raw: number): void {
+    const gr = this.gr;
+    const p = this.p;
+    const stage = this.debt.stage();
+    const d01 = this.debt.normalized();
+    this.displayDebt += (d01 - this.displayDebt) * damp(3, raw);
+    const drv = this.driving;
+    const spd = drv ? Math.hypot(drv.st.vx, drv.st.vz) : 0;
+    const phase = phaseAt(this.dayClock);
+    const night = nightness(phase);
+
+    // camera: top-down, pulling out and leading the car when driving; tilting up for the gunship
+    const title = this.phase === 'title';
+    const zoomT = drv ? 1.28 + 0.5 * clamp(spd / MAX_SPEED, 0, 1.4) : 1;
+    this.camZoom += (zoomT - this.camZoom) * damp(2.4, raw);
+    const cineT = this.gunshipT >= 0 ? Math.sin(Math.min(1, this.gunshipT) * Math.PI) : 0;
+    this.cine += (cineT - this.cine) * damp(2.5, raw);
+    let tx = p.x;
+    let tz = p.z;
+    if (!title && this.phase !== 'ended') {
+      tx += clamp((this.aimPoint.x - p.x) * 0.12, -2.5, 2.5) + this.kickX;
+      tz += clamp((this.aimPoint.z - p.z) * 0.12, -2.5, 2.5) + this.kickZ;
+      if (drv) { tx += drv.st.vx * 0.32; tz += drv.st.vz * 0.32; }
+    }
+    this.camTarget.x += (tx - this.camTarget.x) * damp(drv ? 4 : 5, raw);
+    this.camTarget.z += (tz - this.camTarget.z) * damp(drv ? 4 : 5, raw);
+    const shake = this.shakeAmt * 0.45 + (stage >= 3 ? 0.04 : 0);
+    let ox = 0;
+    let oz = CAMERA_BASE.oz * this.camZoom * lerp(1, 0.85, this.cine);
+    let oy = CAMERA_BASE.oy * this.camZoom * lerp(1, 0.68, this.cine);
+    if (title) {
+      // wide enough to hold the cage, the squirrel's rescue, and the scrap against the
+      // scrappers in frame together, since the vignette now moves across ~9 m instead of
+      // CHAGY idling in place
+      const a = this.clock * 0.1;
+      ox = Math.sin(a) * 3 + 1.2;
+      oz = 11.5;
+      oy = 4.6;
+      this.camTarget.set(TITLE.x - 0.5, 0, TITLE.z);
+    }
+    if (this.debugCloseup && !title) { ox = 3.2; oy = 2.4; oz = 5.6; }
+    gr.camera.position.set(
+      this.camTarget.x + ox + (Math.random() - 0.5) * shake,
+      oy + (Math.random() - 0.5) * shake * 0.6,
+      this.camTarget.z + oz + (Math.random() - 0.5) * shake,
+    );
+    gr.camera.lookAt(
+      this.camTarget.x,
+      (title ? 1.2 : this.debugCloseup ? 1.0 : 0.5) + this.cine * 8,
+      this.camTarget.z - (title || this.debugCloseup ? 0 : 0.5) - this.cine * 6,
+    );
+    gr.camera.updateMatrixWorld();
+
+    // world
+    const kd = Math.exp(-9 * raw);
+    this.kickX *= kd;
+    this.kickZ *= kd;
+    this.stage.follow(p.x, p.z);
+    const env = this.env;
+    env.night = night;
+    env.wet = this.weather.wet;
+    env.rain = this.weather.rain;
+    env.dust = this.weather.dust;
+    env.alarm = this.enemies.some((e) => e.kind === 'maru' && !e.dead) ? 1 : Math.max(0, 1 - Math.hypot(p.x - LAIR.x, p.z - LAIR.z) / 70) * 0.5;
+    this.stage.update(raw, this.clock, this.displayDebt, stage, this.inst, this.domeUses, this.collectPushers(), env);
+    this.weatherFx.update(this.clock, this.camTarget.x, this.camTarget.z, env.rain, env.dust);
+    this.crowd.setLook(this.stage.live.hemiSky, this.stage.live.hemiGround, this.stage.live.fog, 0.0105 + env.dust * 0.016, night);
+    this.crowd.sync(this.peds, this.camTarget.x, this.camTarget.z);
+    if (drv) {
+      const st = drv.st;
+      drv.mesh.place(st.x, st.z, st.heading, st.speed, st.slip, this.clock, true);
+    }
+    // one shared headlight rides on whichever buggy is being driven
+    this.headlight.intensity += ((drv && night > 0.15 ? 16 : 0) - this.headlight.intensity) * damp(8, raw);
+    if (drv) this.headlight.position.set(drv.st.x + Math.sin(drv.st.heading) * 3.4, 1.4, drv.st.z + Math.cos(drv.st.heading) * 3.4);
+    // the muzzle flash is a real light pulse
+    this.muzzleT = Math.max(0, this.muzzleT - raw * 13);
+    this.muzzle.intensity = this.muzzleT * 26;
+    this.muzzle.position.set(p.x + Math.sin(p.aim) * 1.2, 1.3, p.z + Math.cos(p.aim) * 1.2);
+    gr.setBloom(0.38 + this.displayDebt * 0.45 + this.backlashFx * 1.2 + this.stage.pulseAmount * 0.5 + night * 0.15);
+    const glitch = [0, 0.02, 0.1, 0.26][stage] + this.glitchSpike * 0.7 + (Math.random() < 0.004 * stage ? 0.5 : 0);
+    this.dilateFx += ((this.powers.isActive('dilation') ? 1 : 0) - this.dilateFx) * damp(5, raw);
+    this.pushHaunt(Math.min(glitch, 0.9));
+    this.shieldFx.update(raw, this.clock, p.x, p.z, this.shield > 0 && this.phase !== 'title', this.shield / SHIELD_HP);
+    // the camera widens with speed and tightens when time slows
+    const fovTarget = 50 + (this.powers.isActive('slipstream') ? 5 : 0) + (p.dashT > 0 ? 3 : 0) + (drv ? 7 * clamp(spd / MAX_SPEED, 0, 1.4) : 0) - this.dilateFx * 3;
+    if (Math.abs(gr.camera.fov - fovTarget) > 0.02) {
+      gr.camera.fov += (fovTarget - gr.camera.fov) * damp(7, raw);
+      gr.camera.updateProjectionMatrix();
+    }
+
+    // hud
+    if (this.phase === 'playing' || this.phase === 'paused') {
+      const boss = this.enemies.find((e) => e.kind === 'maru' && !e.dead);
+      const w = this.arsenal.current;
+      this.radioT += raw;
+      if (this.station === 3 && this.radioT > 11) { this.radioT = 0; this.radioLine = (this.radioLine + 1) % RADIO_LORE.length; }
+      const near = this.enemies.filter((e) => Math.hypot(e.x - p.x, e.z - p.z) < 45).length;
+      const cageIsCloser = this.nearCage && (!this.nearVehicle || this.cageDist(this.nearCage) <= this.vehicleDist(this.nearVehicle));
+      const prompt = this.nearCage && cageIsCloser && !this.input.touchMode ? 'HOLD E · UNBIND RIFT CAGE' : !drv && this.nearVehicle && !this.input.touchMode ? 'E · DRIVE BUGGY' : null;
+      const squadChips: SquadChip[] = this.squad.getRoster()
+        .filter((m) => m.active || m.companion.getState() === 'REBOOT')
+        .map((m) => ({
+          id: m.rosterId,
+          label: SQUIRREL_VARIANTS[m.variantId].label,
+          hp01: m.companion.getHealth() / SQUIRREL_VARIANTS[m.variantId].maxHealth,
+          state: m.companion.getState(),
+          color: SQUIRREL_VARIANTS[m.variantId].glow !== '#00000000' ? SQUIRREL_VARIANTS[m.variantId].glow : '#b24ae0',
+        }));
+      this.hud.update({
+        hp: p.hp, maxHp: PLAYER_MAX_HP, dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1),
+        powers: this.powerChips(), flow: this.flow.count >= 2 ? { count: this.flow.count, frac: this.flow.fraction(), mult: this.flow.multiplier() } : null,
+        region: REGION_NAMES[this.region], clock: clockLabel(phase), tier: this.tier, hostiles: near, score: this.stats.score,
+        objective: this.objectiveText(), mission: this.missions.current ? missionLine(this.missions.current) : null,
+        prompt, driving: drv ? { speed: spd, boost01: 0 } : null,
+        radio: drv && this.station > 0 ? (this.station === 3 ? RADIO_LORE[this.radioLine] : STATION_NAMES[this.station]) : null,
+        mult: scoreMultiplier(stage), best: Math.max(this.best, this.stats.score), debt: this.debt.value, stage,
+        weapon: w, ammo01: w ? this.arsenal.ammo / WEAPONS[w].maxAmmo : 0, wavesCleared: this.wavesCleared,
+        boss: boss ? { name: ENEMY_NAMES.maru, hp01: boss.hp / boss.maxHp } : null,
+        squad: squadChips.length ? squadChips : null, freed: this.freedCount,
+      });
+      this.minimap.draw({
+        px: p.x, pz: p.z, heading: p.aim,
+        enemies: this.enemies.filter((e) => !e.dead && Math.hypot(e.x - p.x, e.z - p.z) < 70).map((e) => ({ x: e.x, z: e.z, boss: e.kind === 'maru' })),
+        vehicles: this.vehicles.filter((v) => !v.occupied).map((v) => ({ x: v.st.x, z: v.st.z })),
+        caches: this.caches.filter((c) => c.respawn <= 0 && Math.hypot(c.x - p.x, c.z - p.z) < 60).map((c) => ({ x: c.x, z: c.z, rarity: c.rarity })),
+        bossAlive: !!boss, night,
+        cages: this.cages.filter((c) => c.cage.snapshot().state !== 'FREED').map((c) => ({ x: c.x, z: c.z })),
+        squad: this.squad.getActiveFollowers().map((m) => m.companion.getPosition()),
+      });
+      this.hud.setHurt(this.hurtFx * 0.9 + (p.hp < 30 ? 0.25 + 0.15 * Math.sin(this.clock * 7) : 0));
+      this.hud.setBacklash(this.backlashFx);
+      const empty = !this.arsenal.current;
+      this.crosshair.classList.toggle('empty', empty);
+      this.touch.update({ weapon: w, ammo01: w ? this.arsenal.ammo / WEAPONS[w].maxAmmo : 0, wavesCleared: this.wavesCleared, dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1), act: drv ? 'EXIT' : this.nearCage && cageIsCloser ? 'UNBIND' : this.nearVehicle ? 'DRIVE' : null, driving: !!drv });
+      this.audio.update(stage, p.hp < 30);
+      this.audio.engine(!!drv && this.phase === 'playing' && !p.dead, clamp(spd / 26, 0, 1), !!drv && drv.st.boost > 0);
+      this.audio.weather(this.phase === 'playing' ? env.rain : 0, this.phase === 'playing' ? env.dust : 0);
+    } else if (this.phase === 'title') {
+      this.audio.update(0, false);
+    }
+    this.crosshair.style.transform = `translate(${this.input.mouseX}px, ${this.input.mouseY}px)`;
+    this.crosshair.style.left = '0';
+    this.crosshair.style.top = '0';
+  }
+
+  /** Everything that moves through the grass parts it. */
+  private collectPushers(): Pusher[] {
+    const p = this.p;
+    const out: Pusher[] = [{ x: p.x, z: p.z, r: this.driving ? 3.4 : p.dashT > 0 ? 3.4 : 2.0, s: 1 }];
+    if (this.echoAlpha > 0.3) {
+      const pose = this.replay.readDelayed(ECHO_DELAY);
+      if (pose) out.push({ x: pose.x, z: pose.z, r: 2.0, s: 0.8 });
+    }
+    const slots = MAX_PUSH - out.length;
+    if (slots > 0 && this.enemies.length) {
+      const near = this.enemies
+        .filter((e) => !e.dead)
+        .map((e) => ({ e, d: Math.hypot(e.x - p.x, e.z - p.z) }))
+        .sort((a, b) => a.d - b.d)
+        .slice(0, slots);
+      for (const { e } of near) out.push({ x: e.x, z: e.z, r: e.radius + 1.2, s: 0.8 });
+    }
+    return out;
+  }
+
+  /** Feed the post pass: chapter grade, sun position for god rays, rift distortion, dims and flashes. */
+  private pushHaunt(glitch: number): void {
+    const gr = this.gr;
+    const cam = gr.camera;
+    const hp = this.hauntParams;
+    hp.time = this.clock;
+    hp.debt = this.displayDebt;
+    hp.glitch = glitch;
+    hp.backlash = this.backlashFx;
+    hp.hurt = this.hurtFx * 0.8;
+    hp.dilate = this.dilateFx;
+    hp.tint.copy(this.stage.gradeTint);
+    hp.sat = this.stage.gradeSat;
+    hp.dim = this.dimT > 0 ? Math.sin(Math.PI * (1 - this.dimT / 0.45)) : 0;
+    hp.pulse = this.stage.pulseAmount;
+    hp.aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    hp.riftDesat = this.riftIn;
+    this.audio.setRift(this.riftIn);
+    hp.sunColor.copy(this.stage.live.sun);
+    hp.god = gr.quality === 'high' ? 1 : 0;
+    this.tmpV.copy(this.stage.sunWorld).project(cam);
+    hp.sunVisible = this.tmpV.z < 1 && Math.abs(this.tmpV.x) < 1.7 && Math.abs(this.tmpV.y) < 1.7;
+    hp.sunUv.set(this.tmpV.x * 0.5 + 0.5, this.tmpV.y * 0.5 + 0.5);
+    gr.haunt.set(hp);
+    // time rifts: turn each one into a screen-space ellipse for the distortion pass
+    for (let i = 0; i < MAX_RIFT_FX; i++) {
+      const r = this.rifts[i];
+      if (!r || r.strength < 0.02) { gr.haunt.setRift(i, 0.5, 0.5, 0.01, 0.01, 0); continue; }
+      this.tmpV.set(r.x, 1.3, r.z).project(cam);
+      if (this.tmpV.z > 1) { gr.haunt.setRift(i, 0.5, 0.5, 0.01, 0.01, 0); continue; }
+      const cx = this.tmpV.x * 0.5 + 0.5;
+      const cy = this.tmpV.y * 0.5 + 0.5;
+      this.tmpV.set(r.x + r.r * 1.15, 1.3, r.z).project(cam);
+      const rx = Math.abs(this.tmpV.x * 0.5 + 0.5 - cx);
+      gr.haunt.setRift(i, cx, cy, rx, rx * hp.aspect * 0.9, r.strength);
+    }
+  }
+
+  // =====================================================================
+  // the world answers back: glass, rifts, the Dome, pizza
+  // =====================================================================
+
+  private rebuildWalls(): void {
+    this.grid.dynamic.length = 0;
+    for (const sp of this.stage.spires) if (sp.solid) this.grid.dynamic.push({ x: sp.x, z: sp.z, r: SPIRE_RADIUS + 0.05 });
+  }
+
+  /** A glass spire bursts: shards fly, nearby enemies are cut, and it will slowly mend itself. */
+  private shatterSpire(sp: GlassSpire, hx: number, hz: number, dx: number, dz: number): void {
+    if (!sp.shatter(hx, hz, dx, dz)) return;
+    this.rebuildWalls();
+    this.stats.shattered++;
+    this.audio.glassBreak();
+    for (const c of [0x6ff7ff, 0xff4da6, 0xffd27a]) this.fx.burst(sp.x, 3.5, sp.z, c, 26, 10, 0.9, 0.24);
+    this.fx.ring(sp.x, sp.z, 0xffd27a, 7, 0.6);
+    this.shakeAmt = Math.max(this.shakeAmt, 0.55);
+    this.hitstop = Math.max(this.hitstop, 0.06);
+    this.glitchSpike = Math.max(this.glitchSpike, 0.3);
+    const dmg = 30 * damageDealtMultiplier(this.debt.stage());
+    for (const e of [...this.enemies]) {
+      if (e.dead || e.spawning) continue;
+      const d = Math.hypot(e.x - sp.x, e.z - sp.z);
+      if (d > 6.5) continue;
+      this.damageEnemy(e, dmg * (1 - d / 9), (e.x - sp.x) / (d || 1), (e.z - sp.z) / (d || 1), false, 1.3);
+    }
+  }
+
+  private updateSpires(dt: number): void {
+    const p = this.p;
+    for (const sp of this.stage.spires) {
+      const far = Math.hypot(sp.x - p.x, sp.z - p.z) > 80;
+      if (far && sp.solid) continue;
+      const near = this.scrubT > 0 && Math.hypot(sp.x - p.x, sp.z - p.z) < 55;
+      const ev = sp.update(dt, near ? 7 : 1);
+      const ddx = Math.abs(sp.x - p.x);
+      const ddz = sp.z - p.z;
+      sp.setOccluding(ddx < 2.6 && ddz > -0.5 && ddz < 9 * this.camZoom, dt);
+      if (ev === 'reassembling') this.audio.glassChime();
+      if (ev === 'restored') {
+        this.rebuildWalls();
+        this.fx.ring(sp.x, sp.z, 0xffd27a, 4, 0.6);
+        this.fx.burst(sp.x, 3, sp.z, 0xffd27a, 24, 6, 0.8, 0.22);
+      }
+    }
+  }
+
+  private closeRifts(): void {
+    for (const r of this.rifts) r.close();
+  }
+
+  private spawnRift(): void {
+    const p = this.p;
+    for (let i = 0; i < 24; i++) {
+      const a = this.rng.next() * Math.PI * 2;
+      const rad = 12 + this.rng.next() * 18;
+      const x = p.x + Math.cos(a) * rad;
+      const z = p.z + Math.sin(a) * rad;
+      const r = 3.2;
+      if (!inWorld(x, z, 6) || regionAt(x, z) === 'dome' || this.grid.blocked(x, z, r + 0.6)) continue;
+      if (this.rifts.some((o) => !o.isClosing && Math.hypot(x - o.x, z - o.z) < 10)) continue;
+      const rift = new RiftVisual(x, z, r);
+      this.rifts.push(rift);
+      this.gr.scene.add(rift.group);
+      this.audio.telegraph();
+      return;
+    }
+  }
+
+  /** Rifts gather on the coast and wherever the world is fraying; stepping in slows everything but you. */
+  private updateRifts(dt: number): void {
+    const p = this.p;
+    const want = this.region === 'dome' ? 0 : this.region === 'coast' ? 2 : (this.inst > 0.35 ? 1 : 0) + (this.tier >= 3 && this.region === 'city' ? 1 : 0);
+    this.riftT -= dt;
+    if (!this.ending && this.riftT <= 0) {
+      this.riftT = 4;
+      if (this.rifts.filter((r) => !r.isClosing).length < want) this.spawnRift();
+    }
+    for (const r of this.rifts) if (!r.isClosing && (Math.hypot(r.x - p.x, r.z - p.z) > 58 || (want === 0 && this.region === 'dome'))) r.close();
+    for (const r of this.rifts) r.update(dt, this.clock);
+    this.rifts = this.rifts.filter((r) => {
+      if (!r.done) return true;
+      this.gr.scene.remove(r.group);
+      r.dispose();
+      return false;
+    });
+    this.riftZones = this.rifts.filter((r) => !r.isClosing && r.strength > 0.5).map((r) => ({ x: r.x, z: r.z, r: r.r }));
+    const inside = !this.p.dead && insideAny(this.p.x, this.p.z, this.riftZones);
+    this.riftIn += ((inside ? 1 : 0) - this.riftIn) * damp(6, dt);
+    for (const r of this.rifts) {
+      if (r.isClosing || !this.rng.chance(0.7)) continue;
+      const a = this.rng.next() * Math.PI * 2;
+      const rad = r.r * (0.35 + this.rng.next() * 0.65);
+      this.fx.mote(r.x + Math.cos(a) * rad, 0.2 + this.rng.next() * 2.2, r.z + Math.sin(a) * rad, this.rng.chance(0.5) ? 0x7fe6ff : 0xc88cff, 0.14, 1.1);
+    }
+  }
+
+  /** The Mend Dome breathes: a shockwave across the city, rifts calm, the sky brightens. */
+  private mendDome(): void {
+    this.domeUses++;
+    this.stage.pulse();
+    this.audio.domePulse();
+    this.closeRifts();
+    this.fx.ring(DOME.x, DOME.z, 0xffd27a, 40, 1.6);
+    this.fx.ring(this.p.x, this.p.z, 0xffd27a, 14, 0.8);
+    this.shakeAmt = Math.max(this.shakeAmt, 0.3);
+  }
+
+  // ---- hidden pizza (Pizzarophuges easter eggs) ----
+
+  private placePizzas(): void {
+    for (const pz of this.pizzas) this.gr.scene.remove(pz.obj);
+    this.pizzas = [];
+    this.pizzaFound = 0;
+    const spots = [...this.layout.pizzas];
+    for (let i = spots.length - 1; i > 0; i--) {
+      const j = Math.floor(this.rng.next() * (i + 1));
+      [spots[i], spots[j]] = [spots[j], spots[i]];
+    }
+    for (const s of spots.slice(0, PIZZAS_PER_RUN)) {
+      const obj = buildPizzaSlice();
+      obj.position.set(s.x, 0.45, s.z);
+      this.gr.scene.add(obj);
+      this.pizzas.push({ obj, x: s.x, z: s.z, got: false });
+    }
+  }
+
+  private updatePizzas(dt: number): void {
+    const p = this.p;
+    for (const pz of this.pizzas) {
+      if (pz.got) continue;
+      const inner = pz.obj.userData.inner as THREE.Object3D;
+      inner.rotation.z += dt * 1.6;
+      pz.obj.position.y = 0.45 + Math.sin(this.clock * 2.4 + pz.x) * 0.12;
+      if (this.rng.chance(dt * 2.5)) this.fx.mote(pz.x + (this.rng.next() - 0.5) * 0.8, 0.4 + this.rng.next() * 0.8, pz.z + (this.rng.next() - 0.5) * 0.8, 0xffd27a, 0.1, 1.0);
+      if (!p.dead && Math.hypot(p.x - pz.x, p.z - pz.z) < 1.4) {
+        pz.got = true;
+        this.gr.scene.remove(pz.obj);
+        this.pizzaFound++;
+        this.stats.pizzas = this.pizzaFound;
+        this.stats.score += 500;
+        this.audio.pizza();
+        this.fx.ring(pz.x, pz.z, 0xffd27a, 3, 0.5);
+        this.fx.burst(pz.x, 0.8, pz.z, 0xffc83d, 26, 7, 0.7, 0.2);
+        this.hud.toast(`PIZZA SLICE ${this.pizzaFound}/${PIZZAS_PER_RUN} · +500`, 2200);
+        if (this.pizzaFound === PIZZAS_PER_RUN) {
+          p.hp = PLAYER_MAX_HP;
+          this.stats.score += 2000;
+          this.hud.showBanner('PIZZAROPHUGES FEAST', 'Every slice found. Full health, +2000', false, 2600);
+          this.earnPower('FEAST');
+        }
+      }
+    }
+  }
+
+  private powerChips(): PowerChip[] {
+    return this.powers.active().map((id) => {
+      const def = POWERUPS[id];
+      return {
+        id,
+        name: def.name,
+        letter: def.letter,
+        color: `#${def.color.toString(16).padStart(6, '0')}`,
+        frac: this.powers.fraction(id),
+        note: id === 'aegis' ? String(Math.ceil(this.shield)) : undefined,
+      };
+    });
+  }
+
+  /** Exposed for automated checks when the page is opened with ?debug. */
+  debugApi(): Record<string, unknown> {
+    return {
+      game: this,
+      addDebt: (n: number) => this.addDebt(n),
+      setDebt: (n: number) => { this.debt.value = n; },
+      setTier: (n: number) => { this.tier = n; this.stats.kills = Math.max(this.stats.kills, TIER_KILLS[n] ?? 0); },
+      setTime: (phase: number) => { this.dayClock = phase * DAY_LENGTH; this.debugTimeLock = true; this.stage.snapTarget(this.currentGrade()); },
+      unlockTime: () => { this.debugTimeLock = false; },
+      weather: (rain: number, dust: number, wet = rain) => { this.debugWeather = rain || dust || wet ? { rain, dust, wet } : null; },
+      kill: () => this.hurtPlayer(9999, 0, 0, 0, 0),
+      givePower: (id: PowerUpId) => this.grantPower(id, this.p.x, this.p.z),
+      dropPower: (id: PowerUpId, dx = 3, dz = -3) => this.dropPower(id, this.p.x + dx, this.p.z + dz),
+      shatter: (i = 0) => { const sp = this.stage.spires[i]; if (sp) this.shatterSpire(sp, sp.x + 1, sp.z + 1, -0.7, -0.7); },
+      nearestSpire: () => this.stage.spires.map((q, i) => ({ i, d: Math.hypot(q.x - this.p.x, q.z - this.p.z), x: q.x, z: q.z })).sort((a, b) => a.d - b.d)[0],
+      pulse: () => this.mendDome(),
+      pizzas: () => this.pizzas.map((q) => ({ x: q.x, z: q.z, got: q.got })),
+      teleport: (x: number, z: number) => { this.p.x = x; this.p.z = z; if (this.driving) { this.driving.st.x = x; this.driving.st.z = z; } this.camTarget.set(x, 0, z); },
+      vehicles: () => this.vehicles.map((v) => ({ x: v.st.x, z: v.st.z, occupied: v.occupied })),
+      enter: (i = 0) => { const v = this.vehicles[i]; if (v) { this.p.x = v.st.x; this.p.z = v.st.z; this.enterVehicle(v); } },
+      spawn: (kind: EnemyKind, dx = 0, dz = -10, mode: 'patrol' | 'hunt' = 'hunt') => this.spawnEnemy(kind, this.p.x + dx, this.p.z + dz, mode),
+      camps: () => this.camps.map((c) => ({ x: c.x, z: c.z, region: c.region, cool: c.cool, n: c.garrison.length })),
+      caches: () => this.caches.map((c) => ({ x: c.x, z: c.z, rarity: c.rarity })),
+      gunship: () => { this.gunshipCd = 0; this.region = 'city'; this.tier = Math.max(1, this.tier); this.gunshipT = -1; },
+      gunshipAt: (t: number) => { this.gunshipCd = 99999; this.gunshipT = t; this.gunshipFrom.set(this.p.x - 65, 8, this.p.z - 11); this.gunshipTo.set(this.p.x + 65, 7.5, this.p.z - 13); },
+      scrub: () => this.scrub(),
+      closeup: (v: boolean) => { this.debugCloseup = v; },
+      hurt: () => this.hurtPlayer(5, 0, this.p.x, this.p.z - 2, 2),
+      // visual-verification harness for the Squirrel model/animations (see SquirrelActor);
+      // not the real companion system, just a way to look at the asset in-scene
+      spawnSquirrel: async (variantId: SquirrelVariantId = 'prime', dx = 2.5, dz = -2, state: CompanionState = 'FOLLOW', moving = false) => {
+        const gltf = await loadSquirrel();
+        const actor = new SquirrelActor(gltf, SQUIRREL_VARIANTS[variantId]);
+        actor.place(this.p.x + dx, this.p.z + dz, 0);
+        this.gr.scene.add(actor.root);
+        this.debugSquirrels.push({ actor, state, moving });
+        return this.debugSquirrels.length - 1;
+      },
+      setSquirrelState: (i: number, state: CompanionState, moving = false) => {
+        const s = this.debugSquirrels[i];
+        if (s) { s.state = state; s.moving = moving; }
+      },
+      clearSquirrels: () => {
+        for (const s of this.debugSquirrels) this.gr.scene.remove(s.actor.root);
+        this.debugSquirrels = [];
+      },
+      pullBoss: () => { const b = this.enemies.find((e) => e.kind === 'maru'); if (b) { b.x = this.p.x + 1; b.z = this.p.z - 8; } },
+      damageBoss: (n: number) => { const b = this.enemies.find((e) => e.kind === 'maru'); if (b) this.damageEnemy(b, n, 0, 1, false, 0); },
+      state: () => ({ phase: this.phase, hp: this.p.hp, debt: this.debt.value, enemies: this.enemies.length, tier: this.tier, kills: this.stats.kills, region: this.region, day: +phaseAt(this.dayClock).toFixed(3), driving: !!this.driving, speed: this.driving ? +Math.hypot(this.driving.st.vx, this.driving.st.vz).toFixed(1) : 0, x: +this.p.x.toFixed(1), z: +this.p.z.toFixed(1), score: this.stats.score, backlashes: this.debt.backlashes, time: this.time, powers: this.powers.active(), flow: this.flow.count, shield: Math.round(this.shield), powerups: this.stats.powerups, orbs: this.orbCount(), rifts: this.rifts.length, riftIn: +this.riftIn.toFixed(2), inst: +this.inst.toFixed(2), domeUses: this.domeUses, spires: this.stage.spires.filter((q) => !q.solid).length, shattered: this.stats.shattered, pizza: this.pizzaFound, boss: this.bossState, caches: this.stats.caches, rain: +this.weather.rain.toFixed(2), dust: +this.weather.dust.toFixed(2), rammed: this.stats.rammed, scrubs: this.stats.scrubs }),
+    };
+  }
+
+}
+
+void ENEMY_STATS;

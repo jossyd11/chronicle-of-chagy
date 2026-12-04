@@ -1,0 +1,146 @@
+/**
+ * Owns every freed squirrel (the roster, unbounded) and the subset actually fighting at once
+ * (capped by quality tier). See docs/blueprint-squirrel-arc.md Addendum A.5 and S3-S6.
+ *
+ * Pure logic: `Companion` instances live here, but anything position-related is plain
+ * `{x,z}`. The render layer reads `getActiveFollowers()` each frame to know who to draw and
+ * where to put them (this module hands out formation slot offsets; render applies them to
+ * the player's actual world position/heading).
+ */
+import type { Vec2 } from '../math';
+import { Companion, type CompanionInput, type CompanionOutput } from '../companion/companion';
+import { DEFAULT_COMPANION_CONFIG } from '../companion/companionConfig';
+import { SQUIRREL_VARIANTS, type SquirrelVariantId } from './squirrelVariants';
+
+export type QualityTier = 'low' | 'medium' | 'high';
+
+export const MAX_ACTIVE_FOLLOWERS: Record<QualityTier, number> = { low: 2, medium: 3, high: 4 };
+
+export interface RosterMember {
+  readonly rosterId: string;
+  readonly variantId: SquirrelVariantId;
+  readonly companion: Companion;
+  /** True while this member currently holds one of the capped active-follower slots. */
+  active: boolean;
+}
+
+/** Loose arc of slot offsets behind/beside the player, in player-local space (x = right,
+ *  z = back), so followers never stack on each other or stand in front of the player. */
+const FORMATION_SLOTS: Vec2[] = [
+  { x: -2.4, z: 2.2 },
+  { x: 2.4, z: 2.2 },
+  { x: -3.4, z: 3.6 },
+  { x: 3.4, z: 3.6 },
+];
+
+export class SquadManager {
+  private readonly roster: RosterMember[] = [];
+  private nextId = 0;
+
+  constructor(private quality: QualityTier = 'high') {}
+
+  setQuality(q: QualityTier): void {
+    this.quality = q;
+    this.enforceCap();
+  }
+
+  get cap(): number {
+    return MAX_ACTIVE_FOLLOWERS[this.quality];
+  }
+
+  get freedCount(): number {
+    return this.roster.length;
+  }
+
+  getRoster(): readonly RosterMember[] {
+    return this.roster;
+  }
+
+  getActiveFollowers(): readonly RosterMember[] {
+    return this.roster.filter((m) => m.active);
+  }
+
+  /** Empties the whole roster. Used when a run restarts, so freed squirrels from the
+   *  previous run do not persist into the next one. */
+  clear(): void {
+    this.roster.length = 0;
+  }
+
+  /** Add a newly-freed squirrel to the roster (S3). Activates it immediately if there is a
+   *  free slot under the cap; otherwise it stays in the roster as an idle reserve. */
+  free(variantId: SquirrelVariantId, startPosition: Vec2): RosterMember {
+    const variant = SQUIRREL_VARIANTS[variantId];
+    const config = { ...DEFAULT_COMPANION_CONFIG, maxHealth: variant.maxHealth };
+    const member: RosterMember = {
+      rosterId: `sq-${this.nextId++}`,
+      variantId,
+      companion: new Companion(config, startPosition),
+      active: this.getActiveFollowers().length < this.cap,
+    };
+    this.roster.push(member);
+    return member;
+  }
+
+  /** Formation slot offset for an active follower, stable across frames by active-list index
+   *  so followers do not visually swap places as others rotate in and out. */
+  formationSlot(member: RosterMember): Vec2 {
+    const idx = this.getActiveFollowers().indexOf(member);
+    return FORMATION_SLOTS[idx % FORMATION_SLOTS.length] ?? FORMATION_SLOTS[0];
+  }
+
+  /** Advance every active follower one tick, then rotate in an idle roster member for any
+   *  active slot that just went into REBOOT and freed up headroom (S4, S5). Returns each
+   *  active member's CompanionOutput for this tick, keyed by rosterId. */
+  step(playerPos: Vec2, nearestEnemy: (Vec2 & { id: string }) | null, hackCasterId: string | null, dt: number): Map<string, CompanionOutput> {
+    this.enforceCap();
+    const outputs = new Map<string, CompanionOutput>();
+    for (const member of this.roster) {
+      // rebooting members still need their timer ticked even while inactive/off-slot, or
+      // they would never recover and come back (companion.step is what counts down
+      // rebootT); everyone else only ticks while holding an active slot
+      const rebooting = member.companion.getState() === 'REBOOT';
+      if (!member.active && !rebooting) continue;
+      const input: CompanionInput = {
+        player: playerPos,
+        nearestEnemy,
+        active: member.active,
+        wantsHack: member.active && hackCasterId === member.rosterId,
+      };
+      const out = member.companion.step(input, dt);
+      if (member.active) outputs.set(member.rosterId, out);
+      // S5: a member that just entered REBOOT gives up its active slot so an idle roster
+      // member can be rotated into the fight. It silently rejoins the idle pool and will be
+      // re-promoted like any other idle member once it recovers and a slot is free.
+      if (out.state === 'REBOOT') member.active = false;
+    }
+    this.promoteIdleIntoFreedSlots();
+    return outputs;
+  }
+
+  /** Active followers never exceed the cap (S4): if the cap shrinks (e.g. a quality drop),
+   *  deactivate the newest active members first, keeping the longest-serving ones fighting. */
+  private enforceCap(): void {
+    const active = this.getActiveFollowers();
+    const excess = active.length - this.cap;
+    if (excess <= 0) return;
+    for (let i = 0; i < excess; i++) active[active.length - 1 - i].active = false;
+  }
+
+  /** Fill any open active slot with the next idle roster member (S5). A member whose
+   *  companion just entered REBOOT releases its slot in `step()` above; it rejoins the idle
+   *  pool and recovers there, exactly like `Companion.step` already guarantees (C3) — once
+   *  its reboot timer ends it is just another idle member available for promotion. */
+  private promoteIdleIntoFreedSlots(): void {
+    let freeSlots = this.cap - this.getActiveFollowers().length;
+    if (freeSlots <= 0) return;
+    for (const member of this.roster) {
+      if (freeSlots <= 0) break;
+      // skip members currently rebooting: they are inactive but not available to fight yet,
+      // only a genuinely idle (fully recovered, never-activated, or stood-down) member counts
+      if (!member.active && member.companion.getState() !== 'REBOOT') {
+        member.active = true;
+        freeSlots--;
+      }
+    }
+  }
+}

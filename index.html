@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="CHAGY" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="description" content="Chronicle of CHAGY: a haunting 3D browser action game. Your shadow lags half a second behind you. Time is a debt." />
+    <meta name="theme-color" content="#05070d" />
+    <title>Chronicle of CHAGY</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene"></canvas>
+      <div id="crt"></div>
+
+      <!-- HUD -->
+      <div id="hud" hidden>
+        <div class="hud-block hud-tl">
+          <div class="label">VITALS</div>
+          <div class="bar hp"><div id="hp-fill" class="fill"></div><span id="hp-text">100</span></div>
+          <div class="label dash-label">DASH <span class="dim">· SPACE</span></div>
+          <div class="bar dash"><div id="dash-fill" class="fill"></div></div>
+        </div>
+
+        <div class="hud-tc">
+          <div id="wave-label">BIOCHEMICAL CAMPUS</div>
+          <div id="enemy-count">TIER 0</div>
+          <div id="clock-label">17:30</div>
+          <div id="boss" hidden>
+            <div id="boss-name">MARU</div>
+            <div class="bar boss"><div id="boss-fill" class="fill"></div></div>
+          </div>
+        </div>
+
+        <div class="hud-block hud-tr">
+          <div class="label">SCORE</div>
+          <div id="score">0</div>
+          <div id="mult">DEBT BONUS x1.0</div>
+          <div id="hiscore">BEST 0</div>
+        </div>
+
+        <div class="hud-bl" id="weapons">
+          <div class="slot" data-w="pistol"><b>1</b><span class="wname">CHRONO PISTOL</span><i class="ammo"><u></u></i><em>+7 DEBT</em></div>
+          <div class="slot" data-w="scatter"><b>2</b><span class="wname">SCATTER COIL</span><i class="ammo"><u></u></i><em>+12 DEBT</em></div>
+          <div class="slot" data-w="lance"><b>3</b><span class="wname">TEMPORAL LANCE</span><i class="ammo"><u></u></i><em>+18 DEBT</em></div>
+          <div class="slot locked" data-w="laser"><b>4</b><span class="wname">VISOR LASER</span><i class="ammo"><u></u></i><em>LOCKED</em></div>
+          <div class="slot locked" data-w="hammer"><b>5</b><span class="wname">FRACTURE HAMMER</span><i class="ammo"><u></u></i><em>LOCKED</em></div>
+          <div class="slot locked" data-w="seeker"><b>6</b><span class="wname">RIFT SEEKER</span><i class="ammo"><u></u></i><em>LOCKED</em></div>
+        </div>
+
+        <div class="hud-bc" id="debt-panel">
+          <div class="debt-head">
+            <span>TIME DEBT</span>
+            <span id="debt-stage">STABLE</span>
+            <span id="debt-text">0</span>
+          </div>
+          <div class="debt-bar">
+            <div id="debt-fill"></div>
+            <i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i>
+          </div>
+          <div class="debt-hint" id="debt-hint">Materializing weapons and echo strikes add debt. Shards pay it down.</div>
+        </div>
+
+        <canvas id="minimap" width="168" height="168"></canvas>
+        <div id="objective"></div>
+        <div id="mission" hidden></div>
+        <div id="prompt" hidden></div>
+        <div id="speedo" hidden><b id="speedo-n">0</b><span>KM/H</span><i><u id="speedo-bar"></u></i></div>
+        <div id="radio" hidden></div>
+        <div id="powerbar"></div>
+        <div id="flow" hidden><b id="flow-n">FLOW x2</b><span id="flow-m">SCORE x1.1</span><i><u id="flow-bar"></u></i></div>
+        <div id="squad" hidden></div>
+        <div id="banner"><div id="banner-title"></div><div id="banner-sub"></div></div>
+        <div id="toast"></div>
+        <div id="whisper"></div>
+        <div id="fx-hurt"></div>
+        <div id="fx-backlash"></div>
+      </div>
+
+      <div id="crosshair" hidden></div>
+
+      <!-- Touch controls (shown only in touch mode while playing) -->
+      <div id="touch" hidden>
+        <div id="zone-move" class="zone"></div>
+        <div id="zone-aim" class="zone"></div>
+        <div id="stick-move" class="stick"><i></i></div>
+        <div id="stick-aim" class="stick aim"><i></i></div>
+        <div class="tw-col">
+          <button class="tw" data-w="pistol" aria-label="Chrono Pistol"><b>1</b><span>PISTOL</span><em>+7</em><u></u></button>
+          <button class="tw" data-w="scatter" aria-label="Scatter Coil"><b>2</b><span>SCATTER</span><em>+12</em><u></u></button>
+          <button class="tw" data-w="lance" aria-label="Temporal Lance"><b>3</b><span>LANCE</span><em>+18</em><u></u></button>
+          <button class="tw locked" data-w="laser" aria-label="Visor Laser"><b>4</b><span>LASER</span><em>+12</em><u></u></button>
+          <button class="tw locked" data-w="hammer" aria-label="Fracture Hammer"><b>5</b><span>HAMMER</span><em>+16</em><u></u></button>
+          <button class="tw locked" data-w="seeker" aria-label="Rift Seeker"><b>6</b><span>SEEKER</span><em>+20</em><u></u></button>
+        </div>
+        <button id="t-dash" class="tbtn" aria-label="Dash or boost"><u></u><span>DASH</span></button>
+        <button id="t-melee" class="tbtn small melee" aria-label="Melee strike"><span>MELEE</span></button>
+        <button id="t-parry" class="tbtn small parry" aria-label="Parry"><span>PARRY</span></button>
+        <button id="t-act" class="tbtn small act" aria-label="Drive or exit" hidden><span>DRIVE</span></button>
+        <button id="t-scrub" class="tbtn small scrub" aria-label="Time scrub"><span>SCRUB</span></button>
+        <button id="t-radio" class="tbtn small radio" aria-label="Radio" hidden><span>RADIO</span></button>
+        <button id="t-pause" class="tbtn small" aria-label="Pause">II</button>
+      </div>
+
+
+      <!-- Title -->
+      <section id="title" class="screen">
+        <div class="title-wrap">
+          <div class="kicker">KIROWEEN 2026 · A TIME DEBT ACTION GAME</div>
+          <h1 class="glitch" data-text="CHRONICLE OF CHAGY"><span>CHRONICLE OF</span><br /><span class="big">CHAGY</span></h1>
+          <p class="tag">Time is not a tool. It is a debt.</p>
+          <div class="menu">
+            <button id="btn-start" class="primary" disabled>LOADING…</button>
+            <div class="row">
+              <button id="btn-quality" class="ghost">GRAPHICS: HIGH</button>
+              <button id="btn-sound" class="ghost">SOUND: ON</button>
+              <button id="btn-fullscreen" class="ghost only-touch" hidden>FULLSCREEN</button>
+            </div>
+            <div class="ios-hint only-touch" id="ios-hint" hidden>
+              On iPhone: tap Share, then <b>Add to Home Screen</b> to play fullscreen.
+            </div>
+          </div>
+          <div class="controls only-touch">
+            <div><kbd>LEFT THUMB</kbd> drag to move</div>
+            <div><kbd>RIGHT THUMB</kbd> drag to aim and fire</div>
+            <div><kbd>1</kbd>–<kbd>6</kbd> tap to materialize a weapon</div>
+            <div><kbd>DASH</kbd> dash, or boost when driving · <kbd>II</kbd> pause</div>
+            <div><kbd>MELEE</kbd> free close strike · <kbd>PARRY</kbd> block and counter a telegraph</div>
+            <div><kbd>DRIVE</kbd> hop in a nearby buggy · <kbd>SCRUB</kbd> rewind broken glass</div>
+          </div>
+          <div class="controls only-kbd">
+            <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</div>
+            <div><kbd>MOUSE</kbd> aim · hold <kbd>LMB</kbd> fire</div>
+            <div><kbd>1</kbd>–<kbd>6</kbd> materialize weapon</div>
+            <div><kbd>SPACE</kbd> dash, or boost when driving · <kbd>ESC</kbd> pause</div>
+            <div><kbd>F</kbd> free melee strike · <kbd>C</kbd> parry a telegraphed attack</div>
+            <div><kbd>E</kbd> drive a buggy · <kbd>R</kbd> time-scrub broken glass · <kbd>Q</kbd> radio</div>
+          </div>
+          <p class="premise">
+            A golden savanna, a city of glass and a frozen coast, all yours to cross on foot or by hover-buggy.
+            Chain kills and dash through danger to earn <b>power-ups</b>; grab the <b>Echo Shadow</b> and your shadow
+            repeats every shot and dash <b>0.5 s late</b>. Every weapon, dash and echo adds to your <b>Time Debt</b>.
+            Find the <b>Mend Dome</b> to breathe, and hunt the red signal on the coast.
+          </p>
+          <div class="best" id="title-best"></div>
+        </div>
+      </section>
+
+      <!-- Pause -->
+      <section id="pause" class="screen dim" hidden>
+        <div class="panel">
+          <h2>TIME HOLDS</h2>
+          <button id="btn-resume" class="primary">RESUME</button>
+          <button id="btn-quality2" class="ghost">GRAPHICS: HIGH</button>
+          <button id="btn-sound2" class="ghost">SOUND: ON</button>
+          <button id="btn-endrun" class="ghost">END RUN</button>
+          <button id="btn-restart" class="ghost">RESTART RUN</button>
+        </div>
+      </section>
+
+      <!-- End -->
+      <section id="end" class="screen dim" hidden>
+        <div class="panel wide">
+          <div class="kicker" id="end-kicker"></div>
+          <h2 id="end-title"></h2>
+          <p id="end-text"></p>
+          <div class="stats" id="end-stats"></div>
+          <button id="btn-again" class="primary">AGAIN</button>
+        </div>
+      </section>
+
+      <div id="loading"><div class="spin"></div><div id="loading-text">Rewinding the lab…</div></div>
+      <div id="rotate"><div class="rot-icon"></div><p>Rotate your device to landscape</p><small>CHAGY needs room to run.</small></div>
+      <div id="nowebgl" hidden>This game needs WebGL. Try a recent desktop browser.</div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
