@@ -1,11 +1,17 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import { gradeFor, type Grade, type RGB } from '../core/grade';
-import { DOME, LAIR, MESA, WATERFALL, WORLD_HALF, type Layout } from '../core/map';
+import { DOME, LAIR, MESA, START, WATERFALL, WORLD_HALF, type Layout } from '../core/map';
 import { Grass, type Pusher } from './grass';
 import { glassShared, GlassSpire } from './glass';
 import { WorldProps } from './props';
 import { REGION_GLSL } from './regionGlsl';
+import { buildTree, createForest, createTreeWind, scatterPlacements, updateTreeWind, type Forest, type Placement, type TreeQuality, type TreeVariant } from './trees';
+
+/** Tree count per quality tier, matched 1:1 to the two acacia + baobab variants' weights. The
+ *  world currently has 38 hand-placed baobab anchors from map.ts (kept, so clearings and the
+ *  player spawn stay exactly as tuned); the rest of the forest is acacias scattered around them. */
+const TREE_COUNTS: Record<TreeQuality, number> = { low: 40, medium: 80, high: 120 };
 
 /** What the world looks like right now, beyond the colour grade. */
 export interface Env {
@@ -81,6 +87,11 @@ export class Stage {
   readonly lamp: THREE.PointLight;
   readonly grass: Grass;
   readonly spires: GlassSpire[] = [];
+  private readonly treeWind = createTreeWind();
+  private forest: Forest;
+  private treeVariants: TreeVariant[] = [];
+  private treePlacements: Placement[] = [];
+  private treeQuality: TreeQuality;
   /** World position of the sun disc, for the god-ray pass. */
   readonly sunWorld = new THREE.Vector3();
   readonly live = new LiveGrade();
@@ -112,7 +123,8 @@ export class Stage {
   private pz = 0;
   private sunMat: THREE.SpriteMaterial;
 
-  constructor(scene: THREE.Scene, layout: Layout, grassCount = 52000) {
+  constructor(scene: THREE.Scene, layout: Layout, grassCount = 52000, treeQuality: TreeQuality = 'high') {
+    this.treeQuality = treeQuality;
     this.live.set(this.target);
     this.fog = new THREE.FogExp2(0x5c3d24, 0.011);
     scene.fog = this.fog;
@@ -319,10 +331,29 @@ export class Stage {
       this.group.add(w);
     }
 
-    // ---- solid props: ruins, baobabs, rocks, the glass city, lamps, signs ----
+    // ---- solid props: ruins, rocks, the glass city, lamps, signs (baobabs are now trees,
+    //      built just below) ----
     this.props = new WorldProps(layout);
     this.group.add(this.props.group);
     const rng = new Rng(7);
+
+    // ---- the savanna forest: leaning acacias filled in around the hand-placed baobab
+    //      anchors from the layout, so the player-spawn clearing and existing sightlines are
+    //      unchanged. Both variants share one wind/push field with the grass (see `follow`
+    //      and `update`), so the whole ground cover reads as one living world. ----
+    this.treeVariants = [buildTree('acacia', 11, treeQuality), buildTree('acacia', 23, treeQuality), buildTree('baobab', 5, treeQuality)];
+    const acaciaPlacements = scatterPlacements(
+      TREE_COUNTS[treeQuality],
+      { x: 0, z: 0, w: WORLD_HALF * 2 - 20, d: WORLD_HALF * 2 - 20 },
+      [0.55, 0.45],
+      13,
+      9,
+      { x: START.x, z: START.z, r: 16 },
+    );
+    const baobabPlacements: Placement[] = layout.baobabs.map((b) => ({ x: b.x, z: b.z, rot: b.rot, scale: b.s, variant: 2 }));
+    this.treePlacements = [...acaciaPlacements, ...baobabPlacements];
+    this.forest = createForest(this.treeVariants, this.treePlacements, this.treeWind);
+    this.group.add(this.forest.group);
 
     // ---- crystal spires you can shatter ----
     layout.spires.forEach((sp, i) => {
@@ -484,6 +515,29 @@ export class Stage {
     this.group.add(this.dust);
   }
 
+  /** Rebuilds the forest at a new quality tier (tree count and leaf-card density change, so
+   *  unlike grass this needs fresh geometry rather than just an instance-count change).
+   *  No-op if the tier is unchanged. */
+  setTreeQuality(q: TreeQuality): void {
+    if (q === this.treeQuality) return;
+    this.treeQuality = q;
+    this.group.remove(this.forest.group);
+    this.forest.dispose();
+    this.treeVariants = [buildTree('acacia', 11, q), buildTree('acacia', 23, q), buildTree('baobab', 5, q)];
+    const acaciaPlacements = scatterPlacements(
+      TREE_COUNTS[q],
+      { x: 0, z: 0, w: WORLD_HALF * 2 - 20, d: WORLD_HALF * 2 - 20 },
+      [0.55, 0.45],
+      13,
+      9,
+      { x: START.x, z: START.z, r: 16 },
+    );
+    const baobabPlacements: Placement[] = this.treePlacements.filter((p) => p.variant === 2).map((p) => ({ ...p, variant: 2 }));
+    this.treePlacements = [...acaciaPlacements, ...baobabPlacements];
+    this.forest = createForest(this.treeVariants, this.treePlacements, this.treeWind);
+    this.group.add(this.forest.group);
+  }
+
   /** Blend toward a new look (time of day and district). */
   setTarget(g: Grade): void {
     this.target = g;
@@ -596,6 +650,11 @@ export class Stage {
     }
     this.grass.setColors(g.grassBase, g.grassTip, fogC, this.fog.density, Math.min(0.85, domeUses * 0.1 + inst * 0.25));
     this.grass.update(dt, time, pushers);
+
+    // trees: same wind clock and push field as the grass, so the whole ground cover sways
+    // and bends away from CHAGY together
+    updateTreeWind(this.treeWind, time, pushers);
+    this.forest.sync();
 
     // edge curtain, runes, night props
     const rimColor = new THREE.Color(0x19e3c9).lerp(RED, debt01).multiplyScalar(1.1);

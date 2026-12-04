@@ -440,6 +440,7 @@ export class Game {
     this.gr.setQuality(q);
     this.fx.setDensity(q === 'high' ? 1 : 0.5);
     this.stage.grass.setDensity(q === 'high' ? 1 : 0.36);
+    this.stage.setTreeQuality(q === 'high' ? 'high' : 'low');
     this.fx.setCameraScale(window.innerHeight * this.gr.renderer.getPixelRatio(), this.gr.camera.fov);
     this.squad.setQuality(q === 'high' ? 'high' : 'low');
     STORE.set('quality', q);

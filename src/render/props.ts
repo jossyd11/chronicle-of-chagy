@@ -89,8 +89,6 @@ export class WorldProps {
   constructor(layout: Layout) {
     const rng = new Rng(77);
     const stone = new THREE.MeshStandardMaterial({ color: 0x6a5a4c, roughness: 0.92, metalness: 0.05, flatShading: true });
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7a5636, roughness: 1 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x8c8a2c, roughness: 1, flatShading: true });
     const add = (geo: THREE.BufferGeometry, mat: THREE.Material, items: Item[], opts?: { cast?: boolean; receive?: boolean }): void => {
       if (items.length) this.chunks.push(new Chunked(this.group, geo, mat, items, opts));
     };
@@ -114,12 +112,10 @@ export class WorldProps {
     add(cap, stone, pCap, { cast: true });
     add(rune, this.runeMat, pRune);
 
-    // ---- baobabs ----
-    const trunk = new THREE.CylinderGeometry(0.75, 1.15, 1, 10);
-    trunk.translate(0, 0.5, 0);
-    const canopy = new THREE.IcosahedronGeometry(1, 1);
-    add(trunk, trunkMat, layout.baobabs.map((b) => ({ x: b.x, y: 0, z: b.z, rot: b.rot, sx: 1.4 * b.s, sy: 6 * b.s, sz: 1.4 * b.s })), { cast: true, receive: true });
-    add(canopy, leafMat, layout.baobabs.map((b) => ({ x: b.x, y: 6.4 * b.s, z: b.z, rot: b.rot, sx: 4.6 * b.s, sy: 1.5 * b.s, sz: 4.6 * b.s })), { cast: true });
+    // Baobabs used to be a simple instanced trunk-cylinder-plus-canopy-icosahedron pair here.
+    // They are now built by trees.ts (real bottle-trunk geometry, wind sway, player push) and
+    // added directly by Stage, which owns the Grass/wind field they share. See Stage's
+    // constructor for the `createForest`/`scatterPlacements` call using `layout.baobabs`.
 
     // ---- flowering trees: slim trunk, a rounded green canopy, and a scatter of blossom
     //      puffs tucked into the foliage. Canopy and blossoms are white-base materials so

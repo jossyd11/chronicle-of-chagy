@@ -3,6 +3,10 @@ dist
 *.log
 .DS_Store
 
+# Ad-hoc screenshots used to visually verify rendering changes during development; not a
+# build artifact and not needed once the change is merged.
+verify-shots/
+
 # Pre-optimization backup of the Squirrel model (42 MB); kept locally for reference,
 # not worth tracking in git. The optimized src/assets/squirrel.glb is what ships.
 src/assets/source/
