@@ -31,7 +31,7 @@ Cut order if time runs short is in `docs/STATUS.md`.
 - [~] Rules done and tested: rescue/rift/spawn machines, BIGBANG, Stasis Bubble. Content NOT built: Cage Chamber scene, full Unbinding cinematic, PAKO thaw, BIGBANG arena (see docs/STATUS.md)
 
 ## G. World framework
-- [ ] Region, mission, liberation, save, streaming; seven playable regions; eight stubs
+- [~] Core rules and data done and tested: regions (15), missions (14 + contract templates), liberation, gating, save, residency. NOT built: region scenes, streaming renderer, board UI, liberation visuals, objective gameplay
 
 ## H. Polish and ship
 - [ ] Title/loading, QA across tiers, docs, merge only if all checks pass
