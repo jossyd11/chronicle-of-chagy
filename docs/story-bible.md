@@ -2,7 +2,7 @@
 Story bible · Draft 1
 
 ## Logline
-A self-proclaimed mad scientist reaches for the one invention that should never exist: a time machine. The universe sends something to collect. Wounded and hunted by the villain MARU, CHAGY flees into the Yawa Zone, a place built on borrowed time, with one goal: heal, survive, and live long enough to face what he broke.
+A self-proclaimed mad scientist reaches for the one invention that should never exist: a time machine. The universe sends something to collect. Trailed by his own time echo and hunted by the villain MARU, CHAGY flees into the Yawa Zone, a place built on borrowed time, with one goal: mend the echo, survive, and live long enough to face what he broke.
 
 ## Core Theme
 Time is not a tool. It is a debt. Every shortcut CHAGY takes leaves a consequence he never calculated. Genius without humility starts the disaster, and recovery is how he learns. The whole saga is built on one idea: you can't tamper with time without time tampering back.
@@ -24,40 +24,40 @@ MARU arrives at night. MARU is not from the city, not from this era, and not fro
 
 MARU doesn't want the machine. MARU wants the one who built the door.
 
-The attack is fast and total. The lab burns, years of research are erased, and CHAGY's leg is shattered and scorched by temporal backlash. Now every step he takes carries an echo, his shadow lagging a half-second behind him. That is the limp, and it is the origin of the name.
+The attack is fast and total. The lab burns, years of research are erased, and temporal backlash tears a gap between CHAGY and his own timeline. Now every step he takes carries an echo, his shadow lagging a half-second behind him. That is the Echo Shadow, and it is the origin of the name.
 
 He escapes with one thing: his visor, the lens from his earliest prototype, still glowing with a power he doesn't yet understand.
 
 ## Chapter 4: The Run
-Night across the savanna. MARU's hunters track him by the same signal he created. Every limping step costs him strength, and every rest costs him distance. Ships streak across the sky, and he can no longer tell whether they are rescue or pursuit.
+Night across the savanna. MARU's hunters track him by the same signal he created. Every echoing step costs him strength, and every rest costs him distance. Ships streak across the sky, and he can no longer tell whether they are rescue or pursuit.
 
 On the horizon, a beacon: glass towers glowing teal against the dark. He has heard of the place only as a rumor. The Yawa Zone.
 
 ## Chapter 5: The Yawa Zone
-A city of survivors, built from scrap, scaffolding and second chances. Everyone here carries a fracture, a wound left by time itself. Ancient stone ruins stand beside crystalline towers because, in this place, eras bleed into each other. The land remembers. The future is being built on top of it.
+A city of survivors, built from scrap, scaffolding and second chances. Everyone here carries a fracture in their own timeline, left by time itself. Ancient stone ruins stand beside crystalline towers because, in this place, eras bleed into each other. The land remembers. The future is being built on top of it.
 
-At the heart of the city is the Mend Dome, an unfinished geodesic sanctuary still wrapped in scaffolding, where the broken are healed.
+At the heart of the city is the Mend Dome, an unfinished geodesic sanctuary still wrapped in scaffolding, where broken timelines are mended.
 
 The city has one law: no one enters whole, and no one leaves the same.
 
 CHAGY arrives with no name, no lab, and a visor that doesn't belong to this world.
 
 ## Chapter 6: The Mend
-His aim is simple: recover from the injury. The path is not.
+His aim is simple: close the echo. The path is not.
 
-The Mend Dome can heal him, but it runs on temporal energy, the same force that wrecked him. To get well, the man who swore off time must use it. Every healing session pulls MARU's hunters closer, and every day of recovery is a day MARU gets nearer.
+The Mend Dome can mend his timeline, but it runs on temporal energy, the same force that tore it open. To set himself right, the man who swore off time must use it. Every mending session pulls MARU's hunters closer, and every day of repair is a day MARU gets nearer.
 
-The question at the center of the story: is a cure worth the cost of the thing that caused the wound?
+The question at the center of the story: is a cure worth the cost of the thing that caused the echo?
 
 ## The Final Image
-Dusk. CHAGY stands outside the Mend Dome with his arms crossed, visor lit, the limp hidden behind a wide, steady stance. MARU's signal burns on the horizon.
+Dusk. CHAGY stands outside the Mend Dome with his arms crossed, visor lit, the half-second lag of his shadow hidden behind a wide, steady stance. MARU's signal burns on the horizon.
 
 He once tried to rewrite time. Now he has to outrun it.
 
 ## Hook Bank
 - He opened a door in time. Something walked through.
 - Genius built it. Consequence found it.
-- Every legend limps before it leaps.
+- Every legend lags before it leaps.
 - You can't borrow time without paying it back.
 - MARU didn't come for the machine. MARU came for him.
 
@@ -69,7 +69,7 @@ The playable game can pick up after the Mend: CHAGY at full strength, materializ
 
 ## Decisions to Lock
 - What MARU actually is: a hunter from a future CHAGY created, or something older that time was keeping sealed?
-- Whether CHAGY heals fully, or keeps a trace of the limp for good.
+- Whether CHAGY closes the echo fully, or keeps a trace of the lag for good.
 - Whether MARU's forces are machines, which would link directly to the game's robot apocalypse.
 
 ## The Squirrel's growth

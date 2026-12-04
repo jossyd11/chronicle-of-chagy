@@ -12,7 +12,7 @@ export const WAVE_TITLES: Record<number, { title: string; sub: string }> = {
 export const CLEAR_LINES: Record<number, string> = {
   1: 'Genius built it. Consequence found it.',
   2: 'The visor remembers what the lab burned.',
-  3: 'Every legend limps before it leaps.',
+  3: 'Every legend lags before it leaps.',
   4: 'He once tried to rewrite time. Now he has to outrun it.',
 };
 
@@ -22,7 +22,7 @@ export const WHISPERS: string[] = [
   'He opened a door in time. Something walked through.',
   'Half a second late. Always.',
   "MARU didn't come for the machine.",
-  'Every legend limps before it leaps.',
+  'Every legend lags before it leaps.',
   'Time is not a tool. It is a debt.',
   'You were warned. Eleven seconds.',
   'The land remembers.',
@@ -44,7 +44,7 @@ export const DEBT_HINTS = [
 ];
 
 export const LOSE_TEXT = {
-  robots: { title: 'TIME CLAIMED YOU', text: 'The hunters found the limp. The debt is still owed.' },
+  robots: { title: 'TIME CLAIMED YOU', text: 'The hunters found the echo. The debt is still owed.' },
   collapse: { title: 'TIME COLLAPSED', text: 'You pushed the debt past its limit. Time tampered back.' },
   retire: { title: 'RUN COMPLETE', text: 'You walked away from the open world, for now. The signal on the coast is still burning.' },
 };
@@ -64,7 +64,7 @@ export const WIN_TEXT_SQUAD = {
 /** Lines the lore station reads out between bursts of static. */
 export const RADIO_LORE: string[] = [
   'YAWA ZONE BROADCAST: the debt is not owed to a bank. It is owed to the hour.',
-  'WITNESSES REPORT: a boy with a limp, and a shadow that arrives half a second late.',
+  'WITNESSES REPORT: a boy whose shadow arrives half a second late.',
   'MEND DOME NOTICE: please do not breathe on the Dome more than strictly necessary.',
   'MARU TRANSMISSION: ... every clock in the glass city agrees with me now ...',
   'WEATHER: dust over the savanna, rain over the city, and rain frozen mid-air on the coast.',
