@@ -65,4 +65,21 @@ vehicles had cost about 80 of 238 calls at medium. Initial JS is about 276 kB gz
 - [~] E ally system (core, tested): `AllyDefinition` data for all six allies incl. PAKO, Stasis Shield, Legion Sync plan, focus fire, teleport-to-player, PAKO in the squad (cap, fixed front-left slot, ranged-only). Existing and reused: Hackable + stun controller, Legion charge, reboot rotation. NOT done: ability *effects* for snackBomb, swarmDrone, mercBarrage, tauntFire, lastPresent, absorbRelease and the Stasis Shield in live combat (data and rules only); staggered AI updates and pooled bolt effects (skipped: at most 4 followers); PAKO is not spawnable in the game yet.
 - [~] F rescue content (RULES ONLY): BIGBANG machine (phases, anchors, countdown, sync-hack rule, winnable with no allies), Stasis Bubble (locked until every anchor is gone), spawn director aligned to 5 cages and 25 m, RiftCage now ignores non-finite dt. Existing and reused: RescueMachine, RiftCage, SpawnDirector, simplified Unbinding. NOT built: Cage Chamber (chamber, nodes, waves, mini-boss, intro, subtitles, objective tracker), the full ~9 s Unbinding cinematic (ghost echoes, slow-mo, saturation snap), Yawa Zone and frozen-Christmas dressing, PAKO's Thaw sequence and jingle, the BIGBANG arena/model/shaders, paradox radar, guard packs, end-screen 'Allies freed', 'never spawn in view'. PAKO and BIGBANG are not playable.
 - [~] G world framework (CORE RULES + DATA ONLY, not wired into the game): 15 regions as data (7 marked playable, 8 stubs) with a connected, symmetric, gate-resolvable graph; 14 main missions (2 per playable region) plus deterministic contract templates; `WorldProgress` (liberation 0..100 monotonic, gating 50/100, once-only rewards); versioned save with corrupt-save fallback; `RegionResidency` (at most 2 scenes, load/unload paired). NOT built: any region scene or streaming renderer, rift-gate cross-fade, Mend Dome mission board UI, liberation visuals at 25/50/75/100, fast travel, per-region minimap and radar, the objective kinds' gameplay, and region-specific content. The 'playable' flag is aspirational: the existing open-world map is still one world.
-- [ ] H polish, QA, deploy, docs
+- [~] H polish, QA, deploy, docs: README, story bible (Squirrel arc, Chapter 7, PAKO, BIGBANG, the Knot), honest SUBMISSION draft, 404 page, cache and security headers, phone-viewport smoke test. NOT done: new title screen, real loading screen with progress, hit markers and scorch decals polish, per-region profiling (regions have no scenes), full playthrough, incognito test, code-splitting (not needed: 277 kB gzip). NOT merged to main.
+
+## Known issues
+- **Touch layout is crowded** at 844x390: SCRUB overlaps the weapon list, HOP and PARRY sit over the hint toast, and VISOR takes space from the aim area. All buttons work; the layout needs a designed pass.
+- **Grass reads silver-blue** near the Mend Dome even though the chapter grades define golden grass. Root cause not investigated.
+- **`Game.ts` is about 3,600 lines** (limit about 300). New work went into new modules; the file itself was not split.
+- **`heightAt` ground undulation** and wiring `EnvironmentProfile` into `Stage` were not done.
+- **FPS is unmeasured on real hardware.** The probe runs on software GL. Draw calls and triangles are exact; frame rate is not a claim.
+- **Squirrel height.** The brief says about 0.6x CHAGY; the owner's later instruction and the story say about human size, so it is 0.96x. One value in `src/render/ally/allyModelConfig.ts`.
+- **Fallback Squirrel has no cuffs** (the placeholder has no wrist or ankle bones); the GLB does.
+
+## What the owner must do by hand
+1. Supply `src/assets/pako.glb` and fill the source, tool and date TODO in `docs/ASSETS.md`. Until then PAKO is a procedural placeholder (and PAKO is not in the game yet).
+2. Decide the display name of the region currently called "Limp City" (`name` in `src/core/regions/regionData.ts`; the id is `limp-city`).
+3. Decide whether to keep CHAGY's gait animation: the lore no longer says he limps, but `src/render/chagy.ts` still animates an uneven stride.
+4. Review and merge PR #2 (combat controls, captive cages) and this branch's PR; neither is merged.
+5. Deploy, then test in an incognito window and on a real phone; record the demo video; fill the TODO (owner) items in `docs/SUBMISSION.md`.
+6. Play it once on a real GPU and judge feel: balance numbers are first guesses.

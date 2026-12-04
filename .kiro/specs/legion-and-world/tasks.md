@@ -34,4 +34,4 @@ Cut order if time runs short is in `docs/STATUS.md`.
 - [~] Core rules and data done and tested: regions (15), missions (14 + contract templates), liberation, gating, save, residency. NOT built: region scenes, streaming renderer, board UI, liberation visuals, objective gameplay
 
 ## H. Polish and ship
-- [ ] Title/loading, QA across tiers, docs, merge only if all checks pass
+- [~] Docs, 404, headers, phone smoke test done. Title/loading screens, per-region QA and full playthrough NOT done. Not merged to main

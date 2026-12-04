@@ -75,3 +75,49 @@ The playable game can pick up after the Mend: CHAGY at full strength, materializ
 ## The Squirrel's growth
 
 MARU's experiment on the Hedonistic Squirrel did more than bind it in a Rift Cage. It grew the Squirrel to roughly adult human height, a hair under CHAGY's. In the game it is no longer a small sidekick underfoot: it has a human-sized hitbox, moves at a combatant's pace, and fights MARU's soldiers beside CHAGY with Dash Slash (melee) and Zap Drone (ranged), depending on its variant. Squirrel kills are tallied separately from CHAGY's score.
+
+## The Hedonistic Squirrel and the paradox twist
+
+Long before the apocalypse reached the streets, MARU's machines trapped the Hedonistic Squirrel. Years of experiments
+turned him into a cyborg fighter, hacker and tech genius: a neural port, a reinforced frame, a mind that reads MARU's own
+systems. MARU never noticed it was training its own enemy.
+
+His experiment also tore a paradox singularity, a pocket of broken time that keeps shedding copies of him from different
+days of the captivity. Each copy is real and waits cuffed inside its own Rift Cage:
+
+- **Rookie** (Day 1): no cybernetics, quick and fearless.
+- **Hacker** (Day 40): a neural port, Zap Drone and Hack Pulse.
+- **Brawler** (Day 90): reinforced frame, Dash Slash and Zap Drone.
+- **Overclocked** (Day 150): rare, burning white-hot, adds the Swarm Drone.
+- **Prime**: the original, found in the Cage Chamber, who leads them and can synchronise the whole legion.
+
+MARU's experiment on him did one more thing: it grew him to roughly adult human height, a hair under CHAGY's.
+
+## Chapter 7: The Night the Sky Cracked
+
+Three accidents happened on one night, and none of them knew about the others.
+
+CHAGY's first test opened a door in time. The Squirrel's experiment tore a singularity in MARU's lab. And on Christmas Eve,
+an ex-mercenary named **PAKO** (from the Pizzarophuges universe) checked his garage and switched on a machine he had stolen
+from CHAGY's early lab in his glory days.
+
+PAKO's machine answered the signal from CHAGY's first experiment. MARU sent **BIGBANG**, a demolition robot that deletes time
+anomalies by exploding them. At the last instant the machine's failsafe froze the blast mid-detonation inside a glowing stasis
+bubble, with PAKO suspended inside it, still reaching for the switch. That place is the Yawa Zone.
+
+When PAKO thaws he says, "...I only wanted to see what was in the garage." Afterwards: "Long enough to find out the thing in my
+garage is yours." And, to CHAGY: "You owe me a very expensive Christmas."
+
+## The Knot
+
+CHAGY's door in time, the Squirrel's singularity and PAKO's machine are three accidents from one night, tangled into a single
+**Knot**. MARU wants to collapse it, and with it every anomaly the Knot holds together: the Squirrels, PAKO, and CHAGY himself.
+
+## The ending line
+
+> Time was owed. Together, they paid it.
+
+## Build status of this story
+
+The Squirrel arc is playable in part: cuffed captives in Rift Cages, unbinding, and fighting allies. PAKO, BIGBANG and the
+Knot exist in this bible and as tested rules in the code, but are not yet playable. See `docs/STATUS.md`.
