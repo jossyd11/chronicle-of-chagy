@@ -28,7 +28,7 @@ Cut order if time runs short is in `docs/STATUS.md`.
 - [x] Property tests incl. Time Debt isolation (behavioural and a static no-import guard, mutation-checked)
 
 ## F. Rescue content
-- [ ] Cage Chamber and Prime; Unbinding; Rift Cages and director; PAKO thaw; BIGBANG
+- [~] Rules done and tested: rescue/rift/spawn machines, BIGBANG, Stasis Bubble. Content NOT built: Cage Chamber scene, full Unbinding cinematic, PAKO thaw, BIGBANG arena (see docs/STATUS.md)
 
 ## G. World framework
 - [ ] Region, mission, liberation, save, streaming; seven playable regions; eight stubs

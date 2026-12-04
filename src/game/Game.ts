@@ -320,8 +320,8 @@ export class Game {
   private readonly spawnDirector = new SpawnDirector({
     seed: 1337,
     maxActive: 2,
-    totalToSpawn: 4,
-    minDistanceFromPlayer: 22,
+    totalToSpawn: 5,
+    minDistanceFromPlayer: 25,
     respawnDelaySeconds: 45,
     anchors: RIFT_CAGE_ANCHORS,
   });
