@@ -24,8 +24,8 @@ Cut order if time runs short is in `docs/STATUS.md`.
 - [x] Post stack bloom 0.85/0.6; draw calls 188 at medium and high
 
 ## E. Ally system (core, tested)
-- [ ] `AllyDefinition` data, abilities, Hackable, Stasis Shield, Legion charge
-- [ ] Property tests incl. Time Debt isolation
+- [x] `AllyDefinition` data (6 allies), Stasis Shield, Legion Sync plan; Hackable and Legion charge reused
+- [x] Property tests incl. Time Debt isolation (behavioural and a static no-import guard, mutation-checked)
 
 ## F. Rescue content
 - [ ] Cage Chamber and Prime; Unbinding; Rift Cages and director; PAKO thaw; BIGBANG

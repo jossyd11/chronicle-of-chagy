@@ -30,6 +30,9 @@ export interface CompanionConfig {
   /** Seconds the companion stays in REBOOT after health reaches zero. */
   rebootTime: number;
   maxHealth: number;
+  /** Metres from the player beyond which a follower snaps back to them (it got stuck or left
+   *  behind). Never applied while rebooting. */
+  teleportDistance: number;
   /** World-space collision/attack-reach radius, sized for the Squirrel's human-scale model
    *  (render config `ALLY_MODELS.squirrel.heightVsChagy`) instead of the old 0.5 m sidekick. */
   radius: number;
@@ -49,5 +52,6 @@ export const DEFAULT_COMPANION_CONFIG: CompanionConfig = {
   hackStunBoss: 1.2,
   rebootTime: 5,
   maxHealth: 60,
+  teleportDistance: 32,
   radius: 0.85,
 };

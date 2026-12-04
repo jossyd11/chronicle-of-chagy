@@ -33,6 +33,7 @@ import { SquirrelActor, loadSquirrel } from '../render/SquirrelActor';
 import type { AllyAsset } from '../render/loadAlly';
 import { PakoActor, createPako } from '../render/ally/PakoActor';
 import { SQUIRREL_VARIANTS, type SquirrelVariantId } from '../core/squad/squirrelVariants';
+import { ALLIES } from '../core/allies/allyDefinitions';
 import type { CompanionState } from '../core/companion/companion';
 import { SquadManager, type RosterMember } from '../core/squad/squadManager';
 import { RiftCage } from '../core/rift/riftCage';
@@ -2532,19 +2533,28 @@ export class Game {
     // something is in range; keeps the ability alive without needing a dedicated keybind yet
     let hackCasterId: string | null = null;
     if (this.hackCd.t <= 0 && nearby.length) {
-      const caster = this.squad.getActiveFollowers().find((m) => SQUIRREL_VARIANTS[m.variantId].abilities.includes('hackPulse'));
+      const caster = this.squad.getActiveFollowers().find((m) => ALLIES[m.variantId].abilities.includes('hackPulse'));
       if (caster) hackCasterId = caster.rosterId;
     }
 
-    const outputs = this.squad.step(p, nearby, hackCasterId, dt);
+    // focus fire: every ally prefers the enemy nearest the player, so the squad piles onto one
+    // target instead of spreading thin (each still picks its own if the focus is out of reach)
+    let focusId: string | null = null;
+    let focusD = Infinity;
+    for (const e of nearby) {
+      const d = Math.hypot(e.x - p.x, e.z - p.z);
+      if (d < focusD) { focusD = d; focusId = e.id; }
+    }
+    const outputs = this.squad.step(p, nearby, hackCasterId, dt, focusId);
     if (hackCasterId && outputs.get(hackCasterId)?.hackAt) this.hackCd.t = 6;
 
     for (const member of this.squad.getRoster()) {
       const out = outputs.get(member.rosterId);
       const actor = this.squadActors.get(member.rosterId);
       if (!actor) continue;
-      const variant = SQUIRREL_VARIANTS[member.variantId];
+      const variant = ALLIES[member.variantId];
       const mpos = member.companion.getPosition();
+      if (out?.teleported) this.fx.ring(mpos.x, mpos.z, 0xb24ae0, 2.2, 0.35);
 
       if (out?.fireAt) {
         const target = this.enemyById(out.fireAt);
@@ -3300,10 +3310,10 @@ export class Game {
         .filter((m) => m.active || m.companion.getState() === 'REBOOT')
         .map((m) => ({
           id: m.rosterId,
-          label: SQUIRREL_VARIANTS[m.variantId].label,
-          hp01: m.companion.getHealth() / SQUIRREL_VARIANTS[m.variantId].maxHealth,
+          label: ALLIES[m.variantId].label,
+          hp01: m.companion.getHealth() / ALLIES[m.variantId].maxHealth,
           state: m.companion.getState(),
-          color: SQUIRREL_VARIANTS[m.variantId].cyberLevel > 0 ? SQUIRREL_VARIANTS[m.variantId].glow : '#b24ae0',
+          color: ALLIES[m.variantId].cyberLevel > 0 ? ALLIES[m.variantId].glow : '#b24ae0',
         }));
       this.hud.update({
         hp: p.hp, maxHp: PLAYER_MAX_HP, dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1),

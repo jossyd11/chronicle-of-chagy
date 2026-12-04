@@ -62,7 +62,7 @@ vehicles had cost about 80 of 238 calls at medium. Initial JS is about 276 kB gz
 - [~] B assets: Squirrel optimised (2.6 MB to 914 KB), shared loader with fallback, PAKO procedural placeholder. PAKO GLB still missing (blocked on owner).
 - [x] C trees: 3 acacia + 1 baobab via `forestConfig.ts`, one `Stage.buildForest` path, denser olive canopy, tests. Not done: `heightAt` (ground is flat), medium tier (arrives with Phase D tiers).
 - [~] D visual foundation: tiers, MSAA, antialias, bloom 0.85/0.6, reduced motion, hidden tab, `EnvironmentProfile` type + blend (tested), draw calls under 200. NOT done: profile wiring into `Stage`, `src/render/environment/` modules, `heightAt` undulation, grass colour (reads silver-blue near the Dome), player-following shadow frustum unverified.
-- [ ] E ally system
+- [~] E ally system (core, tested): `AllyDefinition` data for all six allies incl. PAKO, Stasis Shield, Legion Sync plan, focus fire, teleport-to-player, PAKO in the squad (cap, fixed front-left slot, ranged-only). Existing and reused: Hackable + stun controller, Legion charge, reboot rotation. NOT done: ability *effects* for snackBomb, swarmDrone, mercBarrage, tauntFire, lastPresent, absorbRelease and the Stasis Shield in live combat (data and rules only); staggered AI updates and pooled bolt effects (skipped: at most 4 followers); PAKO is not spawnable in the game yet.
 - [ ] F rescue content
 - [ ] G world framework and regions
 - [ ] H polish, QA, deploy, docs

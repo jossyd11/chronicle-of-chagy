@@ -32,8 +32,11 @@ export interface CompanionInput {
   wantsHack: boolean;
   /** True if this variant has the Dash Slash (melee) ability. */
   canMelee: boolean;
-  /** True if this variant has the Zap Drone (ranged) ability. */
+  /** True if this ally has a ranged attack (Zap Drone, or PAKO's Merc Barrage). */
   canZap: boolean;
+  /** The squad's shared focus target (id from `enemies`), if any. A companion prefers it over
+   *  its own nearest enemy while it is within engage range, so the squad focus-fires. */
+  focusId?: string | null;
 }
 
 export interface CompanionOutput {
@@ -46,6 +49,8 @@ export interface CompanionOutput {
   meleeAt: string | null;
   /** Set for exactly one tick the frame a Hack Pulse should fire, naming the target id. */
   hackAt: string | null;
+  /** True for exactly one tick when the companion snapped back to the player (for a VFX puff). */
+  teleported: boolean;
 }
 
 export class Companion {
@@ -85,6 +90,10 @@ export class Companion {
   }
 
   private nearestEnemy(input: CompanionInput): (Vec2 & { id: string }) | null {
+    if (input.focusId) {
+      const focus = input.enemies.find((e) => e.id === input.focusId);
+      if (focus && dist(this.position, focus) <= this.config.engageRange) return focus;
+    }
     let best: (Vec2 & { id: string }) | null = null;
     let bestD = this.config.engageRange;
     for (const e of input.enemies) {
@@ -113,6 +122,7 @@ export class Companion {
     let fireAt: string | null = null;
     let meleeAt: string | null = null;
     let hackAt: string | null = null;
+    let teleported = false;
 
     if (this.state === 'REBOOT') {
       this.rebootT = Math.max(0, this.rebootT - dt);
@@ -123,6 +133,11 @@ export class Companion {
     } else if (!input.active) {
       this.state = 'IDLE';
     } else {
+      // left far behind (stuck, or the player outran it): snap back rather than trail forever
+      if (dist(this.position, input.player) > this.config.teleportDistance) {
+        this.position = { x: input.player.x + this.config.followMax * 0.75, z: input.player.z };
+        teleported = true;
+      }
       const enemy = this.nearestEnemy(input);
 
       if (!enemy) {
@@ -181,6 +196,7 @@ export class Companion {
       fireAt,
       meleeAt,
       hackAt,
+      teleported,
     };
   }
 }
