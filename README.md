@@ -14,7 +14,8 @@ that repeats his moves half a second late.
 | `W` `A` `S` `D` | Move |
 | Mouse | Aim |
 | Hold left mouse | Fire |
-| `1` to `6` | Materialize a weapon (costs debt). Weapons 4 to 6 unlock as you clear tiers |
+| `1` to `7` | Materialize a weapon (costs debt). Weapons 4 to 7 unlock as you clear tiers |
+| Hold right mouse | Scope the **Horizon Rail** sniper (`7`): the camera pulls out down the line of fire and a laser sight shows where the round lands |
 | `Space` | Dash (invulnerable for a moment, costs debt) |
 | `F` | Melee swing (free) |
 | `X` | Quick punch (free, faster and shorter than the swing) |
@@ -38,7 +39,7 @@ Play in **landscape**. Touch controls appear automatically.
 |---|---|
 | Drag anywhere on the left half | Move (floating stick, analog speed) |
 | Drag on the right half | Aim and fire (auto-fire while held, with light aim assist) |
-| Weapon buttons `1`-`6` (right edge) | Materialize a weapon |
+| Weapon buttons `1`-`7` (right edge) | Materialize a weapon. With the Horizon Rail, aiming with the right stick scopes automatically |
 | `DASH`, `MELEE`, `PUNCH`, `HOP` | The matching actions above |
 | `JUMP` (tap to jump, hold to levitate) | Fills as the levitation meter recharges |
 | `VISOR` (hold) | Charge the visor beam, release to fire |
@@ -79,6 +80,26 @@ like a Phase. Hold `C` after take-off to levitate: CHAGY rises to a hover height
 meter only recharges on the ground. Falling from a levitation lands as a **ground pound**, a shockwave that damages and
 shoves back everything close. A melee swing thrown from the air hits harder and reaches further. Bullets still hit you in
 the air. This replaced the old parry.
+
+## Mountains, the Mesa and the falls
+The savanna now has real ground. Three mountains rise out of it: **Ember Peak** (34 m, snow-capped, east of the Dome),
+**Dome Watch** (24 m, west) and **Ashen Butte** (21 m, south-west), plus the **Mesa**, a 9 m plateau with sheer cliffs,
+a stream across its top and a waterfall that pours off the north face into a plunge pool.
+
+- **Climbing**: faces steeper than you can walk stop you and slide you along the slope. Every mountain has a spiral trail
+  from a stone cairn with a lantern at its foot to the summit; the minimap shows each trail as a dotted line and each summit
+  as a triangle, and a beam of light marks every summit in the world. The Mesa's ramp is on its south face.
+- **Falling and gliding**: walk off a ledge and you fall. Hold `C` high above the ground to **glide**: a slow, steady sink
+  at 1.4x speed that costs a third of the levitation drain. A high dive widens the lens and wind streaks past the frame.
+  Landing hard is a ground pound; landing in the plunge pool is a splash.
+- **Shooting over terrain**: shots fly in 3D. A ridge is cover for you and for them, robots without a clear line hold
+  fire, and your shots find bodies below you instead of the ground in front of them. Shooting down on a target from more
+  than 3 m above adds 5% damage per metre, up to +50% (gold sparks show it).
+- **Sniping**: the **Horizon Rail** (`7`, unlocks at tier 1) fires one 85-damage round at 130 m/s that pierces one body,
+  out to about 94 m. A rarity-2 cache waits on every summit.
+- **Moments**: the first time you stand on each summit the camera circles it under the summit's name. A Horizon Rail kill
+  from 30 m or more, or from 9 m above, slows time for a beat with a **LONG SHOT** callout. Reduced motion keeps the
+  callouts and drops the camera moves and slow motion.
 
 ## The Squirrel and Rift Cages
 A paradox tore open around the Hedonistic Squirrel and keeps shedding copies of him from different days: Rookie,
