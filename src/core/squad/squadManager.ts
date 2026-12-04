@@ -114,7 +114,18 @@ export class SquadManager {
    *  active member's CompanionOutput for this tick, keyed by rosterId. Each companion picks
    *  its own nearest target out of `enemies` (see companion.ts), so passing the full list
    *  rather than one shared nearest-enemy lets the squad spread across several targets. */
-  step(playerPos: Vec2, enemies: readonly (Vec2 & { id: string })[], hackCasterId: string | null, dt: number, focusId: string | null = null): Map<string, CompanionOutput> {
+  /**
+   * `world` is optional: with it, the game moves every member itself (terrain, colliders,
+   * spacing; see companion/allyMotion.ts) and shots need a clear line from that member.
+   */
+  step(
+    playerPos: Vec2,
+    enemies: readonly (Vec2 & { id: string })[],
+    hackCasterId: string | null,
+    dt: number,
+    focusId: string | null = null,
+    world?: { canSee(member: RosterMember, enemyId: string): boolean },
+  ): Map<string, CompanionOutput> {
     this.enforceCap();
     const outputs = new Map<string, CompanionOutput>();
     for (const member of this.roster) {
@@ -132,6 +143,8 @@ export class SquadManager {
         canMelee: hasMelee(def),
         canZap: hasRanged(def),
         focusId,
+        externalMotion: world !== undefined,
+        canSee: world ? (id: string) => world.canSee(member, id) : undefined,
       };
       const out = member.companion.step(input, dt);
       if (member.active) outputs.set(member.rosterId, out);

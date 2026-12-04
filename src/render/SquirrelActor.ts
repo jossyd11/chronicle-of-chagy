@@ -21,6 +21,8 @@ export function loadSquirrel(): Promise<AllyAsset> {
  * dedicated idle clip, so idle is a small procedural sway layered on top of a held walk pose
  * (see `update`).
  */
+const HIT_RED = new THREE.Color(1, 0.2, 0.25);
+
 const CLIP = {
   walk: 'Walking',
   run: 'Running',
@@ -92,6 +94,12 @@ export class SquirrelActor {
   /** 0..1, eases REBOOT's slump in/out so it is a settle, not a snap. */
   private rebootBlend = 0;
   private hitFlash = 0;
+  private lean = 0;
+  private bank = 0;
+  /** A one-shot attack clip being played out, and for how much longer. */
+  private actionClip: string | null = null;
+  private actionHold = 0;
+  private actionRate = 1;
   /** Captive mode: held in a crouch with glowing energy cuffs on wrists and ankles (see
    *  `setCaptive`). Used for a squirrel still locked in a Rift Cage. */
   private captive = false;
@@ -243,9 +251,26 @@ export class SquirrelActor {
     }
   }
 
-  place(x: number, z: number, heading: number): void {
+  /** `turn` (rad/s) banks the body into a turn; `speed` (m/s) leans it into a run. */
+  place(x: number, z: number, heading: number, turn = 0, speed = 0): void {
     this.root.position.set(x, 0, z);
+    this.root.rotation.order = 'YXZ';
     this.root.rotation.y = heading;
+    this.lean += (clamp(speed / 6, 0, 1) * 0.12 - this.lean) * 0.2;
+    this.bank += (clamp(-turn * 0.025, -0.14, 0.14) - this.bank) * 0.2;
+  }
+
+  /** Zap Drone shot: hold the combo clip long enough to read, restarting it on every shot. */
+  strike(kind: 'zap' | 'melee' | 'hack'): void {
+    const clip = kind === 'hack' ? CLIP.hack : CLIP.attack;
+    const a = this.actions.get(clip);
+    this.actionClip = clip;
+    this.actionHold = kind === 'melee' ? 0.5 : kind === 'hack' ? 0.8 : 0.6;
+    this.actionRate = kind === 'melee' ? 1.5 : 1.1;
+    if (a) {
+      if (this.current === a) a.reset().play();
+      else this.play(clip, 0.08);
+    }
   }
 
   /** Flash the fur white briefly on taking damage, same visual language as CHAGY's hit flash. */
@@ -257,9 +282,10 @@ export class SquirrelActor {
    * Advances the mixer and picks a clip from the companion state, plus a small idle sway
    * (no dedicated idle clip exists in the GLB) and a slump/dim while rebooting.
    */
-  update(dt: number, state: CompanionState, moving: boolean): void {
+  update(dt: number, state: CompanionState, moving: boolean, speed = moving ? 5 : 0, engaged = false): void {
     if (!(dt > 0)) return;
     this.clock += dt;
+    this.actionHold = Math.max(0, this.actionHold - dt);
     this.hitFlash = Math.max(0, this.hitFlash - dt * 4);
 
     if (this.captive) {
@@ -290,20 +316,28 @@ export class SquirrelActor {
     } else if (state === 'REBOOT') {
       this.play(CLIP.reboot);
       this.mixer.timeScale = 0; // hold the crouch pose rather than looping it while down
+    } else if (this.actionHold > 0 && this.actionClip) {
+      // an attack plays out (it used to show for one frame); MELEE is the Dash Slash, which
+      // shares the combo clip with the zap at a faster rate
+      this.mixer.timeScale = this.actionRate;
+      this.play(this.actionClip, 0.08);
     } else if (state === 'HACK') {
       this.mixer.timeScale = 1;
       this.play(CLIP.hack);
-    } else if (state === 'ATTACK' || state === 'MELEE') {
-      // MELEE (Dash Slash) uses the same combo clip as the ranged zap; there is no separate
-      // slash clip in the GLB, and the combo reads fine for both
-      this.mixer.timeScale = state === 'MELEE' ? 1.4 : 1;
-      this.play(CLIP.attack);
-    } else if (state === 'CHASE' || moving) {
-      this.mixer.timeScale = 1;
-      this.play(CLIP.run);
+    } else if (speed > 2.6) {
+      // the stride matches the ground speed, so feet do not skate
+      this.mixer.timeScale = clamp(speed / 5.2, 0.7, 1.6);
+      this.play(CLIP.run, 0.22);
+    } else if (speed > 0.35) {
+      this.mixer.timeScale = clamp(speed / 1.5, 0.55, 1.7);
+      this.play(CLIP.walk, 0.22);
+    } else if (engaged) {
+      // in a fight and standing: the guard step at a slow pace reads as ready, not idle
+      this.mixer.timeScale = 0.4;
+      this.play(CLIP.hack, 0.3);
     } else {
-      this.mixer.timeScale = 0.35; // slow the walk clip into a lazy idle-ish sway
-      this.play(CLIP.walk);
+      this.mixer.timeScale = 0.12; // the walk clip, barely turning over: a calm idle sway
+      this.play(CLIP.walk, 0.35);
     }
     this.mixer.update(dt);
 
@@ -313,13 +347,14 @@ export class SquirrelActor {
     if (!this.poseRig) {
       this.bob = Math.sin(this.clock * 2.2) * 0.02 * (moving ? 0.3 : 1);
       this.root.position.y = -this.rebootBlend * 0.22 + this.bob * (1 - this.rebootBlend);
-      this.root.rotation.z = this.rebootBlend * 0.18 * Math.sign(Math.sin(this.clock * 0.6) || 1);
+      this.root.rotation.z = this.rebootBlend * 0.18 * Math.sign(Math.sin(this.clock * 0.6) || 1) + this.bank * (1 - this.rebootBlend);
+      this.root.rotation.x = this.lean * (1 - this.rebootBlend);
     }
 
     for (const m of this.mats) {
       const glowBoost = this.hitFlash * 1.6;
       m.emissiveIntensity = clamp(baseEmissiveIntensity(this.variant.cyberLevel) + glowBoost, 0, 3);
-      if (this.hitFlash > 0) m.emissive.lerp(new THREE.Color(1, 0.2, 0.25), this.hitFlash * 0.7);
+      if (this.hitFlash > 0) m.emissive.lerp(HIT_RED, this.hitFlash * 0.7);
     }
   }
 }

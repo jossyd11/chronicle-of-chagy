@@ -109,6 +109,21 @@ are fighting, and use Dash Slash (melee) or Zap Drone (ranged) depending on the 
 at zero health they reboot a few seconds later. Their kills are counted separately and never touch your score,
 and **no ally action can ever change your Time Debt**.
 
+**How the squad moves and fights** (the squirrels and PAKO, `src/core/companion/allyMotion.ts`):
+- They accelerate, brake and turn at a natural rate instead of snapping, lean into a run and bank into turns, and the
+  run and walk clips play at the speed they are actually moving, so feet do not skate.
+- They fall in behind CHAGY on the way he is travelling (not on his aim), match his pace and sprint to catch up.
+  While he drives they drop further back and sprint after the vehicle.
+- They keep personal space from each other, from CHAGY and from robots, and when a wall or a cliff stops them they
+  notice within half a second and feel their way round. Cut off for good (the far side of a cliff, outrun by a
+  vehicle), an ally steps through a rift to a walkable spot just behind CHAGY.
+- Shooters hold a distance band, back away from robots that close in, and strafe round their target while they fire;
+  allies on alternate sides circle opposite ways. Without a clear line they swing round to find one, and they never
+  waste a shot into a hill. Strikers close in on an angle of their own and Dash Slash: a short lunge, with the blow
+  landing as it connects. Hack Pulse needs the target in range and in sight. They keep their target instead of
+  flipping between two equally close robots, face it while they move, and get the high-ground bonus too.
+- PAKO fires his Merc Barrage on the move at a walk and stands further back than the squirrels.
+
 ## Time Debt
 Weapons, dashes and echoes raise your **Time Debt** (0 to 100).
 

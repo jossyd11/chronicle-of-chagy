@@ -42,9 +42,10 @@ import { StasisBubble } from '../core/rift/stasisBubble';
 import { StasisShield } from '../core/allies/stasisShield';
 import { THAW_DURATION, THAW_HOLD_SECONDS, THAW_JOIN_AT, thawLineAt } from '../core/allies/pakoThaw';
 import { SQUIRREL_VARIANTS, type SquirrelVariantId } from '../core/squad/squirrelVariants';
-import { ALLIES } from '../core/allies/allyDefinitions';
+import { ALLIES, hasMelee, hasRanged } from '../core/allies/allyDefinitions';
 import { AirState, type LandingEvent } from '../core/movement/airMovement';
 import { CinematicDirector, type Moment } from '../core/cinematics';
+import { AllyMotion, planCombat, slotWorld, type MotionGoal, type MotionWorld, type Neighbour } from '../core/companion/allyMotion';
 import { getTerrain, groundY, lineOfSight, moveOnTerrain, rayTerrain, standable, WALK } from '../core/terrain';
 import { CameraRig, combatEngage, orbitOffset, screenToWorld, type CameraSide } from '../core/camera/cameraRig';
 import type { CompanionState } from '../core/companion/companion';
@@ -389,7 +390,14 @@ export class Game {
   private readonly pakoShields = new Map<string, StasisShield>();
   /** Last known world position per roster member, used to derive heading/moving for the actor
    *  since `Companion` only outputs a position, not a velocity. */
-  private readonly squadLastPos = new Map<string, { x: number; z: number }>();
+  /** Each squad member's moving body (see core/companion/allyMotion.ts). */
+  private readonly squadMotion = new Map<string, AllyMotion>();
+  /** Seconds each member has been cut off from CHAGY (a cliff between them), for the rift step. */
+  private readonly allyApart = new Map<string, number>();
+  /** Dash Slash blows waiting to land. */
+  private readonly allyStrikes: { rosterId: string; target: Enemy; dmg: number; t: number }[] = [];
+  /** Smoothed direction the squad lines up on (CHAGY's travel, not his aim). */
+  private squadHeading = Math.PI;
   /** Per-enemy cooldown (a sim-time deadline) before that enemy may land another proximity
    *  strike against an engaged Squirrel, so a crowd cannot shred one every frame. */
   private readonly squirrelStrikeCd = new Map<Enemy, number>();
@@ -3043,7 +3051,7 @@ export class Game {
     actor.place(c.x, c.z, 0);
     this.gr.scene.add(actor.root);
     this.squadActors.set(member.rosterId, actor);
-    this.squadLastPos.set(member.rosterId, { x: c.x, z: c.z });
+    this.squadMotion.set(member.rosterId, new AllyMotion(c.x, c.z, this.squadHeading));
 
     const label = SQUIRREL_VARIANTS[c.variantId].label;
     this.hud.toast(`RIFT CAGE UNBOUND · ${label.toUpperCase()} JOINED THE SQUAD`, 2600);
@@ -3077,97 +3085,212 @@ export class Game {
       const d = Math.hypot(e.x - p.x, e.z - p.z);
       if (d < focusD) { focusD = d; focusId = e.id; }
     }
-    const outputs = this.squad.step(p, nearby, hackCasterId, dt, focusId);
+    const hf = getTerrain();
+    const outputs = this.squad.step(p, nearby, hackCasterId, dt, focusId, {
+      // a clear line from the ally's chest to the robot's body: no shots through a mountain
+      canSee: (m, id) => {
+        const t = this.enemyById(id);
+        if (!t) return false;
+        const mp = m.companion.getPosition();
+        return lineOfSight(hf, mp.x, groundY(mp.x, mp.z) + 1.1, mp.z, t.x, this.enemyBand(t).mid, t.z);
+      },
+    });
     if (hackCasterId && outputs.get(hackCasterId)?.hackAt) this.hackCd.t = 6;
 
-    for (const member of this.squad.getRoster()) {
+    // Dash Slash strikes land a beat after the lunge starts, when the blow connects
+    for (let i = this.allyStrikes.length - 1; i >= 0; i--) {
+      const k = this.allyStrikes[i];
+      k.t -= dt;
+      if (k.t > 0) continue;
+      this.allyStrikes.splice(i, 1);
+      const mo = this.squadMotion.get(k.rosterId);
+      if (!mo || k.target.dead || Math.hypot(k.target.x - mo.x, k.target.z - mo.z) > k.target.radius + 2.4) continue;
+      const dx = k.target.x - mo.x;
+      const dz = k.target.z - mo.z;
+      const d = Math.hypot(dx, dz) || 1;
+      this.damageEnemy(k.target, k.dmg, dx / d, dz / d, false, 1.4, k.rosterId);
+      this.fx.spray(k.target.x, 1.1, k.target.z, dx / d, dz / d, 0xe04ab2, 7);
+      this.fx.ring(k.target.x, k.target.z, 0xe04ab2, 1.3, 0.2);
+      this.audio.melee();
+    }
+
+    // the squad lines up on the way CHAGY (or his vehicle) is travelling, not on his aim, so the
+    // formation does not whip round every time the mouse moves
+    const drv = this.driving;
+    const lvx = drv ? drv.st.vx : p.vx;
+    const lvz = drv ? drv.st.vz : p.vz;
+    if (Math.hypot(lvx, lvz) > 1.2) this.squadHeading = lerpAngle(this.squadHeading, Math.atan2(lvx, lvz), damp(3, dt));
+    const leaderY = groundY(p.x, p.z);
+
+    const roster = this.squad.getRoster();
+    for (const member of roster) {
       const out = outputs.get(member.rosterId);
       const actor = this.squadActors.get(member.rosterId);
       if (!actor) continue;
       const variant = ALLIES[member.variantId];
-      const mpos = member.companion.getPosition();
-      if (out?.teleported) this.fx.ring(mpos.x, mpos.z, 0xb24ae0, 2.2, 0.35);
-
+      const motion = this.motionFor(member);
       const isPako = actor instanceof PakoActor;
       if (isPako) this.tickPakoShield(member, actor, dt);
-      let faceX: number | null = null;
-      let faceZ = 0;
+      const state = out?.state ?? member.companion.getState();
+      const target = out?.targetId ? this.enemyById(out.targetId) : null;
+      const engaged = !!target && member.active && (state === 'CHASE' || state === 'ATTACK' || state === 'MELEE' || state === 'HACK');
+      const chest = groundY(motion.x, motion.z) + 1.2;
+
       if (out?.fireAt) {
-        const target = this.enemyById(out.fireAt);
-        // allies need a clear line too: no shooting through a mountain
-        const clear = target && lineOfSight(getTerrain(), mpos.x, groundY(mpos.x, mpos.z) + 1, mpos.z, target.x, this.enemyBand(target).mid, target.z);
-        if (target && clear) {
-          const dx = target.x - mpos.x;
-          const dz = target.z - mpos.z;
+        const t = this.enemyById(out.fireAt);
+        if (t) {
+          const dx = t.x - motion.x;
+          const dz = t.z - motion.z;
           const d = Math.hypot(dx, dz) || 1;
-          this.damageEnemy(target, variant.zapDamage, dx / d, dz / d, false, 0.35, member.rosterId);
+          this.damageEnemy(t, variant.zapDamage * this.highGround(chest, this.enemyBand(t).mid), dx / d, dz / d, false, 0.35, member.rosterId);
           // PAKO's Merc Barrage is a gold tracer; the squirrels' Zap Drone stays violet
-          this.fx.beam(mpos.x, mpos.z, target.x, target.z, isPako ? 0xffc857 : 0xb24ae0, 0.05, 0.15, 1.2, groundY(mpos.x, mpos.z) + 1.2, this.enemyBand(target).mid);
-          if (isPako) actor.fire();
-          faceX = target.x;
-          faceZ = target.z;
+          this.fx.beam(motion.x, motion.z, t.x, t.z, isPako ? 0xffc857 : 0xb24ae0, 0.05, 0.15, 1.2, chest, this.enemyBand(t).mid);
+          this.fx.burst(motion.x + (dx / d) * 0.5, 1.2, motion.z + (dz / d) * 0.5, isPako ? 0xffc857 : 0xb24ae0, 3, 3, 0.15, 0.1, 0);
+          if (actor instanceof PakoActor) actor.fire();
+          else actor.strike('zap');
         }
       }
       if (out?.meleeAt) {
-        const target = this.enemyById(out.meleeAt);
-        if (target) {
-          const dx = target.x - mpos.x;
-          const dz = target.z - mpos.z;
-          const d = Math.hypot(dx, dz) || 1;
-          this.damageEnemy(target, variant.meleeDamage, dx / d, dz / d, false, 1.4, member.rosterId);
-          this.fx.spray(target.x, 1.1, target.z, dx / d, dz / d, 0xe04ab2, 5);
-          this.audio.melee();
+        const t = this.enemyById(out.meleeAt);
+        if (t) {
+          // the Dash Slash: a burst forward, and the blow lands as it arrives
+          motion.lunge(t.x, t.z, t.radius + 0.7);
+          if (!(actor instanceof PakoActor)) actor.strike('melee');
+          this.fx.burst(motion.x, 0.4, motion.z, 0xe04ab2, 5, 3, 0.25, 0.12);
+          this.allyStrikes.push({ rosterId: member.rosterId, target: t, dmg: variant.meleeDamage, t: 0.12 });
         }
       }
       if (out?.hackAt) {
-        const target = this.enemyById(out.hackAt);
-        if (target) {
-          target.stun = Math.max(target.stun, target.kind === 'maru' || isHeavy(target.kind) ? 1.2 : 3);
-          this.fx.ring(target.x, target.z, 0x9a5be0, 1.6, 0.6);
+        const t = this.enemyById(out.hackAt);
+        if (t) {
+          t.stun = Math.max(t.stun, t.kind === 'maru' || isHeavy(t.kind) ? 1.2 : 3);
+          this.fx.ring(t.x, t.z, 0x9a5be0, 1.6, 0.6);
+          this.fx.beam(motion.x, motion.z, t.x, t.z, 0x9a5be0, 0.08, 0.3, 1.2, chest, this.enemyBand(t).mid);
+          if (!(actor instanceof PakoActor)) actor.strike('hack');
         }
       }
 
-      let pos = mpos;
-      const engaged = out?.state === 'CHASE' || out?.state === 'ATTACK' || out?.state === 'MELEE';
-      if (member.active && !engaged) {
+      // where to be: a fighting position round the target, or the formation slot
+      const dPlayer = Math.hypot(motion.x - p.x, motion.z - p.z);
+      let goal: MotionGoal;
+      if (state === 'REBOOT' || !member.active) {
+        goal = { x: motion.x, z: motion.z, speed: 0, arrive: 1 };
+      } else if (engaged && target && dPlayer < 24 && !drv) {
+        const ranged = hasRanged(variant);
+        const melee = hasMelee(variant);
+        goal = planCombat({
+          self: motion,
+          target: { x: target.x, z: target.z, r: target.radius },
+          // strikers close in when the slash is ready; shooters hold a band (PAKO stands further back)
+          style: melee ? { near: 3.5, far: 8, melee: true } : isPako ? { near: 7, far: 12, melee: false } : { near: 5.5, far: 11, melee: false },
+          side: this.allySide(member),
+          strikeReady: melee && (state === 'CHASE' || state === 'MELEE') && (!ranged || Math.hypot(target.x - motion.x, target.z - motion.z) < 7),
+          sees: lineOfSight(hf, motion.x, chest - 0.1, motion.z, target.x, this.enemyBand(target).mid, target.z),
+          time: this.time,
+          speed: variant.moveSpeed,
+        });
+      } else {
         const slot = this.squad.formationSlot(member);
-        const a = p.aim;
-        const sx = p.x + slot.x * Math.cos(a) - slot.z * Math.sin(a);
-        const sz = p.z - slot.x * Math.sin(a) - slot.z * Math.cos(a);
-        // nudge the companion's own leash position toward its formation slot so active
-        // members spread out instead of stacking on the single leash line Companion computes
-        pos = { x: pos.x + (sx - pos.x) * Math.min(1, dt * 4), z: pos.z + (sz - pos.z) * Math.min(1, dt * 4) };
-      }
-      const radius = this.squad.radiusOf(member);
-      this.grid.resolve(pos, radius);
-      const from = this.squadLastPos.get(member.rosterId);
-      if (from && !out?.teleported) {
-        const fx0 = pos.x;
-        const fz0 = pos.z;
-        this.fence(pos, from.x, from.z);
-        // a slope or cliff stopped it: the companion's own position must agree, or it would keep
-        // walking through the mountain while its body stays at the foot
-        if (pos.x !== fx0 || pos.z !== fz0) member.companion.setPosition(pos);
+        // riding: fall in further back and sprint to keep up
+        const sl = drv ? { x: slot.x * 1.3, z: Math.abs(slot.z) + 4 } : slot;
+        const at = slotWorld(p, this.squadHeading, sl);
+        // match CHAGY's pace, and sprint the further it has fallen off its slot
+        const dSlot = Math.hypot(at.x - motion.x, at.z - motion.z);
+        const pace = Math.max(variant.moveSpeed, Math.hypot(lvx, lvz) * 1.08);
+        const sprint = clamp(1 + (dSlot - 2) * 0.15, 1, drv ? 2.6 : 1.7);
+        goal = { x: at.x, z: at.z, speed: pace * sprint, arrive: 2.4 };
+        // standing about: turn to look where CHAGY looks
+        if (dPlayer < 6 && motion.speed < 0.5) goal.face = { x: motion.x + Math.sin(p.aim) * 6, z: motion.z + Math.cos(p.aim) * 6 };
       }
 
-      // let nearby hunting enemies actually threaten an engaged squirrel: a squad member that
-      // closed into melee or ranged combat can get hurt back, with the same lunge-style melee
-      // hit every enemy kind already uses against the player, scaled down to a fair trade
-      // against a 40-80 HP companion rather than a 100 HP player
-      if (engaged) this.strikeSquirrelFromNearbyEnemies(member, pos, radius, dt);
+      // left behind (a cliff between them, a vehicle at speed): step through a rift to CHAGY
+      const apart = (this.allyApart.get(member.rosterId) ?? 0) + (member.active && state !== 'REBOOT' && !engaged && (Math.abs(groundY(motion.x, motion.z) - leaderY) > 4 || motion.detouring) && dPlayer > 9 ? dt : -dt);
+      this.allyApart.set(member.rosterId, Math.max(0, apart));
+      if (member.active && state !== 'REBOOT' && (dPlayer > (drv ? 22 : 28) || apart > 2.5)) this.riftStepToPlayer(member, motion);
 
-      const last = this.squadLastPos.get(member.rosterId) ?? pos;
-      const moveDist = Math.hypot(pos.x - last.x, pos.z - last.z);
-      const moving = moveDist > 0.002;
-      // face the target on the frame an ally shoots, so shots never leave its back
-      const heading = faceX !== null && !moving
-        ? Math.atan2(faceX - pos.x, faceZ - pos.z)
-        : moving ? Math.atan2(pos.x - last.x, pos.z - last.z) : actor.root.rotation.y;
-      this.squadLastPos.set(member.rosterId, pos);
+      const radius = this.squad.radiusOf(member) * (isPako ? 1.15 : 1);
+      const neighbours: Neighbour[] = [{ x: p.x, z: p.z, clear: drv ? 3.2 : 1.4 }];
+      for (const other of roster) {
+        if (other === member || !other.active) continue;
+        const om = this.squadMotion.get(other.rosterId);
+        if (om) neighbours.push({ x: om.x, z: om.z, clear: 1.6 });
+      }
+      for (const e of this.enemies) {
+        if (e.dead || Math.abs(e.x - motion.x) > 4 || Math.abs(e.z - motion.z) > 4) continue;
+        neighbours.push({ x: e.x, z: e.z, clear: e.radius + 0.7 });
+      }
+      const walker: MotionWorld = {
+        walk: (x, z, dx, dz) => {
+          const o = { x: x + dx, z: z + dz };
+          this.grid.resolve(o, radius);
+          const lim = WORLD_HALF - radius;
+          o.x = clamp(o.x, -lim, lim);
+          o.z = clamp(o.z, -lim, lim);
+          this.fence(o, x, z);
+          return { dx: o.x - x, dz: o.z - z };
+        },
+      };
+      motion.step(goal, neighbours, walker, dt);
+      member.companion.setPosition({ x: motion.x, z: motion.z });
+      // a sprint leaves a faint rift trail at the heels
+      if (motion.speed > variant.moveSpeed * 1.25 && this.rng.chance(0.35)) this.fx.mote(motion.x, 0.2, motion.z, isPako ? 0xffc857 : 0xb24ae0, 0.12, 0.5);
 
-      actor.place(pos.x, pos.z, heading);
-      actor.update(dt, out?.state ?? member.companion.getState(), moving);
+      // let nearby hunting enemies actually threaten an engaged ally: the same lunge-style
+      // melee exposure the player risks, scaled down for a 40-140 HP companion
+      if (engaged) this.strikeSquirrelFromNearbyEnemies(member, motion, radius, dt);
+
+      actor.place(motion.x, motion.z, motion.heading, motion.turn, motion.speed);
+      if (actor instanceof PakoActor) actor.update(dt, state, motion.speed > 0.35, motion.speed);
+      else actor.update(dt, state, motion.speed > 0.35, motion.speed, engaged);
     }
+  }
+
+  /** The motion body for a squad member, created where its companion stands. */
+  private motionFor(member: RosterMember): AllyMotion {
+    let m = this.squadMotion.get(member.rosterId);
+    if (!m) {
+      const c = member.companion.getPosition();
+      m = new AllyMotion(c.x, c.z, this.squadHeading);
+      this.squadMotion.set(member.rosterId, m);
+    }
+    return m;
+  }
+
+  /** Which way a member circles its target: alternating through the roster, so they spread. */
+  private allySide(member: RosterMember): number {
+    return this.squad.getRoster().indexOf(member) % 2 === 0 ? 1 : -1;
+  }
+
+  /**
+   * An ally that cannot reach CHAGY (the far side of a cliff, outpaced by a vehicle) folds out of
+   * where it is and steps out of a rift a few metres behind him, on open walkable ground.
+   */
+  private riftStepToPlayer(member: RosterMember, motion: AllyMotion): void {
+    const p = this.p;
+    const hf = getTerrain();
+    const back = this.squadHeading + Math.PI;
+    let tx = p.x;
+    let tz = p.z;
+    for (const r of [3.2, 4.5, 2.4, 6]) {
+      let found = false;
+      for (const a of [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9]) {
+        const x = p.x + Math.sin(back + a) * r;
+        const z = p.z + Math.cos(back + a) * r;
+        if (!inWorld(x, z, 2) || this.grid.blocked(x, z, 0.9) || !standable(hf, x, z)) continue;
+        if (Math.abs(hf.heightAt(x, z) - hf.heightAt(p.x, p.z)) > 1.2) continue;
+        tx = x; tz = z; found = true;
+        break;
+      }
+      if (found) break;
+    }
+    const col = ALLIES[member.variantId].introSequence === 'thaw' ? 0xffc857 : 0xb24ae0;
+    this.fx.ring(motion.x, motion.z, col, 1.8, 0.35);
+    this.fx.burst(motion.x, 1, motion.z, col, 12, 4, 0.4, 0.14, -1);
+    motion.warp(tx, tz, Math.atan2(p.x - tx, p.z - tz));
+    member.companion.setPosition({ x: tx, z: tz });
+    this.allyApart.set(member.rosterId, 0);
+    this.fx.ring(tx, tz, col, 2.2, 0.4);
+    this.fx.burst(tx, 1, tz, col, 16, 5, 0.5, 0.16, -1);
   }
 
   /** Every live, non-spawning enemy within `maxD` of a point, in the `{x,z,id}` shape
@@ -3225,7 +3348,9 @@ export class Game {
     this.cages = [];
     for (const actor of this.squadActors.values()) this.gr.scene.remove(actor.root);
     this.squadActors.clear();
-    this.squadLastPos.clear();
+    this.squadMotion.clear();
+    this.allyApart.clear();
+    this.allyStrikes.length = 0;
     this.squirrelStrikeCd.clear();
     this.squad.clear();
     this.freedCount = 0;
@@ -3404,7 +3529,7 @@ export class Game {
     const member = this.squad.free('pako', { x: k.x, z: k.z });
     k.rosterId = member.rosterId;
     this.squadActors.set(member.rosterId, k.actor);
-    this.squadLastPos.set(member.rosterId, { x: k.x, z: k.z });
+    this.squadMotion.set(member.rosterId, new AllyMotion(k.x, k.z, this.squadHeading));
     const shield = new StasisShield();
     shield.raise();
     this.pakoShields.set(member.rosterId, shield);
@@ -4627,6 +4752,22 @@ export class Game {
       scrub: () => this.scrub(),
       closeup: (v: boolean, yaw = 0.52) => { this.debugCloseup = v; this.debugCloseupYaw = yaw; },
       cam: (...c: number[]) => { this.debugCam = c.length === 6 ? (c as [number, number, number, number, number, number]) : null; },
+      /** Free a squirrel straight into the squad next to CHAGY (verification only). */
+      joinSquad: (variantId: SquirrelVariantId = 'prime', dx = 3, dz = 2) => {
+        const x = this.p.x + dx;
+        const z = this.p.z + dz;
+        const member = this.squad.free(variantId, { x, z });
+        const actor = new SquirrelActor(this.squirrelGltf, SQUIRREL_VARIANTS[variantId]);
+        actor.place(x, z, 0);
+        this.gr.scene.add(actor.root);
+        this.squadActors.set(member.rosterId, actor);
+        this.squadMotion.set(member.rosterId, new AllyMotion(x, z, this.squadHeading));
+        return member.rosterId;
+      },
+      squadState: () => this.squad.getRoster().map((m) => {
+        const mo = this.squadMotion.get(m.rosterId);
+        return { id: m.rosterId, v: m.variantId, active: m.active, state: m.companion.getState(), hp: Math.round(m.companion.getHealth()), x: mo ? +mo.x.toFixed(1) : null, z: mo ? +mo.z.toFixed(1) : null, speed: mo ? +mo.speed.toFixed(2) : null };
+      }),
       /** Names of the first objects under a screen point (NDC), for visual debugging. */
       pick: (nx: number, ny: number) => {
         const rc = new THREE.Raycaster();
