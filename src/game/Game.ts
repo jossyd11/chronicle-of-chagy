@@ -29,6 +29,8 @@ import { Minimap } from '../ui/Minimap';
 import { Fx } from '../render/fx';
 import { Character, loadChagy } from '../render/chagy';
 import { SquirrelActor, loadSquirrel } from '../render/SquirrelActor';
+import type { AllyAsset } from '../render/loadAlly';
+import { PakoActor, createPako } from '../render/ally/PakoActor';
 import { SQUIRREL_VARIANTS, type SquirrelVariantId } from '../core/squad/squirrelVariants';
 import type { CompanionState } from '../core/companion/companion';
 import { SquadManager, type RosterMember } from '../core/squad/squadManager';
@@ -302,6 +304,7 @@ export class Game {
   private readonly ghost: Character;
   // ---- squirrel debug harness (visual verification only; real squad wiring comes later) ----
   private debugSquirrels: { actor: SquirrelActor; state: CompanionState; moving: boolean }[] = [];
+  private debugPakos: { actor: PakoActor; state: CompanionState; moving: boolean }[] = [];
 
   // ---- Hedonistic Squirrel arc: rift cages + squad (see docs/blueprint-squirrel-arc.md) ----
   private readonly squad = new SquadManager('high');
@@ -389,7 +392,7 @@ export class Game {
   private readonly bulletGeo = new THREE.BoxGeometry(0.14, 0.14, 0.8);
   private readonly bulletMats = new Map<string, THREE.MeshBasicMaterial>();
 
-  private constructor(canvas: HTMLCanvasElement, gltf: GLTF, private readonly squirrelGltf: GLTF) {
+  private constructor(canvas: HTMLCanvasElement, gltf: GLTF, private readonly squirrelGltf: AllyAsset) {
     this.gr = new GameRenderer(canvas);
     this.stage = new Stage(this.gr.scene, this.layout);
     this.director2 = new ThreatDirector(this.rng);
@@ -746,6 +749,7 @@ export class Game {
    *  before the real squad system drives them. Not part of the shipped companion loop. */
   private updateDebugSquirrels(dt: number): void {
     for (const s of this.debugSquirrels) s.actor.update(dt, s.state, s.moving);
+    for (const s of this.debugPakos) s.actor.update(dt, s.state, s.moving);
   }
 
   /** If the device cannot hold ~30 fps on high, drop to low once and say so. */
@@ -3290,7 +3294,7 @@ export class Game {
           label: SQUIRREL_VARIANTS[m.variantId].label,
           hp01: m.companion.getHealth() / SQUIRREL_VARIANTS[m.variantId].maxHealth,
           state: m.companion.getState(),
-          color: SQUIRREL_VARIANTS[m.variantId].glow !== '#00000000' ? SQUIRREL_VARIANTS[m.variantId].glow : '#b24ae0',
+          color: SQUIRREL_VARIANTS[m.variantId].cyberLevel > 0 ? SQUIRREL_VARIANTS[m.variantId].glow : '#b24ae0',
         }));
       this.hud.update({
         hp: p.hp, maxHp: PLAYER_MAX_HP, dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1),
@@ -3611,6 +3615,17 @@ export class Game {
       clearSquirrels: () => {
         for (const s of this.debugSquirrels) this.gr.scene.remove(s.actor.root);
         this.debugSquirrels = [];
+        for (const s of this.debugPakos) { this.gr.scene.remove(s.actor.root); s.actor.dispose(); }
+        this.debugPakos = [];
+      },
+      // visual-verification harness for PAKO (GLB if present, else the procedural fallback)
+      spawnPako: async (dx: number, dz: number, state: CompanionState = 'FOLLOW', moving = false, shield = false) => {
+        const actor = await createPako();
+        actor.place(this.p.x + dx, this.p.z + dz, 0);
+        actor.setShield(shield);
+        this.gr.scene.add(actor.root);
+        this.debugPakos.push({ actor, state, moving });
+        return this.debugPakos.length - 1;
       },
       pullBoss: () => { const b = this.enemies.find((e) => e.kind === 'maru'); if (b) { b.x = this.p.x + 1; b.z = this.p.z - 8; } },
       damageBoss: (n: number) => { const b = this.enemies.find((e) => e.kind === 'maru'); if (b) this.damageEnemy(b, n, 0, 1, false, 0); },

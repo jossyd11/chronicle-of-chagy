@@ -46,7 +46,7 @@ export const SQUIRREL_VARIANTS: Record<SquirrelVariantId, SquirrelVariant> = {
     label: 'Rookie (Day 1)',
     cyberLevel: 0,
     tint: '#e0a855',
-    glow: '#00000000',
+    glow: '#000000', // no cybernetics at cyberLevel 0, so this is never rendered
     maxHealth: 40,
     moveSpeed: 5.8,
     abilities: ['dashSlash', 'snackBomb'],

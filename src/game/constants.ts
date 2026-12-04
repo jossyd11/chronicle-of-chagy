@@ -55,10 +55,6 @@ export const PARRY_WINDOW = 0.25;
 export const PARRY_COOLDOWN = 1.6;
 export const PARRY_DEBT_RELIEF = 6;
 
-/** How the Squirrel scaled after MARU's experiment: once a small sidekick, now built out to
- *  stand alongside CHAGY as a real combatant — matching his height, reach and footprint
- *  instead of a 0.6x companion underfoot. See docs/story-bible.md for the in-fiction reason. */
-export const SQUIRREL_SCALE_VS_CHAGY = 0.96;
 /** Squirrel melee (Dash Slash): close range, a fast lunge-strike. */
 export const SQUIRREL_MELEE_RANGE = 2.1;
 export const SQUIRREL_MELEE_DAMAGE = 16;

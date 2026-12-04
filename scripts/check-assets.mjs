@@ -10,7 +10,8 @@ function walk(dir) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
     const s = statSync(p);
-    if (s.isDirectory()) walk(p);
+    // `source/` holds git-ignored pre-optimisation originals that are never shipped
+    if (s.isDirectory()) { if (name !== 'source') walk(p); }
     else {
       const mb = s.size / 1024 / 1024;
       const limit = BUDGET_MB[extname(name).toLowerCase()] ?? 1;

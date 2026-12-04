@@ -10,10 +10,10 @@ Cut order if time runs short is in `docs/STATUS.md`.
 - [x] Reframe limp/injury text as a time echo (`lore.ts`, `lore.md`, `story-bible.md`)
 
 ## B. Assets
-- [ ] Inspect and optimise `squirrel.glb`; PAKO blocked on missing `pako.glb`
-- [ ] `src/render/loadAlly.ts` with cache, normalisation, fallback
-- [ ] Procedural animation for PAKO and fallback models
-- [ ] Fix `#00000000` colour warning; update `docs/ASSETS.md`
+- [x] Inspect and optimise `squirrel.glb` (meshopt, 914 KB). PAKO: `pako.glb` missing, blocked on owner
+- [x] `src/render/loadAlly.ts` with cache, normalisation, fallback (never rejects)
+- [x] Procedural animation for PAKO and fallback models (`src/render/ally/`)
+- [x] Fix `#00000000` colour warning; update `docs/ASSETS.md`
 
 ## C. Trees
 - [~] `trees.ts` integrated (2 acacia + 1 baobab). Add third acacia, `heightAt`, tune.

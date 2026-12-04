@@ -82,7 +82,7 @@ export class SquadManager {
   }
 
   /** World-space collision/attack-reach radius for a roster member, matching the Squirrel's
-   *  human-scale model (see SQUIRREL_SCALE_VS_CHAGY) rather than the old fixed sidekick size. */
+   *  human-scale model rather than the old fixed sidekick size. */
   radiusOf(_member: RosterMember): number {
     return DEFAULT_COMPANION_CONFIG.radius;
   }

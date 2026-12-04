@@ -29,7 +29,7 @@ Re-measure with `npm run build && node scripts/perf-probe.cjs high low`.
 | Renderer uses `antialias: false`; composer MSAA only on `high` | `src/render/GameRenderer.ts` | D |
 | Quality is two-tier (`high`/`low`); brief asks for low/medium/high | `GameRenderer`, `Game.applyQuality` | D |
 | `high` is 236 draw calls, over the 200 budget | scene-wide | D / H |
-| `THREE.Color: Invalid hex color #00000000` console warning | `squirrelVariants.ts` (rookie glow) | B |
+| ~~`THREE.Color: Invalid hex color #00000000` console warning~~ fixed in Phase B | `squirrelVariants.ts` | done |
 | `src/game/Game.ts` is ~3,600 lines (limit ~300 per file) | `src/game/Game.ts` | known debt; new code goes in new modules |
 | `src/render/trees.ts` (536 lines), `chagy.ts` (738), `stage.ts` (699), `AudioEngine.ts` (627) over the limit | various | known debt |
 | `src/assets/pako.glb` does not exist | assets | B (blocker, see below) |
@@ -57,7 +57,7 @@ Re-measure with `npm run build && node scripts/perf-probe.cjs high low`.
 
 ## Phase checklist
 - [x] A audit, status, steering, specs
-- [ ] B assets
+- [~] B assets: Squirrel optimised (2.6 MB to 914 KB), shared loader with fallback, PAKO procedural placeholder. PAKO GLB still missing (blocked on owner).
 - [ ] C trees
 - [ ] D visual foundation
 - [ ] E ally system

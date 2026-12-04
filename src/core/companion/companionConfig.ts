@@ -30,8 +30,8 @@ export interface CompanionConfig {
   /** Seconds the companion stays in REBOOT after health reaches zero. */
   rebootTime: number;
   maxHealth: number;
-  /** World-space collision/attack-reach radius, scaled with the Squirrel's new human-sized
-   *  model (see SQUIRREL_SCALE_VS_CHAGY) instead of the old fixed 0.5 m sidekick footprint. */
+  /** World-space collision/attack-reach radius, sized for the Squirrel's human-scale model
+   *  (render config `ALLY_MODELS.squirrel.heightVsChagy`) instead of the old 0.5 m sidekick. */
   radius: number;
 }
 
