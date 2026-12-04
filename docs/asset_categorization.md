@@ -55,7 +55,7 @@ The red crab is skinned with 24 joints but has **0 animation clips** even though
 
 ## Issues found
 
-- Raw sizes are 3 to 60 MB each, about 197 MB in total. Runtime copies must be much smaller. A target of 0.3 to 1.5 MB per model is reasonable (the squirrel went from 2.6 MB to 914 KB), but the textures here are larger and this is not yet tested.
+- Raw sizes are 3 to 60 MB each, about 210 MB in total for the 11 GLBs. Runtime copies must be much smaller. A target of 0.3 to 1.5 MB per model is reasonable (the squirrel went from 2.6 MB to 914 KB), but the textures here are larger and this is not yet tested.
 - No license information is in any file. The `license` column says "unknown (needs owner)". The Meshy files carry the generator name `meshy-serving/remesh xremesh`, so their terms depend on the Meshy plan used.
 - Thumbnails were rendered in headless software GL with simple lights. Colors in game will differ.
 - Non-manifold / duplicate-vertex checks are not done yet.
