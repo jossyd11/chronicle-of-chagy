@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStaticByMaterial } from './mergeStatic';
 
 /** Anything CHAGY can mount and drive: a buggy or a hoverbike share this surface. */
 export interface RidableMesh {
@@ -38,10 +39,13 @@ export class Buggy implements RidableMesh {
     fin2.position.x = -0.7;
     const strip = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.06, 0.12), this.glow);
     strip.position.set(0, 0.85, 1.1);
+    // static parts are merged per material (one draw call each instead of ~13 per vehicle);
+    // only the pulsing lift pads stay separate meshes
+    const statics: THREE.Mesh[] = [chassis, nose, canopy, spoiler, fin1, fin2, strip];
     for (const sx of [-1, 1]) {
       const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.08), this.lamps);
       lamp.position.set(sx * 0.5, 0.58, 2.28);
-      this.body.add(lamp);
+      statics.push(lamp);
       for (const sz of [-1, 1]) {
         const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.18, 12), this.glow);
         pad.position.set(sx * 0.95, 0.28, sz * 1.15);
@@ -49,11 +53,10 @@ export class Buggy implements RidableMesh {
         this.body.add(pad);
         const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.12, 12), dark);
         skirt.position.set(sx * 0.95, 0.42, sz * 1.15);
-        this.body.add(skirt);
+        statics.push(skirt);
       }
     }
-    this.body.add(chassis, nose, canopy, spoiler, fin1, fin2, strip);
-    this.body.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true; });
+    for (const m of mergeStaticByMaterial(statics, [hull, dark])) this.body.add(m);
     this.group.add(this.body);
 
     // underglow so it floats visibly on the ground
@@ -135,23 +138,25 @@ export class Hoverbike implements RidableMesh {
     const fanSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.09, 14), dark);
     fanSkirt.position.set(0, 0.14, 1.25);
     // handlebars: swept up and forward from the nose, at roughly hand height for a seated rider
+    const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.95, 0.8).multiplyScalar(2.4) });
+    const statics: THREE.Mesh[] = [keel, nose, visor, seat, seatCap, fin, fanSkirt];
     for (const sx of [-1, 1]) {
       const riser = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.32, 0.07), dark);
       riser.position.set(sx * 0.1, 0.72, 1.3);
       riser.rotation.z = sx * 0.18;
       const bar = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.07, 0.07), dark);
       bar.position.set(sx * 0.35, 0.86, 1.3);
-      this.body.add(riser, bar);
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.09, 0.05), new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.95, 0.8).multiplyScalar(2.4) }));
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.09, 0.05), lampMat);
       lamp.position.set(sx * 0.14, 0.4, 2.05);
-      this.body.add(lamp);
+      statics.push(riser, bar, lamp);
     }
     // rear thruster cone, the bike's only propulsion glow
     const thrusterMesh = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.65, 10, 1, true).rotateX(-Math.PI / 2), this.thruster);
     thrusterMesh.position.set(0, 0.32, -1.65);
 
-    this.body.add(keel, nose, visor, seat, seatCap, fin, this.frontFan, fanSkirt, thrusterMesh);
-    this.body.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true; });
+    // static parts merge per material; the spinning front fan and the thruster stay separate
+    for (const m of mergeStaticByMaterial(statics, [hull, dark])) this.body.add(m);
+    this.body.add(this.frontFan, thrusterMesh);
     this.group.add(this.body);
 
     // underglow, narrower than the buggy's to match the bike's footprint

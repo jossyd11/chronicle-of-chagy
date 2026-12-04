@@ -18,7 +18,8 @@ import { newPed, stepPed, type Alert, type Ped } from '../core/crowd';
 import { TIER_KILLS, ThreatDirector, campSize, composeGroup, maxAlive, tierFor } from '../core/threat';
 import { MissionDirector, missionLine } from '../core/missions';
 import { Weather } from '../core/weather';
-import { GameRenderer, type Quality } from '../render/GameRenderer';
+import { GameRenderer } from '../render/GameRenderer';
+import { GRASS_BASE_COUNT, QUALITY_TIERS, nextLowerQuality, nextQualityInCycle, parseQuality, type Quality } from '../render/qualityConfig';
 import { Stage, type Env } from '../render/stage';
 import { Buggy, Hoverbike, type RidableMesh } from '../render/buggy';
 import { Decals } from '../render/decals';
@@ -384,6 +385,8 @@ export class Game {
   private readonly crosshair = $('crosshair');
   private titleScene: TitleScene | null = null;
   private debugCloseup = false;
+  /** True when the OS asks for reduced motion: camera shake is disabled (requirement G7). */
+  private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private fpsT = 0;
   private fpsN = 0;
   private fpsChecks = 0;
@@ -418,11 +421,12 @@ export class Game {
     this.mountWeaponHand(this.chagy);
     this.gr.scene.add(this.chagy.root, this.echo.root, this.ghost.root);
 
-    const q = (STORE.get('quality', '') as Quality) || (this.input.touchMode || window.matchMedia('(max-width: 900px)').matches ? 'low' : 'high');
-    this.applyQuality(q === 'low' ? 'low' : 'high');
+    const defaultQuality: Quality = this.input.touchMode || window.matchMedia('(max-width: 900px)').matches ? 'low' : 'high';
+    this.applyQuality(parseQuality(STORE.get('quality', ''), defaultQuality));
     this.audio.muted = STORE.get('muted', '0') === '1';
     this.refreshToggleLabels();
 
+    window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', (e) => { this.reducedMotion = e.matches; });
     window.addEventListener('resize', () => this.onResize());
     window.addEventListener('chagy:resize', () => this.fx.setCameraScale(window.innerHeight * this.gr.renderer.getPixelRatio(), this.gr.camera.fov));
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.phase === 'playing') this.pause(); });
@@ -444,7 +448,7 @@ export class Game {
       $('pause').hidden = true;
       this.finish(true, 'retire');
     });
-    for (const id of ['btn-quality', 'btn-quality2']) $(id).addEventListener('click', () => this.applyQuality(this.gr.quality === 'high' ? 'low' : 'high'));
+    for (const id of ['btn-quality', 'btn-quality2']) $(id).addEventListener('click', () => this.applyQuality(nextQualityInCycle(this.gr.quality)));
     for (const id of ['btn-sound', 'btn-sound2']) $(id).addEventListener('click', () => this.toggleSound());
 
     this.onResize();
@@ -457,12 +461,14 @@ export class Game {
   // =====================================================================
 
   private applyQuality(q: Quality): void {
+    const cfg = QUALITY_TIERS[q];
     this.gr.setQuality(q);
-    this.fx.setDensity(q === 'high' ? 1 : 0.5);
-    this.stage.grass.setDensity(q === 'high' ? 1 : 0.36);
-    this.stage.setTreeQuality(q === 'high' ? 'high' : 'low');
+    this.stage.setShadowMapSize(cfg.shadowMapSize);
+    this.fx.setDensity(cfg.fxDensity);
+    this.stage.grass.setDensity(cfg.grassBlades / GRASS_BASE_COUNT);
+    this.stage.setTreeQuality(cfg.trees);
     this.fx.setCameraScale(window.innerHeight * this.gr.renderer.getPixelRatio(), this.gr.camera.fov);
-    this.squad.setQuality(q === 'high' ? 'high' : 'low');
+    this.squad.setQuality(cfg.squad);
     STORE.set('quality', q);
     this.refreshToggleLabels();
   }
@@ -721,6 +727,8 @@ export class Game {
     requestAnimationFrame(this.frame);
     const raw = Math.min((now - this.last) / 1000, 0.05);
     this.last = now;
+    // a hidden tab renders nothing (requirement G6); browsers throttle rAF there, this makes it explicit
+    if (document.hidden) return;
     this.clock += raw;
 
     if (this.phase === 'playing') this.watchFrameRate(raw);
@@ -752,7 +760,7 @@ export class Game {
     for (const s of this.debugPakos) s.actor.update(dt, s.state, s.moving);
   }
 
-  /** If the device cannot hold ~30 fps on high, drop to low once and say so. */
+  /** If the device cannot hold ~30 fps, step down one tier (high, medium, low) and say so. */
   private watchFrameRate(raw: number): void {
     if (this.fpsChecks >= 3 || this.gr.quality === 'low') return;
     this.fpsT += raw;
@@ -763,8 +771,9 @@ export class Game {
     this.fpsN = 0;
     this.fpsChecks++;
     if (avg > 0.034) {
-      this.applyQuality('low');
-      this.hud.toast('GRAPHICS SET TO LOW FOR SMOOTHER PLAY', 3200);
+      const lower = nextLowerQuality(this.gr.quality);
+      this.applyQuality(lower);
+      this.hud.toast(`GRAPHICS SET TO ${lower.toUpperCase()} FOR SMOOTHER PLAY`, 3200);
     }
   }
 
@@ -3207,7 +3216,7 @@ export class Game {
     }
     this.camTarget.x += (tx - this.camTarget.x) * damp(drv ? 4 : 5, raw);
     this.camTarget.z += (tz - this.camTarget.z) * damp(drv ? 4 : 5, raw);
-    const shake = this.shakeAmt * 0.45 + (stage >= 3 ? 0.04 : 0);
+    const shake = this.reducedMotion ? 0 : this.shakeAmt * 0.45 + (stage >= 3 ? 0.04 : 0);
     let ox = 0;
     let oz = CAMERA_BASE.oz * this.camZoom * lerp(1, 0.85, this.cine);
     let oy = CAMERA_BASE.oy * this.camZoom * lerp(1, 0.68, this.cine);

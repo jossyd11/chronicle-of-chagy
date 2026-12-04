@@ -7,6 +7,7 @@ import { glassShared, GlassSpire } from './glass';
 import { WorldProps } from './props';
 import { REGION_GLSL } from './regionGlsl';
 import { buildTree, createForest, createTreeWind, scatterPlacements, updateTreeWind, type Forest, type Placement, type TreeQuality, type TreeVariant } from './trees';
+import { GRASS_BASE_COUNT } from './qualityConfig';
 import { BAOBAB_VARIANT, FOREST_SCATTER, FOREST_VARIANTS, TREE_COUNTS } from './forestConfig';
 
 /** What the world looks like right now, beyond the colour grade. */
@@ -119,7 +120,7 @@ export class Stage {
   private pz = 0;
   private sunMat: THREE.SpriteMaterial;
 
-  constructor(scene: THREE.Scene, layout: Layout, grassCount = 52000, treeQuality: TreeQuality = 'high') {
+  constructor(scene: THREE.Scene, layout: Layout, grassCount = GRASS_BASE_COUNT, treeQuality: TreeQuality = 'high') {
     this.treeQuality = treeQuality;
     this.live.set(this.target);
     this.fog = new THREE.FogExp2(0x5c3d24, 0.011);
@@ -529,6 +530,15 @@ export class Stage {
     );
     this.treePlacements = [...scattered, ...baobabAnchors];
     return createForest(this.treeVariants, this.treePlacements, this.treeWind);
+  }
+
+  /** Resizes the sun's shadow map for a quality tier (0 leaves it as is; the renderer disables
+   *  shadows entirely at that tier). Disposes the old map so the GPU memory is released. */
+  setShadowMapSize(size: number): void {
+    if (size <= 0 || this.sun.shadow.mapSize.x === size) return;
+    this.sun.shadow.mapSize.set(size, size);
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
   }
 
   /** Blend toward a new look (time of day and district). */

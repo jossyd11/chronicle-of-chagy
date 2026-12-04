@@ -33,11 +33,11 @@ const CLIP = {
 
 /** Base emissive intensity per cyber level, shared by `applyVariantColors` and the per-frame
  *  hit-flash update so the two never disagree. Capped so even cyberLevel 3 (white glow) stays
- *  under the bloom pass's threshold (~1.05, see GameRenderer.setBloom) — otherwise the glow
+ *  under the bloom pass's threshold (0.85, see BLOOM in qualityConfig.ts) — otherwise the glow
  *  blooms into a flat flare that swallows the model's silhouette instead of reading as a lit
  *  port/eye/spine. */
 function baseEmissiveIntensity(cyberLevel: number): number {
-  return cyberLevel > 0 ? 0.35 + cyberLevel * 0.2 : 0;
+  return cyberLevel > 0 ? 0.25 + cyberLevel * 0.15 : 0;
 }
 
 /** Isolates the metalness channel (B, per the glTF metallicRoughnessTexture convention) of

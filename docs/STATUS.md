@@ -12,23 +12,25 @@ Last audited: Phase A. Update this file at the end of every phase.
 - CHAGY punch (`X`), boost-hop (`Z`), charged visor beam (`V`) (PR #2).
 - 95 tests (Vitest + fast-check) green; `npm run build` green.
 
-## Baseline measurements (Phase A)
+## Measurements
 Headless Chromium, software GL (SwiftShader), 1280x720, player at spawn. FPS is NOT meaningful
-here; draw calls and triangles are exact.
+here; draw calls and triangles are exact. Re-measure: `npm run build && node scripts/perf-probe.cjs high medium low`.
 
-| Tier | Draw calls | Triangles | Geometries | Textures |
-|---|---|---|---|---|
-| high | 236 (over the 200 budget) | 416,463 | 178 | 36 |
-| low | 164 | 158,680 | 178 | 36 |
+| Tier | Baseline (Phase A) calls / tris | After Phase D calls / tris | Budget |
+|---|---|---|---|
+| high | 236 / 416k | 188 / 356k | under 200 / 1.2M |
+| medium | not a tier yet | 188 / 252k | under 200 / 1.2M |
+| low | 164 / 159k | 145 / 117k | n/a |
 
-Re-measure with `npm run build && node scripts/perf-probe.cjs high low`.
+The big win was merging each vehicle's static parts by material (`src/render/mergeStatic.ts`):
+vehicles had cost about 80 of 238 calls at medium. Initial JS is about 276 kB gzip (budget 1.5 MB).
 
 ## Gaps against the quality bar
 | Gap | Where | Phase |
 |---|---|---|
-| Renderer uses `antialias: false`; composer MSAA only on `high` | `src/render/GameRenderer.ts` | D |
-| Quality is two-tier (`high`/`low`); brief asks for low/medium/high | `GameRenderer`, `Game.applyQuality` | D |
-| `high` is 236 draw calls, over the 200 budget | scene-wide | D / H |
+| ~~Renderer `antialias: false`, MSAA only on high~~ fixed: `antialias: true`, 4x MSAA on every tier | `GameRenderer.ts` | done |
+| ~~Two-tier quality~~ fixed: low/medium/high from `qualityConfig.ts` | `GameRenderer`, `Game.applyQuality` | done |
+| ~~236 draw calls at high~~ fixed: 188 | vehicles merged | done |
 | ~~`THREE.Color: Invalid hex color #00000000` console warning~~ fixed in Phase B | `squirrelVariants.ts` | done |
 | `src/game/Game.ts` is ~3,600 lines (limit ~300 per file) | `src/game/Game.ts` | known debt; new code goes in new modules |
 | `src/render/trees.ts` (536 lines), `chagy.ts` (738), `stage.ts` (699), `AudioEngine.ts` (627) over the limit | various | known debt |
@@ -59,7 +61,7 @@ Re-measure with `npm run build && node scripts/perf-probe.cjs high low`.
 - [x] A audit, status, steering, specs
 - [~] B assets: Squirrel optimised (2.6 MB to 914 KB), shared loader with fallback, PAKO procedural placeholder. PAKO GLB still missing (blocked on owner).
 - [x] C trees: 3 acacia + 1 baobab via `forestConfig.ts`, one `Stage.buildForest` path, denser olive canopy, tests. Not done: `heightAt` (ground is flat), medium tier (arrives with Phase D tiers).
-- [ ] D visual foundation
+- [~] D visual foundation: tiers, MSAA, antialias, bloom 0.85/0.6, reduced motion, hidden tab, `EnvironmentProfile` type + blend (tested), draw calls under 200. NOT done: profile wiring into `Stage`, `src/render/environment/` modules, `heightAt` undulation, grass colour (reads silver-blue near the Dome), player-following shadow frustum unverified.
 - [ ] E ally system
 - [ ] F rescue content
 - [ ] G world framework and regions

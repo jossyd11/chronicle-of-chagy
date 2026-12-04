@@ -19,9 +19,9 @@ Cut order if time runs short is in `docs/STATUS.md`.
 - [x] `trees.ts` integrated; third acacia, `forestConfig.ts`, tuned canopy. `heightAt` deferred to D (ground is flat today).
 
 ## D. Visual foundation
-- [ ] Renderer: antialias, three tiers, MSAA 4x on all tiers
-- [ ] `src/render/environment/` modules and `EnvironmentProfile`
-- [ ] Post stack tuned; draw calls under 200 at medium
+- [x] Renderer: antialias, three tiers, MSAA 4x on all tiers
+- [~] `EnvironmentProfile` type, registry and blend done in `src/core/environment/`; render-side modules and Stage wiring deferred to G
+- [x] Post stack bloom 0.85/0.6; draw calls 188 at medium and high
 
 ## E. Ally system (core, tested)
 - [ ] `AllyDefinition` data, abilities, Hackable, Stasis Shield, Legion charge
