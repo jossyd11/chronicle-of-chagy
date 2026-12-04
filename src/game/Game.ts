@@ -153,6 +153,8 @@ interface TitleScene {
   cage: RiftCage;
   mesh: { obj: THREE.Group; bars: THREE.Mesh[]; shield: THREE.Mesh; shieldMat: THREE.MeshBasicMaterial; ring: THREE.Mesh; ringMat: THREE.MeshBasicMaterial };
   squirrel: SquirrelActor | null;
+  /** The cuffed squirrel inside the cage until the scripted unbind frees it. */
+  captive: SquirrelActor;
   freedThisCycle: boolean;
   enemiesOut: boolean;
   enemies: Enemy[];
@@ -171,6 +173,8 @@ interface CageEnt {
   shieldMat: THREE.MeshBasicMaterial;
   ring: THREE.Mesh;
   ringMat: THREE.MeshBasicMaterial;
+  /** The squirrel locked inside, cuffed and crouched until the cage is unbound. */
+  captive: SquirrelActor;
 }
 
 /** Hand-authored Rift Cage spots (Addendum A.4: never raycast at runtime), one per region so
@@ -889,6 +893,12 @@ export class Game {
     this.chagy.animate(raw, speed, false, false);
     this.updateEchoVisual(raw, false);
 
+    if (!s.freedThisCycle) {
+      s.captive.place(CAGE_X, CAGE_Z, Math.atan2(x - CAGE_X, z - CAGE_Z));
+      s.captive.setCaptiveStrain(s.cage.snapshot().progress);
+      s.captive.update(raw, 'REBOOT', false);
+    }
+
     if (s.squirrel) {
       const state: CompanionState = ct >= T_APPROACH + T_FREE && ct < T_APPROACH + T_FREE + T_FIGHT ? 'ATTACK' : 'FOLLOW';
       const sx = x + Math.sin(heading + 2.3) * 1.6;
@@ -908,12 +918,17 @@ export class Game {
     const cage = new RiftCage(0.9);
     cage.open();
     cage.openDone();
-    return { t: 0, cage, mesh, squirrel: null, freedThisCycle: false, enemiesOut: false, enemies: [], nextStrike: 0 };
+    const captive = new SquirrelActor(this.squirrelGltf, SQUIRREL_VARIANTS.rookie);
+    captive.setCaptive(true);
+    captive.place(cageX, cageZ, 0);
+    this.gr.scene.add(captive.root);
+    return { t: 0, cage, mesh, squirrel: null, captive, freedThisCycle: false, enemiesOut: false, enemies: [], nextStrike: 0 };
   }
 
   private titleFreeSquirrel(s: TitleScene, x: number, z: number): void {
     s.freedThisCycle = true;
     this.gr.scene.remove(s.mesh.obj);
+    this.gr.scene.remove(s.captive.root);
     this.fx.ring(x, z, 0xffffff, 1.6, 0.5);
     this.fx.ring(x, z, 0xb24ae0, 3.4, 0.9);
     this.fx.burst(x, 1, z, 0xb24ae0, 28, 8, 0.8, 0.2);
@@ -973,6 +988,7 @@ export class Game {
     s.cage.open();
     s.cage.openDone();
     this.gr.scene.add(s.mesh.obj);
+    this.gr.scene.add(s.captive.root);
   }
 
   /** Tears down the title vignette's actors so they stop rendering/ticking once a real run
@@ -981,6 +997,8 @@ export class Game {
     const s = this.titleScene;
     if (!s) return;
     this.gr.scene.remove(s.mesh.obj);
+    this.gr.scene.remove(s.captive.root);
+    s.captive.dispose();
     if (s.squirrel) this.gr.scene.remove(s.squirrel.root);
     for (const e of s.enemies) this.gr.scene.remove(e.group);
     s.mesh.shieldMat.dispose();
@@ -2359,6 +2377,26 @@ export class Game {
       obj.add(bar);
       bars.push(bar);
     }
+    // transparent sci-fi containment: a hex prism of faint energy glass whose glowing edges run
+    // between the bars, capped by a floor and ceiling emitter plate. Aligned to the bars (which
+    // stand on its corners) so it reads as one cage, with the squirrel visible through the glass.
+    const glassMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.08, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 2.3, 6, 1, true), glassMat);
+    glass.rotation.y = Math.PI / 2;
+    glass.position.y = 1.15;
+    obj.add(glass);
+    const edgeMat = new THREE.LineBasicMaterial({ color: 0xe6b3ff, transparent: true, opacity: 0.85, fog: false });
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(0.9, 0.9, 2.3, 6, 1, false)), edgeMat);
+    edges.rotation.y = Math.PI / 2;
+    edges.position.y = 1.15;
+    obj.add(edges);
+    const plateMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(0.55), fog: false });
+    for (const py of [0.04, 2.3]) {
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.08, 6), plateMat);
+      plate.rotation.y = Math.PI / 2;
+      plate.position.y = py;
+      obj.add(plate);
+    }
     const shieldMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
     const shield = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15, 1), shieldMat);
     shield.position.y = 1.1;
@@ -2386,7 +2424,11 @@ export class Game {
     const cage = new RiftCage(variantId === 'prime' ? 2.4 : 1.6);
     cage.open();
     cage.openDone();
-    this.cages.push({ anchorId, variantId, cage, x: spot.x, z: spot.z, obj, bars, shield, shieldMat, ring, ringMat });
+    const captive = new SquirrelActor(this.squirrelGltf, SQUIRREL_VARIANTS[variantId]);
+    captive.setCaptive(true);
+    captive.place(spot.x, spot.z, 0);
+    this.gr.scene.add(captive.root);
+    this.cages.push({ anchorId, variantId, cage, x: spot.x, z: spot.z, obj, bars, shield, shieldMat, ring, ringMat, captive });
     this.fx.ring(spot.x, spot.z, 0xb24ae0, 3, 0.8);
   }
 
@@ -2415,6 +2457,11 @@ export class Game {
       c.cage.tick(heldInRange, dt);
       const next = c.cage.snapshot();
 
+      // the captive turns to watch the player and strains harder the closer it is to release
+      c.captive.place(c.x, c.z, Math.atan2(p.x - c.x, p.z - c.z));
+      c.captive.setCaptiveStrain(next.progress);
+      c.captive.update(dt, 'REBOOT', false);
+
       c.obj.rotation.y += dt * 0.4;
       c.shield.rotation.y -= dt * 0.6;
       c.shieldMat.opacity = 0.14 + next.progress * 0.1 + Math.sin(this.clock * 3) * 0.03;
@@ -2433,6 +2480,10 @@ export class Game {
     this.gr.scene.remove(c.obj);
     c.shieldMat.dispose();
     c.ringMat.dispose();
+    // the cuffs and cage vanish in the burst below; the freed squirrel is built fresh as a
+    // squad member, so the captive copy is retired here
+    this.gr.scene.remove(c.captive.root);
+    c.captive.dispose();
     this.spawnDirector.markFreed(c.anchorId);
     this.freedCount++;
 
@@ -2589,6 +2640,8 @@ export class Game {
       this.gr.scene.remove(c.obj);
       c.shieldMat.dispose();
       c.ringMat.dispose();
+      this.gr.scene.remove(c.captive.root);
+      c.captive.dispose();
     }
     this.cages = [];
     for (const actor of this.squadActors.values()) this.gr.scene.remove(actor.root);

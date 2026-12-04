@@ -99,6 +99,13 @@ export class SquirrelActor {
   /** 0..1, eases REBOOT's slump in/out so it is a settle, not a snap. */
   private rebootBlend = 0;
   private hitFlash = 0;
+  /** Captive mode: held in a crouch with glowing energy cuffs on wrists and ankles (see
+   *  `setCaptive`). Used for a squirrel still locked in a Rift Cage. */
+  private captive = false;
+  /** 0..1 unbinding progress; the cuffs flare and the squirrel strains harder as it climbs. */
+  private captiveStrain = 0;
+  private cuffs: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
+  private cuffGeo: THREE.TorusGeometry | null = null;
 
   constructor(gltf: GLTF, readonly variant: SquirrelVariant) {
     this.model = SkeletonUtils.clone(gltf.scene);
@@ -161,6 +168,79 @@ export class SquirrelActor {
     this.current = next;
   }
 
+  /**
+   * Puts the squirrel in captive mode: the crouch clip is frozen part-way through so it sits
+   * hunched, and a glowing energy cuff is clipped onto each wrist and ankle (the Mixamo
+   * `LeftHand`/`RightHand`/`LeftFoot`/`RightFoot` bones). Pass `false` to clear it.
+   */
+  setCaptive(on: boolean): void {
+    this.captive = on;
+    if (!on) {
+      this.removeCuffs();
+      return;
+    }
+    const crouch = this.actions.get(CLIP.reboot);
+    if (crouch) {
+      this.play(CLIP.reboot, 0);
+      crouch.time = crouch.getClip().duration * 0.6;
+      crouch.paused = true;
+      // The Mixamo clip steps backwards, with that travel baked into the hips, so freezing it
+      // part-way leaves the body displaced from the root (and out of the cage). Apply the pose,
+      // measure where the hips ended up, and shift the model so they sit over the root.
+      this.mixer.update(0);
+      this.root.updateWorldMatrix(true, true);
+      let hips: THREE.Object3D | null = null;
+      this.model.traverse((o) => { if (!hips && /Hips$/.test(o.name)) hips = o; });
+      if (hips) {
+        const off = this.root.worldToLocal((hips as THREE.Object3D).getWorldPosition(new THREE.Vector3()));
+        this.model.position.x -= off.x;
+        this.model.position.z -= off.z;
+      }
+    }
+    this.buildCuffs();
+  }
+
+  /** 0..1 unbinding progress: drives how hard the squirrel strains and how bright the cuffs burn. */
+  setCaptiveStrain(progress01: number): void {
+    this.captiveStrain = clamp(progress01, 0, 1);
+  }
+
+  private buildCuffs(): void {
+    if (this.cuffs.length) return;
+    this.root.updateWorldMatrix(true, true);
+    this.cuffGeo = new THREE.TorusGeometry(0.075, 0.022, 8, 18);
+    this.cuffGeo.rotateX(Math.PI / 2); // ring axis along the bone's local Y (down the limb)
+    const worldScale = new THREE.Vector3();
+    this.model.traverse((bone) => {
+      // GLTFLoader strips the ':' from Mixamo names, giving e.g. "mixamorigLeftHand"; the
+      // end anchor keeps finger/toe bones (LeftHandIndex1, LeftToeBase) from matching
+      if (!/(Left|Right)(Hand|Foot)$/.test(bone.name)) return;
+      const mat = new THREE.MeshBasicMaterial({ color: 0xb24ae0, toneMapped: false, fog: false });
+      const mesh = new THREE.Mesh(this.cuffGeo!, mat);
+      // bones inherit the model's scale; cancel it so the cuff keeps a fixed world size
+      bone.getWorldScale(worldScale);
+      mesh.scale.setScalar(1 / Math.max(worldScale.x, 1e-4));
+      mesh.frustumCulled = false;
+      bone.add(mesh);
+      this.cuffs.push({ mesh, mat });
+    });
+  }
+
+  private removeCuffs(): void {
+    for (const c of this.cuffs) {
+      c.mesh.parent?.remove(c.mesh);
+      c.mat.dispose();
+    }
+    this.cuffs = [];
+    this.cuffGeo?.dispose();
+    this.cuffGeo = null;
+  }
+
+  /** Releases the cuff meshes and materials. Call when the actor is discarded for good. */
+  dispose(): void {
+    this.removeCuffs();
+  }
+
   setOpacity(v: number): void {
     for (const m of this.mats) {
       m.transparent = v < 1;
@@ -186,6 +266,23 @@ export class SquirrelActor {
     if (!(dt > 0)) return;
     this.clock += dt;
     this.hitFlash = Math.max(0, this.hitFlash - dt * 4);
+
+    if (this.captive) {
+      // pose is held by the paused crouch action; the mixer still has to run to apply it
+      this.mixer.update(dt);
+      const strain = this.captiveStrain;
+      // straining against the cuffs: a small, fast tremor that grows with unbinding progress
+      const tremor = Math.sin(this.clock * (9 + strain * 16)) * (0.006 + strain * 0.03);
+      this.root.position.y = Math.sin(this.clock * 1.8) * 0.01;
+      this.root.rotation.z = tremor;
+      // cuffs pulse slowly, then burn white-hot and flicker as the cage nears release
+      const pulse = 0.5 + 0.5 * Math.sin(this.clock * (3 + strain * 10));
+      for (const c of this.cuffs) {
+        c.mat.color.setRGB(0.7 + strain * 0.3, 0.29 + strain * 0.55, 0.88 + strain * 0.12).multiplyScalar(1.2 + pulse * (0.8 + strain * 1.6));
+      }
+      return;
+    }
+
     const rebootTarget = state === 'REBOOT' ? 1 : 0;
     this.rebootBlend += (rebootTarget - this.rebootBlend) * damp(6, dt);
 
