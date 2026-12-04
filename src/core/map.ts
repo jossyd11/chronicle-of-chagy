@@ -103,7 +103,7 @@ export interface FlowerTree extends Prop { color: BlossomColor }
 export interface Building extends BoxDef { rot: number; tower: boolean }
 export interface Cache { x: number; z: number; rarity: 0 | 1 | 2 }
 export interface Camp { x: number; z: number; region: Region }
-export interface VehicleSpawn { x: number; z: number; heading: number; kind: 'buggy' | 'hoverbike' }
+export interface VehicleSpawn { x: number; z: number; heading: number; kind: 'buggy' | 'hoverbike' | 'crab' }
 /** A dune ridge in the desert: a long, low, wind-carved mound. */
 export interface Dune extends Prop { len: number }
 /** A refinery pipe run or storage tank in the Rustworks. */
@@ -351,5 +351,7 @@ export function generateLayout(seed = 2026): Layout {
   };
   placeLandmarks('tower', 16, 21);
   placeLandmarks('cottage', 6.2, 8.4);
+  // the Robotic Crab waits near the start, in the grass west of the campus labs
+  out.vehicles.push({ x: -34, z: 72, heading: 0.4, kind: 'crab' });
   return out;
 }

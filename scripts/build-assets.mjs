@@ -16,6 +16,7 @@ const JOBS = [
   [A + 'folder_d/base_basic_pbr.glb', 'enemy_humanoid_gold_a', [[0, 1024, 0.5], [1, 512, 0.2]]],
   [A + 'loose/Meshy_AI_SciFi_Castle_Tower_Remesh_10k_20261203_texture_remesh_tri.glb', 'bld_shared_tower_walker_a', [[0, 1024, 1], [1, 512, 0.2]]],
   [A + 'loose/Pumpkin_Cottage_Remeshed_10k_20261203_texture_remesh_tri.glb', 'bld_shared_cottage_pumpkin_a', [[0, 1024, 1], [1, 512, 0.2]]],
+  [A + 'loose/Robotic_Crab_Vehicle_Red_20261204_animate.glb', 'veh_shared_crab_red_a', [[0, 1024, 1], [1, 512, 0.35]]],
 ]
 
 for (const [src, name, lods] of JOBS) {

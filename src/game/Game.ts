@@ -24,6 +24,8 @@ import { preloadEnemyGlbs, setEnemyLod } from '../render/enemyGlb';
 import { GRASS_BASE_COUNT, QUALITY_TIERS, nextLowerQuality, nextQualityInCycle, parseQuality, type Quality } from '../render/qualityConfig';
 import { Stage, type Env } from '../render/stage';
 import { Buggy, Hoverbike, type RidableMesh } from '../render/buggy';
+import { CrabVehicle } from '../render/crabVehicle';
+import { CRAB_WEAPON, CrabGun, muzzleWorld } from '../core/crabWeapon';
 import { Decals } from '../render/decals';
 import { CrowdMesh } from '../render/crowd';
 import { WeatherFx } from '../render/weather';
@@ -130,7 +132,9 @@ interface Ending {
 interface VehicleEnt {
   st: VehicleState;
   mesh: RidableMesh;
-  kind: 'buggy' | 'hoverbike';
+  kind: 'buggy' | 'hoverbike' | 'crab';
+  /** Only the crab carries guns of its own. */
+  gun?: CrabGun;
   occupied: boolean;
   skidT: number;
   home: { x: number; z: number; heading: number };
@@ -244,6 +248,7 @@ export class Game {
   private readonly director2: ThreatDirector;
   private readonly missions: MissionDirector;
   private vehicles: VehicleEnt[] = [];
+  private crabShots = 0;
   private driving: VehicleEnt | null = null;
   private caches: CacheEnt[] = [];
   private camps: CampEnt[] = [];
@@ -2398,7 +2403,7 @@ export class Game {
     const colors = [0xffb347, 0x19e3c9, 0xff4da6, 0xbfefff, 0xb18cff, 0x6dff9c];
     L.vehicles.forEach((v, i) => {
       const color = colors[i % colors.length];
-      const mesh: RidableMesh = v.kind === 'hoverbike' ? new Hoverbike(color) : new Buggy(color);
+      const mesh: RidableMesh = v.kind === 'hoverbike' ? new Hoverbike(color) : v.kind === 'crab' ? new CrabVehicle(QUALITY_TIERS[this.gr.quality].modelLod) : new Buggy(color);
       this.gr.scene.add(mesh.group);
       this.vehicles.push({ st: newVehicle(v.x, v.z, v.heading), mesh, kind: v.kind, occupied: false, skidT: 0, home: { ...v } });
     });
@@ -3140,7 +3145,8 @@ export class Game {
 
     // fire: same gating as on foot (arsenal state, ammo, cooldown); materialize is handled
     // in handleActions for both on-foot and mounted, since it reads number keys either way.
-    if (active && input.firing) {
+    if (v.kind === 'crab') this.updateCrabGuns(v, dt, active && input.firing);
+    else if (active && input.firing) {
       if (this.arsenal.canFire()) {
         const over = this.powers.isActive('overclock');
         const id = this.arsenal.consumeShot(over ? { rate: 0.6, free: true } : {});
@@ -3244,17 +3250,46 @@ export class Game {
     this.chagy.place(st.x, st.z, st.heading);
     // the hoverbike's seat sits lower than the buggy's bucket seat (see Hoverbike/Buggy place());
     // animateRiding additionally sinks the hips down onto the seat itself
-    this.chagy.root.position.y = v.kind === 'hoverbike' ? 0.23 : 0.5;
+    this.chagy.root.position.y = v.kind === 'hoverbike' ? 0.23 : v.kind === 'crab' ? 1.2 : 0.5;
     this.chagy.setDead(p.dead);
     const armed = this.arsenal.current !== null;
     this.chagy.setArmed(armed);
     // aim yaw relative to the vehicle's own heading, so the torso/arm swing is measured from
     // "straight ahead on the bike", not from world zero
     const aimYaw = wrapAngle(this.rideAim - st.heading);
-    this.chagy.animateRiding(dt, st.speed, st.slip, st.boost > 0, v.kind, armed ? aimYaw : 0, armed);
+    this.chagy.animateRiding(dt, st.speed, st.slip, st.boost > 0, v.kind === 'hoverbike' ? 'hoverbike' : 'buggy', armed ? aimYaw : 0, armed);
     // the weapon is parented to the hand bone (see mountWeaponHand) so it is carried by the
     // riding pose's aim swing automatically, same as on foot
     if (p.dead) this.exitVehicleAfterDeath();
+  }
+
+  /** The crab's twin gatlings: fire on the trigger, heat up, lock out when they overheat. */
+  private updateCrabGuns(v: VehicleEnt, dt: number, trigger: boolean): void {
+    const gun = (v.gun ??= new CrabGun());
+    const def = CRAB_WEAPON;
+    const wasLocked = gun.overheated;
+    const shots = gun.update(dt, trigger);
+    const mult = damageDealtMultiplier(this.debt.stage());
+    for (const s of shots) {
+      const m = muzzleWorld(def, s.muzzle, v.st.x, v.st.z, v.st.heading);
+      const a = this.rideAim + (this.rng.next() - 0.5) * def.spread * 2;
+      const mesh = this.acquireBullet(0xff7a3d, false, 0.9);
+      mesh.position.set(m.x, m.y, m.z);
+      mesh.rotation.y = a;
+      this.bullets.push({
+        mesh, x: m.x, z: m.z, vx: Math.sin(a) * def.speed, vz: Math.cos(a) * def.speed, life: def.life,
+        dmg: def.damage * mult, pierce: 0, hit: new Set(), echo: false, hostile: false, debt: 0, r: 0.2,
+      });
+      this.fx.burst(m.x, m.y, m.z, 0xffb347, 2, 4, 0.12, 0.1);
+      this.crabShots++;
+      if (this.crabShots % 3 === 0) this.audio.shoot('pistol', false);
+    }
+    if (shots.length) {
+      this.shakeAmt = Math.max(this.shakeAmt, 0.07);
+      this.alerts.push({ x: v.st.x, z: v.st.z, r: 24 });
+    }
+    if (gun.overheated && !wasLocked) this.hud.toast('CRAB GUNS OVERHEATED', 1400);
+    if (v.mesh instanceof CrabVehicle) v.mesh.setFiring(shots.length ? 1 : 0);
   }
 
   /**
