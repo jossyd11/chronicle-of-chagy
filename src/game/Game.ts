@@ -592,6 +592,7 @@ export class Game {
     this.fx.setDensity(cfg.fxDensity);
     this.stage.grass.setDensity(cfg.grassBlades / GRASS_BASE_COUNT);
     this.stage.setTreeQuality(cfg.trees);
+    this.stage.water.setQuality(cfg.water);
     setEnemyLod(cfg.modelLod);
     void preloadEnemyGlbs(cfg.modelLod);
     void this.landmarks.build({

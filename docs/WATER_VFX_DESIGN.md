@@ -1,6 +1,6 @@
 # Water, waterfall and splashes: audit and design note
 
-Branch `feat/water-vfx` (from `feat/ally-ai`, separate from the grass-fire work). Status: **step 1, waiting for approval.**
+Branch `feat/water-vfx` (from `feat/ally-ai`, separate from the grass-fire work). Status: **step 2 done (waterfall, impact, mist, wet rock), waiting for approval of the clip.** The owner approved the step 1 defaults and asked for true screen-space refraction as well (section 4).
 
 ## 1. Audit
 
@@ -114,7 +114,7 @@ Everything stays procedural: **no new textures, models or libraries.** `water.ts
   - Wading wake spacing: independent of frame rate.
 
 ### Delivery (as the brief asks)
-1. This note. **Waiting for approval.**
+1. This note. Approved with the defaults.
 2. Waterfall, impact and mist first, with a clip, then wait for approval.
 3. Pool, stream, wading, weather, audio and tiers.
 4. PR into `feat/ally-ai` with before and after clips, perf results, `npm test` and `npm run build`, and anything not verified.
@@ -125,3 +125,62 @@ Everything stays procedural: **no new textures, models or libraries.** `water.ts
 3. **Winter:** the Mesa is outside the winter region. Should snowstorms do more than calm and darken the water, for example a thin ice rim on the pool while snow has settled?
 4. **Wading:** visual and audio only, or should deep water also slow CHAGY a little?
 5. **Palette:** natural teal-green water with white foam (it's an environment effect, so not CHAGY's cyan), with foam just above 1.0 for light bloom. OK?
+
+**Answers (owner: "go ahead with the defaults and also build the true version"):**
+1. Build **true screen-space refraction** as well. Plan: high gets real refraction (a scene copy and depth, one extra full-screen pass), and medium keeps the fake bed drawn in the water.
+2. Analytic ripple events.
+3. No ice: snow calms and darkens the water.
+4. Wading is visual and audio only.
+5. Palette as proposed.
+
+## 4. Step 2: waterfall, impact and mist (built)
+
+### Results
+Real game-time clips, canvas only, from the same cameras as the before clips:
+
+| | Before | After |
+|---|---|---|
+| Front, day | [before-front.webm](media/water/before-front.webm) | [after-front.webm](media/water/after-front.webm) |
+| Dive-sized splash | [before-dive.webm](media/water/before-dive.webm) | [after-dive.webm](media/water/after-dive.webm) |
+| Side, night | [before-night.webm](media/water/before-night.webm) | [after-night.webm](media/water/after-night.webm) |
+| Side, day | – | [after-side.webm](media/water/after-side.webm) |
+| Lip | – | [after-lip.webm](media/water/after-lip.webm) |
+
+Frames: [after-clip-frames.jpg](media/water/after-clip-frames.jpg). Side by side: [compare-front.jpg](media/water/compare-front.jpg).
+
+What changed:
+- **The falls** (`src/render/water/falls.ts`) are three curved shells in one mesh (one on low).
+  - The mesh starts 1.4 m upstream on the stream and follows the exact ballistic arc.
+  - Edges wander with the water. Strands and clumps move at the water's real speed.
+  - Gaps open lower down, and the bottom third tears into lumps.
+  - The falls are lit by the sun and sky, with Fresnel sky reflection and glints, and fogged.
+  - At night they are dark blue instead of glowing white.
+- **Spray, foam, rings and mist** (`src/render/water/waterParticles.ts`) are one instanced mesh with premultiplied blending.
+  - Spray comes off the impact in pulses (`PulseEmitter`) as velocity-stretched droplets.
+  - Droplets that land in the pool leave rings, and the bigger ones leave foam flecks.
+  - Foam spreads from the impact and dissolves.
+  - The mist is pale, lit and alpha-blended. It stays below the cliff top and fades at the pool surface and the cliff face.
+  - Dives throw a crown and a column, with rings and a foam burst.
+  - The falls, the player, foam and mist each have their own pool.
+  - Anything within about 4 m of the camera fades, so close droplets don't smear.
+- **Wet rock** (`src/core/water/wet.ts`, baked per vertex in `terrainMesh.ts`): rock behind and beside the falls, round the pool rim and along the stream banks is darker and glossier, with thin streams running down the steep faces.
+- **Layout and maths** (`src/core/water/`, pure, tested in `tests/water.test.ts`): lip, direction, arc, fall speed, the pulse emitter and wetness.
+- `src/render/terrain/water.ts` is gone. The pool and stream moved unchanged to `src/render/water/poolStream.ts` for step 3.
+
+### Draw calls
+Measured with the same harness, toggling each water object in one frame (`renderer.info`):
+
+| | Before | After |
+|---|---|---|
+| Water at spawn | 4 | 2 (the old pool and stream; spray and mist are culled beyond 80 m) |
+| Water looking at the falls | 6 | 4 |
+| Scene at the falls, high / medium / low (`perf-probe`, falls camera) | 176 / 176 / 138 | 174 / 174 / 136 |
+
+Whole-scene counts at spawn wander by up to about ±8 between runs, because waves spawn and the camera follows CHAGY. The per-object toggle above is the reliable number.
+
+### Bug found on the way
+The first droplet cards were mirrored, so back-face culling removed them, and the flat foam and rings faced down. The material is now double-sided and the droplet axis is fixed.
+
+### Not done yet (step 3)
+- The pool still looks like mud by day, and the stream is still a flat ribbon. Both come next, along with ripples, depth colour, shore foam, refraction (true on high, fake on medium), wading, rain rings, wind and audio.
+- Not verified: frame rate and look on a real GPU; a real dive by CHAGY (the clip calls `splash` with the numbers `onLand` uses for a 12 m drop).

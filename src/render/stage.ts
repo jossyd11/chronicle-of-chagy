@@ -4,7 +4,7 @@ import { gradeFor, type Grade, type RGB } from '../core/grade';
 import { DOME, LAIR, START, WORLD_HALF, offTerrain, type Layout } from '../core/map';
 import { WATER, getTerrain, type Heightfield } from '../core/terrain';
 import { TerrainMeshes } from './terrain/terrainMesh';
-import { MesaWater } from './terrain/water';
+import { MesaWater, createWaterLook } from './water/mesaWater';
 import { TerrainMarkers } from './terrain/markers';
 import { createHeightTexture, terrainUniforms } from './terrain/heightTexture';
 import { Grass, type Pusher } from './grass';
@@ -12,7 +12,7 @@ import { glassShared, GlassSpire } from './glass';
 import { WorldProps } from './props';
 import { REGION_GLSL } from './regionGlsl';
 import { buildTree, createForest, createTreeWind, scatterPlacements, updateTreeWind, type Forest, type Placement, type TreeQuality, type TreeVariant } from './trees';
-import { GRASS_BASE_COUNT } from './qualityConfig';
+import { GRASS_BASE_COUNT, QUALITY_TIERS } from './qualityConfig';
 import { BAOBAB_VARIANT, FOREST_SCATTER, FOREST_VARIANTS, TREE_COUNTS } from './forestConfig';
 
 /** What the world looks like right now, beyond the colour grade. */
@@ -125,7 +125,7 @@ export class Stage {
   readonly water: MesaWater;
   private readonly markers: TerrainMarkers;
   private readonly heightTex: THREE.DataTexture;
-  private readonly skyTint = new THREE.Color();
+  private readonly waterLook = createWaterLook();
   private night = 0;
   private readonly edgeMat: THREE.MeshBasicMaterial;
   private readonly shadowCatch: THREE.Mesh;
@@ -477,7 +477,7 @@ export class Stage {
     this.group.add(this.signal, this.signalGlow);
 
     // ---- the Mesa's water: plateau stream, the falls in a real arc, the plunge pool, spray, mist ----
-    this.water = new MesaWater(this.terrain);
+    this.water = new MesaWater(this.terrain, QUALITY_TIERS.high.water);
     this.group.add(this.water.group);
     // trailhead cairns, trail-edge boulders and summit beacons
     this.markers = new TerrainMarkers(this.terrain);
@@ -710,8 +710,22 @@ export class Stage {
     this.dust.position.z = this.pz;
 
     // the Mesa's water and the terrain's snow sparkle
-    this.skyTint.copy(this.sky.uniforms.uH.value as THREE.Color).lerp(new THREE.Color(0.2, 0.25, 0.4), this.night * 0.7);
-    this.water.update(dt, time, this.skyTint);
+    const wl = this.waterLook;
+    wl.night = env.night;
+    wl.sunDir.copy(this.sun.position).sub(this.sun.target.position).normalize();
+    wl.sunCol.copy(this.sun.color).multiplyScalar(this.sun.intensity);
+    wl.hemiSky.copy(this.hemi.color).multiplyScalar(this.hemi.intensity);
+    wl.hemiGround.copy(this.hemi.groundColor).multiplyScalar(this.hemi.intensity);
+    wl.skyH.copy(this.sky.uniforms.uH.value as THREE.Color);
+    wl.skyZ.copy(g.zenith);
+    wl.fogColor.copy(this.fog.color);
+    wl.fogDensity = this.fog.density;
+    wl.windSpeed = 0.8 + env.storm * 4 + env.dust * 1.5;
+    wl.rain = env.rain;
+    wl.snow = env.snow;
+    wl.focusX = this.px;
+    wl.focusZ = this.pz;
+    this.water.update(dt, time, wl);
     this.terrainMeshes.update(time, this.night);
     this.markers.update(time, this.night);
   }

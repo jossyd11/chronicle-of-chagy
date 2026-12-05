@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { Heightfield, TerrainPatch } from '../../core/terrain';
 import { fbm, ridged } from '../../core/terrain/noise';
 import { clamp, smoothstep } from '../../core/math';
-import { MESA, DESERT } from '../../core/map';
+import { DESERT } from '../../core/map';
+import { waterLayout, wetAt, type WaterLayout } from '../../core/water';
 import { REGION_GLSL } from '../regionGlsl';
 
 /**
@@ -39,18 +40,21 @@ export class TerrainMeshes {
   readonly group = new THREE.Group();
   readonly material: THREE.MeshStandardMaterial;
   private readonly shader: { uniforms: Record<string, THREE.IUniform> } = { uniforms: {} };
+  /** Where the Mesa's water is, for the wet-rock bake. */
+  private readonly water: WaterLayout | null;
 
   constructor(private readonly hf: Heightfield, opts: TerrainMeshOptions, earth: { value: THREE.Color }) {
+    this.water = hf.patches.some((p) => p.id === 'mesa') ? waterLayout(hf) : null;
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0, flatShading: false });
     this.shader.uniforms = { uEarth: earth, uTime: { value: 0 }, uNight: { value: 0 } };
     this.material.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.shader.uniforms);
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 aInfo;\nvarying vec3 vInfo;\nvarying vec3 vWorld;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo;\nvWorld = (modelMatrix * vec4(position, 1.0)).xyz;');
+        .replace('#include <common>', '#include <common>\nattribute vec3 aInfo;\nattribute float aWet;\nvarying vec3 vInfo;\nvarying vec3 vWorld;\nvarying float vWet;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo;\nvWet = aWet;\nvWorld = (modelMatrix * vec4(position, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
-          varying vec3 vInfo; varying vec3 vWorld;
+          varying vec3 vInfo; varying vec3 vWorld; varying float vWet;
           uniform vec3 uEarth; uniform float uTime, uNight;
           ${REGION_GLSL}
           float th(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
@@ -74,7 +78,13 @@ export class TerrainMeshes {
           diffuseColor.rgb *= mix(1.0, 0.62 + 0.62 * strata, steep * 0.9) * (0.86 + 0.28 * grain);
           // snow sparkle
           float sp = step(0.985, th(floor(vWorld.xz * 9.0) + floor(vWorld.y * 9.0))) * vInfo.z;
-          diffuseColor.rgb += vec3(0.6) * sp * (0.5 + 0.5 * sin(uTime * 2.0 + th(floor(vWorld.xz * 9.0)) * 40.0));`)
+          diffuseColor.rgb += vec3(0.6) * sp * (0.5 + 0.5 * sin(uTime * 2.0 + th(floor(vWorld.xz * 9.0)) * 40.0));
+          // wet rock by the falls, the pool and the stream: dark, with thin streams running down
+          // the steep faces
+          float drip = smoothstep(0.6, 0.85, tn(vec2((vWorld.x + vWorld.z) * 6.5, vWorld.y * 0.45 + uTime * 1.1))) * steep;
+          diffuseColor.rgb *= mix(1.0, 0.4 - drip * 0.1, vWet);`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          roughnessFactor = mix(roughnessFactor, 0.32 - drip * 0.16, vWet);`)
         // fine bump: perturb the normal with a cheap noise gradient on rock
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           {
@@ -100,6 +110,7 @@ export class TerrainMeshes {
     const pos = new Float32Array(nx * nz * 3);
     const col = new Float32Array(nx * nz * 3);
     const info = new Float32Array(nx * nz * 3);
+    const wetA = new Float32Array(nx * nz);
     const c = new THREE.Color();
     const summit = hf.summits.find((s) => s.id === p.id);
     const snowLine = summit?.snowLine ?? null;
@@ -146,11 +157,10 @@ export class TerrainMeshes {
         }
         // packed dirt trails, with darker ruts down the middle
         if (tr > 0.01) c.lerp(PAL.trail.clone().multiplyScalar(0.85 + 0.25 * fbm(x * 0.9, z * 0.9, 2, 5)), tr * 0.9);
-        // wet dark rock around the falls and the pool
-        if (isMesa) {
-          const wet = 1 - smoothstep(3, 9, Math.hypot(x - (MESA.x - 4), z - (MESA.z - MESA.hd - 3)));
-          c.lerp(PAL.wetRock, wet * 0.75);
-        }
+        // wet rock around the falls, the pool and the stream (shaded darker and glossier in the shader)
+        const wet = isMesa && this.water ? wetAt(this.water, x, h, z, fbm(x * 0.4, z * 0.4, 2, 29)) : 0;
+        if (wet > 0) c.lerp(PAL.wetRock, wet * 0.4);
+        wetA[k] = wet;
         c.multiplyScalar(1 - Math.max(0, cavity) * 0.45 + Math.max(0, -cavity) * 0.15);
         col[k * 3] = c.r;
         col[k * 3 + 1] = c.g;
@@ -179,6 +189,7 @@ export class TerrainMeshes {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setAttribute('aInfo', new THREE.BufferAttribute(info, 3));
+    geo.setAttribute('aWet', new THREE.BufferAttribute(wetA, 1));
     geo.setIndex(idx);
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
