@@ -190,7 +190,11 @@ Steering docs, the spec and agent hooks live in [`/.kiro`](.kiro/). The ten corr
 See [`docs/SUBMISSION.md`](docs/SUBMISSION.md) for the write-up template.
 
 ## Play it
-Live URL: _to be added after deploy_.
+Live URL: https://chronicleofchagy.netlify.app/
+
+Deploys come from `main`. `.github/workflows/netlify.yml` builds, tests and publishes every push to
+`main` with the Netlify CLI once the `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID` repository secrets are set
+(it skips with a notice until then). Netlify's own Git integration (`netlify.toml`) works too when it is connected.
 
 ## Pre-existing work (disclosed)
 See [`docs/ASSETS.md`](docs/ASSETS.md).

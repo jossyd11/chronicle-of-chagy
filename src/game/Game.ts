@@ -36,7 +36,7 @@ import { Minimap } from '../ui/Minimap';
 import { Fx } from '../render/fx';
 import { Character, RIDE_STRIKE_TIME, loadChagy } from '../render/chagy';
 import { SquirrelActor, loadSquirrel } from '../render/SquirrelActor';
-import { loadAllyAsset, type AllyAsset } from '../render/loadAlly';
+import { loadAllyAssetWithin, type AllyAsset } from '../render/loadAlly';
 import { PakoActor, STASIS_DOME_RADIUS, createPako } from '../render/ally/PakoActor';
 import { StasisBubble } from '../core/rift/stasisBubble';
 import { StasisShield } from '../core/allies/stasisShield';
@@ -83,6 +83,10 @@ import {
 } from './constants';
 
 const PIZZAS_PER_RUN = 6;
+/** Longest the loading screen waits for the ally models before using their placeholders (ms). */
+const ALLY_WAIT_MS = 25_000;
+/** Longest it waits for the enemy meshes; they keep loading in the background after this (ms). */
+const ENEMY_WAIT_MS = 8_000;
 /** How far CHAGY's seated pelvis hangs below his root, so the root height that puts him on the cushion is seat - this. */
 let BUGGY_SEAT_DROP = 0.5;
 const ENEMY_RADIUS = Object.fromEntries(Object.entries(ENEMY_STATS).map(([k, v]) => [k, v.radius])) as Record<EnemyKind, number>;
@@ -267,10 +271,20 @@ const STORE = {
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 export class Game {
-  static async create(canvas: HTMLCanvasElement): Promise<Game> {
+  /**
+   * Loads what the title screen needs, then builds the world. Only CHAGY's model is required:
+   * allies fall back to their procedural placeholder if they are still downloading after
+   * `ALLY_WAIT_MS`, and the enemy meshes keep loading in the background after `ENEMY_WAIT_MS`
+   * (spawns use the procedural stand-in until they arrive), so a slow connection cannot hold
+   * the loading screen forever. `onStage` reports when the downloads are done and the
+   * (synchronous) world build is about to start.
+   */
+  static async create(canvas: HTMLCanvasElement, onStage?: (stage: 'building') => Promise<void> | void): Promise<Game> {
     // load the GLB enemies for the tier this device will most likely pick, so the first spawn is already textured
     const stored = parseQuality(STORE.get('quality', ''), window.matchMedia('(max-width: 900px)').matches || 'ontouchstart' in window ? 'low' : 'high');
-    const [gltf, squirrelGltf, pakoAsset] = await Promise.all([loadChagy(), loadSquirrel(), loadAllyAsset('pako'), preloadEnemyGlbs(QUALITY_TIERS[stored].modelLod)]);
+    const enemies = Promise.race([preloadEnemyGlbs(QUALITY_TIERS[stored].modelLod), new Promise<void>((r) => setTimeout(r, ENEMY_WAIT_MS))]);
+    const [gltf, squirrelGltf, pakoAsset] = await Promise.all([loadChagy(), loadAllyAssetWithin('squirrel', ALLY_WAIT_MS), loadAllyAssetWithin('pako', ALLY_WAIT_MS), enemies]);
+    await onStage?.('building');
     return new Game(canvas, gltf, squirrelGltf, pakoAsset);
   }
 
