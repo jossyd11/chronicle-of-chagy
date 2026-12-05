@@ -1,0 +1,51 @@
+name: Deploy to Netlify
+
+# Builds main and publishes it to the Netlify site with the Netlify CLI. This does not depend
+# on Netlify's own Git integration (which stopped picking up pushes to main after Dec 3).
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   NETLIFY_AUTH_TOKEN  a personal access token (Netlify → User settings → Applications)
+#   NETLIFY_SITE_ID     the site's Project ID (Netlify → Project configuration → General)
+# Without them the job skips with a notice instead of failing.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: netlify-production
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+    steps:
+      - name: Check secrets
+        id: secrets
+        run: |
+          if [ -n "$NETLIFY_AUTH_TOKEN" ] && [ -n "$NETLIFY_SITE_ID" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::NETLIFY_AUTH_TOKEN or NETLIFY_SITE_ID is not set; skipping the Netlify deploy."
+          fi
+      - uses: actions/checkout@v7
+        if: steps.secrets.outputs.ok == 'true'
+      - uses: actions/setup-node@v7
+        if: steps.secrets.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: steps.secrets.outputs.ok == 'true'
+      - run: npm test
+        if: steps.secrets.outputs.ok == 'true'
+      - run: npm run build
+        if: steps.secrets.outputs.ok == 'true'
+      - name: Publish dist/ to production
+        if: steps.secrets.outputs.ok == 'true'
+        run: npx --yes netlify-cli@27.23.0 deploy --prod --dir=dist --no-build --message "main ${GITHUB_SHA::7}"

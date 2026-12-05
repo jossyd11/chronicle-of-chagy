@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 
 export const MAX_RIFT_FX = 3;
+/** Heat-haze columns over grass fires (see `render/fire/heatHaze.ts`). */
+export const MAX_HAZE_FX = 4;
 
 /**
  * The world-answers-back pass. One full-screen shader:
@@ -10,10 +12,11 @@ export const MAX_RIFT_FX = 3;
  *  - god rays: a radial blur toward the low sun
  *  - time rifts: swirling, fringing distortion of the real scene inside each rift's ellipse
  *  - weapon-spawn dim, Mend Dome flash, Time Dilation tint
+ *  - heat haze: rising, wobbling refraction in columns above grass fires
  */
 const HauntShader = {
   name: 'HauntShader',
-  defines: { RIFTS: MAX_RIFT_FX },
+  defines: { RIFTS: MAX_RIFT_FX, HAZES: MAX_HAZE_FX },
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uTime: { value: 0 },
@@ -33,6 +36,9 @@ const HauntShader = {
     uRiftA: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
     uRiftB: { value: [0, 0, 0] },
     uRiftDesat: { value: 0 },
+    uHazeA: { value: Array.from({ length: MAX_HAZE_FX }, () => new THREE.Vector4(0.5, 0.5, 0.5, 0.6)) },
+    uHazeB: { value: Array.from({ length: MAX_HAZE_FX }, () => new THREE.Vector2(0.01, 0)) },
+    uHazeTime: { value: 0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -47,9 +53,17 @@ const HauntShader = {
     uniform vec3 uTint, uSun, uSunCol;
     uniform vec4 uRiftA[RIFTS];
     uniform float uRiftB[RIFTS];
+    uniform vec4 uHazeA[HAZES];
+    uniform vec2 uHazeB[HAZES];
+    uniform float uHazeTime;
     varying vec2 vUv;
 
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float vnoise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
 
     void main() {
       vec2 uv = vUv;
@@ -63,6 +77,46 @@ const HauntShader = {
 
       // backlash warp
       uv += bl * 0.035 * vec2(sin(uv.y * 40.0 + uTime * 30.0), cos(uv.x * 30.0 + uTime * 25.0));
+
+      // heat haze: each column runs from the fire's base (xy) to its top (zw) on screen. Hot air
+      // rises in wobbling cells: strong and fine just above the flames, wider and fainter higher up
+      float hazeM = 0.0;
+      for (int i = 0; i < HAZES; i++) {
+        vec2 hb = uHazeB[i];
+        if (hb.y > 0.001) {
+          vec4 a = uHazeA[i];
+          vec2 asp = vec2(uAspect, 1.0);
+          vec2 ax = (a.zw - a.xy) * asp;
+          float al = max(length(ax), 1e-4);
+          vec2 dir = ax / al;
+          vec2 p = (uv - a.xy) * asp;
+          float t = dot(p, dir) / al;
+          float hw = hb.x * uAspect * (1.0 + 0.45 * max(t, 0.0));
+          float lat = (p.x * dir.y - p.y * dir.x) / hw;
+          if (abs(lat) < 1.4 && t > -0.3 && t < 1.35) {
+            float ht = uHazeTime;
+            // ragged, rising outline: the edges and the top are eaten by noise that drifts upward
+            float e1 = vnoise(vec2(lat * 1.3 + float(i) * 3.7, t * 2.6 - ht * 1.1)) - 0.5;
+            float e2 = vnoise(vec2(lat * 3.1, t * 5.0 - ht * 1.9) + 9.2) - 0.5;
+            float edge = abs(lat) + (e1 + 0.5 * e2) * 0.55;
+            float top = t + (e1 - 0.5 * e2) * 0.35;
+            // rounded: the column narrows into a plume as it fades out at the top
+            float body = 1.0 - smoothstep(0.25, 0.95, edge + smoothstep(0.55, 1.0, top) * 0.5);
+            float m = body * smoothstep(-0.2, 0.08, t) * (1.0 - smoothstep(0.5, 1.0, top));
+            m *= m;
+            hazeM = max(hazeM, m * hb.y);
+            // cells sized to the column, so near and far fires shimmer alike
+            vec2 cq = vec2(lat * 1.7, t * 4.5 - ht * 2.3);
+            float n1 = vnoise(cq + float(i) * 7.3) - 0.5;
+            float n2 = vnoise(cq * 2.3 + vec2(ht * 0.4, -ht * 2.1) + 3.1) - 0.5;
+            float w = (n1 + 0.55 * n2) * m * hb.y * (1.0 - 0.5 * clamp(t, 0.0, 1.0));
+            float amp = clamp(hb.x * 0.2, 0.001, 0.012);
+            // mostly sideways wobble with a little vertical stretch, along the column's own axes
+            vec2 side = vec2(dir.y, -dir.x) / asp;
+            uv += side * w * amp * 1.4 + (dir / asp) * (n2 * m * hb.y) * amp * 0.6;
+          }
+        }
+      }
 
       // time rifts: swirl and fringe the scene inside each rift's ellipse
       float riftMask = 0.0;
@@ -87,7 +141,7 @@ const HauntShader = {
 
       // chromatic aberration grows with debt, backlash, dilation and rifts
       vec2 c = uv - 0.5;
-      float ca = 0.0007 + d * d * 0.006 + bl * 0.02 + g * 0.012 + uDilate * 0.0035 * length(c) * 2.0 + riftCA * 0.012;
+      float ca = 0.0007 + d * d * 0.006 + bl * 0.02 + g * 0.012 + uDilate * 0.0035 * length(c) * 2.0 + riftCA * 0.012 + hazeM * 0.006;
       vec3 col;
       col.r = texture2D(tDiffuse, uv + c * ca).r;
       col.g = texture2D(tDiffuse, uv).g;
@@ -200,5 +254,15 @@ export class HauntPass extends ShaderPass {
   setRift(i: number, cx: number, cy: number, rx: number, ry: number, strength: number): void {
     (this.uniforms.uRiftA.value as THREE.Vector4[])[i].set(cx, cy, rx, ry);
     (this.uniforms.uRiftB.value as number[])[i] = strength;
+  }
+
+  /** Slot i of the heat haze: column base and top (uv), half-width at the base (uv x) and strength 0..1. */
+  setHaze(i: number, baseU: number, baseV: number, topU: number, topV: number, halfWidth: number, strength: number): void {
+    (this.uniforms.uHazeA.value as THREE.Vector4[])[i].set(baseU, baseV, topU, topV);
+    (this.uniforms.uHazeB.value as THREE.Vector2[])[i].set(halfWidth, strength);
+  }
+
+  setHazeTime(t: number): void {
+    this.uniforms.uHazeTime.value = t;
   }
 }

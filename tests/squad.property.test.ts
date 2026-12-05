@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { SquadManager, MAX_ACTIVE_FOLLOWERS, type QualityTier } from '../src/core/squad/squadManager';
 import { pickRandomVariant } from '../src/core/squad/squirrelVariants';
+import { DEFAULT_COMPANION_CONFIG } from '../src/core/companion/companionConfig';
 
 const START = { x: 0, z: 0 };
 const QUALITIES: QualityTier[] = ['low', 'medium', 'high'];
@@ -73,7 +74,7 @@ describe('SquadManager', () => {
     a.companion.takeDamage(99999);
     // step well past rebootTime; `a` must recover even though it is off-slot the whole time
     const dt = 0.1;
-    const steps = Math.ceil(5 / dt) + 10; // DEFAULT_COMPANION_CONFIG.rebootTime = 5
+    const steps = Math.ceil(DEFAULT_COMPANION_CONFIG.rebootTime / dt) + 10;
     for (let i = 0; i < steps; i++) squad.step(START, [], null, dt);
     expect(a.companion.getState()).not.toBe('REBOOT');
     expect(a.companion.getHealth()).toBeGreaterThan(0);

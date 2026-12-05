@@ -47,6 +47,20 @@ async function load(id: AllyModelId): Promise<AllyAsset> {
   }
 }
 
+/**
+ * Like `loadAllyAsset`, but gives up waiting after `ms` and resolves to the procedural placeholder,
+ * so a stalled download on a slow connection cannot hold the loading screen forever.
+ */
+export function loadAllyAssetWithin(id: AllyModelId, ms: number): Promise<AllyAsset> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      console.warn(`[allies] ${id} model still loading after ${ms / 1000}s; using the procedural placeholder`);
+      resolve(fallback(id));
+    }, ms);
+    void loadAllyAsset(id).then((a) => { clearTimeout(timer); resolve(a); });
+  });
+}
+
 export function loadAllyAsset(id: AllyModelId): Promise<AllyAsset> {
   let p = cache.get(id);
   if (!p) {
