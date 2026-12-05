@@ -20,6 +20,9 @@ The Kiroween rules require disclosure of anything not built during the submissio
 | Ally placeholders and procedural animation (`src/render/ally/allyFallback.ts`, `proceduralPose.ts`, `PakoActor.ts`) | Original primitives and code, used when a model file is missing or fails to load | MIT (original) |
 | Robot and boss models | Procedural primitives built in code (`src/render/enemyModels.ts`) | MIT (original) |
 | Weapon models | Procedural primitives (`src/render/materialize.ts`) | MIT (original) |
+| Terrain, waterfall, cairns and beacons | Procedural: heightfield, meshes, shaders and particles built in code (`src/core/terrain/`, `src/render/terrain/`); the Horizon Rail icon is an original SVG in `src/ui/weaponIcons.ts` | MIT (original) |
+| Water: falls, pool, stream, spray, mist, ripples | Procedural meshes, shaders and particles (`src/core/water/`, `src/render/water/`); no texture files | MIT (original) |
+| Water sound: roar, wading, splashes | Procedural Web Audio from the engine's white-noise buffer (`src/audio/waterAudio.ts`); no sample files | MIT (original) |
 | Arena, towers, ruins, Mend Dome, sky | Procedural geometry and shaders (`src/render/stage.ts`) | MIT (original) |
 | Audio (music and all effects) | Generated at runtime with WebAudio (`src/audio/AudioEngine.ts`). No sample files | MIT (original) |
 | Fonts: Orbitron, Rajdhani | npm `@fontsource/orbitron`, `@fontsource/rajdhani`, bundled | SIL Open Font License 1.1 |

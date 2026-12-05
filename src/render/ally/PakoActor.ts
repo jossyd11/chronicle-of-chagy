@@ -67,6 +67,8 @@ export class PakoActor {
   private baseY = 0;
   private hitFlash = 0;
   private recoil = 0;
+  private lean = 0;
+  private bank = 0;
   private fireHold = 0;
   private braceHold = 0;
   private startleHold = 0;
@@ -154,9 +156,15 @@ export class PakoActor {
     this.current = next;
   }
 
-  place(x: number, z: number, heading: number): void {
+  /** `turn` (rad/s) banks him into a turn; `speed` (m/s) leans him into a run. */
+  place(x: number, z: number, heading: number, turn = 0, speed = 0): void {
     this.root.position.set(x, 0, z);
+    this.root.rotation.order = 'YXZ';
     this.root.rotation.y = heading;
+    this.lean += (clamp(speed / 6, 0, 1) * 0.08 - this.lean) * 0.2;
+    this.bank += (clamp(-turn * 0.02, -0.1, 0.1) - this.bank) * 0.2;
+    this.root.rotation.x = this.frozen ? 0 : this.lean;
+    this.root.rotation.z = this.frozen ? 0 : this.bank;
   }
 
   flashHit(): void {
@@ -206,7 +214,7 @@ export class PakoActor {
     if (a) { a.reset(); a.play(); }
   }
 
-  update(dt: number, state: CompanionState, moving: boolean): void {
+  update(dt: number, state: CompanionState, moving: boolean, speed = moving ? 4 : 0): void {
     if (!(dt > 0)) return;
     this.clock += dt;
     this.hitFlash = Math.max(0, this.hitFlash - dt * 4);
@@ -228,8 +236,11 @@ export class PakoActor {
       if (this.startleHold > 0) this.play(CLIP.startle, 0.08);
       else if (state === 'REBOOT') { this.play(CLIP.stagger, 0.3); this.mixer.timeScale = 0.45; }
       else if (this.braceHold > 0) this.play(CLIP.guard, 0.1);
-      else if (this.fireHold > 0 && !moving) this.play(CLIP.fire, 0.12);
-      else if (moving) this.play(CLIP.run, 0.2);
+      // he fires on the move at a walk (the barrage clip reads from the hips up), and only a
+      // full run breaks the firing stance
+      else if (this.fireHold > 0 && speed < 2.8) this.play(CLIP.fire, 0.12);
+      else if (speed > 2.4) { this.play(CLIP.run, 0.22); this.mixer.timeScale = clamp(speed / 4.6, 0.7, 1.5); }
+      else if (speed > 0.35) { this.play(CLIP.walk, 0.22); this.mixer.timeScale = clamp(speed / 1.4, 0.6, 1.6); }
       else this.play(CLIP.guard, 0.3);
       this.mixer.update(dt);
     } else if (this.rig) {

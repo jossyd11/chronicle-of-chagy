@@ -93,6 +93,8 @@ body.playing, body.playing * { cursor: none !important; }
 .slot.flash { animation: slotflash 0.5s; }
 @keyframes slotflash { 0% { box-shadow: 0 0 34px var(--wc), inset 0 0 22px var(--wc); filter: brightness(1.6); } 100% { filter: none; } }
 @keyframes lowammo { 50% { opacity: 0.35; } }
+/* seven weapons on a short screen: tighter cards so the list never climbs into the vitals panel */
+@media (max-height: 720px) { .hud-bl { gap: 3px; bottom: 12px; } .slot { padding: 3px 10px; } .slot b { width: 20px; height: 20px; } .slot .wicon-box { height: 20px; } .slot .wlock { margin-top: 1px; } }
 @keyframes iconpulse { 50% { filter: drop-shadow(0 0 9px var(--wc)) brightness(1.25); } }
 .slot.active .wicon { animation: iconpulse 2.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .slot.active .wicon, .slot.low .wcount, .slot.flash { animation: none; } }
@@ -133,14 +135,15 @@ body.playing, body.playing * { cursor: none !important; }
 #flow.pop b { animation: flowPop 0.28s ease-out; }
 
 /* ---------- squad (companion) strip ---------- */
-#squad { position: absolute; left: 18px; bottom: 96px; display: flex; flex-direction: column; gap: 6px; }
+/* squad chips sit bottom-right on desktop, clear of the seven-card weapon list on the left */
+#squad { position: absolute; right: 18px; bottom: 60px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .schip { --c: #b24ae0; display: grid; grid-template-columns: auto; row-gap: 3px; padding: 5px 9px; font-size: 9px; letter-spacing: 0.1em; color: var(--ink); background: rgba(5,12,18,0.78); border: 1px solid var(--c); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 40%, transparent); animation: chipIn 0.35s ease-out; min-width: 128px; }
 .schip b { color: var(--c); font-weight: 700; }
 .schip i { display: block; width: 100%; height: 3px; background: rgba(255,255,255,0.12); }
 .schip u { display: block; height: 100%; background: var(--c); transform-origin: left; text-decoration: none; }
 .schip.reboot { opacity: 0.55; }
 .schip.reboot b { color: var(--dim); }
-body.touch #squad { bottom: 150px; }
+body.touch #squad { right: auto; left: 18px; bottom: 150px; align-items: flex-start; }
 @keyframes flowPop { 0% { transform: scale(1.5); } 100% { transform: scale(1); } }
 
 #banner { position: absolute; top: 28%; left: 0; right: 0; text-align: center; opacity: 0; transform: scale(1.06); transition: opacity 0.35s, transform 0.5s; }
@@ -169,6 +172,10 @@ body.touch #dialogue { bottom: 46%; }
 #crosshair::before { left: 50%; top: -7px; bottom: -7px; width: 1.5px; margin-left: -0.75px; clip-path: polygon(0 0, 100% 0, 100% 30%, 0 30%, 0 70%, 100% 70%, 100% 100%, 0 100%); }
 #crosshair::after { top: 50%; left: -7px; right: -7px; height: 1.5px; margin-top: -0.75px; clip-path: polygon(0 0, 30% 0, 30% 100%, 0 100%, 70% 0, 100% 0, 100% 100%, 70% 100%); }
 #crosshair.empty { border-color: var(--dim); box-shadow: none; opacity: 0.6; }
+/* Horizon Rail scope: a dark lens vignette and a tighter, gold reticle */
+body.scoped::after { content: ''; position: fixed; inset: 0; z-index: 5; pointer-events: none; background: radial-gradient(ellipse at center, transparent 52%, rgba(4, 8, 12, 0.32) 78%, rgba(4, 8, 12, 0.6) 100%); }
+body.scoped #crosshair { width: 22px; height: 22px; margin: -11px 0 0 -11px; border-color: #ffd27a; box-shadow: 0 0 12px #ffd27a; }
+body.scoped #crosshair::before, body.scoped #crosshair::after { background: #ffd27a; }
 
 /* ---------- Screens ---------- */
 .screen { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: radial-gradient(ellipse at 30% 50%, rgba(5,7,13,0.15), rgba(5,7,13,0.82) 80%); }
@@ -260,6 +267,8 @@ body.touch .only-kbd { display: none !important; }
 .tw u { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--wc, var(--echo)); transform: scaleX(0); transform-origin: left; text-decoration: none; }
 .tw.active { border-color: var(--wc, var(--echo)); background: rgba(10,40,48,0.85); box-shadow: 0 0 14px color-mix(in srgb, var(--wc, #6ff7ff) 55%, transparent); }
 .tw.active b { background: var(--wc, var(--echo)); color: #021014; border-color: var(--wc, var(--echo)); }
+/* seven weapon buttons on a short phone screen */
+@media (max-height: 480px) { .tw-col { gap: 3px; top: calc(14% + 4px); } .tw { height: 33px; } .tw b { width: 19px; height: 19px; } .tw span { height: 15px; } }
 .tw.locked { opacity: 0.35; }
 .tw.down, .tbtn.down { background: rgba(111,247,255,0.35) !important; transform: scale(0.94); }
 
@@ -355,7 +364,7 @@ body.touch #whisper { font-size: 17px; }
    fly-like leap), and the visor charge shot, which fills its own cooldown/charge bar */
 #t-punch { right: calc(236px + var(--sr)); bottom: calc(16px + var(--sb)); border-color: #ffd27a; }
 #t-hop { right: calc(236px + var(--sr)); bottom: calc(78px + var(--sb)); border-color: #b7f7ff; }
-#t-visor { right: calc(236px + var(--sr)); bottom: calc(140px + var(--sb)); border-color: #ff3b6b; }
+#t-visor { right: calc(236px + var(--sr)); bottom: calc(140px + var(--sb)); border-color: #19f0ff; }
 #t-hop u, #t-visor u { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: rgba(111,247,255,0.22); transform: scaleY(0); transform-origin: bottom; text-decoration: none; }
 #t-visor u { background: rgba(255,59,107,0.35); }
 #t-hop span, #t-visor span { position: relative; }
@@ -370,3 +379,16 @@ body.touch #speedo { bottom: 20px; right: auto; left: 50%; translate: -50% 0; te
 body.touch #speedo b { font-size: 28px; }
 body.touch #radio { bottom: 70px; right: 14px; }
 @media (max-height: 460px) { #minimap { width: 92px; height: 92px; top: 96px; } #objective { top: 192px; width: 92px; } #mission { top: 212px; width: 92px; } }
+
+/* ---- terrain cinematics (src/core/cinematics.ts) ---- */
+#letterbox { --lb: 0; position: fixed; inset: 0; z-index: 4; pointer-events: none; }
+#letterbox::before, #letterbox::after { content: ''; position: absolute; left: 0; right: 0; height: calc(var(--lb) * 9vh); background: #020406; }
+#letterbox::before { top: 0; }
+#letterbox::after { bottom: 0; }
+/* a high glide: wind streaks race past the edges of the frame */
+body.diving::before { content: ''; position: fixed; inset: -10%; z-index: 4; pointer-events: none; opacity: 0.55;
+  background: repeating-linear-gradient(100deg, transparent 0 46px, rgba(220, 245, 255, 0.16) 46px 48px, transparent 48px 130px);
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 38%, #000 80%); mask-image: radial-gradient(ellipse at center, transparent 38%, #000 80%);
+  animation: windstreak 0.35s linear infinite; }
+@keyframes windstreak { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-130px, 22px, 0); } }
+@media (prefers-reduced-motion: reduce) { body.diving::before { animation: none; } }

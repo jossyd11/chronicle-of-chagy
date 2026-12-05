@@ -1,7 +1,7 @@
 import { WEAPONS, WEAPON_ORDER, type WeaponId } from '../core/weapons';
 
 /**
- * Original vector icons for the six weapons, drawn here as SVG strings (no image files, so
+ * Original vector icons for the seven weapons, drawn here as SVG strings (no image files, so
  * nothing to load and nothing to license). Every icon is 120 x 44, faces right, and is coloured
  * through CSS: `currentColor` is the weapon's colour and `--wc-hi` its bright highlight.
  * Static markup only; none of it contains user input.
@@ -60,6 +60,16 @@ const ICONS: Record<WeaponId, string> = {
     <circle cx="108" cy="22" r="3" ${GLOW}/>
     <circle cx="34" cy="22" r="3" fill="currentColor" fill-opacity=".5"/>
     <circle cx="26" cy="22" r="2" fill="currentColor" fill-opacity=".3"/>`,
+  // Horizon Rail: long fluted barrel, scope on a rail, bipod, skeleton stock
+  sniper: `
+    <path d="M4 20h16l6-4h20v12H26l-6 8H8z" fill="currentColor" fill-opacity=".28" ${HI}/>
+    <rect x="44" y="17" width="68" height="6" rx="1.5" fill="currentColor" fill-opacity=".45" ${HI}/>
+    <rect x="40" y="6" width="30" height="7" rx="3.5" fill="currentColor" fill-opacity=".3" ${HI}/>
+    <path d="M48 13v4M62 13v4" stroke="currentColor" stroke-width="2"/>
+    <path d="M86 23l-6 14M90 23l6 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    <path d="M52 20h56" stroke="var(--wc-hi,#fff)" stroke-opacity=".7" stroke-width="1" stroke-dasharray="5 3"/>
+    <circle cx="70" cy="9.5" r="2" ${GLOW}/>
+    <circle cx="114" cy="20" r="2.4" ${GLOW}/>`,
 };
 
 /** Complete `<svg>` markup for a weapon's icon. */
@@ -75,6 +85,7 @@ export const WEAPON_ROLES: Record<WeaponId, string> = {
   laser: 'CONTINUOUS BEAM',
   hammer: 'CLOSE SHOCKWAVE',
   seeker: 'HOMING',
+  sniper: 'LONG RANGE · SCOPE',
 };
 
 export interface WeaponStats {

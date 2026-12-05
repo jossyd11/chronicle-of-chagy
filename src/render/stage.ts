@@ -1,13 +1,19 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import { gradeFor, type Grade, type RGB } from '../core/grade';
-import { DOME, LAIR, MESA, START, WATERFALL, WORLD_HALF, type Layout } from '../core/map';
+import { DOME, LAIR, START, WORLD_HALF, offTerrain, type Layout } from '../core/map';
+import { WATER, getTerrain, type Heightfield } from '../core/terrain';
+import { TerrainMeshes } from './terrain/terrainMesh';
+import { MesaWater, createWaterLook } from './water/mesaWater';
+import { TerrainMarkers } from './terrain/markers';
+import { createHeightTexture, terrainUniforms } from './terrain/heightTexture';
 import { Grass, type Pusher } from './grass';
 import { glassShared, GlassSpire } from './glass';
 import { WorldProps } from './props';
 import { REGION_GLSL } from './regionGlsl';
 import { buildTree, createForest, createTreeWind, scatterPlacements, updateTreeWind, type Forest, type Placement, type TreeQuality, type TreeVariant } from './trees';
-import { GRASS_BASE_COUNT } from './qualityConfig';
+import { GRASS_BASE_COUNT, QUALITY_TIERS } from './qualityConfig';
+import { FireSystem, BURN_GROUND_GLSL } from './fire/fireSystem';
 import { BAOBAB_VARIANT, FOREST_SCATTER, FOREST_VARIANTS, TREE_COUNTS } from './forestConfig';
 
 /** What the world looks like right now, beyond the colour grade. */
@@ -26,11 +32,17 @@ export interface Env {
   settled: number;
   /** 0..1 flash from a lightning strike, decays on its own. */
   flash: number;
+  /** Accessibility: slower flicker, dimmer fire glow. */
+  reducedMotion?: boolean;
+  reducedFlash?: boolean;
   /** 0..1: MARU is stirring. Tints the horizon and pulses the sky. */
   alarm: number;
 }
 
 const col = (c: RGB): THREE.Color => new THREE.Color(c[0], c[1], c[2]);
+
+/** Radius of the hole the flat floor and ground leave over the plunge pool, so its dug basin shows. */
+const POOL_HOLE = WATER.pool.r + 1.6;
 
 /** The current look, blended toward the target chapter's grade over a couple of seconds. */
 class LiveGrade {
@@ -95,6 +107,8 @@ export class Stage {
   readonly hemi: THREE.HemisphereLight;
   readonly lamp: THREE.PointLight;
   readonly grass: Grass;
+  /** The grass fire: simulation, burn map, flames and smoke (`render/fire`). */
+  readonly fire: FireSystem;
   readonly spires: GlassSpire[] = [];
   private readonly treeWind = createTreeWind();
   private forest: Forest;
@@ -114,8 +128,14 @@ export class Stage {
   private readonly shafts: THREE.Mesh[] = [];
   private readonly signal: THREE.Mesh;
   private readonly signalGlow: THREE.Mesh;
-  private readonly waterfallMat: THREE.ShaderMaterial;
-  private readonly waterfallMist: THREE.Points;
+  /** The baked terrain: meshes, the Mesa's water, and the shared height texture. */
+  readonly terrain: Heightfield;
+  readonly terrainMeshes: TerrainMeshes;
+  readonly water: MesaWater;
+  private readonly markers: TerrainMarkers;
+  private readonly heightTex: THREE.DataTexture;
+  private readonly waterLook = createWaterLook();
+  private night = 0;
   private readonly edgeMat: THREE.MeshBasicMaterial;
   private readonly shadowCatch: THREE.Mesh;
   private readonly beamMats: THREE.MeshBasicMaterial[] = [];
@@ -134,6 +154,8 @@ export class Stage {
 
   constructor(scene: THREE.Scene, layout: Layout, grassCount = GRASS_BASE_COUNT, treeQuality: TreeQuality = 'high') {
     this.treeQuality = treeQuality;
+    this.terrain = getTerrain();
+    this.heightTex = createHeightTexture(this.terrain);
     this.live.set(this.target);
     this.fog = new THREE.FogExp2(0x5c3d24, 0.011);
     scene.fog = this.fog;
@@ -197,18 +219,21 @@ export class Stage {
 
     // ---- the ground: savanna earth, dry river, glass-city asphalt, frozen coast, lab concrete ----
     this.floorMat = new THREE.MeshStandardMaterial({ color: 0x2a1a0e, roughness: 1, metalness: 0 });
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(300, 48).rotateX(-Math.PI / 2), this.floorMat);
+    // the plunge pool is dug below this floor: cut it out, as the ground shader does (Shape y becomes world -z)
+    const floorShape = new THREE.Shape().absarc(0, 0, 300, 0, Math.PI * 2, false);
+    floorShape.holes.push(new THREE.Path().absarc(WATER.pool.x, -WATER.pool.z, POOL_HOLE, 0, Math.PI * 2, true));
+    const floor = new THREE.Mesh(new THREE.ShapeGeometry(floorShape, 48).rotateX(-Math.PI / 2), this.floorMat);
     floor.position.y = -0.08;
     this.group.add(floor);
 
-    this.grass = new Grass(grassCount);
+    this.fire = new FireSystem(this.terrain);
+    this.grass = new Grass(grassCount, terrainUniforms(this.terrain, this.heightTex), this.fire.uniforms, this.fire);
     this.groundMat = new THREE.ShaderMaterial({
       transparent: true,
-      defines: { BURN_N: 40 },
       uniforms: {
         uTime: { value: 0 }, uDebt: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 },
         uEarth: { value: new THREE.Color(0.2, 0.12, 0.06) }, uNeon: { value: new THREE.Color(0.1, 0.9, 0.8) }, uGold: { value: new THREE.Color(1.0, 0.7, 0.25) },
-        uBurn: this.grass.burnUniform, uPulseR: { value: 0 }, uPulseA: { value: 0 }, uPulseC: { value: new THREE.Vector2(DOME.x, DOME.z) },
+        ...this.fire.uniforms, uPulseR: { value: 0 }, uPulseA: { value: 0 }, uPulseC: { value: new THREE.Vector2(DOME.x, DOME.z) },
         uSky: { value: new THREE.Color(1, 0.6, 0.3) },
       },
       vertexShader: /* glsl */ `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
@@ -217,13 +242,15 @@ export class Stage {
         uniform float uTime, uDebt, uNight, uWet, uSnow, uPulseR, uPulseA;
         uniform vec2 uPulseC;
         uniform vec3 uEarth, uNeon, uGold, uSky;
-        uniform vec4 uBurn[BURN_N];
         ${REGION_GLSL}
+        ${BURN_GROUND_GLSL}
         float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
         float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
           return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
         void main(){
           vec2 p = vW.xz;
+          // the Mesa's plunge pool is dug below the flat ground: let the terrain show through
+          if (length(p - vec2(${WATER.pool.x.toFixed(2)}, ${WATER.pool.z.toFixed(2)})) < ${POOL_HOLE.toFixed(2)}) discard;
           vec4 rw = regionW(p);
           vec3 neon = mix(uNeon, vec3(1.0,0.18,0.3), uDebt);
           float n = vnoise(p*0.45)*0.6 + vnoise(p*2.3)*0.4;
@@ -284,16 +311,6 @@ export class Stage {
           rust += vec3(0.05, 0.03, 0.01) * grate;
           col = mix(col, rust, rw2.y);
 
-          // the Mesa: a raised plateau between the dunes and the Rustworks. There is no true
-          // heightfield, so "raised" is sold with shading: a brighter sunlit cap, a dark cliff
-          // skirt that reads as shadow under an overhang, and a warm rim light at the cliff edge
-          float mesaIn = step(abs(p.x - ${MESA.x.toFixed(2)}), ${MESA.hw.toFixed(2)}) * step(abs(p.y - ${MESA.z.toFixed(2)}), ${MESA.hd.toFixed(2)});
-          col = mix(col, col * 1.22 + vec3(0.05, 0.04, 0.02), mesaIn);
-          float mesaEdge = 1.0 - smoothstep(0.0, 2.6, min(${MESA.hw.toFixed(2)} - abs(p.x - ${MESA.x.toFixed(2)}), ${MESA.hd.toFixed(2)} - abs(p.y - ${MESA.z.toFixed(2)})));
-          col += vec3(0.9, 0.5, 0.15) * mesaEdge * mesaIn * 0.35;
-          float mesaSkirt = 1.0 - smoothstep(0.0, 5.0, min(abs(p.x - ${MESA.x.toFixed(2)}) - ${MESA.hw.toFixed(2)}, abs(p.y - ${MESA.z.toFixed(2)}) - ${MESA.hd.toFixed(2)}));
-          col = mix(col, col * 0.4, clamp(mesaSkirt, 0.0, 1.0) * (1.0 - mesaIn));
-
           // Pure Winter: drifted snow, glassy ice patches with cracks, and a ragged transition band.
           // The world is flat, so snow cover is blended by region and noise rather than by slope.
           float wn = winterW(p);
@@ -321,15 +338,8 @@ export class Stage {
           col = mix(col, vec3(0.22, 0.17, 0.08) * (0.8 + 0.3 * n), rw.w);
           col += uGold * dring * rw.w * (0.22 + 0.12 * sin(dd * 0.4 - uTime * 1.4) + uNight * 0.3);
 
-          // scorch: lasers, wrecks and explosions leave charred ground with a glowing rim
-          for (int i = 0; i < BURN_N; i++) {
-            vec4 b = uBurn[i];
-            float d = length(p - b.xy);
-            float k = smoothstep(b.z, b.z * 0.35, d) * step(0.001, b.w);
-            col = mix(col, vec3(0.012, 0.009, 0.007), k * 0.85);
-            float edge = smoothstep(b.z * 0.45, b.z * 0.8, d) * (1.0 - smoothstep(b.z * 0.8, b.z, d));
-            col += vec3(1.5, 0.5, 0.1) * edge * b.w * b.w * step(0.001, b.w);
-          }
+          // grass fire: char, ash, the fire line and embers from the burn map (render/fire)
+          col = burnGround(col, p, uNight);
           // Mend Dome shockwave rolling out across the world
           float pr = exp(-pow((length(p - uPulseC) - uPulseR) / 3.2, 2.0)) * uPulseA;
           col += uGold * pr * 1.6;
@@ -344,8 +354,22 @@ export class Stage {
     });
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_HALF * 2 + 8, WORLD_HALF * 2 + 8).rotateX(-Math.PI / 2), this.groundMat);
     ground.position.y = 0.01;
-    this.group.add(ground, this.grass.mesh);
-    this.shadowCatch = new THREE.Mesh(new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.45 }));
+    this.group.add(ground, this.grass.mesh, this.fire.particles.mesh);
+    // the mountains and the Mesa: lit, shadowed terrain patches from the shared heightfield
+    this.terrainMeshes = new TerrainMeshes(this.terrain, { step: treeQuality === 'low' ? 1 : 0.5, shadows: true, burn: this.fire.uniforms }, this.groundMat.uniforms.uEarth as { value: THREE.Color });
+    this.group.add(this.terrainMeshes.group);
+    const catchMat = new THREE.ShadowMaterial({ opacity: 0.45 });
+    // it follows the player at ground level: over the dug pool it would hide the water (and the
+    // basin terrain already receives its own shadows), so it leaves the same hole as the ground
+    catchMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vCatchXZ;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCatchXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vCatchXZ;')
+        .replace('void main() {', `void main() {\n  if (length(vCatchXZ - vec2(${WATER.pool.x.toFixed(2)}, ${WATER.pool.z.toFixed(2)})) < ${POOL_HOLE.toFixed(2)}) discard;`);
+    };
+    this.shadowCatch = new THREE.Mesh(new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2), catchMat);
     this.shadowCatch.position.y = 0.02;
     this.shadowCatch.receiveShadow = true;
     this.group.add(this.shadowCatch);
@@ -468,50 +492,12 @@ export class Stage {
     this.signalGlow.position.set(LAIR.x, 3, LAIR.z);
     this.group.add(this.signal, this.signalGlow);
 
-    // ---- the Mesa's waterfall: a sheet of falling water off the north cliff into a pool ----
-    this.waterfallMat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
-      uniforms: { uTime: { value: 0 }, uCol: { value: new THREE.Color(0x6fd7ff) } },
-      vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: /* glsl */ `
-        varying vec2 vUv; uniform float uTime; uniform vec3 uCol;
-        float hash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
-        void main(){
-          vec2 uv = vUv;
-          float flow = fract(uv.y * 3.0 - uTime * 1.6);
-          float streak = hash(vec2(floor(uv.x * 40.0), floor(flow * 18.0)));
-          float body = 0.55 + 0.35 * step(0.6, streak) + 0.15 * sin(uv.y * 40.0 - uTime * 6.0);
-          float edge = smoothstep(0.0, 0.08, uv.x) * smoothstep(1.0, 0.92, uv.x);
-          float foam = smoothstep(0.0, 0.1, uv.y) * 0.6;
-          vec3 col = uCol * body + vec3(1.0) * foam;
-          gl_FragColor = vec4(col, (0.55 + 0.3 * body) * edge);
-        }
-      `,
-    });
-    const fallH = WATERFALL.h + 1;
-    const fall = new THREE.Mesh(new THREE.PlaneGeometry(8, fallH), this.waterfallMat);
-    fall.position.set(WATERFALL.x, fallH / 2, WATERFALL.z);
-    this.group.add(fall);
-    // pool at the base, a calm ring of the same water colour
-    const pool = new THREE.Mesh(
-      new THREE.CircleGeometry(7, 24).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0x3f8aa8, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
-    );
-    pool.position.set(WATERFALL.x, 0.05, WATERFALL.z - 3);
-    this.group.add(pool);
-    // mist drifting up off the base of the fall
-    const mn = 60;
-    const mp2 = new Float32Array(mn * 3);
-    const mrA = new Rng(913);
-    for (let i = 0; i < mn; i++) {
-      mp2[i * 3] = WATERFALL.x + (mrA.next() - 0.5) * 7;
-      mp2[i * 3 + 1] = mrA.next() * 3;
-      mp2[i * 3 + 2] = WATERFALL.z + (mrA.next() - 0.5) * 5;
-    }
-    const mg2 = new THREE.BufferGeometry();
-    mg2.setAttribute('position', new THREE.BufferAttribute(mp2, 3));
-    this.waterfallMist = new THREE.Points(mg2, new THREE.PointsMaterial({ color: 0xcdf3ff, size: 0.5, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false }));
-    this.group.add(this.waterfallMist);
+    // ---- the Mesa's water: plateau stream, the falls in a real arc, the plunge pool, spray, mist ----
+    this.water = new MesaWater(this.terrain, QUALITY_TIERS.high.water, terrainUniforms(this.terrain, this.heightTex));
+    this.group.add(this.water.group);
+    // trailhead cairns, trail-edge boulders and summit beacons
+    this.markers = new TerrainMarkers(this.terrain);
+    this.group.add(this.markers.group);
 
     // landmarks you can steer by from anywhere: a gold beam over the Dome, a white one over the tallest tower
     for (const [x, z, c] of [[DOME.x, DOME.z, 0xffc15a], [0, -92, 0xbfefff]] as const) {
@@ -561,7 +547,7 @@ export class Stage {
       FOREST_SCATTER.minSpacing,
       { x: START.x, z: START.z, r: FOREST_SCATTER.spawnClear },
     );
-    this.treePlacements = [...scattered, ...baobabAnchors];
+    this.treePlacements = [...scattered.filter((t) => offTerrain(t.x, t.z, 2.5)), ...baobabAnchors];
     return createForest(this.treeVariants, this.treePlacements, this.treeWind);
   }
 
@@ -605,14 +591,15 @@ export class Stage {
   }
 
   /** Follow the player: lights stay sharp near the action and the sun keeps its place in the frame. */
-  follow(x: number, z: number): void {
+  follow(x: number, z: number, groundY = 0): void {
     this.px = x;
     this.pz = z;
-    this.sun.position.set(x - 14, 28, z + 12);
+    // the shadow frustum rides up the mountain with the player, so a summit is still shadowed
+    this.sun.position.set(x - 14, 28 + groundY, z + 12);
     this.shadowCatch.position.set(Math.round(x), 0.02, Math.round(z));
     this.grass.setCenter(x, z - 6);
-    this.sun.target.position.set(x, 0, z);
-    this.lamp.position.set(x, 3.2, z);
+    this.sun.target.position.set(x, groundY, z);
+    this.lamp.position.set(x, 3.2 + groundY, z);
     this.sunWorld.set(x - 26, 2.8, z - 56);
     this.sunSprite.position.copy(this.sunWorld);
     // shafts lean from the sun back across the arena
@@ -688,6 +675,7 @@ export class Stage {
     ground.uTime.value = time;
     ground.uDebt.value = debt01;
     ground.uNight.value = env.night;
+    this.night = env.night;
     ground.uWet.value = env.wet;
     ground.uSnow.value = env.settled;
     ground.uSky.value.copy(g.horizon);
@@ -700,6 +688,7 @@ export class Stage {
       if (this.pulseT <= 0) { this.pulseOn = false; ground.uPulseA.value = 0; }
     }
     this.grass.setColors(g.grassBase, g.grassTip, fogC, this.fog.density, Math.min(0.85, domeUses * 0.1 + inst * 0.25));
+    this.fire.update(dt, env);
     this.grass.update(dt, time, pushers);
 
     // trees: same wind clock and push field as the grass, so the whole ground cover sways
@@ -737,14 +726,24 @@ export class Stage {
     this.dust.position.x = this.px;
     this.dust.position.z = this.pz;
 
-    // the Mesa's waterfall: flowing streaks and drifting mist
-    this.waterfallMat.uniforms.uTime.value = time;
-    const mp = this.waterfallMist.geometry.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < mp.count; i++) {
-      let y = mp.getY(i) + dt * 0.4;
-      if (y > 3) y -= 3;
-      mp.setY(i, y);
-    }
-    mp.needsUpdate = true;
+    // the Mesa's water and the terrain's snow sparkle
+    const wl = this.waterLook;
+    wl.night = env.night;
+    wl.sunDir.copy(this.sun.position).sub(this.sun.target.position).normalize();
+    wl.sunCol.copy(this.sun.color).multiplyScalar(this.sun.intensity);
+    wl.hemiSky.copy(this.hemi.color).multiplyScalar(this.hemi.intensity);
+    wl.hemiGround.copy(this.hemi.groundColor).multiplyScalar(this.hemi.intensity);
+    wl.skyH.copy(this.sky.uniforms.uH.value as THREE.Color);
+    wl.skyZ.copy(g.zenith);
+    wl.fogColor.copy(this.fog.color);
+    wl.fogDensity = this.fog.density;
+    wl.windSpeed = 0.8 + env.storm * 4 + env.dust * 1.5;
+    wl.rain = env.rain;
+    wl.snow = env.snow;
+    wl.focusX = this.px;
+    wl.focusZ = this.pz;
+    this.water.update(dt, time, wl);
+    this.terrainMeshes.update(time, this.night);
+    this.markers.update(time, this.night);
   }
 }

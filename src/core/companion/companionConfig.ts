@@ -50,7 +50,9 @@ export const DEFAULT_COMPANION_CONFIG: CompanionConfig = {
   hackCooldown: 6,
   hackStun: 3,
   hackStunBoss: 1.2,
-  rebootTime: 5,
+  // long enough to hurt: a downed ally is out of the fight for a real stretch, and a downed
+  // ally with robots standing over it is dragged back into captivity (see Game.onAllyDowned)
+  rebootTime: 14,
   maxHealth: 60,
   teleportDistance: 32,
   radius: 0.85,

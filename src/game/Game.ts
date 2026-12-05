@@ -36,20 +36,24 @@ import { Minimap } from '../ui/Minimap';
 import { Fx } from '../render/fx';
 import { Character, RIDE_STRIKE_TIME, loadChagy } from '../render/chagy';
 import { SquirrelActor, loadSquirrel } from '../render/SquirrelActor';
-import { loadAllyAsset, type AllyAsset } from '../render/loadAlly';
+import { loadAllyAssetWithin, type AllyAsset } from '../render/loadAlly';
 import { PakoActor, STASIS_DOME_RADIUS, createPako } from '../render/ally/PakoActor';
 import { StasisBubble } from '../core/rift/stasisBubble';
 import { StasisShield } from '../core/allies/stasisShield';
 import { THAW_DURATION, THAW_HOLD_SECONDS, THAW_JOIN_AT, thawLineAt } from '../core/allies/pakoThaw';
 import { SQUIRREL_VARIANTS, type SquirrelVariantId } from '../core/squad/squirrelVariants';
-import { ALLIES } from '../core/allies/allyDefinitions';
+import { ALLIES, hasMelee, hasRanged } from '../core/allies/allyDefinitions';
 import { AirState, type LandingEvent } from '../core/movement/airMovement';
+import { CinematicDirector, type Moment } from '../core/cinematics';
+import { AllyMotion, planCombat, slotWorld, type MotionGoal, type MotionWorld, type Neighbour } from '../core/companion/allyMotion';
+import { getTerrain, groundY, lineOfSight, moveOnTerrain, rayTerrain, standable, WALK } from '../core/terrain';
 import { CameraRig, combatEngage, orbitOffset, screenToWorld, type CameraSide } from '../core/camera/cameraRig';
 import type { CompanionState } from '../core/companion/companion';
 import { SquadManager, type RosterMember } from '../core/squad/squadManager';
 import { RiftCage } from '../core/rift/riftCage';
 import { SpawnDirector, type Anchor } from '../core/rift/spawnDirector';
-import { DissolveMaterialize, createWeaponMesh, createVisorMesh, setVisorGlow, type MaterializeEffect } from '../render/materialize';
+import { DissolveMaterialize, createWeaponMesh, type MaterializeEffect } from '../render/materialize';
+import { VisorBeams, VisorLens } from '../render/visorBeam';
 import { PowerUps, DropDirector, POWERUPS, SHIELD_HP, type PowerUpId } from '../core/powerups';
 import { Flow } from '../core/flow';
 import { buildOrb, ShieldBubble, type Orb } from '../render/powerupModels';
@@ -61,6 +65,8 @@ import { buildPizzaSlice } from '../render/pizza';
 import { SPIRE_RADIUS, type GlassSpire } from '../render/glass';
 import { MAX_PUSH, type Pusher } from '../render/grass';
 import { MAX_RIFT_FX, type HauntParams } from '../render/haunt';
+import { markLate } from '../render/water/refraction';
+import { FALLS_AUDIO, fallsMix, type FallsMix, type Listener } from '../core/water';
 import { TouchControls } from '../ui/TouchControls';
 import { Input } from './input';
 import { Enemy, ENEMY_STATS, updateEnemy, type EnemyContext } from './enemies';
@@ -77,6 +83,10 @@ import {
 } from './constants';
 
 const PIZZAS_PER_RUN = 6;
+/** Longest the loading screen waits for the ally models before using their placeholders (ms). */
+const ALLY_WAIT_MS = 25_000;
+/** Longest it waits for the enemy meshes; they keep loading in the background after this (ms). */
+const ENEMY_WAIT_MS = 8_000;
 /** How far CHAGY's seated pelvis hangs below his root, so the root height that puts him on the cushion is seat - this. */
 let BUGGY_SEAT_DROP = 0.5;
 const ENEMY_RADIUS = Object.fromEntries(Object.entries(ENEMY_STATS).map(([k, v]) => [k, v.radius])) as Record<EnemyKind, number>;
@@ -104,6 +114,11 @@ type Phase = 'title' | 'playing' | 'paused' | 'ended';
 interface Bullet {
   mesh: THREE.Mesh;
   x: number;
+  /** World height, and its rate of change (shots fly in 3D over the terrain). */
+  y: number;
+  vy: number;
+  /** Height the shot was fired from, for the high-ground bonus. */
+  oy: number;
   z: number;
   vx: number;
   vz: number;
@@ -117,6 +132,8 @@ interface Bullet {
   r: number;
   /** Rift Seeker only: steers gently toward the nearest live enemy each tick. */
   homing?: boolean;
+  /** CHAGY's weapon that fired it (unset for enemy and vehicle shots). */
+  weapon?: WeaponId;
 }
 
 interface Pickup {
@@ -214,11 +231,19 @@ interface PakoEnt {
   thawT: number | null;
   /** Set once PAKO has joined the squad. */
   rosterId: string | null;
+  /** A recapture bubble: short thaw, no story dialogue. */
+  quick: boolean;
 }
 
 /** Where PAKO is frozen: the Yawa Zone, on the city's southern edge facing the dome. Validated
  *  against the collider grid at spawn time, like the Rift Cage anchors. */
 const PAKO_BUBBLE_SPOT = { x: 0, z: -61 };
+/** A downed ally with at least this many robots within this many metres is recaptured. */
+const RECAPTURE_RADIUS = 6;
+const RECAPTURE_MIN_ENEMIES = 2;
+/** Where the light band sits on the goggles of the CHAGY model, relative to the head mount
+ *  (metres; tuned against close-up renders of the model). */
+const VISOR_LENS_OFFSET = { x: 0, y: 0.08, z: -0.03 };
 /** How close CHAGY must stand to thaw the bubble. */
 const PAKO_THAW_REACH = 3.8;
 
@@ -246,10 +271,20 @@ const STORE = {
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 export class Game {
-  static async create(canvas: HTMLCanvasElement): Promise<Game> {
+  /**
+   * Loads what the title screen needs, then builds the world. Only CHAGY's model is required:
+   * allies fall back to their procedural placeholder if they are still downloading after
+   * `ALLY_WAIT_MS`, and the enemy meshes keep loading in the background after `ENEMY_WAIT_MS`
+   * (spawns use the procedural stand-in until they arrive), so a slow connection cannot hold
+   * the loading screen forever. `onStage` reports when the downloads are done and the
+   * (synchronous) world build is about to start.
+   */
+  static async create(canvas: HTMLCanvasElement, onStage?: (stage: 'building') => Promise<void> | void): Promise<Game> {
     // load the GLB enemies for the tier this device will most likely pick, so the first spawn is already textured
     const stored = parseQuality(STORE.get('quality', ''), window.matchMedia('(max-width: 900px)').matches || 'ontouchstart' in window ? 'low' : 'high');
-    const [gltf, squirrelGltf, pakoAsset] = await Promise.all([loadChagy(), loadSquirrel(), loadAllyAsset('pako'), preloadEnemyGlbs(QUALITY_TIERS[stored].modelLod)]);
+    const enemies = Promise.race([preloadEnemyGlbs(QUALITY_TIERS[stored].modelLod), new Promise<void>((r) => setTimeout(r, ENEMY_WAIT_MS))]);
+    const [gltf, squirrelGltf, pakoAsset] = await Promise.all([loadChagy(), loadAllyAssetWithin('squirrel', ALLY_WAIT_MS), loadAllyAssetWithin('pako', ALLY_WAIT_MS), enemies]);
+    await onStage?.('building');
     return new Game(canvas, gltf, squirrelGltf, pakoAsset);
   }
 
@@ -345,6 +380,8 @@ export class Game {
   private pizzaFound = 0;
   private readonly handPos = new THREE.Vector3();
   private readonly tmpV = new THREE.Vector3();
+  private readonly listener: Listener = { x: 0, y: 0, z: 0, rightX: 1, rightZ: 0 };
+  private readonly fallsMixOut: FallsMix = { gain: 0, pan: 0, lowpass: 0 };
   private readonly hauntParams: HauntParams = {
     time: 0, debt: 0, glitch: 0, backlash: 0, hurt: 0, dilate: 0, tint: new THREE.Color(1, 1, 1), sat: 1, dim: 0, pulse: 0,
     sunUv: new THREE.Vector2(0.5, 0.9), sunVisible: false, sunColor: new THREE.Color(1, 0.75, 0.4), god: 1, aspect: 1.7, riftDesat: 0,
@@ -380,7 +417,16 @@ export class Game {
   private readonly pakoShields = new Map<string, StasisShield>();
   /** Last known world position per roster member, used to derive heading/moving for the actor
    *  since `Companion` only outputs a position, not a velocity. */
-  private readonly squadLastPos = new Map<string, { x: number; z: number }>();
+  /** Each squad member's moving body (see core/companion/allyMotion.ts). */
+  private readonly squadMotion = new Map<string, AllyMotion>();
+  /** Seconds each member has been cut off from CHAGY (a cliff between them), for the rift step. */
+  private readonly allyApart = new Map<string, number>();
+  /** Dash Slash blows waiting to land. */
+  private readonly allyStrikes: { rosterId: string; target: Enemy; dmg: number; t: number }[] = [];
+  /** Smoothed direction the squad lines up on (CHAGY's travel, not his aim). */
+  private squadHeading = Math.PI;
+  /** Recaptured cages placed so far (for their ids). */
+  private recaptures = 0;
   /** Per-enemy cooldown (a sim-time deadline) before that enemy may land another proximity
    *  strike against an engaged Squirrel, so a crowd cannot shred one every frame. */
   private readonly squirrelStrikeCd = new Map<Enemy, number>();
@@ -398,10 +444,15 @@ export class Game {
   private readonly hand = new THREE.Group();
   private readonly visorMount = new THREE.Group();
   private held: THREE.Group | null = null;
-  /** The visor-charge ability's own eye-covering visor mesh, parented to visorMount alongside
-   *  (and independent of) whatever weapon is equipped. Always present once mounted; its glow
-   *  tracks the current charge level each frame. */
-  private readonly visorGear = createVisorMesh();
+  /** Light on CHAGY's own goggles: dark at rest, glowing cyan while the visor charges or fires.
+   *  Every visor beam starts from its origin, so the shots come out of his eyes. */
+  private readonly visorLens = new VisorLens();
+  /** The visor beams themselves (weapon 4's stream and the charged `V` blast). */
+  private readonly visorBeams = new VisorBeams();
+  private readonly eyeTmp = new THREE.Vector3();
+  private readonly beamA = new THREE.Vector3();
+  private readonly beamB = new THREE.Vector3();
+
 
   // ---- sim state ----
   phase: Phase = 'title';
@@ -456,6 +507,23 @@ export class Game {
   private readonly crosshair = $('crosshair');
   private titleScene: TitleScene | null = null;
   private debugCloseup = false;
+  /** Debug-only fixed camera (position then look-at), for framing terrain in screenshots. */
+  private debugCam: [number, number, number, number, number, number] | null = null;
+  /** Enemy positions before this tick's AI step, for the terrain fence. */
+  private readonly enemyPrev: number[] = [];
+  /** The camera's smoothed ground height, so it rides up the mountains without bobbing. */
+  private camGround = 0;
+  /** Extra camera height that keeps a ridge from hiding CHAGY, eased. */
+  private camOcclude = 0;
+  /** 0..1 vista pull-back from standing high above the land around (K3). */
+  private vista = 0;
+  /** Sniper scope held this frame, and its eased blend for the camera. */
+  private scoped = false;
+  private scopeT = 0;
+  /** Decides the terrain's cinematic moments (summit, long shot, dive, splash). */
+  private readonly moments = new CinematicDirector();
+  private wasGliding = false;
+  private readonly letterboxEl = document.getElementById('letterbox');
   /** Orbit angle of the debug close-up camera (0.52 is the original three-quarter view). */
   private debugCloseupYaw = 0.52;
   /** True when the OS asks for reduced motion: camera shake is disabled (requirement G7). */
@@ -475,12 +543,14 @@ export class Game {
     this.missions = new MissionDirector(this.rng);
     this.minimap = new Minimap(this.layout);
     this.gr.scene.add(this.fx.group);
+    // rain, dust and snow draw after the water so the refracting pool never covers them
+    for (const o of [this.weatherFx.rain, this.weatherFx.dust, this.weatherFx.snow]) markLate(o);
     this.gr.scene.add(this.decals.mesh, this.crowd.mesh, this.weatherFx.rain, this.weatherFx.dust, this.weatherFx.snow, this.stormFx.group, this.gunship.group, this.muzzle, this.headlight);
     this.buildWorldEntities();
     findTitleSpot(this.grid);
     this.gr.scene.add(this.shieldFx.mesh);
+    this.gr.scene.add(this.visorBeams.group);
     this.gr.scene.add(this.wreck.mesh);
-    this.stage.grass.onEmber = (x, z) => this.fx.mote(x, 0.25 + Math.random() * 0.4, z, 0xff9a3a, 0.13, 0.9);
     this.rebuildWalls();
 
     this.chagy = new Character(gltf, 'player');
@@ -499,7 +569,8 @@ export class Game {
     this.audio.muted = STORE.get('muted', '0') === '1';
     this.refreshToggleLabels();
 
-    window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', (e) => { this.reducedMotion = e.matches; });
+    this.stage.water.setReducedMotion(this.reducedMotion);
+    window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', (e) => { this.reducedMotion = e.matches; this.stage.water.setReducedMotion(e.matches); });
     window.addEventListener('resize', () => this.onResize());
     window.addEventListener('chagy:resize', () => this.fx.setCameraScale(window.innerHeight * this.gr.renderer.getPixelRatio(), this.gr.camera.fov));
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.phase === 'playing') this.pause(); });
@@ -540,7 +611,9 @@ export class Game {
     this.stage.setShadowMapSize(cfg.shadowMapSize);
     this.fx.setDensity(cfg.fxDensity);
     this.stage.grass.setDensity(cfg.grassBlades / GRASS_BASE_COUNT);
+    this.stage.fire.setCaps(cfg.fire);
     this.stage.setTreeQuality(cfg.trees);
+    this.stage.water.setQuality(cfg.water);
     setEnemyLod(cfg.modelLod);
     void preloadEnemyGlbs(cfg.modelLod);
     void this.landmarks.build({
@@ -817,6 +890,7 @@ export class Game {
     });
     this.ending = null;
     this.air.reset();
+    this.moments.reset();
     this.chagy.setAirborne(0, false);
     this.strikeT = 0;
     this.strikeHit.clear();
@@ -918,6 +992,9 @@ export class Game {
       if (this.slowT > 0) { this.slowT -= raw; scale = this.ending ? 0.3 : lerp(0.25, 1, clamp(1 - this.slowT / 1.0, 0, 1)); }
       if (this.hitstop > 0) { this.hitstop -= raw; scale *= 0.08; }
       if (this.finisherT > 0) { this.finisherT -= raw; scale *= 0.3; }
+      this.moments.reducedMotion = this.reducedMotion;
+      this.moments.update(raw);
+      scale *= this.moments.timeScale();
       this.step(raw * scale, raw);
     } else if (this.phase === 'title') {
       this.attract(raw);
@@ -925,10 +1002,14 @@ export class Game {
 
     if (this.phase !== 'paused') {
       this.fx.update(raw);
+      this.visorBeams.track(this.eyeWorld(this.eyeTmp));
+      this.visorBeams.update(raw);
+      this.visorLens.update(raw, this.visorBeams.lit);
       this.materializer.update(raw);
     }
     this.visuals(raw);
     this.updateDebugSquirrels(raw);
+    this.liftToGround();
     this.gr.render();
     this.input.endFrame();
   };
@@ -1227,7 +1308,7 @@ export class Game {
       this.air.reset();
       this.chagy.setAirborne(0, false);
       this.chagy.setVisorCharge(0);
-      setVisorGlow(this.visorGear, 0);
+      this.visorLens.setGlow(0);
       this.updateDriving(dt, active);
       return;
     }
@@ -1245,15 +1326,35 @@ export class Game {
       } else if (active && Math.hypot(mv.x, mv.z) > 0.2) {
         p.aim = lerpAngle(p.aim, Math.atan2(mv.x, mv.z), damp(12, dt));
       }
-      this.aimPoint.set(p.x + Math.sin(p.aim) * 7, 1, p.z + Math.cos(p.aim) * 7);
+      const ax = p.x + Math.sin(p.aim) * 7;
+      const az = p.z + Math.cos(p.aim) * 7;
+      this.aimPoint.set(ax, groundY(ax, az) + 1, az);
     } else {
       this.gr.camera.updateMatrixWorld();
       const ndc = new THREE.Vector2((input.mouseX / window.innerWidth) * 2 - 1, -(input.mouseY / window.innerHeight) * 2 + 1);
       this.raycaster.setFromCamera(ndc, this.gr.camera);
-      if (this.raycaster.ray.intersectPlane(this.aimPlane, this.aimPoint) && active) {
+      if (this.aimFromCursor() && active) {
         p.aim = Math.atan2(this.aimPoint.x - p.x, this.aimPoint.z - p.z);
       }
     }
+
+    // the Horizon Rail's scope: right mouse (or the aim stick on touch) slows CHAGY, pulls the
+    // camera out down the line of fire and paints a laser sight to where the round will land
+    this.scoped = active && this.arsenal.current === 'sniper' && input.scoping && p.dashT <= 0;
+    if (this.scoped) {
+      const ox = p.x + Math.sin(p.aim) * 0.95;
+      const oz = p.z + Math.cos(p.aim) * 0.95;
+      const oy = groundY(p.x, p.z) + this.air.y + 1.2;
+      const reach = WEAPONS.sniper.speed * WEAPONS.sniper.life;
+      const slope = this.shotSlope(ox, oy, oz, p.aim, reach, !input.touchMode);
+      let len = reach;
+      const wall = this.grid.rayHit(ox, oz, Math.sin(p.aim), Math.cos(p.aim), len);
+      if (wall !== null && wall < len) len = wall;
+      const rock = rayTerrain(getTerrain(), ox, oy, oz, Math.sin(p.aim), slope, Math.cos(p.aim), len);
+      if (rock !== null && rock < len) len = rock;
+      this.fx.beam(ox, oz, ox + Math.sin(p.aim) * len, oz + Math.cos(p.aim) * len, 0xff3b5c, 0.025, 0.05, 1.2, oy, oy + slope * len);
+    }
+    document.body.classList.toggle('scoped', this.scoped);
 
     // move
     if (p.dashT > 0) {
@@ -1271,13 +1372,17 @@ export class Game {
       if (this.rng.chance(0.7)) this.fx.mote(p.x + (this.rng.next() - 0.5) * 0.6, 0.2 + this.rng.next() * 0.6, p.z + (this.rng.next() - 0.5) * 0.6, 0xb7f7ff, 0.2, 0.45);
     } else {
       const k = damp(active ? 18 : 8, dt);
-      const sp = PLAYER_SPEED * (this.powers.isActive('slipstream') ? 1.35 : 1);
+      const sp = PLAYER_SPEED * (this.powers.isActive('slipstream') ? 1.35 : 1) * (this.scoped ? 0.45 : 1);
       p.vx += (mv.x * sp - p.vx) * k;
       p.vz += (mv.z * sp - p.vz) * k;
     }
     const kd = Math.exp(-8 * dt);
     p.kx *= kd; p.kz *= kd;
-    this.moveCircle(p, (p.vx + p.kx) * dt, (p.vz + p.kz) * dt, PLAYER_RADIUS);
+    const glideMul = this.air.gliding ? WALK.glideSpeedMul : 1;
+    const g0 = groundY(p.x, p.z);
+    this.moveCircle(p, (p.vx + p.kx) * dt * glideMul, (p.vz + p.kz) * dt * glideMul, PLAYER_RADIUS, this.air.y);
+    // walking off a ledge becomes a fall; flying over rising ground keeps his world height
+    this.air.groundShift(groundY(p.x, p.z) - g0);
 
     // dash
     if (active && input.consume('Space') && p.dashCd <= 0) {
@@ -1307,6 +1412,14 @@ export class Game {
     if (active && p.dashT <= 0 && p.hopT <= 0 && input.consume('KeyC') && air.jump()) this.onJump();
     const landing = air.step(dt, active && input.isHeld('KeyC'));
     if (landing) this.onLand(landing);
+    if (air.gliding && !this.wasGliding) this.playMoment(this.moments.onGlideStart(air.y, p.x, p.z));
+    if (!air.gliding && this.wasGliding) this.moments.onGlideEnd();
+    this.wasGliding = air.gliding;
+    if (air.grounded && !p.dead) {
+      for (const sm of getTerrain().summits) {
+        if (Math.hypot(p.x - sm.x, p.z - sm.z) < sm.r && groundY(p.x, p.z) > sm.y - 1.5) this.playMoment(this.moments.onSummit(sm.id, sm.name, sm.x, sm.z));
+      }
+    }
     if (air.levitating) this.levitateFx(dt);
 
     // punch: a quick jab on its own cooldown (separate from the melee swing's), alternating
@@ -1400,11 +1513,15 @@ export class Game {
       this.visorMount.position.set(0, 1.77, 0.3);
     }
     this.visorMount.scale.setScalar(counterScale);
-    // the visor-charge ability's own eye-covering band sits a touch further forward and lower
-    // than the laser weapon mesh/visorMount origin, so it reads as covering the eyes rather
-    // than floating at the same spot as whatever weapon mesh is also parented here
-    this.visorMount.add(this.visorGear);
-    this.visorGear.position.set(0, -0.03, 0.02);
+    // the light band sits on the model's own goggles; every visor beam starts from it
+    this.visorMount.add(this.visorLens.group);
+    this.visorLens.group.position.set(VISOR_LENS_OFFSET.x, VISOR_LENS_OFFSET.y, VISOR_LENS_OFFSET.z);
+  }
+
+  /** World position of the visor lens on CHAGY's goggles, where visor beams start. */
+  private eyeWorld(out: THREE.Vector3): THREE.Vector3 {
+    this.chagy.root.updateMatrixWorld(true);
+    return this.visorLens.originWorld(out);
   }
 
   /** Which anchor a weapon mounts to: the hand for everything except the head-mounted laser. */
@@ -1412,13 +1529,182 @@ export class Game {
     return id === 'laser' ? this.visorMount : this.hand;
   }
 
-  private moveCircle(o: { x: number; z: number }, dx: number, dz: number, r: number): void {
+  private moveCircle(o: { x: number; z: number }, dx: number, dz: number, r: number, above = 0): void {
+    const px = o.x;
+    const pz = o.z;
     o.x += dx;
     o.z += dz;
     this.grid.resolve(o, r);
     const lim = WORLD_HALF - r;
     o.x = clamp(o.x, -lim, lim);
     o.z = clamp(o.z, -lim, lim);
+    this.fence(o, px, pz, WALK.maxSlope, above);
+  }
+
+  /**
+   * Terrain rule for anything on foot or wheels (requirement M2): the move from (px, pz) to the
+   * object's current spot is projected onto what the slope allows, so steep faces and cliffs
+   * stop it or slide it along the contour. `above` is how high it is above the ground at the
+   * start: something in the air passes over any ground lower than itself.
+   */
+  private fence(o: { x: number; z: number }, px: number, pz: number, maxSlope: number = WALK.maxSlope, above = 0): void {
+    const dx = o.x - px;
+    const dz = o.z - pz;
+    if (dx === 0 && dz === 0) return;
+    const hf = getTerrain();
+    if (!hf.inPatch(o.x, o.z, 1) && !hf.inPatch(px, pz, 1)) return;
+    if (above > 0 && hf.heightAt(o.x, o.z) <= hf.heightAt(px, pz) + above) return;
+    const m = moveOnTerrain(hf, px, pz, dx, dz, maxSlope);
+    o.x = px + m.dx;
+    o.z = pz + m.dz;
+  }
+
+  /**
+   * Sets every world object on the terrain (requirement M3). Game code and actors keep placing
+   * things at their height above the ground; this pass adds the ground under each top-level
+   * scene object. An object whose height was not reset since the last pass keeps its old base,
+   * so static props are lifted once, not every frame. Objects at the origin (the stage, effect
+   * pools, the crowd) are on flat ground and stay where they are.
+   */
+  // ---- combat in 3D (requirements C1 to C5) ----
+
+  /** World height of CHAGY's chest, where enemy shots aim. */
+  private playerChestY(): number {
+    return groundY(this.p.x, this.p.z) + this.air.y + 1.1;
+  }
+
+  /** Vertical band an enemy's body fills, in world heights. */
+  private enemyBand(e: Enemy): { lo: number; hi: number; mid: number } {
+    const feet = groundY(e.x, e.z) + e.stats.hover;
+    const lo = feet - (e.kind === 'drone' ? 0.8 : 0.3);
+    const hi = feet + 1.4 + e.radius * 1.2;
+    return { lo, hi, mid: (lo + hi) / 2 };
+  }
+
+  /**
+   * Vertical slope (rise per horizontal metre) for a shot fired from height `oy` toward `dir`.
+   * Prefers an enemy close to the line of fire within `reach`, so shooting down from a summit
+   * finds bodies, not the ground in front of them; otherwise aims at the aim point (mouse) or
+   * level. On flat ground the answer is 0, so the flat-world game plays exactly as before.
+   */
+  private shotSlope(ox: number, oy: number, oz: number, dir: number, reach: number, useAimPoint: boolean): number {
+    const fx = Math.sin(dir);
+    const fz = Math.cos(dir);
+    let best: Enemy | null = null;
+    let bestScore = Infinity;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      const dx = e.x - ox;
+      const dz = e.z - oz;
+      const along = dx * fx + dz * fz;
+      if (along < 0.5 || along > reach) continue;
+      const side = Math.abs(dx * fz - dz * fx);
+      if (side > e.radius + 0.35 + along * 0.025) continue;
+      const score = side + along * 0.02;
+      if (score < bestScore) { bestScore = score; best = e; }
+    }
+    let k = 0;
+    if (best) {
+      const d = Math.max(1, Math.hypot(best.x - ox, best.z - oz));
+      k = (this.enemyBand(best).mid - oy) / d;
+    } else if (useAimPoint) {
+      const d = Math.max(4, Math.hypot(this.aimPoint.x - ox, this.aimPoint.z - oz));
+      k = (this.aimPoint.y - oy) / d;
+    } else {
+      // level with the ground ahead: a shot along a slope follows it instead of digging in
+      const d = Math.min(reach, 10);
+      k = (groundY(ox + fx * d, oz + fz * d) + 1.2 - oy) / d;
+    }
+    if (Math.abs(k) * Math.min(reach, 12) < 0.45) k = 0;
+    return clamp(k, -2.5, 2.5);
+  }
+
+  /** Damage bonus for shooting down on a target (C5): +5% per metre above, from 3 m, up to +50%. */
+  private highGround(shooterY: number, targetMid: number): number {
+    return 1 + clamp((shooterY - targetMid - 3) * 0.05, 0, 0.5);
+  }
+
+  /**
+   * Mouse aim (C1): the cursor ray picks an enemy body first, then the terrain, then a plane at
+   * the player's chest. Sets `aimPoint` to a world point with real height.
+   */
+  private aimFromCursor(): boolean {
+    const ray = this.raycaster.ray;
+    let bestT = Infinity;
+    const c = new THREE.Vector3();
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      const b = this.enemyBand(e);
+      c.set(e.x, b.mid, e.z);
+      const r = e.radius + 0.35;
+      const t = ray.origin.distanceTo(c);
+      if (t < bestT && ray.distanceSqToPoint(c) < r * r) { bestT = t; this.aimPoint.copy(c); }
+    }
+    if (bestT < Infinity) return true;
+    const d = ray.direction;
+    const t = rayTerrain(getTerrain(), ray.origin.x, ray.origin.y, ray.origin.z, d.x, d.y, d.z, 260);
+    if (t !== null && t > 0) {
+      this.aimPoint.copy(ray.origin).addScaledVector(d, t);
+      this.aimPoint.y += 1.0;
+      return true;
+    }
+    this.aimPlane.constant = -(groundY(this.p.x, this.p.z) + 1);
+    return ray.intersectPlane(this.aimPlane, this.aimPoint) !== null;
+  }
+
+  /** Pitches and rolls a vehicle (and its rider) to sit flat on the slope under it, eased so a
+   *  ridge does not snap the body. */
+  private tiltToTerrain(o: THREE.Object3D, heading: number, dt: number): void {
+    const hf = getTerrain();
+    const x = o.position.x;
+    const z = o.position.z;
+    let pitch = 0;
+    let roll = 0;
+    if (hf.inPatch(x, z, 2)) {
+      // sample over the wheelbase, not one cell, so the body follows the slope, not the gravel
+      const s = 1.4;
+      const fx = Math.sin(heading);
+      const fz = Math.cos(heading);
+      const rx = Math.cos(heading);
+      const rz = -Math.sin(heading);
+      pitch = -Math.atan((hf.heightAt(x + fx * s, z + fz * s) - hf.heightAt(x - fx * s, z - fz * s)) / (2 * s));
+      roll = Math.atan((hf.heightAt(x + rx * s, z + rz * s) - hf.heightAt(x - rx * s, z - rz * s)) / (2 * s));
+    }
+    const ud = o.userData as { tp?: number; tr?: number };
+    const k = damp(10, dt);
+    ud.tp = (ud.tp ?? 0) + (pitch - (ud.tp ?? 0)) * k;
+    ud.tr = (ud.tr ?? 0) + (roll - (ud.tr ?? 0)) * k;
+    o.rotation.order = 'YXZ';
+    o.rotation.set(ud.tp, heading, ud.tr);
+  }
+
+  /** Starts what a new cinematic moment asks of the HUD and audio (camera and clock read the
+   *  director every frame). */
+  private playMoment(m: Moment | null): void {
+    if (!m) return;
+    if (m.kind === 'summit') {
+      this.hud.showBanner(m.title, m.sub, false, 3200);
+      this.audio.pickup();
+    } else if (m.kind === 'longShot') {
+      this.hud.showBanner(m.title, m.sub, false, 1700);
+      this.audio.kill();
+      this.shakeAmt = Math.max(this.shakeAmt, 0.18);
+    } else if (m.kind === 'dive') {
+      this.audio.dash();
+    }
+  }
+
+  private liftToGround(): void {
+    const hf = getTerrain();
+    for (const o of this.gr.scene.children) {
+      if (o === this.stage.group || o.userData.noGround || (o as THREE.Light).isLight && !(o as THREE.PointLight).isPointLight || (o as THREE.Camera).isCamera) continue;
+      const ud = o.userData as { gBase?: number; gOut?: number };
+      const base = ud.gOut !== undefined && o.position.y === ud.gOut ? (ud.gBase ?? 0) : o.position.y;
+      const gy = hf.inPatch(o.position.x, o.position.z) ? hf.heightAt(o.position.x, o.position.z) : 0;
+      o.position.y = base + gy;
+      ud.gBase = base;
+      ud.gOut = o.position.y;
+    }
   }
 
   private materialize(id: WeaponId): void {
@@ -1498,6 +1784,7 @@ export class Game {
     let m = this.bulletPool.pop();
     if (!m) {
       m = new THREE.Mesh(this.bulletGeo, this.bulletMat(color, echo));
+      m.userData.noGround = true; // bullets carry their own world height
       this.gr.scene.add(m);
     }
     m.material = this.bulletMat(color, echo);
@@ -1515,42 +1802,52 @@ export class Game {
   private fireWeapon(id: WeaponId, x: number, z: number, dir: number, echo: boolean): void {
     const def = WEAPONS[id];
     const mult = damageDealtMultiplier(this.debt.stage()) * (echo ? ECHO_DAMAGE_MULT : 1);
-    const ox = x + Math.sin(dir) * 0.95;
-    const oz = z + Math.cos(dir) * 0.95;
+    // CHAGY's own Visor Laser leaves his goggles; everything else leaves the weapon muzzle
+    const fromEyes = id === 'laser' && !echo;
+    const eye = fromEyes ? this.eyeWorld(this.eyeTmp) : null;
+    const ox = eye ? eye.x : x + Math.sin(dir) * 0.95;
+    const oz = eye ? eye.z : z + Math.cos(dir) * 0.95;
     this.audio.shoot(id, echo);
     (echo ? this.echo : this.chagy).shoot(id);
     if (!echo) {
-      const k = { pistol: 0.12, scatter: 0.42, lance: 0.5, laser: 0.03, hammer: 0.08, seeker: 0.35 }[id];
+      const k = { pistol: 0.12, scatter: 0.42, lance: 0.5, laser: 0.03, hammer: 0.08, seeker: 0.35, sniper: 0.6 }[id];
       this.kickX -= Math.sin(dir) * k;
       this.kickZ -= Math.cos(dir) * k;
     }
-    this.fx.burst(ox, 1.2, oz, echo ? 0x4df3ff : def.color, id === 'laser' ? 1 : 5, 4, 0.18, 0.14, 0, 0.1);
+    if (!fromEyes) this.fx.burst(ox, 1.2, oz, echo ? 0x4df3ff : def.color, id === 'laser' ? 1 : 5, 4, 0.18, 0.14, 0, 0.1);
     if (!echo) {
       // muzzle flash lights the ground, a shell spins out, the camera kicks, nearby civilians bolt
       this.muzzleT = 1;
       this.muzzle.color.setHex(def.color);
       if (id !== 'laser') this.fx.burst(x + Math.cos(dir) * 0.35, 1.15, z - Math.sin(dir) * 0.35, 0xffd27a, 1, 3.2, 0.7, 0.07, 14, 1.4);
-      this.shakeAmt = Math.max(this.shakeAmt, id === 'scatter' ? 0.2 : id === 'lance' ? 0.28 : id === 'pistol' ? 0.05 : id === 'hammer' ? 0.45 : 0.02);
-      this.alerts.push({ x, z, r: id === 'laser' ? 10 : id === 'hammer' ? 14 : 22 });
+      this.shakeAmt = Math.max(this.shakeAmt, id === 'scatter' ? 0.2 : id === 'lance' ? 0.28 : id === 'pistol' ? 0.05 : id === 'hammer' ? 0.45 : id === 'sniper' ? 0.34 : 0.02);
+      this.alerts.push({ x, z, r: id === 'laser' ? 10 : id === 'hammer' ? 14 : id === 'sniper' ? 34 : 22 });
     }
 
     if (id === 'hammer') {
       this.fireHammer(x, z, dir, def.damage * mult, def.range, def.spread, echo);
       return;
     }
+    // the muzzle's world height: on the ground, in the air, or on a summit
+    const oy = eye ? eye.y : groundY(x, z) + (echo ? 0 : this.air.y) + 1.2;
+    const reach = def.hitscan ? def.range : def.speed * def.life;
+    const slope = this.shotSlope(ox, oy, oz, dir, reach, !this.input.touchMode && !echo);
     if (def.hitscan) {
-      this.fireBeam(def.color, ox, oz, dir, def.damage * mult, def.range, echo);
+      this.fireBeam(def.color, ox, oz, dir, def.damage * mult, def.range, echo, oy, slope, fromEyes);
       return;
     }
+    if (id === 'sniper') this.sniperTracer(ox, oy, oz, dir, slope, reach, echo);
     for (let i = 0; i < def.pellets; i++) {
       const a = dir + (def.pellets > 1 ? lerp(-def.spread / 2, def.spread / 2, i / (def.pellets - 1)) + (this.rng.next() - 0.5) * 0.06 : (this.rng.next() - 0.5) * def.spread * 2);
-      const mesh = this.acquireBullet(def.color, echo, id === 'lance' ? 1.6 : id === 'scatter' ? 0.7 : id === 'seeker' ? 1.3 : 1);
-      mesh.position.set(ox, 1.2, oz);
-      mesh.rotation.y = a;
+      const mesh = this.acquireBullet(def.color, echo, id === 'lance' ? 1.6 : id === 'scatter' ? 0.7 : id === 'seeker' ? 1.3 : id === 'sniper' ? 1.5 : 1);
+      mesh.position.set(ox, oy, oz);
+      mesh.rotation.order = 'YXZ';
+      mesh.rotation.set(-Math.atan(slope), a, 0);
       this.bullets.push({
-        mesh, x: ox, z: oz, vx: Math.sin(a) * def.speed, vz: Math.cos(a) * def.speed, life: def.life,
+        mesh, x: ox, y: oy, vy: slope * def.speed, oy, z: oz, vx: Math.sin(a) * def.speed, vz: Math.cos(a) * def.speed, life: def.life,
         dmg: def.damage * mult, pierce: def.pierce, hit: new Set(), echo, hostile: false, debt: 0, r: id === 'lance' ? 0.3 : 0.18,
         homing: id === 'seeker',
+        weapon: id,
       });
     }
   }
@@ -1569,6 +1866,8 @@ export class Game {
       const ddz = e.z - z;
       const d = Math.hypot(ddx, ddz);
       if (d > range + e.radius) continue;
+      // a shockwave rolls along the ground: it cannot reach up or down a cliff
+      if (Math.abs(this.enemyBand(e).lo + 0.3 - groundY(x, z)) > 2.2) continue;
       const a = Math.atan2(ddx, ddz);
       if (Math.abs(wrapAngle(a - dir)) > halfAngle) continue;
       this.damageEnemy(e, dmg, d > 0.01 ? ddx / d : 0, d > 0.01 ? ddz / d : 1, echo, 2.4);
@@ -1576,13 +1875,17 @@ export class Game {
     if (!echo) this.audio.slam();
   }
 
-  private fireBeam(color: number, ox: number, oz: number, dir: number, dmg: number, range: number, echo: boolean): void {
+  private fireBeam(color: number, ox: number, oz: number, dir: number, dmg: number, range: number, echo: boolean, oy = 1.2, slope = 0, fromEyes = false): void {
     const dx = Math.sin(dir);
     const dz = Math.cos(dir);
     let len = range;
     let hitSpire: GlassSpire | null = null;
     const wall = this.grid.rayHit(ox, oz, dx, dz, len);
     if (wall !== null && wall < len) { len = wall; hitSpire = null; }
+    // the beam stops where it meets a slope
+    const rock = rayTerrain(getTerrain(), ox, oy, oz, dx, slope, dz, len);
+    const hitRock = rock !== null && rock < len;
+    if (hitRock) { len = rock; hitSpire = null; }
     for (const sp of this.stage.spires) {
       if (!sp.solid) continue;
       const t = rayCircle({ x: ox, z: oz }, { x: dx, z: dz }, { x: sp.x, z: sp.z }, SPIRE_RADIUS);
@@ -1593,13 +1896,41 @@ export class Game {
     // a laser cuts a glowing scar through the grass
     for (let d = 1.4; d < len; d += 1.7) this.stage.grass.addBurn(ox + dx * d, oz + dz * d, 0.8, 0.92);
     if (hitSpire) this.shatterSpire(hitSpire, ex, ez, dx, dz);
-    this.fx.beam(ox, oz, ex, ez, echo ? 0x4df3ff : color, echo ? 0.1 : 0.16, 0.09);
+    const ey = oy + slope * len;
+    if (hitRock) this.fx.burst(ex, ey - groundY(ex, ez), ez, 0xffd27a, 2, 3, 0.2, 0.1);
+    if (fromEyes) {
+      // one unbroken cyan stream from the goggles; the impact spits sparks
+      this.visorBeams.pulse(this.beamA.set(ox, oy, oz), this.beamB.set(ex, ey, ez), 0.075);
+      if (this.rng.chance(0.5)) this.fx.burst(ex, ey - groundY(ex, ez), ez, 0x7ff8ff, 2, 3.5, 0.18, 0.08);
+    } else {
+      this.fx.beam(ox, oz, ex, ez, echo ? 0x4df3ff : color, echo ? 0.1 : 0.16, 0.09, 1.2, oy, ey);
+    }
     for (const e of this.enemies) {
       if (e.dead || e.spawning) continue;
       if (distToSegment(e, { x: ox, z: oz }, { x: ex, z: ez }) < e.radius + 0.15) {
-        this.damageEnemy(e, dmg, dx, dz, echo, 0.4);
+        const t = Math.hypot(e.x - ox, e.z - oz);
+        const by = oy + slope * t;
+        const band = this.enemyBand(e);
+        if (by < band.lo || by > band.hi) continue;
+        this.damageEnemy(e, dmg * this.highGround(oy, band.mid), dx, dz, echo, 0.4);
       }
     }
+  }
+
+  /** The Horizon Rail's tracer: a hot white line to wherever the round will stop, that fades. */
+  private sniperTracer(ox: number, oy: number, oz: number, dir: number, slope: number, reach: number, echo: boolean): void {
+    const dx = Math.sin(dir);
+    const dz = Math.cos(dir);
+    let len = reach;
+    const wall = this.grid.rayHit(ox, oz, dx, dz, len);
+    if (wall !== null && wall < len) len = wall;
+    const rock = rayTerrain(getTerrain(), ox, oy, oz, dx, slope, dz, len);
+    if (rock !== null && rock < len) len = rock;
+    const ex = ox + dx * len;
+    const ez = oz + dz * len;
+    const ey = oy + slope * len;
+    this.fx.beam(ox, oz, ex, ez, echo ? 0x4df3ff : 0xfff6d0, 0.05, 0.4, 1.2, oy, ey);
+    this.fx.beam(ox, oz, ex, ez, echo ? 0x4df3ff : 0xffc860, 0.16, 0.22, 1.2, oy, ey);
   }
 
   /** Rift Seeker: bend velocity gently toward the nearest live enemy within range, each tick. */
@@ -1621,6 +1952,9 @@ export class Game {
     const l = Math.hypot(nx, nz) || 1;
     b.vx = (nx / l) * speed;
     b.vz = (nz / l) * speed;
+    // and up or down the slope toward the body
+    const wantVy = ((this.enemyBand(best).mid - b.y) / Math.max(1, bestD)) * speed;
+    b.vy += (wantVy - b.vy) * turn;
   }
 
   private updateBullets(dt: number, wdt: number): void {
@@ -1636,6 +1970,15 @@ export class Game {
       for (let s = 0; s < steps && alive; s++) {
         b.x += b.vx * sdt;
         b.z += b.vz * sdt;
+        b.y += b.vy * sdt;
+        // the terrain stops shots: a ridge is cover (C2)
+        const gy = groundY(b.x, b.z);
+        if (b.y < gy + 0.05) {
+          alive = false;
+          this.fx.burst(b.x, 0.15, b.z, 0xc9a27a, 5, 3.5, 0.35, 0.14);
+          if (gy < 0.05 && !b.hostile && this.rng.chance(0.5)) this.decals.add('pit', b.x, b.z, this.rng.next() * 3, 0.45);
+          break;
+        }
         if (this.grid.blocked(b.x, b.z, 0.05)) {
           alive = false;
           this.fx.burst(b.x, 1.1, b.z, 0xaadddd, 4, 4, 0.25, 0.12);
@@ -1660,6 +2003,8 @@ export class Game {
           b.hostile = false;
           b.vx *= -1.25;
           b.vz *= -1.25;
+          b.vy *= -1.25;
+          b.oy = b.y;
           b.dmg *= 1.6;
           b.echo = false;
           b.life = 1.4;
@@ -1676,7 +2021,8 @@ export class Game {
           continue;
         }
         if (b.hostile) {
-          if (!p.dead && Math.hypot(b.x - p.x, b.z - p.z) < PLAYER_RADIUS + b.r) {
+          const feet = groundY(p.x, p.z) + this.air.y;
+          if (!p.dead && b.y > feet - 0.4 && b.y < feet + 2.1 && Math.hypot(b.x - p.x, b.z - p.z) < PLAYER_RADIUS + b.r) {
             this.hurtPlayer(b.dmg, b.debt, b.x - b.vx, b.z - b.vz, 3);
             alive = false;
           }
@@ -1684,9 +2030,14 @@ export class Game {
           for (const e of this.enemies) {
             if (e.dead || e.spawning || b.hit.has(e)) continue;
             if (Math.hypot(b.x - e.x, b.z - e.z) < e.radius + b.r) {
+              const band = this.enemyBand(e);
+              if (b.y < band.lo - b.r || b.y > band.hi + b.r) continue;
               b.hit.add(e);
               const l = Math.hypot(b.vx, b.vz) || 1;
-              this.damageEnemy(e, b.dmg, b.vx / l, b.vz / l, b.echo, b.pierce > 5 ? 0.5 : 1);
+              const hg = this.highGround(b.oy, band.mid);
+              if (hg > 1.05) this.fx.burst(e.x, band.mid - groundY(e.x, e.z) + 0.4, e.z, 0xffd27a, 4, 3, 0.3, 0.12);
+              this.damageEnemy(e, b.dmg * hg, b.vx / l, b.vz / l, b.echo, b.pierce > 5 ? 0.5 : 1);
+              if (e.dead && b.weapon === 'sniper' && !b.echo) this.playMoment(this.moments.onSniperKill(Math.hypot(e.x - p.x, e.z - p.z), b.oy - band.mid, e.x, e.z));
               if (b.pierce <= 0) { alive = false; break; }
               b.pierce--;
             }
@@ -1695,7 +2046,7 @@ export class Game {
       }
       b.life -= bdt;
       if (alive && b.life > 0) {
-        b.mesh.position.set(b.x, 1.2, b.z);
+        b.mesh.position.set(b.x, b.y, b.z);
         remaining.push(b);
       } else {
         this.releaseBullet(b);
@@ -1791,15 +2142,24 @@ export class Game {
     fx: this.fx,
     audio: this.audio,
     fireBullet: (x, z, dir, speed, damage, debt, color = 0xff3b5c) => {
+      // aimed at CHAGY's chest, wherever he stands; a robot with no line of sight holds fire (C3)
+      const oy = groundY(x, z) + 1.3;
+      const ty = this.playerChestY();
+      if (!lineOfSight(getTerrain(), x, oy, z, this.p.x, ty, this.p.z)) return;
+      const d = Math.max(1, Math.hypot(this.p.x - x, this.p.z - z));
+      const slope = clamp((ty - oy) / d, -2.5, 2.5);
       const mesh = this.acquireBullet(color, false, 0.9);
-      mesh.position.set(x, 1.3, z);
-      mesh.rotation.y = dir;
-      this.bullets.push({ mesh, x, z, vx: Math.sin(dir) * speed, vz: Math.cos(dir) * speed, life: 4, dmg: damage, pierce: 0, hit: new Set(), echo: false, hostile: true, debt, r: 0.28 });
+      mesh.position.set(x, oy, z);
+      mesh.rotation.order = 'YXZ';
+      mesh.rotation.set(-Math.atan(slope), dir, 0);
+      this.bullets.push({ mesh, x, y: oy, vy: slope * speed, oy, z, vx: Math.sin(dir) * speed, vz: Math.cos(dir) * speed, life: 4, dmg: damage, pierce: 0, hit: new Set(), echo: false, hostile: true, debt, r: 0.28 });
     },
     // slams and lunges are ground attacks: they pass underneath a player who is clear of the ground
     // (bullets are not, they go through hurtPlayer directly and still hit)
     damagePlayer: (damage, debt, fx, fz, knock) => {
       if (this.air.clearsGround && !this.p.dead) { this.onAirDodge(); return; }
+      // a slam or lunge cannot reach up or down a cliff face
+      if (Math.abs(groundY(fx, fz) - groundY(this.p.x, this.p.z)) > 2.2) return;
       this.hurtPlayer(damage, debt, fx, fz, knock);
     },
     spawn: (kind, x, z) => this.spawnEnemy(kind, x, z),
@@ -1823,7 +2183,7 @@ export class Game {
         const r = 30 + this.rng.next() * 12;
         sx = p.x + Math.cos(a) * r;
         sz = p.z + Math.sin(a) * r;
-        if (inWorld(sx, sz, 4) && !this.grid.blocked(sx, sz, 1.6)) break;
+        if (inWorld(sx, sz, 4) && !this.grid.blocked(sx, sz, 1.6) && standable(getTerrain(), sx, sz)) break;
       }
     }
     const pos = { x: clamp(sx ?? 0, -WORLD_HALF + 2, WORLD_HALF - 2), z: clamp(sz ?? 0, -WORLD_HALF + 2, WORLD_HALF - 2) };
@@ -1844,7 +2204,10 @@ export class Game {
   private updateEnemies(dt: number): void {
     this.ctx.time = this.time;
     const live = this.enemies;
+    const prev = this.enemyPrev;
+    prev.length = 0;
     for (const e of live) {
+      prev.push(e.x, e.z);
       if (!e.dead) updateEnemy(e, this.ctx, insideAny(e.x, e.z, this.riftZones) ? dt * 0.6 : dt);
     }
     // separation so crowds do not stack into one body
@@ -1869,6 +2232,8 @@ export class Game {
       if (a.kind !== 'drone' && a.kind !== 'maru') {
         this.grid.resolve(a, a.radius);
       }
+      // walkers keep to slopes they can climb; drones fly over everything
+      if (a.kind !== 'drone') this.fence(a, prev[i * 2], prev[i * 2 + 1]);
     }
     // patrols left far behind are folded away so the world stays cheap
     const p = this.p;
@@ -2229,7 +2594,17 @@ export class Game {
    *  shoves back everything close; a plain jump just kicks up dust. */
   private onLand(landing: LandingEvent): void {
     const p = this.p;
+    const water = this.stage.water;
+    if (water.inPool(p.x, p.z)) {
+      // into the plunge pool: a crown of water instead of a shockwave, and a splash, not a thud
+      water.splash(p.x, p.z, Math.round(30 + Math.min(1, landing.apex / 12) * 60), 1 + Math.min(1.5, landing.apex / 8));
+      this.audio.splash(Math.min(1, 0.3 + landing.apex / 12));
+      this.playMoment(this.moments.onLand(true, landing.apex, p.x, p.z));
+      this.shakeAmt = Math.max(this.shakeAmt, 0.12);
+      return;
+    }
     this.audio.land();
+    this.moments.onLand(false, landing.apex, p.x, p.z);
     if (!landing.pound) {
       this.fx.ring(p.x, p.z, 0xdff8ff, 1.6, 0.25);
       this.shakeAmt = Math.max(this.shakeAmt, 0.04);
@@ -2385,7 +2760,9 @@ export class Game {
       // a rising glint at the eyes as the charge climbs, and a ground ring that tightens
       // toward the player so the charge level reads from a distance, not only on the visor
       if (this.rng.chance(0.3 + p.visorCharge * 0.5)) {
-        this.fx.mote(p.x + Math.sin(p.aim) * 0.3, 1.65, p.z + Math.cos(p.aim) * 0.3, 0xff6a80, 0.12, 0.35);
+        const eye = this.eyeWorld(this.eyeTmp);
+        const s = 0.12 + p.visorCharge * 0.1;
+        this.fx.mote(eye.x + (this.rng.next() - 0.5) * s, eye.y - groundY(eye.x, eye.z) + (this.rng.next() - 0.5) * s, eye.z + (this.rng.next() - 0.5) * s, 0x7ff8ff, 0.08 + p.visorCharge * 0.06, 0.3);
       }
     } else if (p.visorCharging) {
       // released (or interrupted): fire if we were actually able to act, otherwise fizzle
@@ -2395,7 +2772,7 @@ export class Game {
       if (canAct) this.fireVisorShot(charge);
     }
     this.chagy.setVisorCharge(p.visorCharging ? p.visorCharge : 0);
-    setVisorGlow(this.visorGear, p.visorCharging ? p.visorCharge : 0);
+    this.visorLens.setGlow(p.visorCharging ? 0.25 + p.visorCharge * 0.75 : 0);
   }
 
   private fireVisorShot(charge01: number): void {
@@ -2404,14 +2781,19 @@ export class Game {
     const mult = damageDealtMultiplier(this.debt.stage());
     const dmg = lerp(VISOR_MIN_DAMAGE, VISOR_MAX_DAMAGE, charge01) * mult;
     const width = lerp(0.16, 0.55, charge01);
-    // from the eyes: a little forward and up from the root, not the hip-height weapon muzzle
-    const ox = p.x + Math.sin(p.aim) * 0.5;
-    const oz = p.z + Math.cos(p.aim) * 0.5;
+    // straight out of the goggles on CHAGY's face
+    const eye = this.eyeWorld(this.eyeTmp);
+    const ox = eye.x;
+    const oy = eye.y;
+    const oz = eye.z;
     const dx = Math.sin(p.aim);
     const dz = Math.cos(p.aim);
+    const slope = this.shotSlope(ox, oy, oz, p.aim, VISOR_RANGE, !this.input.touchMode);
     let len = VISOR_RANGE;
     const wall = this.grid.rayHit(ox, oz, dx, dz, len);
     if (wall !== null && wall < len) len = wall;
+    const rock = rayTerrain(getTerrain(), ox, oy, oz, dx, slope, dz, len);
+    if (rock !== null && rock < len) len = rock;
     let hitSpire: GlassSpire | null = null;
     for (const sp of this.stage.spires) {
       if (!sp.solid) continue;
@@ -2420,12 +2802,14 @@ export class Game {
     }
     const ex = ox + dx * len;
     const ez = oz + dz * len;
-    // a bright, wide beam from eye height, with a white-hot core overlaid on the red outer
-    // glow so it reads as a laser rather than another tracer round
-    this.fx.beam(ox, oz, ex, ez, 0xff3b6b, width, 0.22, 1.65);
-    this.fx.beam(ox, oz, ex, ez, 0xffffff, width * 0.4, 0.18, 1.65);
+    const ey = oy + slope * len;
+    // a white-hot cyan beam from the goggles: wider, hotter and longer-lived the more it charged
+    this.visorBeams.blast(this.beamA.set(ox, oy, oz), this.beamB.set(ex, ey, ez), width * 0.4, 0.28 + charge01 * 0.22, charge01);
+    this.visorLens.fire(0.5 + charge01 * 0.5);
     for (let d = 1.4; d < len; d += 1.4) this.stage.grass.addBurn(ox + dx * d, oz + dz * d, 0.6 + charge01 * 0.6, 0.92);
-    this.fx.burst(ox, 1.65, oz, 0xff6a80, 6 + Math.round(charge01 * 14), 6, 0.3, 0.2, 0, 0.1);
+    // sparks off the lens and a splash where the beam lands (fx heights are above the ground)
+    this.fx.burst(ox, oy - groundY(ox, oz), oz, 0x7ff8ff, 4 + Math.round(charge01 * 8), 4, 0.22, 0.12, 0, 0.1);
+    this.fx.burst(ex, ey - groundY(ex, ez), ez, 0x7ff8ff, 6 + Math.round(charge01 * 14), 6, 0.3, 0.2, 0, 0.1);
     if (hitSpire) this.shatterSpire(hitSpire, ex, ez, dx, dz);
     // wider than the weapon beams' ~0.15 m skin, scaled by charge so a full-power shot is
     // forgiving to land, while a tap still needs decent aim
@@ -2433,6 +2817,9 @@ export class Game {
     for (const e of this.enemies) {
       if (e.dead || e.spawning) continue;
       if (distToSegment(e, { x: ox, z: oz }, { x: ex, z: ez }) < e.radius + width * 0.5) {
+        const by = oy + slope * Math.hypot(e.x - ox, e.z - oz);
+        const band = this.enemyBand(e);
+        if (by < band.lo - width * 0.5 || by > band.hi + width * 0.5) continue;
         this.damageEnemy(e, dmg, dx, dz, false, 0.6 + charge01);
         hits++;
       }
@@ -2649,10 +3036,16 @@ export class Game {
   private spawnCageAt(anchorId: string, variantId: SquirrelVariantId): void {
     const anchor = RIFT_CAGE_ANCHORS.find((a) => a.id === anchorId);
     if (!anchor) return;
+    this.placeCage(anchorId, variantId, anchor.x, anchor.z);
+  }
+
+  /** Builds a cage with a cuffed squirrel at (x, z): a Spawn Director anchor, or the spot where
+   *  a downed ally was recaptured. */
+  private placeCage(anchorId: string, variantId: SquirrelVariantId, x: number, z: number): void {
     // Anchors are hand-picked map coordinates, not generated from the layout, so a procedural
     // building could in principle land on top of one. Nudge clear of any blocker before placing
     // the mesh so the cage never spawns inside a wall.
-    const spot = { x: anchor.x, z: anchor.z };
+    const spot = { x, z };
     this.grid.resolve(spot, 1.8);
     const { obj, bars, shield, shieldMat, ring, ringMat } = this.buildCageMesh(spot.x, spot.z);
     this.gr.scene.add(obj);
@@ -2732,7 +3125,7 @@ export class Game {
     actor.place(c.x, c.z, 0);
     this.gr.scene.add(actor.root);
     this.squadActors.set(member.rosterId, actor);
-    this.squadLastPos.set(member.rosterId, { x: c.x, z: c.z });
+    this.squadMotion.set(member.rosterId, new AllyMotion(c.x, c.z, this.squadHeading));
 
     const label = SQUIRREL_VARIANTS[c.variantId].label;
     this.hud.toast(`RIFT CAGE UNBOUND · ${label.toUpperCase()} JOINED THE SQUAD`, 2600);
@@ -2766,86 +3159,212 @@ export class Game {
       const d = Math.hypot(e.x - p.x, e.z - p.z);
       if (d < focusD) { focusD = d; focusId = e.id; }
     }
-    const outputs = this.squad.step(p, nearby, hackCasterId, dt, focusId);
+    const hf = getTerrain();
+    const outputs = this.squad.step(p, nearby, hackCasterId, dt, focusId, {
+      // a clear line from the ally's chest to the robot's body: no shots through a mountain
+      canSee: (m, id) => {
+        const t = this.enemyById(id);
+        if (!t) return false;
+        const mp = m.companion.getPosition();
+        return lineOfSight(hf, mp.x, groundY(mp.x, mp.z) + 1.1, mp.z, t.x, this.enemyBand(t).mid, t.z);
+      },
+    });
     if (hackCasterId && outputs.get(hackCasterId)?.hackAt) this.hackCd.t = 6;
 
-    for (const member of this.squad.getRoster()) {
+    // Dash Slash strikes land a beat after the lunge starts, when the blow connects
+    for (let i = this.allyStrikes.length - 1; i >= 0; i--) {
+      const k = this.allyStrikes[i];
+      k.t -= dt;
+      if (k.t > 0) continue;
+      this.allyStrikes.splice(i, 1);
+      const mo = this.squadMotion.get(k.rosterId);
+      if (!mo || k.target.dead || Math.hypot(k.target.x - mo.x, k.target.z - mo.z) > k.target.radius + 2.4) continue;
+      const dx = k.target.x - mo.x;
+      const dz = k.target.z - mo.z;
+      const d = Math.hypot(dx, dz) || 1;
+      this.damageEnemy(k.target, k.dmg, dx / d, dz / d, false, 1.4, k.rosterId);
+      this.fx.spray(k.target.x, 1.1, k.target.z, dx / d, dz / d, 0xe04ab2, 7);
+      this.fx.ring(k.target.x, k.target.z, 0xe04ab2, 1.3, 0.2);
+      this.audio.melee();
+    }
+
+    // the squad lines up on the way CHAGY (or his vehicle) is travelling, not on his aim, so the
+    // formation does not whip round every time the mouse moves
+    const drv = this.driving;
+    const lvx = drv ? drv.st.vx : p.vx;
+    const lvz = drv ? drv.st.vz : p.vz;
+    if (Math.hypot(lvx, lvz) > 1.2) this.squadHeading = lerpAngle(this.squadHeading, Math.atan2(lvx, lvz), damp(3, dt));
+    const leaderY = groundY(p.x, p.z);
+
+    const roster = this.squad.getRoster();
+    for (const member of roster) {
       const out = outputs.get(member.rosterId);
       const actor = this.squadActors.get(member.rosterId);
       if (!actor) continue;
       const variant = ALLIES[member.variantId];
-      const mpos = member.companion.getPosition();
-      if (out?.teleported) this.fx.ring(mpos.x, mpos.z, 0xb24ae0, 2.2, 0.35);
-
+      const motion = this.motionFor(member);
       const isPako = actor instanceof PakoActor;
       if (isPako) this.tickPakoShield(member, actor, dt);
-      let faceX: number | null = null;
-      let faceZ = 0;
+      const state = out?.state ?? member.companion.getState();
+      const target = out?.targetId ? this.enemyById(out.targetId) : null;
+      const engaged = !!target && member.active && (state === 'CHASE' || state === 'ATTACK' || state === 'MELEE' || state === 'HACK');
+      const chest = groundY(motion.x, motion.z) + 1.2;
+
       if (out?.fireAt) {
-        const target = this.enemyById(out.fireAt);
-        if (target) {
-          const dx = target.x - mpos.x;
-          const dz = target.z - mpos.z;
+        const t = this.enemyById(out.fireAt);
+        if (t) {
+          const dx = t.x - motion.x;
+          const dz = t.z - motion.z;
           const d = Math.hypot(dx, dz) || 1;
-          this.damageEnemy(target, variant.zapDamage, dx / d, dz / d, false, 0.35, member.rosterId);
+          this.damageEnemy(t, variant.zapDamage * this.highGround(chest, this.enemyBand(t).mid), dx / d, dz / d, false, 0.35, member.rosterId);
           // PAKO's Merc Barrage is a gold tracer; the squirrels' Zap Drone stays violet
-          this.fx.beam(mpos.x, mpos.z, target.x, target.z, isPako ? 0xffc857 : 0xb24ae0, 0.05, 0.15);
-          if (isPako) actor.fire();
-          faceX = target.x;
-          faceZ = target.z;
+          this.fx.beam(motion.x, motion.z, t.x, t.z, isPako ? 0xffc857 : 0xb24ae0, 0.05, 0.15, 1.2, chest, this.enemyBand(t).mid);
+          this.fx.burst(motion.x + (dx / d) * 0.5, 1.2, motion.z + (dz / d) * 0.5, isPako ? 0xffc857 : 0xb24ae0, 3, 3, 0.15, 0.1, 0);
+          if (actor instanceof PakoActor) actor.fire();
+          else actor.strike('zap');
         }
       }
       if (out?.meleeAt) {
-        const target = this.enemyById(out.meleeAt);
-        if (target) {
-          const dx = target.x - mpos.x;
-          const dz = target.z - mpos.z;
-          const d = Math.hypot(dx, dz) || 1;
-          this.damageEnemy(target, variant.meleeDamage, dx / d, dz / d, false, 1.4, member.rosterId);
-          this.fx.spray(target.x, 1.1, target.z, dx / d, dz / d, 0xe04ab2, 5);
-          this.audio.melee();
+        const t = this.enemyById(out.meleeAt);
+        if (t) {
+          // the Dash Slash: a burst forward, and the blow lands as it arrives
+          motion.lunge(t.x, t.z, t.radius + 0.7);
+          if (!(actor instanceof PakoActor)) actor.strike('melee');
+          this.fx.burst(motion.x, 0.4, motion.z, 0xe04ab2, 5, 3, 0.25, 0.12);
+          this.allyStrikes.push({ rosterId: member.rosterId, target: t, dmg: variant.meleeDamage, t: 0.12 });
         }
       }
       if (out?.hackAt) {
-        const target = this.enemyById(out.hackAt);
-        if (target) {
-          target.stun = Math.max(target.stun, target.kind === 'maru' || isHeavy(target.kind) ? 1.2 : 3);
-          this.fx.ring(target.x, target.z, 0x9a5be0, 1.6, 0.6);
+        const t = this.enemyById(out.hackAt);
+        if (t) {
+          t.stun = Math.max(t.stun, t.kind === 'maru' || isHeavy(t.kind) ? 1.2 : 3);
+          this.fx.ring(t.x, t.z, 0x9a5be0, 1.6, 0.6);
+          this.fx.beam(motion.x, motion.z, t.x, t.z, 0x9a5be0, 0.08, 0.3, 1.2, chest, this.enemyBand(t).mid);
+          if (!(actor instanceof PakoActor)) actor.strike('hack');
         }
       }
 
-      let pos = mpos;
-      const engaged = out?.state === 'CHASE' || out?.state === 'ATTACK' || out?.state === 'MELEE';
-      if (member.active && !engaged) {
+      // where to be: a fighting position round the target, or the formation slot
+      const dPlayer = Math.hypot(motion.x - p.x, motion.z - p.z);
+      let goal: MotionGoal;
+      if (state === 'REBOOT' || !member.active) {
+        goal = { x: motion.x, z: motion.z, speed: 0, arrive: 1 };
+      } else if (engaged && target && dPlayer < 24 && !drv) {
+        const ranged = hasRanged(variant);
+        const melee = hasMelee(variant);
+        goal = planCombat({
+          self: motion,
+          target: { x: target.x, z: target.z, r: target.radius },
+          // strikers close in when the slash is ready; shooters hold a band (PAKO stands further back)
+          style: melee ? { near: 3.5, far: 8, melee: true } : isPako ? { near: 7, far: 12, melee: false } : { near: 5.5, far: 11, melee: false },
+          side: this.allySide(member),
+          strikeReady: melee && (state === 'CHASE' || state === 'MELEE') && (!ranged || Math.hypot(target.x - motion.x, target.z - motion.z) < 7),
+          sees: lineOfSight(hf, motion.x, chest - 0.1, motion.z, target.x, this.enemyBand(target).mid, target.z),
+          time: this.time,
+          speed: variant.moveSpeed,
+        });
+      } else {
         const slot = this.squad.formationSlot(member);
-        const a = p.aim;
-        const sx = p.x + slot.x * Math.cos(a) - slot.z * Math.sin(a);
-        const sz = p.z - slot.x * Math.sin(a) - slot.z * Math.cos(a);
-        // nudge the companion's own leash position toward its formation slot so active
-        // members spread out instead of stacking on the single leash line Companion computes
-        pos = { x: pos.x + (sx - pos.x) * Math.min(1, dt * 4), z: pos.z + (sz - pos.z) * Math.min(1, dt * 4) };
+        // riding: fall in further back and sprint to keep up
+        const sl = drv ? { x: slot.x * 1.3, z: Math.abs(slot.z) + 4 } : slot;
+        const at = slotWorld(p, this.squadHeading, sl);
+        // match CHAGY's pace, and sprint the further it has fallen off its slot
+        const dSlot = Math.hypot(at.x - motion.x, at.z - motion.z);
+        const pace = Math.max(variant.moveSpeed, Math.hypot(lvx, lvz) * 1.08);
+        const sprint = clamp(1 + (dSlot - 2) * 0.15, 1, drv ? 2.6 : 1.7);
+        goal = { x: at.x, z: at.z, speed: pace * sprint, arrive: 2.4 };
+        // standing about: turn to look where CHAGY looks
+        if (dPlayer < 6 && motion.speed < 0.5) goal.face = { x: motion.x + Math.sin(p.aim) * 6, z: motion.z + Math.cos(p.aim) * 6 };
       }
-      const radius = this.squad.radiusOf(member);
-      this.grid.resolve(pos, radius);
 
-      // let nearby hunting enemies actually threaten an engaged squirrel: a squad member that
-      // closed into melee or ranged combat can get hurt back, with the same lunge-style melee
-      // hit every enemy kind already uses against the player, scaled down to a fair trade
-      // against a 40-80 HP companion rather than a 100 HP player
-      if (engaged) this.strikeSquirrelFromNearbyEnemies(member, pos, radius, dt);
+      // left behind (a cliff between them, a vehicle at speed): step through a rift to CHAGY
+      const apart = (this.allyApart.get(member.rosterId) ?? 0) + (member.active && state !== 'REBOOT' && !engaged && (Math.abs(groundY(motion.x, motion.z) - leaderY) > 4 || motion.detouring) && dPlayer > 9 ? dt : -dt);
+      this.allyApart.set(member.rosterId, Math.max(0, apart));
+      if (member.active && state !== 'REBOOT' && (dPlayer > (drv ? 22 : 28) || apart > 2.5)) this.riftStepToPlayer(member, motion);
 
-      const last = this.squadLastPos.get(member.rosterId) ?? pos;
-      const moveDist = Math.hypot(pos.x - last.x, pos.z - last.z);
-      const moving = moveDist > 0.002;
-      // face the target on the frame an ally shoots, so shots never leave its back
-      const heading = faceX !== null && !moving
-        ? Math.atan2(faceX - pos.x, faceZ - pos.z)
-        : moving ? Math.atan2(pos.x - last.x, pos.z - last.z) : actor.root.rotation.y;
-      this.squadLastPos.set(member.rosterId, pos);
+      const radius = this.squad.radiusOf(member) * (isPako ? 1.15 : 1);
+      const neighbours: Neighbour[] = [{ x: p.x, z: p.z, clear: drv ? 3.2 : 1.4 }];
+      for (const other of roster) {
+        if (other === member || !other.active) continue;
+        const om = this.squadMotion.get(other.rosterId);
+        if (om) neighbours.push({ x: om.x, z: om.z, clear: 1.6 });
+      }
+      for (const e of this.enemies) {
+        if (e.dead || Math.abs(e.x - motion.x) > 4 || Math.abs(e.z - motion.z) > 4) continue;
+        neighbours.push({ x: e.x, z: e.z, clear: e.radius + 0.7 });
+      }
+      const walker: MotionWorld = {
+        walk: (x, z, dx, dz) => {
+          const o = { x: x + dx, z: z + dz };
+          this.grid.resolve(o, radius);
+          const lim = WORLD_HALF - radius;
+          o.x = clamp(o.x, -lim, lim);
+          o.z = clamp(o.z, -lim, lim);
+          this.fence(o, x, z);
+          return { dx: o.x - x, dz: o.z - z };
+        },
+      };
+      motion.step(goal, neighbours, walker, dt);
+      member.companion.setPosition({ x: motion.x, z: motion.z });
+      // a sprint leaves a faint rift trail at the heels
+      if (motion.speed > variant.moveSpeed * 1.25 && this.rng.chance(0.35)) this.fx.mote(motion.x, 0.2, motion.z, isPako ? 0xffc857 : 0xb24ae0, 0.12, 0.5);
 
-      actor.place(pos.x, pos.z, heading);
-      actor.update(dt, out?.state ?? member.companion.getState(), moving);
+      // let nearby hunting enemies actually threaten an engaged ally: the same lunge-style
+      // melee exposure the player risks, scaled down for a 40-140 HP companion
+      if (engaged) this.strikeSquirrelFromNearbyEnemies(member, motion, radius, dt);
+
+      actor.place(motion.x, motion.z, motion.heading, motion.turn, motion.speed);
+      if (actor instanceof PakoActor) actor.update(dt, state, motion.speed > 0.35, motion.speed);
+      else actor.update(dt, state, motion.speed > 0.35, motion.speed, engaged);
     }
+  }
+
+  /** The motion body for a squad member, created where its companion stands. */
+  private motionFor(member: RosterMember): AllyMotion {
+    let m = this.squadMotion.get(member.rosterId);
+    if (!m) {
+      const c = member.companion.getPosition();
+      m = new AllyMotion(c.x, c.z, this.squadHeading);
+      this.squadMotion.set(member.rosterId, m);
+    }
+    return m;
+  }
+
+  /** Which way a member circles its target: alternating through the roster, so they spread. */
+  private allySide(member: RosterMember): number {
+    return this.squad.getRoster().indexOf(member) % 2 === 0 ? 1 : -1;
+  }
+
+  /**
+   * An ally that cannot reach CHAGY (the far side of a cliff, outpaced by a vehicle) folds out of
+   * where it is and steps out of a rift a few metres behind him, on open walkable ground.
+   */
+  private riftStepToPlayer(member: RosterMember, motion: AllyMotion): void {
+    const p = this.p;
+    const hf = getTerrain();
+    const back = this.squadHeading + Math.PI;
+    let tx = p.x;
+    let tz = p.z;
+    for (const r of [3.2, 4.5, 2.4, 6]) {
+      let found = false;
+      for (const a of [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9]) {
+        const x = p.x + Math.sin(back + a) * r;
+        const z = p.z + Math.cos(back + a) * r;
+        if (!inWorld(x, z, 2) || this.grid.blocked(x, z, 0.9) || !standable(hf, x, z)) continue;
+        if (Math.abs(hf.heightAt(x, z) - hf.heightAt(p.x, p.z)) > 1.2) continue;
+        tx = x; tz = z; found = true;
+        break;
+      }
+      if (found) break;
+    }
+    const col = ALLIES[member.variantId].introSequence === 'thaw' ? 0xffc857 : 0xb24ae0;
+    this.fx.ring(motion.x, motion.z, col, 1.8, 0.35);
+    this.fx.burst(motion.x, 1, motion.z, col, 12, 4, 0.4, 0.14, -1);
+    motion.warp(tx, tz, Math.atan2(p.x - tx, p.z - tz));
+    member.companion.setPosition({ x: tx, z: tz });
+    this.allyApart.set(member.rosterId, 0);
+    this.fx.ring(tx, tz, col, 2.2, 0.4);
+    this.fx.burst(tx, 1, tz, col, 16, 5, 0.5, 0.16, -1);
   }
 
   /** Every live, non-spawning enemy within `maxD` of a point, in the `{x,z,id}` shape
@@ -2883,6 +3402,62 @@ export class Game {
       member.companion.takeDamage(dmg);
       this.squadActors.get(member.rosterId)?.flashHit();
       this.fx.spray(pos.x, 1.1, pos.z, (pos.x - e.x) / (d || 1), (pos.z - e.z) / (d || 1), 0xff6a80, 4);
+      if (member.companion.getState() === 'REBOOT') {
+        this.onAllyDowned(member, pos);
+        return;
+      }
+    }
+  }
+
+  /**
+   * An ally just hit zero health. On its own it goes down for the long reboot. With two or more
+   * robots standing over it, they drag it back: a squirrel into a new Rift Cage on the spot, PAKO
+   * back into stasis. Either way CHAGY has to fight his way over and free it again.
+   */
+  private onAllyDowned(member: RosterMember, pos: Vec2): void {
+    let around = 0;
+    for (const e of this.enemies) {
+      if (!e.dead && !e.spawning && Math.hypot(e.x - pos.x, e.z - pos.z) <= RECAPTURE_RADIUS + e.radius) around++;
+    }
+    const label = ALLIES[member.variantId].label;
+    if (around >= RECAPTURE_MIN_ENEMIES) {
+      this.recaptureAlly(member, pos);
+      return;
+    }
+    this.fx.ring(pos.x, pos.z, 0xff6a80, 1.8, 0.5);
+    this.fx.burst(pos.x, 0.8, pos.z, 0xff6a80, 10, 3, 0.5, 0.14);
+    this.hud.toast(`${label.toUpperCase()} IS DOWN · BACK IN ${Math.ceil(member.companion.getRebootRemaining())}s · KEEP THE ROBOTS OFF THEM`, 2600);
+  }
+
+  private recaptureAlly(member: RosterMember, pos: Vec2): void {
+    const id = member.rosterId;
+    const variant = member.variantId;
+    const actor = this.squadActors.get(id);
+    if (actor) {
+      this.gr.scene.remove(actor.root);
+      actor.dispose();
+    }
+    this.squadActors.delete(id);
+    this.squadMotion.delete(id);
+    this.allyApart.delete(id);
+    this.pakoShields.delete(id);
+    for (let i = this.allyStrikes.length - 1; i >= 0; i--) if (this.allyStrikes[i].rosterId === id) this.allyStrikes.splice(i, 1);
+    this.squad.remove(id);
+
+    // the rift snaps shut round them
+    this.fx.ring(pos.x, pos.z, 0xffffff, 1.2, 0.3);
+    this.fx.ring(pos.x, pos.z, 0xb24ae0, 4, 0.7);
+    this.fx.burst(pos.x, 1, pos.z, 0xb24ae0, 30, 6, 0.8, 0.2, -2);
+    this.shakeAmt = Math.max(this.shakeAmt, 0.25);
+    this.audio.hurt();
+    if (variant === 'pako') {
+      // a thaw still playing out belongs to the PAKO who just went down
+      if (this.pako?.rosterId === id) { this.removePakoBubbleMesh(this.pako); this.pako = null; this.hud.setDialogue(null); }
+      if (!this.pako) this.spawnPakoBubble({ x: pos.x, z: pos.z }, true);
+      this.hud.showBanner('RECAPTURED', 'PAKO is frozen in stasis again. Hold G beside him to thaw him.', true, 3200);
+    } else {
+      this.placeCage(`recapture-${this.recaptures++}`, variant as SquirrelVariantId, pos.x, pos.z);
+      this.hud.showBanner('RECAPTURED', `${ALLIES[variant].label} was dragged back into a Rift Cage. Free them again.`, true, 3200);
     }
   }
 
@@ -2903,7 +3478,9 @@ export class Game {
     this.cages = [];
     for (const actor of this.squadActors.values()) this.gr.scene.remove(actor.root);
     this.squadActors.clear();
-    this.squadLastPos.clear();
+    this.squadMotion.clear();
+    this.allyApart.clear();
+    this.allyStrikes.length = 0;
     this.squirrelStrikeCd.clear();
     this.squad.clear();
     this.freedCount = 0;
@@ -2919,8 +3496,11 @@ export class Game {
 
   /** Builds the stasis bubble with PAKO frozen inside it, mid-reach, wrapped in the BIGBANG blast
    *  his machine's failsafe froze (a ring of hot shards that hang still in the air). */
-  private spawnPakoBubble(): void {
-    const spot = this.openSpotNear(PAKO_BUBBLE_SPOT.x, PAKO_BUBBLE_SPOT.z, 7, 30);
+  /** Freezes PAKO in a stasis bubble: at the story spot, or (`at`) where robots recaptured him.
+   *  A recapture bubble thaws quickly and without the story lines (`quick`). */
+  private spawnPakoBubble(at?: { x: number; z: number }, quick = false): void {
+    const spot = at ? { ...at } : this.openSpotNear(PAKO_BUBBLE_SPOT.x, PAKO_BUBBLE_SPOT.z, 7, 30);
+    if (at) this.grid.resolve(spot, 2.2);
     const obj = new THREE.Group();
     obj.position.set(spot.x, 0, spot.z);
     const mats: THREE.Material[] = [];
@@ -2979,7 +3559,7 @@ export class Game {
     const bubble = new StasisBubble(THAW_HOLD_SECONDS, () => 0);
     bubble.open();
     bubble.openDone();
-    this.pako = { bubble, x: spot.x, z: spot.z, obj, mats, shards, ring, ringMat, actor, thawT: null, rosterId: null };
+    this.pako = { bubble, x: spot.x, z: spot.z, obj, mats, shards, ring, ringMat, actor, thawT: null, rosterId: null, quick };
   }
 
   /** Nearest point to (x, z), still inside the Yawa Zone, with nothing solid within `clear`
@@ -3050,6 +3630,13 @@ export class Game {
     }
 
     k.thawT += dt;
+    if (k.quick) {
+      // freed again after a recapture: he shakes it off and falls straight back in
+      if (!k.rosterId && k.thawT >= 0.7) this.pakoJoins(k);
+      if (!k.rosterId) { k.actor.place(k.x, k.z, k.actor.root.rotation.y); k.actor.update(dt, 'IDLE', false); }
+      if (k.thawT >= 1.2) this.pako = null;
+      return;
+    }
     this.hud.setDialogue(thawLineAt(k.thawT));
     if (!k.rosterId && k.thawT >= THAW_JOIN_AT) this.pakoJoins(k);
     if (!k.rosterId) {
@@ -3073,7 +3660,7 @@ export class Game {
     this.fx.burst(k.x, 1.2, k.z, 0x3ee08a, 28, 7, 1.1, 0.2);
     this.shakeAmt = Math.max(this.shakeAmt, 0.5);
     this.audio.cache(3);
-    this.hud.showBanner('THE THAW', 'PAKO is free.', false, 2600);
+    this.hud.showBanner(k.quick ? 'PAKO IS BACK' : 'THE THAW', k.quick ? 'Out of stasis again, shield up.' : 'PAKO is free.', false, 2600);
   }
 
   /** PAKO joins the squad with his Stasis Shield already up. The same actor carries on, so
@@ -3082,7 +3669,7 @@ export class Game {
     const member = this.squad.free('pako', { x: k.x, z: k.z });
     k.rosterId = member.rosterId;
     this.squadActors.set(member.rosterId, k.actor);
-    this.squadLastPos.set(member.rosterId, { x: k.x, z: k.z });
+    this.squadMotion.set(member.rosterId, new AllyMotion(k.x, k.z, this.squadHeading));
     const shield = new StasisShield();
     shield.raise();
     this.pakoShields.set(member.rosterId, shield);
@@ -3419,9 +4006,13 @@ export class Game {
       st.speed *= Math.exp(-2.2 * dt);
       st.vx *= Math.exp(-2.2 * dt);
       st.vz *= Math.exp(-2.2 * dt);
+      const cx0 = st.x;
+      const cz0 = st.z;
       st.x += st.vx * dt;
       st.z += st.vz * dt;
+      this.fence(st, cx0, cz0, WALK.vehicleMaxSlope);
       v.mesh.place(st.x, st.z, st.heading, st.speed, 0, this.clock, false);
+      this.tiltToTerrain(v.mesh.group, st.heading, dt);
     }
   }
 
@@ -3510,6 +4101,8 @@ export class Game {
     this.driving = null;
     v.occupied = false;
     this.chagy.root.position.y = 0;
+    this.chagy.root.rotation.x = 0;
+    this.chagy.root.rotation.z = 0;
     this.setStation(0);
     this.audio.engine(false, 0, false);
   }
@@ -3533,7 +4126,7 @@ export class Game {
       this.gr.camera.updateMatrixWorld();
       const ndc = new THREE.Vector2((input.mouseX / window.innerWidth) * 2 - 1, -(input.mouseY / window.innerHeight) * 2 + 1);
       this.raycaster.setFromCamera(ndc, this.gr.camera);
-      if (this.raycaster.ray.intersectPlane(this.aimPlane, this.aimPoint)) {
+      if (this.aimFromCursor()) {
         p.aim = Math.atan2(this.aimPoint.x - st.x, this.aimPoint.z - st.z);
       }
     }
@@ -3578,14 +4171,17 @@ export class Game {
     const hand = this.input.isHeld('ShiftLeft') || this.input.isHeld('ShiftRight') || this.driftHold > 0;
     // ice: Pure Winter cuts grip and acceleration, so tracks slide and braking takes room
     const traction = 1 - (1 - ICE_TRACTION) * smoothstep(0.15, 0.7, regionWeights(st.x, st.z).winter);
+    const sx0 = st.x;
+    const sz0 = st.z;
     const r = stepVehicle(st, { dx: mv.x, dz: mv.z, boost, handbrake: hand, traction }, dt);
 
-    // collisions
+    // collisions: colliders, the world edge, and slopes too steep for wheels (a cliff is a wall)
     const pre = { x: st.x, z: st.z };
     this.grid.resolve(st, VEHICLE_RADIUS);
     const lim = WORLD_HALF - 2;
     st.x = clamp(st.x, -lim, lim);
     st.z = clamp(st.z, -lim, lim);
+    this.fence(st, sx0, sz0, WALK.vehicleMaxSlope);
     const px = st.x - pre.x;
     const pz = st.z - pre.z;
     const pl = Math.hypot(px, pz);
@@ -3642,7 +4238,7 @@ export class Game {
     // CHAGY rides along: the world sees him where the buggy is
     p.x = st.x; p.z = st.z; p.vx = st.vx; p.vz = st.vz; p.aim = st.heading;
     // the camera leads toward the REAL aim point (mouse), not the vehicle's heading
-    if (input.touchMode) this.aimPoint.set(st.x + Math.sin(this.rideAim) * 8, 1, st.z + Math.cos(this.rideAim) * 8);
+    if (input.touchMode) this.aimPoint.set(st.x + Math.sin(this.rideAim) * 8, groundY(st.x + Math.sin(this.rideAim) * 8, st.z + Math.cos(this.rideAim) * 8) + 1, st.z + Math.cos(this.rideAim) * 8);
     this.replay.push(this.time, { x: p.x, z: p.z, facing: p.aim, speed: sp, dashing: st.boost > 0 });
     this.chagy.place(st.x, st.z, st.heading);
     // the hoverbike's seat sits lower than the buggy's bucket seat (see Hoverbike/Buggy place());
@@ -3671,10 +4267,13 @@ export class Game {
       const m = muzzleWorld(def, s.muzzle, v.st.x, v.st.z, v.st.heading);
       const a = this.rideAim + (this.rng.next() - 0.5) * def.spread * 2;
       const mesh = this.acquireBullet(0xff7a3d, false, 0.9);
-      mesh.position.set(m.x, m.y, m.z);
-      mesh.rotation.y = a;
+      const my = m.y + groundY(v.st.x, v.st.z);
+      const cs = this.shotSlope(m.x, my, m.z, a, def.speed * def.life, !this.input.touchMode);
+      mesh.position.set(m.x, my, m.z);
+      mesh.rotation.order = 'YXZ';
+      mesh.rotation.set(-Math.atan(cs), a, 0);
       this.bullets.push({
-        mesh, x: m.x, z: m.z, vx: Math.sin(a) * def.speed, vz: Math.cos(a) * def.speed, life: def.life,
+        mesh, x: m.x, y: my, vy: cs * def.speed, oy: my, z: m.z, vx: Math.sin(a) * def.speed, vz: Math.cos(a) * def.speed, life: def.life,
         dmg: def.damage * mult, pierce: 0, hit: new Set(), echo: false, hostile: false, debt: 0, r: 0.2,
       });
       this.fx.burst(m.x, m.y, m.z, 0xffb347, 2, 4, 0.12, 0.1);
@@ -3735,6 +4334,8 @@ export class Game {
   private exitVehicleAfterDeath(): void {
     if (this.driving) { this.driving.occupied = false; this.driving = null; }
     this.chagy.root.position.y = 0;
+    this.chagy.root.rotation.x = 0;
+    this.chagy.root.rotation.z = 0;
     this.audio.engine(false, 0, false);
   }
 
@@ -3806,6 +4407,18 @@ export class Game {
     // riding is framed much tighter than walking (the default is pulled far back for speed), so a
     // fight from the saddle fills the screen instead of being a few pixels wide
     zoomT = lerp(zoomT, drv ? 0.68 : 0.9, this.engage * (drv ? 0.92 : 0.5));
+    // high ground opens the view: the higher CHAGY stands over the land around him, the wider
+    // the frame (a summit shows the valley), and the scope pulls out further still
+    if (!title) {
+      const hf = getTerrain();
+      const g0 = groundY(p.x, p.z);
+      let ring = 0;
+      if (g0 > 1) for (let i = 0; i < 8; i++) ring += hf.heightAt(p.x + Math.sin(i * 0.785) * 16, p.z + Math.cos(i * 0.785) * 16) / 8;
+      this.vista += (clamp((g0 - ring - 2) / 16, 0, 1) - this.vista) * damp(1.5, raw);
+      this.scopeT += ((this.scoped ? 1 : 0) - this.scopeT) * damp(this.scoped ? 5 : 7, raw);
+      zoomT *= 1 + this.vista * 0.38 + this.scopeT * 0.5;
+      zoomT *= this.moments.camera().zoom;
+    }
     // while riding, the camera leans toward where CHAGY is aiming so you can see what you shoot
     const aimLean = drv && this.arsenal.current !== null ? clamp(wrapAngle(this.rideAim - drv.st.heading) / (Math.PI / 2), -1, 1) : 0;
     this.cam.update(raw, aimLean, zoomT, this.reducedMotion || title);
@@ -3815,14 +4428,24 @@ export class Game {
     let tx = p.x;
     let tz = p.z;
     if (!title && this.phase !== 'ended') {
-      tx += clamp((this.aimPoint.x - p.x) * 0.12, -2.5, 2.5) + this.kickX;
-      tz += clamp((this.aimPoint.z - p.z) * 0.12, -2.5, 2.5) + this.kickZ;
+      // lead toward the aim; scoped, the view slides most of the way down the line of fire
+      const lead = lerp(0.12, 0.55, this.scopeT);
+      const leadMax = lerp(2.5, 26, this.scopeT);
+      tx += clamp((this.aimPoint.x - p.x) * lead, -leadMax, leadMax) + this.kickX;
+      tz += clamp((this.aimPoint.z - p.z) * lead, -leadMax, leadMax) + this.kickZ;
       if (drv) { tx += drv.st.vx * 0.32; tz += drv.st.vz * 0.32; }
     }
+    // a long shot slides the view toward the target as it falls
+    const ask = this.moments.camera();
+    const mo = this.moments.active;
+    if (mo && ask.punch > 0) { tx += (mo.x - tx) * ask.punch; tz += (mo.z - tz) * ask.punch; }
     this.camTarget.x += (tx - this.camTarget.x) * damp(drv ? 4 : 5, raw);
     this.camTarget.z += (tz - this.camTarget.z) * damp(drv ? 4 : 5, raw);
+    const lb = this.moments.letterbox();
+    if (this.letterboxEl) this.letterboxEl.style.setProperty('--lb', lb.toFixed(3));
+    document.body.classList.toggle('diving', mo?.kind === 'dive' && !this.reducedMotion);
     const shake = this.reducedMotion ? 0 : this.shakeAmt * 0.45 + (stage >= 3 ? 0.04 : 0);
-    const orbit = orbitOffset(title ? 0 : this.cam.yaw, CAMERA_BASE.oz * this.camZoom * lerp(1, 0.85, this.cine));
+    const orbit = orbitOffset(title ? 0 : this.cam.yaw + ask.orbit, CAMERA_BASE.oz * this.camZoom * lerp(1, 0.85, this.cine));
     let ox = orbit.x;
     let oz = orbit.z;
     let oy = CAMERA_BASE.oy * this.camZoom * lerp(1, 0.68, this.cine) * lerp(1, drv ? 0.78 : 0.85, this.engage * (drv ? 1 : 0.4));
@@ -3840,31 +4463,55 @@ export class Game {
       const cu = orbitOffset(this.debugCloseupYaw + this.cam.yaw, 6.45);
       ox = cu.x; oy = 2.4; oz = cu.z;
     }
+    // ride up the mountains with the player: the ground under the focus, eased so walking over
+    // rubble does not bob the view, and never letting the lens dip under the slope behind
+    // (the ground under CHAGY, not under the lead point, so aiming down a slope looks down on it)
+    const gFocus = title ? 0 : drv ? groundY(drv.st.x, drv.st.z) : groundY(p.x, p.z);
+    this.camGround += (gFocus - this.camGround) * damp(Math.abs(gFocus - this.camGround) > 6 ? 9 : 4, raw);
+    const gCam = groundY(this.camTarget.x + ox, this.camTarget.z + oz);
+    // occlusion (K2): if a slope rises above the line from the lens to CHAGY's chest, lift the
+    // lens until the line clears it (scaled by how close to the lens the ridge is)
+    let need = 0;
+    if (!title && !this.debugCam) {
+      const chest = groundY(p.x, p.z) + this.air.y + 1.2;
+      const cx = this.camTarget.x + ox;
+      const cz = this.camTarget.z + oz;
+      const cy = this.camGround + oy;
+      for (let i = 1; i < 10; i++) {
+        const t = i / 10;
+        const over = groundY(cx + (p.x - cx) * t, cz + (p.z - cz) * t) + 0.6 - (cy + (chest - cy) * t);
+        if (over > 0) need = Math.max(need, over / (1 - t));
+      }
+    }
+    this.camOcclude += (Math.min(need, 40) - this.camOcclude) * damp(need > this.camOcclude ? 6 : 2, raw);
+    const lift = this.camGround + this.camOcclude + Math.max(0, gCam + 1.5 - (this.camGround + oy));
     gr.camera.position.set(
       this.camTarget.x + ox + (Math.random() - 0.5) * shake,
-      oy + (Math.random() - 0.5) * shake * 0.6,
+      oy + lift + (Math.random() - 0.5) * shake * 0.6,
       this.camTarget.z + oz + (Math.random() - 0.5) * shake,
     );
     gr.camera.lookAt(
       this.camTarget.x,
-      (title ? 1.2 : this.debugCloseup ? 1.0 : 0.5) + this.cine * 8,
+      (title ? 1.2 : this.debugCloseup ? 1.0 : 0.5) + this.cine * 8 + this.camGround,
       this.camTarget.z - (title || this.debugCloseup ? 0 : 0.5) - this.cine * 6,
     );
     // a touch of roll: the camera banks into a hard turn and carries any hit impulse
     const bank = drv && !this.reducedMotion ? clamp(-drv.st.slip * 0.006, -0.05, 0.05) : 0;
     if (bank + this.cam.roll !== 0) gr.camera.rotateZ(bank + this.cam.roll);
+    if (this.debugCam) { const c = this.debugCam; gr.camera.position.set(c[0], c[1], c[2]); gr.camera.lookAt(c[3], c[4], c[5]); }
     gr.camera.updateMatrixWorld();
 
     // world
     const kd = Math.exp(-9 * raw);
     this.kickX *= kd;
     this.kickZ *= kd;
-    this.stage.follow(p.x, p.z);
+    this.stage.follow(p.x, p.z, groundY(p.x, p.z));
     const env = this.env;
     env.night = night;
     env.wet = this.weather.wet;
     env.rain = this.weather.rain;
     env.dust = this.weather.dust;
+    env.reducedMotion = this.reducedMotion; env.reducedFlash = this.flashReduced;
     env.alarm = this.enemies.some((e) => e.kind === 'maru' && !e.dead) ? 1 : Math.max(0, 1 - Math.hypot(p.x - LAIR.x, p.z - LAIR.z) / 70) * 0.5;
     this.stage.update(raw, this.clock, this.displayDebt, stage, this.inst, this.domeUses, this.collectPushers(), env);
     this.landmarks.update(this.gr.camera);
@@ -3880,6 +4527,11 @@ export class Game {
     if (drv) {
       const st = drv.st;
       drv.mesh.place(st.x, st.z, st.heading, st.speed, st.slip, this.clock, true);
+      this.tiltToTerrain(drv.mesh.group, st.heading, raw);
+      // the rider leans with the machine
+      this.chagy.root.rotation.order = 'YXZ';
+      this.chagy.root.rotation.x = drv.mesh.group.rotation.x;
+      this.chagy.root.rotation.z = drv.mesh.group.rotation.z;
     }
     // one shared headlight rides on whichever buggy is being driven
     this.headlight.intensity += ((drv && night > 0.15 ? 16 : 0) - this.headlight.intensity) * damp(8, raw);
@@ -3894,7 +4546,7 @@ export class Game {
     this.pushHaunt(Math.min(glitch, 0.9));
     this.shieldFx.update(raw, this.clock, p.x, p.z, this.shield > 0 && this.phase !== 'title', this.shield / SHIELD_HP);
     // the camera widens with speed and tightens when time slows
-    const fovTarget = 50 + (this.powers.isActive('slipstream') ? 5 : 0) + (p.dashT > 0 ? 3 : 0) + (drv ? 7 * clamp(spd / MAX_SPEED, 0, 1.4) : 0) - this.dilateFx * 3 + this.cam.fov;
+    const fovTarget = 50 + this.moments.camera().fov + (this.powers.isActive('slipstream') ? 5 : 0) + (p.dashT > 0 ? 3 : 0) + (drv ? 7 * clamp(spd / MAX_SPEED, 0, 1.4) : 0) - this.dilateFx * 3 + this.cam.fov;
     if (Math.abs(gr.camera.fov - fovTarget) > 0.02) {
       gr.camera.fov += (fovTarget - gr.camera.fov) * damp(7, raw);
       gr.camera.updateProjectionMatrix();
@@ -3923,6 +4575,7 @@ export class Game {
           label: ALLIES[m.variantId].label,
           hp01: m.companion.getHealth() / ALLIES[m.variantId].maxHealth,
           state: m.companion.getState(),
+          rebootLeft: Math.ceil(m.companion.getRebootRemaining()),
           color: ALLIES[m.variantId].cyberLevel > 0 || m.variantId === 'pako' ? ALLIES[m.variantId].glow : '#b24ae0',
         }));
       this.hud.update({
@@ -3969,8 +4622,19 @@ export class Game {
       this.audio.update(stage, p.hp < 30);
       this.audio.engine(!!drv && this.phase === 'playing' && !p.dead, clamp(spd / 26, 0, 1), !!drv && drv.st.boost > 0);
       this.audio.weather(this.phase === 'playing' ? env.rain : 0, this.phase === 'playing' ? env.dust : 0);
-    } else if (this.phase === 'title') {
-      this.audio.update(0, false);
+      // the falls' roar from where the camera stands, and CHAGY wading through the pool or stream
+      const live = this.phase === 'playing' && !p.dead;
+      const wade = this.stage.water.wade(p.x, groundY(p.x, p.z) + this.air.y, p.z, raw, (k) => this.audio.splash(k));
+      const cam = this.gr.camera;
+      this.tmpV.setFromMatrixColumn(cam.matrixWorld, 0);
+      const L = this.listener;
+      L.x = cam.position.x; L.y = cam.position.y; L.z = cam.position.z; L.rightX = this.tmpV.x; L.rightZ = this.tmpV.z;
+      const mix = fallsMix(L, this.stage.water.impact, this.fallsMixOut);
+      this.audio.water(live ? mix.gain : 0, mix.pan, mix.lowpass, live ? wade.speed : 0);
+    } else {
+      if (this.phase === 'title') this.audio.update(0, false);
+      // the roar and the wading fade out on every other screen too (game over, the ending)
+      this.audio.water(0, 0, FALLS_AUDIO.farHz, 0);
     }
     this.crosshair.style.transform = `translate(${this.input.mouseX}px, ${this.input.mouseY}px)`;
     this.crosshair.style.left = '0';
@@ -4033,6 +4697,8 @@ export class Game {
       const rx = Math.abs(this.tmpV.x * 0.5 + 0.5 - cx);
       gr.haunt.setRift(i, cx, cy, rx, rx * hp.aspect * 0.9, r.strength);
     }
+    // heat haze over grass fires, in the same pass
+    this.stage.fire.haze.push(cam, gr.haunt, hp.aspect);
   }
 
   // =====================================================================
@@ -4240,6 +4906,38 @@ export class Game {
       gunshipAt: (t: number) => { this.gunshipCd = 99999; this.gunshipT = t; this.gunshipFrom.set(this.p.x - 65, 8, this.p.z - 11); this.gunshipTo.set(this.p.x + 65, 7.5, this.p.z - 13); },
       scrub: () => this.scrub(),
       closeup: (v: boolean, yaw = 0.52) => { this.debugCloseup = v; this.debugCloseupYaw = yaw; },
+      cam: (...c: number[]) => { this.debugCam = c.length === 6 ? (c as [number, number, number, number, number, number]) : null; },
+      /** Light the visor lens and optionally move it (calibration only). */
+      // ?debug fire: __chagy.fire() lights a fire 4 m ahead of CHAGY; __chagy.fire(x, z, r, heat) anywhere
+      fire: (x = this.p.x + Math.sin(this.p.aim) * 4, z = this.p.z + Math.cos(this.p.aim) * 4, r = 2, heat = 1) => { this.stage.grass.addBurn(x, z, r, heat); return { x, z, burning: this.stage.fire.field.burningCount, active: this.stage.fire.field.activeCount }; },
+      lens: (glow = 1, x?: number, y?: number, z?: number) => {
+        this.visorLens.setGlow(glow);
+        if (x !== undefined && y !== undefined && z !== undefined) this.visorLens.group.position.set(x, y, z);
+        const w = this.eyeWorld(new THREE.Vector3());
+        return [+(w.y - groundY(this.p.x, this.p.z)).toFixed(3), +Math.hypot(w.x - this.p.x, w.z - this.p.z).toFixed(3)];
+      },
+      /** Free a squirrel straight into the squad next to CHAGY (verification only). */
+      joinSquad: (variantId: SquirrelVariantId = 'prime', dx = 3, dz = 2) => {
+        const x = this.p.x + dx;
+        const z = this.p.z + dz;
+        const member = this.squad.free(variantId, { x, z });
+        const actor = new SquirrelActor(this.squirrelGltf, SQUIRREL_VARIANTS[variantId]);
+        actor.place(x, z, 0);
+        this.gr.scene.add(actor.root);
+        this.squadActors.set(member.rosterId, actor);
+        this.squadMotion.set(member.rosterId, new AllyMotion(x, z, this.squadHeading));
+        return member.rosterId;
+      },
+      squadState: () => this.squad.getRoster().map((m) => {
+        const mo = this.squadMotion.get(m.rosterId);
+        return { id: m.rosterId, v: m.variantId, active: m.active, state: m.companion.getState(), hp: Math.round(m.companion.getHealth()), x: mo ? +mo.x.toFixed(1) : null, z: mo ? +mo.z.toFixed(1) : null, speed: mo ? +mo.speed.toFixed(2) : null };
+      }),
+      /** Names of the first objects under a screen point (NDC), for visual debugging. */
+      pick: (nx: number, ny: number) => {
+        const rc = new THREE.Raycaster();
+        rc.setFromCamera(new THREE.Vector2(nx, ny), this.gr.camera);
+        return rc.intersectObjects(this.gr.scene.children, true).slice(0, 4).map((h) => `${h.object.name || h.object.type}/${(h.object as THREE.Mesh).geometry?.type}/${h.object.constructor.name}@${h.distance.toFixed(1)} p(${h.point.x.toFixed(1)},${h.point.y.toFixed(1)},${h.point.z.toFixed(1)})`);
+      },
       hurt: () => this.hurtPlayer(5, 0, this.p.x, this.p.z - 2, 2),
       // visual-verification harness for the Squirrel model/animations (see SquirrelActor);
       // not the real companion system, just a way to look at the asset in-scene

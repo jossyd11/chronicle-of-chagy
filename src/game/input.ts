@@ -15,6 +15,8 @@ export class Input {
   mouseX = 0;
   mouseY = 0;
   mouseDown = false;
+  /** Right mouse button held (desktop scope). */
+  rightDown = false;
   private mousePressed = false;
   private wheel = 0;
   touchMode = false;
@@ -50,9 +52,11 @@ export class Input {
         this.mouseDown = true;
         this.mousePressed = true;
       }
+      if (e.button === 2 && !this.touchMode) this.rightDown = true;
     });
     window.addEventListener('pointerup', (e) => {
       if (e.button === 0 && e.pointerType !== 'touch') this.mouseDown = false;
+      if (e.button === 2) this.rightDown = false;
     });
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('wheel', (e) => { this.wheel += e.deltaY; }, { passive: true });
@@ -81,6 +85,7 @@ export class Input {
     this.keys.clear();
     this.pressed.clear();
     this.mouseDown = false;
+    this.rightDown = false;
     this.mousePressed = false;
     this.touchMove.x = this.touchMove.y = 0;
     this.touchAim.x = this.touchAim.y = 0;
@@ -135,6 +140,11 @@ export class Input {
   endFrame(): void {
     this.pressed.clear();
     this.mousePressed = false;
+  }
+
+  /** Right mouse held: the sniper's scope. On touch the scope follows the aim stick instead. */
+  get scoping(): boolean {
+    return this.rightDown || this.touchAim.active;
   }
 
   get firing(): boolean {

@@ -42,6 +42,8 @@ export interface SquadChip {
   hp01: number;
   state: string;
   color: string;
+  /** Whole seconds until a downed ally is back up (shown on its chip). */
+  rebootLeft?: number;
 }
 
 export interface PowerChip {
@@ -222,7 +224,7 @@ export class Hud {
       c.bar.style.transform = `scaleX(${Math.max(0, s.hp01)})`;
       c.el.classList.toggle('reboot', s.state === 'REBOOT');
       const label = c.el.querySelector('b') as HTMLElement;
-      const text = `${s.label} · ${s.state}`;
+      const text = s.state === 'REBOOT' && s.rebootLeft ? `${s.label} · DOWN ${s.rebootLeft}s` : `${s.label} · ${s.state}`;
       if (label.textContent !== text) label.textContent = text;
     }
     for (const [id, c] of this.squadChips) {
