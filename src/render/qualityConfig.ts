@@ -28,12 +28,14 @@ export interface QualityTierConfig {
   /** GLB buildings: the full mesh is used inside `near`, nothing is drawn past `far`. */
   landmarkNear: number;
   landmarkFar: number;
+  /** Grass-fire particle caps. Low draws only the burn map (char, fire line, embers). */
+  fire: { flames: number; sparks: number; smoke: number };
 }
 
 export const QUALITY_TIERS: Record<Quality, QualityTierConfig> = {
-  high: { pixelRatioCap: 2, shadowMapSize: 2048, trees: 'high', grassBlades: 30000, fxDensity: 1, bloom: true, squad: 'high', modelLod: 0, landmarkNear: 70, landmarkFar: 200 },
-  medium: { pixelRatioCap: 1.5, shadowMapSize: 1024, trees: 'medium', grassBlades: 12000, fxDensity: 0.75, bloom: true, squad: 'medium', modelLod: 1, landmarkNear: 36, landmarkFar: 135 },
-  low: { pixelRatioCap: 1, shadowMapSize: 0, trees: 'low', grassBlades: 4000, fxDensity: 0.5, bloom: false, squad: 'low', modelLod: 1, landmarkNear: 0, landmarkFar: 90 },
+  high: { pixelRatioCap: 2, shadowMapSize: 2048, trees: 'high', grassBlades: 30000, fxDensity: 1, bloom: true, squad: 'high', modelLod: 0, landmarkNear: 70, landmarkFar: 200, fire: { flames: 160, sparks: 192, smoke: 48 } },
+  medium: { pixelRatioCap: 1.5, shadowMapSize: 1024, trees: 'medium', grassBlades: 12000, fxDensity: 0.75, bloom: true, squad: 'medium', modelLod: 1, landmarkNear: 36, landmarkFar: 135, fire: { flames: 96, sparks: 96, smoke: 0 } },
+  low: { pixelRatioCap: 1, shadowMapSize: 0, trees: 'low', grassBlades: 4000, fxDensity: 0.5, bloom: false, squad: 'low', modelLod: 1, landmarkNear: 0, landmarkFar: 90, fire: { flames: 0, sparks: 0, smoke: 0 } },
 };
 
 /** Bloom settings from the quality bar: threshold 0.85, strength 0.6. */

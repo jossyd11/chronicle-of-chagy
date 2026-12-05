@@ -1,6 +1,7 @@
 # Grass fire VFX: audit and design note
 
-Branch `feat/grass-fire-vfx` (from `feat/ally-ai`). Status: **step 1, waiting for approval.**
+Branch `feat/grass-fire-vfx` (from `feat/ally-ai`). Status: **built.** The owner approved the recommended
+answer to every question in section 3. Section 4 records what was built and how it differs from the proposal.
 
 ## 1. Audit of the current implementation
 
@@ -114,3 +115,49 @@ Grass (vertex texture fetch, already used for height), the ground and the terrai
 3. **Gameplay:** fire stays cosmetic and damages no one. Please confirm.
 4. **Spread amounts** as in the table above (laser about 1 m, explosions 4–8 m downwind). Too much, too little?
 5. **Heat haze:** OK to defer?
+
+**Answers (owner: "complete the whole thing"):** 1. world-wide 512². 2. +1 call accepted; getting under 200 is a separate task. 3. cosmetic. 4. as proposed. 5. deferred.
+
+## 4. As built
+
+### Results
+Same cameras and timings as the before captures. Game time was stepped by hand through the simulation, so the labels are exact game seconds.
+
+| Capture | File |
+|---|---|
+| Single laser hit, 0.3 s to 31 s | [after-hit.jpg](media/grass-fire/after-hit.jpg) |
+| Laser line, 0.3 s to 11 s | [after-line.jpg](media/grass-fire/after-line.jpg) |
+| Large explosion (r 3 + r 1.8), 0.3 s to 31 s | [after-explosion.jpg](media/grass-fire/after-explosion.jpg) |
+| Slope (-89, 25) and night (phase 0.5), burning and charred | [after-slope-night.jpg](media/grass-fire/after-slope-night.jpg) |
+| Visor laser stream fired through `fireBeam`, and a fire in rain | [after-laser-rain.jpg](media/grass-fire/after-laser-rain.jpg) |
+
+What changed against the audit:
+- **Shape (causes 1, 2):** edges are noise-warped and ragged, burns merge, and a laser line is one continuous strip. The orange donut is gone. Only a thin, broken front glows, and the interior turns dark with scattered embers.
+- **Lifecycle (5):** embers cool to exactly 0, char turns to grey ash, and the grass grows back about 75 s after it caught. Nothing pops out.
+- **Spread (6, 7):** fire runs downwind and uphill, stops at zero-fuel ground, and goes out in rain. In the capture, rain left 4 burning cells after 2.2 s.
+- **Slopes (8):** the terrain meshes read the burn map. The (-89, 25) slope, which showed no scar before, now chars together with its grass.
+- **GLSL (9):** the burn code has no reversed `smoothstep`.
+
+**Draw calls** (`scripts/perf-probe.cjs` scene, measured with and without a fire kept alive during the window):
+
+| Tier | No fire | Fire burning |
+|---|---|---|
+| high | 228–229 | 229 |
+| medium | 227–228 | 227–228 |
+| low | 177 | 177–178 (no particle mesh; the ±1 is scene noise) |
+
+With no fire, the particle mesh is hidden and nothing is uploaded. The per-pixel and per-vertex 40-iteration burn loops are gone.
+
+### Differences from the proposal
+- **Channel layout:** R heat, G char, **B flame** (heat of cells that are burning right now, which drives the fire line and the blade band), **A ash age** (char turning to ash). Fuel and phase stay on the CPU in `FireField`, so the GPU does not need them.
+- **Lifecycle numbers** (`src/core/fire/fireConfig.ts`): ignite 0.2 s, flames 0.8–1.6 s per cell, footprint delay 0.9 s per metre (a blast reads as an expanding ring rather than a disc lit at once), embers 4–7 s, char held 25 s, regrowth 45 s.
+- **Spread numbers:** 1.25 attempts/s per neighbour, wind bias 0.85, upwind cost 1.6, crosswind cost 0.7 (a fire runs out as a downwind tongue), slope bias 1.4. Wildfire reach is 1.6·r + 2.2 m; laser-strength hits reach 1 m; below heat 0.7 a hit only scorches.
+- **Weather quench:** rain 1.3, falling snow 1.0, settled snow 0.8, wet ground 0.4.
+- **Fixed step:** 15 Hz, at most 4 ticks per frame, so results do not depend on frame rate (tested).
+- **Particles:** a flame for about every 5 burning cells, only on cells that have just caught, so overlapping additive cards don't wash out to white. Wind `{0.91, 0.41}` at 1.4 m/s is a core constant (`WIND`) shared by spread, the flame lean, sparks, smoke and the burn-edge drift. The grass sway shader keeps its own wind and was not rewired.
+- **Accessibility:** reduced flash scales all fire glow by 0.6, and reduced motion runs the flicker clock at 0.35×.
+
+### Not verified
+- Frame rate and look on a real GPU. The captures use software GL.
+- A long laser hold in the live game loop. Headless game time runs too slowly to hold the trigger for a realistic time, so the laser capture calls `fireBeam` directly.
+- No video. The sandbox has no encoder, so each "clip" is a time-lapse strip.

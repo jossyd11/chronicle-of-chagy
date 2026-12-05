@@ -4,6 +4,7 @@ import { fbm, ridged } from '../../core/terrain/noise';
 import { clamp, smoothstep } from '../../core/math';
 import { MESA, DESERT } from '../../core/map';
 import { REGION_GLSL } from '../regionGlsl';
+import { BURN_GROUND_GLSL, type BurnUniforms } from '../fire/burnGlsl';
 
 /**
  * Terrain patch meshes (design.md section 4): one mesh per feature, built from the shared
@@ -33,6 +34,8 @@ export interface TerrainMeshOptions {
   /** Metres between vertices: 0.5 on high and medium, 1 on low. */
   step: number;
   shadows: boolean;
+  /** Fire burn-map uniforms: slopes char and glow like the flat ground. */
+  burn?: BurnUniforms;
 }
 
 export class TerrainMeshes {
@@ -42,7 +45,8 @@ export class TerrainMeshes {
 
   constructor(private readonly hf: Heightfield, opts: TerrainMeshOptions, earth: { value: THREE.Color }) {
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0, flatShading: false });
-    this.shader.uniforms = { uEarth: earth, uTime: { value: 0 }, uNight: { value: 0 } };
+    this.shader.uniforms = { uEarth: earth, uTime: { value: 0 }, uNight: { value: 0 }, ...(opts.burn ?? {}) };
+    const burn = opts.burn !== undefined;
     this.material.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.shader.uniforms);
       sh.vertexShader = sh.vertexShader
@@ -53,6 +57,7 @@ export class TerrainMeshes {
           varying vec3 vInfo; varying vec3 vWorld;
           uniform vec3 uEarth; uniform float uTime, uNight;
           ${REGION_GLSL}
+          ${burn ? BURN_GROUND_GLSL : ''}
           float th(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
           float tn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
             return mix(mix(th(i),th(i+vec2(1,0)),f.x), mix(th(i+vec2(0,1)),th(i+vec2(1,1)),f.x), f.y); }
@@ -87,7 +92,8 @@ export class TerrainMeshes {
           }`)
         // fade into the flat ground at the foot, after tone mapping so it matches the unlit ground shader
         .replace('#include <dithering_fragment>', `#include <dithering_fragment>
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, groundLook(vWorld.xz) * mix(1.0, 0.5, uNight), vInfo.y);`);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, groundLook(vWorld.xz) * mix(1.0, 0.5, uNight), vInfo.y);
+          ${burn ? 'gl_FragColor.rgb = burnGround(gl_FragColor.rgb, vWorld.xz, uNight);' : ''}`);
     };
     for (const p of hf.patches) this.group.add(this.buildPatch(p, opts));
   }

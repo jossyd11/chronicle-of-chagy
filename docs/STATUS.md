@@ -96,6 +96,12 @@ New `src/ui/WeaponList.ts` and `src/ui/weaponIcons.ts`: six original SVG weapon 
 - **Downed and recaptured**: reboot is now 14 s (`rebootTime`, was 5) with a countdown on the squad card. A downed ally with 2 or more robots within 6 m is recaptured: `SquadManager.remove` takes it out of the roster, a squirrel goes into a new Rift Cage at that spot (`placeCage`), PAKO into a quick-thaw stasis bubble. Verified headless: a rookie with two scrappers on it was caged where it fell, a hacker with one was only downed (card read "DOWN 14s"), PAKO was re-frozen and thawed back by holding `G`. PAKO's Stasis Shield soaks the strikes while it is up, so he is rarely recaptured.
 - **Not verified**: driving with the squad in the running game, the look of the new idle and guard clips on a real GPU, PAKO walking while firing (his clips were not screenshotted).
 
+## Grass fire (design note: `docs/GRASS_FIRE_DESIGN.md`)
+- **Simulation** (`src/core/fire/`, pure, tested in `tests/fire.property.test.ts`): a world-wide 512² cell grid at 0.51 m per cell, ticked at 15 Hz. Each cell goes ignite → flames → embers → char and ash → regrowth, about 75 s in total. Spread follows the shared wind and slope, uses a finite budget per fire, stops at zero fuel (water, rock, roads, snow, the Mesa top) and is put out by rain and snow. `addBurn(x, z, r, heat)` is unchanged.
+- **Rendering** (`src/render/fire/`): one RGBA8 burn map (R heat, G char, B flame, A ash age), uploaded only where it changed, is read by the grass, the flat ground and the terrain meshes. One particle mesh holds flames, sparks and smoke. Reduced flash dims the glow and reduced motion slows the flicker.
+- **Cost:** with no fire, draw calls are unchanged (229 / 227 / 177). During a fire, high and medium add at most 1 and low adds 0. The two 40-iteration burn loops in the ground and grass shaders were removed.
+- **Not verified**: frame rate and look on a real GPU; a long laser hold in the live game (headless game time runs slowly, so shots were driven through the debug hook `__chagy.fire` and by stepping the simulation by hand); heat haze was not built.
+
 ## Known issues
 - **Touch layout is crowded** at 844x390: SCRUB overlaps the weapon list, HOP and JUMP sit over the hint toast, and VISOR takes space from the aim area. All buttons work; the layout needs a designed pass.
 - **Grass reads silver-blue** near the Mend Dome even though the chapter grades define golden grass. Root cause not investigated.

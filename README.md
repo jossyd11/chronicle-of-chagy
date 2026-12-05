@@ -199,7 +199,7 @@ MIT, see [LICENSE](LICENSE).
 ## Environment (golden-hour Yawa Zone)
 
 - Low molten sun, light shafts and a glass skyline with fake refraction, all procedural (no new assets).
-- Living grass that parts around CHAGY and burns under the visor laser.
+- Living grass that parts around CHAGY and burns under the visor laser. Fire is simulated on a 512 × 512 burn map over the whole world (`src/core/fire/`): a ragged flame front runs downwind and uphill, burns each blade from the tip down, then leaves embers, char and grey ash. The grass grows back about 75 s after it caught. Water, rock, roads and snow stop it, and rain or snow puts it out. Flames, sparks and smoke share one draw call on high and medium; low keeps the scars and the fire line without particles. Fire is cosmetic and hurts no one.
 - The Visor Laser (weapon 4) and the charged `V` shot fire cyan beams straight out of the goggles on CHAGY's face: a white-hot core, cyan glow and racing energy pulses, with a flare at the eyes and at the impact (`src/render/visorBeam.ts`). The goggles light up while the visor charges or fires; nothing is held or floats in front of him.
 - Crystal spires block shots until shattered, then stitch themselves back together. A spire that stands between the camera and CHAGY ghosts out.
 - Time rifts (from wave 2) slow and desaturate the world and pitch the audio down.
