@@ -30,6 +30,8 @@ export interface QualityTierConfig {
   landmarkFar: number;
   /** The Mesa's water: falls shells and mesh detail, and particle caps (see `render/water`). */
   water: WaterTier;
+  /** Grass-fire particle caps. Low draws only the burn map (char, fire line, embers). */
+  fire: { flames: number; sparks: number; smoke: number };
 }
 
 export interface WaterTier {
@@ -56,11 +58,14 @@ export const WATER_MAX = { falls: 260, player: 96, foam: 96, mist: 36, fallsRate
 
 export const QUALITY_TIERS: Record<Quality, QualityTierConfig> = {
   high: { pixelRatioCap: 2, shadowMapSize: 2048, trees: 'high', grassBlades: 30000, fxDensity: 1, bloom: true, squad: 'high', modelLod: 0, landmarkNear: 70, landmarkFar: 200,
-    water: { shells: 3, fallsRows: 48, fallsCols: 18, falls: 260, player: 96, foam: 96, mist: 36, fallsRate: 95, poolSegments: 72, displace: true, refraction: 'screen', ripples: 16 } },
+    water: { shells: 3, fallsRows: 48, fallsCols: 18, falls: 260, player: 96, foam: 96, mist: 36, fallsRate: 95, poolSegments: 72, displace: true, refraction: 'screen', ripples: 16 },
+    fire: { flames: 160, sparks: 192, smoke: 48 } },
   medium: { pixelRatioCap: 1.5, shadowMapSize: 1024, trees: 'medium', grassBlades: 12000, fxDensity: 0.75, bloom: true, squad: 'medium', modelLod: 1, landmarkNear: 36, landmarkFar: 135,
-    water: { shells: 3, fallsRows: 40, fallsCols: 14, falls: 140, player: 64, foam: 56, mist: 20, fallsRate: 55, poolSegments: 40, displace: true, refraction: 'bed', ripples: 12 } },
+    water: { shells: 3, fallsRows: 40, fallsCols: 14, falls: 140, player: 64, foam: 56, mist: 20, fallsRate: 55, poolSegments: 40, displace: true, refraction: 'bed', ripples: 12 },
+    fire: { flames: 96, sparks: 96, smoke: 0 } },
   low: { pixelRatioCap: 1, shadowMapSize: 0, trees: 'low', grassBlades: 4000, fxDensity: 0.5, bloom: false, squad: 'low', modelLod: 1, landmarkNear: 0, landmarkFar: 90,
-    water: { shells: 1, fallsRows: 30, fallsCols: 10, falls: 48, player: 24, foam: 20, mist: 0, fallsRate: 22, poolSegments: 20, displace: false, refraction: 'none', ripples: 6 } },
+    water: { shells: 1, fallsRows: 30, fallsCols: 10, falls: 48, player: 24, foam: 20, mist: 0, fallsRate: 22, poolSegments: 20, displace: false, refraction: 'none', ripples: 6 },
+    fire: { flames: 0, sparks: 0, smoke: 0 } },
 };
 
 /** Bloom settings from the quality bar: threshold 0.85, strength 0.6. */

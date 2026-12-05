@@ -13,6 +13,7 @@ import { WorldProps } from './props';
 import { REGION_GLSL } from './regionGlsl';
 import { buildTree, createForest, createTreeWind, scatterPlacements, updateTreeWind, type Forest, type Placement, type TreeQuality, type TreeVariant } from './trees';
 import { GRASS_BASE_COUNT, QUALITY_TIERS } from './qualityConfig';
+import { FireSystem, BURN_GROUND_GLSL } from './fire/fireSystem';
 import { BAOBAB_VARIANT, FOREST_SCATTER, FOREST_VARIANTS, TREE_COUNTS } from './forestConfig';
 
 /** What the world looks like right now, beyond the colour grade. */
@@ -31,6 +32,9 @@ export interface Env {
   settled: number;
   /** 0..1 flash from a lightning strike, decays on its own. */
   flash: number;
+  /** Accessibility: slower flicker, dimmer fire glow. */
+  reducedMotion?: boolean;
+  reducedFlash?: boolean;
   /** 0..1: MARU is stirring. Tints the horizon and pulses the sky. */
   alarm: number;
 }
@@ -103,6 +107,8 @@ export class Stage {
   readonly hemi: THREE.HemisphereLight;
   readonly lamp: THREE.PointLight;
   readonly grass: Grass;
+  /** The grass fire: simulation, burn map, flames and smoke (`render/fire`). */
+  readonly fire: FireSystem;
   readonly spires: GlassSpire[] = [];
   private readonly treeWind = createTreeWind();
   private forest: Forest;
@@ -220,14 +226,14 @@ export class Stage {
     floor.position.y = -0.08;
     this.group.add(floor);
 
-    this.grass = new Grass(grassCount, terrainUniforms(this.terrain, this.heightTex));
+    this.fire = new FireSystem(this.terrain);
+    this.grass = new Grass(grassCount, terrainUniforms(this.terrain, this.heightTex), this.fire.uniforms, this.fire);
     this.groundMat = new THREE.ShaderMaterial({
       transparent: true,
-      defines: { BURN_N: 40 },
       uniforms: {
         uTime: { value: 0 }, uDebt: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 },
         uEarth: { value: new THREE.Color(0.2, 0.12, 0.06) }, uNeon: { value: new THREE.Color(0.1, 0.9, 0.8) }, uGold: { value: new THREE.Color(1.0, 0.7, 0.25) },
-        uBurn: this.grass.burnUniform, uPulseR: { value: 0 }, uPulseA: { value: 0 }, uPulseC: { value: new THREE.Vector2(DOME.x, DOME.z) },
+        ...this.fire.uniforms, uPulseR: { value: 0 }, uPulseA: { value: 0 }, uPulseC: { value: new THREE.Vector2(DOME.x, DOME.z) },
         uSky: { value: new THREE.Color(1, 0.6, 0.3) },
       },
       vertexShader: /* glsl */ `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
@@ -236,8 +242,8 @@ export class Stage {
         uniform float uTime, uDebt, uNight, uWet, uSnow, uPulseR, uPulseA;
         uniform vec2 uPulseC;
         uniform vec3 uEarth, uNeon, uGold, uSky;
-        uniform vec4 uBurn[BURN_N];
         ${REGION_GLSL}
+        ${BURN_GROUND_GLSL}
         float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
         float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
           return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
@@ -332,15 +338,8 @@ export class Stage {
           col = mix(col, vec3(0.22, 0.17, 0.08) * (0.8 + 0.3 * n), rw.w);
           col += uGold * dring * rw.w * (0.22 + 0.12 * sin(dd * 0.4 - uTime * 1.4) + uNight * 0.3);
 
-          // scorch: lasers, wrecks and explosions leave charred ground with a glowing rim
-          for (int i = 0; i < BURN_N; i++) {
-            vec4 b = uBurn[i];
-            float d = length(p - b.xy);
-            float k = smoothstep(b.z, b.z * 0.35, d) * step(0.001, b.w);
-            col = mix(col, vec3(0.012, 0.009, 0.007), k * 0.85);
-            float edge = smoothstep(b.z * 0.45, b.z * 0.8, d) * (1.0 - smoothstep(b.z * 0.8, b.z, d));
-            col += vec3(1.5, 0.5, 0.1) * edge * b.w * b.w * step(0.001, b.w);
-          }
+          // grass fire: char, ash, the fire line and embers from the burn map (render/fire)
+          col = burnGround(col, p, uNight);
           // Mend Dome shockwave rolling out across the world
           float pr = exp(-pow((length(p - uPulseC) - uPulseR) / 3.2, 2.0)) * uPulseA;
           col += uGold * pr * 1.6;
@@ -355,9 +354,9 @@ export class Stage {
     });
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_HALF * 2 + 8, WORLD_HALF * 2 + 8).rotateX(-Math.PI / 2), this.groundMat);
     ground.position.y = 0.01;
-    this.group.add(ground, this.grass.mesh);
+    this.group.add(ground, this.grass.mesh, this.fire.particles.mesh);
     // the mountains and the Mesa: lit, shadowed terrain patches from the shared heightfield
-    this.terrainMeshes = new TerrainMeshes(this.terrain, { step: treeQuality === 'low' ? 1 : 0.5, shadows: true }, this.groundMat.uniforms.uEarth as { value: THREE.Color });
+    this.terrainMeshes = new TerrainMeshes(this.terrain, { step: treeQuality === 'low' ? 1 : 0.5, shadows: true, burn: this.fire.uniforms }, this.groundMat.uniforms.uEarth as { value: THREE.Color });
     this.group.add(this.terrainMeshes.group);
     const catchMat = new THREE.ShadowMaterial({ opacity: 0.45 });
     // it follows the player at ground level: over the dug pool it would hide the water (and the
@@ -689,6 +688,7 @@ export class Stage {
       if (this.pulseT <= 0) { this.pulseOn = false; ground.uPulseA.value = 0; }
     }
     this.grass.setColors(g.grassBase, g.grassTip, fogC, this.fog.density, Math.min(0.85, domeUses * 0.1 + inst * 0.25));
+    this.fire.update(dt, env);
     this.grass.update(dt, time, pushers);
 
     // trees: same wind clock and push field as the grass, so the whole ground cover sways

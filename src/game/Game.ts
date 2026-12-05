@@ -537,7 +537,6 @@ export class Game {
     this.gr.scene.add(this.shieldFx.mesh);
     this.gr.scene.add(this.visorBeams.group);
     this.gr.scene.add(this.wreck.mesh);
-    this.stage.grass.onEmber = (x, z) => this.fx.mote(x, 0.25 + Math.random() * 0.4, z, 0xff9a3a, 0.13, 0.9);
     this.rebuildWalls();
 
     this.chagy = new Character(gltf, 'player');
@@ -598,6 +597,7 @@ export class Game {
     this.stage.setShadowMapSize(cfg.shadowMapSize);
     this.fx.setDensity(cfg.fxDensity);
     this.stage.grass.setDensity(cfg.grassBlades / GRASS_BASE_COUNT);
+    this.stage.fire.setCaps(cfg.fire);
     this.stage.setTreeQuality(cfg.trees);
     this.stage.water.setQuality(cfg.water);
     setEnemyLod(cfg.modelLod);
@@ -4497,6 +4497,7 @@ export class Game {
     env.wet = this.weather.wet;
     env.rain = this.weather.rain;
     env.dust = this.weather.dust;
+    env.reducedMotion = this.reducedMotion; env.reducedFlash = this.flashReduced;
     env.alarm = this.enemies.some((e) => e.kind === 'maru' && !e.dead) ? 1 : Math.max(0, 1 - Math.hypot(p.x - LAIR.x, p.z - LAIR.z) / 70) * 0.5;
     this.stage.update(raw, this.clock, this.displayDebt, stage, this.inst, this.domeUses, this.collectPushers(), env);
     this.landmarks.update(this.gr.camera);
@@ -4682,6 +4683,8 @@ export class Game {
       const rx = Math.abs(this.tmpV.x * 0.5 + 0.5 - cx);
       gr.haunt.setRift(i, cx, cy, rx, rx * hp.aspect * 0.9, r.strength);
     }
+    // heat haze over grass fires, in the same pass
+    this.stage.fire.haze.push(cam, gr.haunt, hp.aspect);
   }
 
   // =====================================================================
@@ -4891,6 +4894,8 @@ export class Game {
       closeup: (v: boolean, yaw = 0.52) => { this.debugCloseup = v; this.debugCloseupYaw = yaw; },
       cam: (...c: number[]) => { this.debugCam = c.length === 6 ? (c as [number, number, number, number, number, number]) : null; },
       /** Light the visor lens and optionally move it (calibration only). */
+      // ?debug fire: __chagy.fire() lights a fire 4 m ahead of CHAGY; __chagy.fire(x, z, r, heat) anywhere
+      fire: (x = this.p.x + Math.sin(this.p.aim) * 4, z = this.p.z + Math.cos(this.p.aim) * 4, r = 2, heat = 1) => { this.stage.grass.addBurn(x, z, r, heat); return { x, z, burning: this.stage.fire.field.burningCount, active: this.stage.fire.field.activeCount }; },
       lens: (glow = 1, x?: number, y?: number, z?: number) => {
         this.visorLens.setGlow(glow);
         if (x !== undefined && y !== undefined && z !== undefined) this.visorLens.group.position.set(x, y, z);
