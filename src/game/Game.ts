@@ -52,7 +52,8 @@ import type { CompanionState } from '../core/companion/companion';
 import { SquadManager, type RosterMember } from '../core/squad/squadManager';
 import { RiftCage } from '../core/rift/riftCage';
 import { SpawnDirector, type Anchor } from '../core/rift/spawnDirector';
-import { DissolveMaterialize, createWeaponMesh, createVisorMesh, setVisorGlow, type MaterializeEffect } from '../render/materialize';
+import { DissolveMaterialize, createWeaponMesh, type MaterializeEffect } from '../render/materialize';
+import { VisorBeams, VisorLens } from '../render/visorBeam';
 import { PowerUps, DropDirector, POWERUPS, SHIELD_HP, type PowerUpId } from '../core/powerups';
 import { Flow } from '../core/flow';
 import { buildOrb, ShieldBubble, type Orb } from '../render/powerupModels';
@@ -234,6 +235,9 @@ const PAKO_BUBBLE_SPOT = { x: 0, z: -61 };
 /** A downed ally with at least this many robots within this many metres is recaptured. */
 const RECAPTURE_RADIUS = 6;
 const RECAPTURE_MIN_ENEMIES = 2;
+/** Where the light band sits on the goggles of the CHAGY model, relative to the head mount
+ *  (metres; tuned against close-up renders of the model). */
+const VISOR_LENS_OFFSET = { x: 0, y: 0.08, z: -0.03 };
 /** How close CHAGY must stand to thaw the bubble. */
 const PAKO_THAW_REACH = 3.8;
 
@@ -422,10 +426,15 @@ export class Game {
   private readonly hand = new THREE.Group();
   private readonly visorMount = new THREE.Group();
   private held: THREE.Group | null = null;
-  /** The visor-charge ability's own eye-covering visor mesh, parented to visorMount alongside
-   *  (and independent of) whatever weapon is equipped. Always present once mounted; its glow
-   *  tracks the current charge level each frame. */
-  private readonly visorGear = createVisorMesh();
+  /** Light on CHAGY's own goggles: dark at rest, glowing cyan while the visor charges or fires.
+   *  Every visor beam starts from its origin, so the shots come out of his eyes. */
+  private readonly visorLens = new VisorLens();
+  /** The visor beams themselves (weapon 4's stream and the charged `V` blast). */
+  private readonly visorBeams = new VisorBeams();
+  private readonly eyeTmp = new THREE.Vector3();
+  private readonly beamA = new THREE.Vector3();
+  private readonly beamB = new THREE.Vector3();
+
 
   // ---- sim state ----
   phase: Phase = 'title';
@@ -520,6 +529,7 @@ export class Game {
     this.buildWorldEntities();
     findTitleSpot(this.grid);
     this.gr.scene.add(this.shieldFx.mesh);
+    this.gr.scene.add(this.visorBeams.group);
     this.gr.scene.add(this.wreck.mesh);
     this.stage.grass.onEmber = (x, z) => this.fx.mote(x, 0.25 + Math.random() * 0.4, z, 0xff9a3a, 0.13, 0.9);
     this.rebuildWalls();
@@ -970,6 +980,9 @@ export class Game {
 
     if (this.phase !== 'paused') {
       this.fx.update(raw);
+      this.visorBeams.track(this.eyeWorld(this.eyeTmp));
+      this.visorBeams.update(raw);
+      this.visorLens.update(raw, this.visorBeams.lit);
       this.materializer.update(raw);
     }
     this.visuals(raw);
@@ -1273,7 +1286,7 @@ export class Game {
       this.air.reset();
       this.chagy.setAirborne(0, false);
       this.chagy.setVisorCharge(0);
-      setVisorGlow(this.visorGear, 0);
+      this.visorLens.setGlow(0);
       this.updateDriving(dt, active);
       return;
     }
@@ -1478,11 +1491,15 @@ export class Game {
       this.visorMount.position.set(0, 1.77, 0.3);
     }
     this.visorMount.scale.setScalar(counterScale);
-    // the visor-charge ability's own eye-covering band sits a touch further forward and lower
-    // than the laser weapon mesh/visorMount origin, so it reads as covering the eyes rather
-    // than floating at the same spot as whatever weapon mesh is also parented here
-    this.visorMount.add(this.visorGear);
-    this.visorGear.position.set(0, -0.03, 0.02);
+    // the light band sits on the model's own goggles; every visor beam starts from it
+    this.visorMount.add(this.visorLens.group);
+    this.visorLens.group.position.set(VISOR_LENS_OFFSET.x, VISOR_LENS_OFFSET.y, VISOR_LENS_OFFSET.z);
+  }
+
+  /** World position of the visor lens on CHAGY's goggles, where visor beams start. */
+  private eyeWorld(out: THREE.Vector3): THREE.Vector3 {
+    this.chagy.root.updateMatrixWorld(true);
+    return this.visorLens.originWorld(out);
   }
 
   /** Which anchor a weapon mounts to: the hand for everything except the head-mounted laser. */
@@ -1763,8 +1780,11 @@ export class Game {
   private fireWeapon(id: WeaponId, x: number, z: number, dir: number, echo: boolean): void {
     const def = WEAPONS[id];
     const mult = damageDealtMultiplier(this.debt.stage()) * (echo ? ECHO_DAMAGE_MULT : 1);
-    const ox = x + Math.sin(dir) * 0.95;
-    const oz = z + Math.cos(dir) * 0.95;
+    // CHAGY's own Visor Laser leaves his goggles; everything else leaves the weapon muzzle
+    const fromEyes = id === 'laser' && !echo;
+    const eye = fromEyes ? this.eyeWorld(this.eyeTmp) : null;
+    const ox = eye ? eye.x : x + Math.sin(dir) * 0.95;
+    const oz = eye ? eye.z : z + Math.cos(dir) * 0.95;
     this.audio.shoot(id, echo);
     (echo ? this.echo : this.chagy).shoot(id);
     if (!echo) {
@@ -1772,7 +1792,7 @@ export class Game {
       this.kickX -= Math.sin(dir) * k;
       this.kickZ -= Math.cos(dir) * k;
     }
-    this.fx.burst(ox, 1.2, oz, echo ? 0x4df3ff : def.color, id === 'laser' ? 1 : 5, 4, 0.18, 0.14, 0, 0.1);
+    if (!fromEyes) this.fx.burst(ox, 1.2, oz, echo ? 0x4df3ff : def.color, id === 'laser' ? 1 : 5, 4, 0.18, 0.14, 0, 0.1);
     if (!echo) {
       // muzzle flash lights the ground, a shell spins out, the camera kicks, nearby civilians bolt
       this.muzzleT = 1;
@@ -1787,11 +1807,11 @@ export class Game {
       return;
     }
     // the muzzle's world height: on the ground, in the air, or on a summit
-    const oy = groundY(x, z) + (echo ? 0 : this.air.y) + 1.2;
+    const oy = eye ? eye.y : groundY(x, z) + (echo ? 0 : this.air.y) + 1.2;
     const reach = def.hitscan ? def.range : def.speed * def.life;
     const slope = this.shotSlope(ox, oy, oz, dir, reach, !this.input.touchMode && !echo);
     if (def.hitscan) {
-      this.fireBeam(def.color, ox, oz, dir, def.damage * mult, def.range, echo, oy, slope);
+      this.fireBeam(def.color, ox, oz, dir, def.damage * mult, def.range, echo, oy, slope, fromEyes);
       return;
     }
     if (id === 'sniper') this.sniperTracer(ox, oy, oz, dir, slope, reach, echo);
@@ -1833,7 +1853,7 @@ export class Game {
     if (!echo) this.audio.slam();
   }
 
-  private fireBeam(color: number, ox: number, oz: number, dir: number, dmg: number, range: number, echo: boolean, oy = 1.2, slope = 0): void {
+  private fireBeam(color: number, ox: number, oz: number, dir: number, dmg: number, range: number, echo: boolean, oy = 1.2, slope = 0, fromEyes = false): void {
     const dx = Math.sin(dir);
     const dz = Math.cos(dir);
     let len = range;
@@ -1856,7 +1876,13 @@ export class Game {
     if (hitSpire) this.shatterSpire(hitSpire, ex, ez, dx, dz);
     const ey = oy + slope * len;
     if (hitRock) this.fx.burst(ex, ey - groundY(ex, ez), ez, 0xffd27a, 2, 3, 0.2, 0.1);
-    this.fx.beam(ox, oz, ex, ez, echo ? 0x4df3ff : color, echo ? 0.1 : 0.16, 0.09, 1.2, oy, ey);
+    if (fromEyes) {
+      // one unbroken cyan stream from the goggles; the impact spits sparks
+      this.visorBeams.pulse(this.beamA.set(ox, oy, oz), this.beamB.set(ex, ey, ez), 0.075);
+      if (this.rng.chance(0.5)) this.fx.burst(ex, ey - groundY(ex, ez), ez, 0x7ff8ff, 2, 3.5, 0.18, 0.08);
+    } else {
+      this.fx.beam(ox, oz, ex, ez, echo ? 0x4df3ff : color, echo ? 0.1 : 0.16, 0.09, 1.2, oy, ey);
+    }
     for (const e of this.enemies) {
       if (e.dead || e.spawning) continue;
       if (distToSegment(e, { x: ox, z: oz }, { x: ex, z: ez }) < e.radius + 0.15) {
@@ -2711,7 +2737,9 @@ export class Game {
       // a rising glint at the eyes as the charge climbs, and a ground ring that tightens
       // toward the player so the charge level reads from a distance, not only on the visor
       if (this.rng.chance(0.3 + p.visorCharge * 0.5)) {
-        this.fx.mote(p.x + Math.sin(p.aim) * 0.3, 1.65, p.z + Math.cos(p.aim) * 0.3, 0xff6a80, 0.12, 0.35);
+        const eye = this.eyeWorld(this.eyeTmp);
+        const s = 0.12 + p.visorCharge * 0.1;
+        this.fx.mote(eye.x + (this.rng.next() - 0.5) * s, eye.y - groundY(eye.x, eye.z) + (this.rng.next() - 0.5) * s, eye.z + (this.rng.next() - 0.5) * s, 0x7ff8ff, 0.08 + p.visorCharge * 0.06, 0.3);
       }
     } else if (p.visorCharging) {
       // released (or interrupted): fire if we were actually able to act, otherwise fizzle
@@ -2721,7 +2749,7 @@ export class Game {
       if (canAct) this.fireVisorShot(charge);
     }
     this.chagy.setVisorCharge(p.visorCharging ? p.visorCharge : 0);
-    setVisorGlow(this.visorGear, p.visorCharging ? p.visorCharge : 0);
+    this.visorLens.setGlow(p.visorCharging ? 0.25 + p.visorCharge * 0.75 : 0);
   }
 
   private fireVisorShot(charge01: number): void {
@@ -2730,14 +2758,19 @@ export class Game {
     const mult = damageDealtMultiplier(this.debt.stage());
     const dmg = lerp(VISOR_MIN_DAMAGE, VISOR_MAX_DAMAGE, charge01) * mult;
     const width = lerp(0.16, 0.55, charge01);
-    // from the eyes: a little forward and up from the root, not the hip-height weapon muzzle
-    const ox = p.x + Math.sin(p.aim) * 0.5;
-    const oz = p.z + Math.cos(p.aim) * 0.5;
+    // straight out of the goggles on CHAGY's face
+    const eye = this.eyeWorld(this.eyeTmp);
+    const ox = eye.x;
+    const oy = eye.y;
+    const oz = eye.z;
     const dx = Math.sin(p.aim);
     const dz = Math.cos(p.aim);
+    const slope = this.shotSlope(ox, oy, oz, p.aim, VISOR_RANGE, !this.input.touchMode);
     let len = VISOR_RANGE;
     const wall = this.grid.rayHit(ox, oz, dx, dz, len);
     if (wall !== null && wall < len) len = wall;
+    const rock = rayTerrain(getTerrain(), ox, oy, oz, dx, slope, dz, len);
+    if (rock !== null && rock < len) len = rock;
     let hitSpire: GlassSpire | null = null;
     for (const sp of this.stage.spires) {
       if (!sp.solid) continue;
@@ -2746,12 +2779,14 @@ export class Game {
     }
     const ex = ox + dx * len;
     const ez = oz + dz * len;
-    // a bright, wide beam from eye height, with a white-hot core overlaid on the red outer
-    // glow so it reads as a laser rather than another tracer round
-    this.fx.beam(ox, oz, ex, ez, 0xff3b6b, width, 0.22, 1.65);
-    this.fx.beam(ox, oz, ex, ez, 0xffffff, width * 0.4, 0.18, 1.65);
+    const ey = oy + slope * len;
+    // a white-hot cyan beam from the goggles: wider, hotter and longer-lived the more it charged
+    this.visorBeams.blast(this.beamA.set(ox, oy, oz), this.beamB.set(ex, ey, ez), width * 0.4, 0.28 + charge01 * 0.22, charge01);
+    this.visorLens.fire(0.5 + charge01 * 0.5);
     for (let d = 1.4; d < len; d += 1.4) this.stage.grass.addBurn(ox + dx * d, oz + dz * d, 0.6 + charge01 * 0.6, 0.92);
-    this.fx.burst(ox, 1.65, oz, 0xff6a80, 6 + Math.round(charge01 * 14), 6, 0.3, 0.2, 0, 0.1);
+    // sparks off the lens and a splash where the beam lands (fx heights are above the ground)
+    this.fx.burst(ox, oy - groundY(ox, oz), oz, 0x7ff8ff, 4 + Math.round(charge01 * 8), 4, 0.22, 0.12, 0, 0.1);
+    this.fx.burst(ex, ey - groundY(ex, ez), ez, 0x7ff8ff, 6 + Math.round(charge01 * 14), 6, 0.3, 0.2, 0, 0.1);
     if (hitSpire) this.shatterSpire(hitSpire, ex, ez, dx, dz);
     // wider than the weapon beams' ~0.15 m skin, scaled by charge so a full-power shot is
     // forgiving to land, while a tap still needs decent aim
@@ -2759,6 +2794,9 @@ export class Game {
     for (const e of this.enemies) {
       if (e.dead || e.spawning) continue;
       if (distToSegment(e, { x: ox, z: oz }, { x: ex, z: ez }) < e.radius + width * 0.5) {
+        const by = oy + slope * Math.hypot(e.x - ox, e.z - oz);
+        const band = this.enemyBand(e);
+        if (by < band.lo - width * 0.5 || by > band.hi + width * 0.5) continue;
         this.damageEnemy(e, dmg, dx, dz, false, 0.6 + charge01);
         hits++;
       }
@@ -4832,6 +4870,13 @@ export class Game {
       scrub: () => this.scrub(),
       closeup: (v: boolean, yaw = 0.52) => { this.debugCloseup = v; this.debugCloseupYaw = yaw; },
       cam: (...c: number[]) => { this.debugCam = c.length === 6 ? (c as [number, number, number, number, number, number]) : null; },
+      /** Light the visor lens and optionally move it (calibration only). */
+      lens: (glow = 1, x?: number, y?: number, z?: number) => {
+        this.visorLens.setGlow(glow);
+        if (x !== undefined && y !== undefined && z !== undefined) this.visorLens.group.position.set(x, y, z);
+        const w = this.eyeWorld(new THREE.Vector3());
+        return [+(w.y - groundY(this.p.x, this.p.z)).toFixed(3), +Math.hypot(w.x - this.p.x, w.z - this.p.z).toFixed(3)];
+      },
       /** Free a squirrel straight into the squad next to CHAGY (verification only). */
       joinSquad: (variantId: SquirrelVariantId = 'prime', dx = 3, dz = 2) => {
         const x = this.p.x + dx;

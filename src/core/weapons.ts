@@ -45,7 +45,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   laser: {
     id: 'laser', name: 'VISOR LASER', key: '4', debtCost: 12, echoDebt: 0.06, maxAmmo: 70,
     fireInterval: 0.07, damage: 5.5, pellets: 1, spread: 0, speed: 0, life: 0, pierce: 99,
-    hitscan: true, range: 17, unlockAfterWave: 2, color: 0xff3b6b,
+    hitscan: true, range: 17, unlockAfterWave: 2, color: 0x19f0ff,
   },
   // a close-range shockwave hammer: slow, huge knockback, hits everything in an arc. "Ammo" is
   // really swing charges, each one a short-range shockwave rather than a projectile.

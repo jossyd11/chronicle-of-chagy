@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { WeaponId } from '../core/weapons';
 import { WEAPONS } from '../core/weapons';
-import { clamp } from '../core/math';
 
 /**
  * Everything the game needs to know about a "weapon appears from thin air" effect.
@@ -75,8 +74,7 @@ export function createWeaponMesh(id: WeaponId): THREE.Group {
       add(new THREE.TorusGeometry(0.1, 0.03, 6, 16), 0, 0, 0.9);
       break;
     case 'laser':
-      add(new THREE.BoxGeometry(0.34, 0.07, 0.1), 0, 0, 0.1);
-      add(new THREE.BoxGeometry(0.1, 0.1, 0.1), 0, 0, 0.2);
+      // nothing to hold: the Visor Laser fires from CHAGY's own goggles (see render/visorBeam.ts)
       break;
     case 'hammer':
       add(new THREE.CylinderGeometry(0.045, 0.06, 0.7, 8), 0, 0, 0.35, Math.PI / 2);
@@ -102,36 +100,6 @@ export function createWeaponMesh(id: WeaponId): THREE.Group {
   }
   g.userData.dissolve = [mat];
   return g;
-}
-
-/**
- * The visor-charge ability's own eye-covering visor band, distinct from the (also
- * head-mounted) Visor Laser weapon mesh above: that one is a small forward-facing emitter
- * that sits in front of the head, while this one is a wide band that actually covers the
- * eyes, with an emissive slit that brightens with charge (see `setVisorGlow`). Always
- * available regardless of the equipped weapon, since the ability has its own cooldown.
- */
-export function createVisorMesh(): THREE.Group {
-  const g = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.35, metalness: 0.7 });
-  const band = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.09, 0.08), bodyMat);
-  g.add(band);
-  const slitMat = new THREE.MeshBasicMaterial({ color: 0xff3b6b, transparent: true, opacity: 0.9 });
-  const slit = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.035, 0.03), slitMat);
-  slit.position.z = 0.035;
-  g.add(slit);
-  g.userData.slitMat = slitMat;
-  return g;
-}
-
-/** Brightens the visor's emissive slit with charge (0..1) — dim red idle, white-hot at full
- *  charge — so the charge level actually reads on the model, not just in a HUD meter. */
-export function setVisorGlow(visor: THREE.Group, charge01: number): void {
-  const mat = visor.userData.slitMat as THREE.MeshBasicMaterial | undefined;
-  if (!mat) return;
-  const c = clamp(charge01, 0, 1);
-  mat.color.setRGB(1, 0.23 + c * 0.7, 0.42 + c * 0.58).multiplyScalar(1.2 + c * 2.2);
-  mat.opacity = 0.75 + c * 0.25;
 }
 
 interface Job {

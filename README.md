@@ -200,6 +200,7 @@ MIT, see [LICENSE](LICENSE).
 
 - Low molten sun, light shafts and a glass skyline with fake refraction, all procedural (no new assets).
 - Living grass that parts around CHAGY and burns under the visor laser.
+- The Visor Laser (weapon 4) and the charged `V` shot fire cyan beams straight out of the goggles on CHAGY's face: a white-hot core, cyan glow and racing energy pulses, with a flare at the eyes and at the impact (`src/render/visorBeam.ts`). The goggles light up while the visor charges or fires; nothing is held or floats in front of him.
 - Crystal spires block shots until shattered, then stitch themselves back together. A spire that stands between the camera and CHAGY ghosts out.
 - Time rifts (from wave 2) slow and desaturate the world and pitch the audio down.
 - The Mend Dome pulses on wave clear. Overuse desaturates the city.

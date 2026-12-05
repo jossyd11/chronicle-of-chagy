@@ -364,7 +364,7 @@ body.touch #whisper { font-size: 17px; }
    fly-like leap), and the visor charge shot, which fills its own cooldown/charge bar */
 #t-punch { right: calc(236px + var(--sr)); bottom: calc(16px + var(--sb)); border-color: #ffd27a; }
 #t-hop { right: calc(236px + var(--sr)); bottom: calc(78px + var(--sb)); border-color: #b7f7ff; }
-#t-visor { right: calc(236px + var(--sr)); bottom: calc(140px + var(--sb)); border-color: #ff3b6b; }
+#t-visor { right: calc(236px + var(--sr)); bottom: calc(140px + var(--sb)); border-color: #19f0ff; }
 #t-hop u, #t-visor u { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: rgba(111,247,255,0.22); transform: scaleY(0); transform-origin: bottom; text-decoration: none; }
 #t-visor u { background: rgba(255,59,107,0.35); }
 #t-hop span, #t-visor span { position: relative; }
