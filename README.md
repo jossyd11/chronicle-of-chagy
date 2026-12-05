@@ -92,6 +92,8 @@ a stream across its top and a waterfall that pours off the north face into a plu
 - **Falling and gliding**: walk off a ledge and you fall. Hold `C` high above the ground to **glide**: a slow, steady sink
   at 1.4x speed that costs a third of the levitation drain. A high dive widens the lens and wind streaks past the frame.
   Landing hard is a ground pound; landing in the plunge pool is a splash.
+- **The water**: the falls pour in a real arc with spray and mist. The pool refracts what is under it (true screen-space
+  refraction on high), ripples where you dive or wade, takes rain rings, and you can hear the roar from far off.
 - **Shooting over terrain**: shots fly in 3D. A ridge is cover for you and for them, robots without a clear line hold
   fire, and your shots find bodies below you instead of the ground in front of them. Shooting down on a target from more
   than 3 m above adds 5% damage per metre, up to +50% (gold sparks show it).

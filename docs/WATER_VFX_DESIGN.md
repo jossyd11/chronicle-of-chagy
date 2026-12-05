@@ -181,6 +181,54 @@ Whole-scene counts at spawn wander by up to about ±8 between runs, because wave
 ### Bug found on the way
 The first droplet cards were mirrored, so back-face culling removed them, and the flat foam and rings faced down. The material is now double-sided and the droplet axis is fixed.
 
-### Not done yet (step 3)
-- The pool still looks like mud by day, and the stream is still a flat ribbon. Both come next, along with ripples, depth colour, shore foam, refraction (true on high, fake on medium), wading, rain rings, wind and audio.
-- Not verified: frame rate and look on a real GPU; a real dive by CHAGY (the clip calls `splash` with the numbers `onLand` uses for a 12 m drop).
+## 5. Step 3: pool, stream, ripples, refraction, wading, weather and audio (built)
+
+### Results
+Real game-time clips, canvas only, on high:
+
+| | Clip |
+|---|---|
+| Two dive-sized splashes: ripples, crown, foam | [step3-splash.webm](media/water/step3-splash.webm) |
+| CHAGY wading through the pool | [step3-wade.webm](media/water/step3-wade.webm) |
+| Rain on the pool | [step3-rain.webm](media/water/step3-rain.webm) |
+| Night, with a splash | [step3-night.webm](media/water/step3-night.webm) |
+
+Stills on every tier: [step3-tiers.jpg](media/water/step3-tiers.jpg) (rows: high, medium, low).
+
+What changed:
+- **The pool** (`src/render/water/pool.ts`) is a grid over the basin. It discards wherever the real terrain (height texture) rises above the water, so the shore follows the dug basin instead of a drawn circle.
+  - Colour comes from the water depth under each point (absorption, teal-green), with foam at the shore, the cliff foot and the impact, plus a foam trail streaming away from it.
+  - The sky reflects with Fresnel and the sun glints. Snow calms and darkens the water (no ice, as decided).
+- **The stream** (`stream.ts`) uses the same surface and speeds up over its last 10 m into the lip.
+- **Refraction**, set per tier in `qualityConfig.ts`:
+  - **high, true screen-space** (`refraction.ts`): water and weather sit on `LATE_LAYER`. The scene without them renders into an MSAA target with a depth texture. `LateWaterPass` copies colour and depth into the other buffer in one full-screen draw, then draws the late layer. The water samples the copy offset by its ripples and reads the depth for how much water it looks through. It never pulls in something standing in front of the water. The copy is needed because three.js discards MSAA colour after resolving it.
+  - **medium**: a drawn bed under the water with moving caustics.
+  - **low**: depth colour only, and the surface is not displaced.
+- **Ripples** (`src/core/water/ripples.ts`, pure): up to 16 damped rings (12 on medium, 6 on low). Each slot is an analytic event the shader evaluates (`RIPPLE_GLSL`). A new event takes the weakest slot. Dives, landings, big droplets and wading all add them.
+- **Wading** (`core/water/wade.ts`): `waterAt` finds the pool or stream under a point. `WakeEmitter` lays a ripple every 0.45 m travelled, so the wake is the same at any frame rate. A teleport is not a wake. Running kicks up small splashes. Wading is visual and audio only.
+- **Rain** pops procedural rings on the water (no particles). **Wind** drives the chop. Rain, dust and snow are on the late layer, so the pool never covers them.
+- **Audio** (`src/audio/waterAudio.ts`, `core/water/audioMix.ts`): a procedural roar (rumble plus hiss) panned to the falls, quieter and duller with distance, silent beyond 110 m. Wading adds a swish that follows speed. Splashes scale with size, and a pool landing plays a splash instead of the thud. All of it goes through the SFX bus, so mute and volume apply. It fades out on every non-play screen.
+- **Reduced motion**: `prefers-reduced-motion` scales the pool's swell, chop and impact rings to 40%. The stream keeps flowing.
+
+### Draw calls
+Toggling each water object in one frame at the falls (`renderer.info`):
+
+| | high | medium | low |
+|---|---|---|---|
+| Whole scene, falls camera | 182 | 181 | 143 |
+| Without the water | 178 | 177 | 139 |
+| Water (falls, pool, stream, particles) | 4 | 4 | 4 |
+| Copy quad (refraction) | +1 | – | – |
+
+Close-up falls camera with `perf-water`: 171 / 170 / 134. Software GL frame rates are not a performance claim.
+
+### Bugs found on the way
+- **The pool was invisible.** The world's flat floor disc (y = -0.08) and the shadow catcher that follows the player (y = 0.02) both covered the dug basin, while the pool sits at -0.25. The ground shader already cut a hole there; the floor now has the same hole in its geometry, and the shadow catcher discards there too (the basin terrain receives its own shadows). Found by copying depth = 1.0 (the pool appeared), then drawing linear depth bands (flat stripes over the basin).
+- **Blocky noise.** The water hash was `fract(sin(dot(p, …)) * 43758)`. At world coordinates around x = -96 the `sin` argument is about 10⁵, where GPU `sin` loses precision, so the noise came out in blocks. It is now a sin-free hash, which also affects the falls.
+- **Foam everywhere.** The cliff-foot foam mask was 1 over the whole pool in front of the impact. It is now a band behind the impact line.
+- **Leaked passes.** A quality change rebuilt the composer without disposing the old passes (bloom, copy quads). Now they are disposed, except the shared `HauntPass`. Texture and geometry counts stay the same across repeated tier switches.
+
+### Not verified
+- Frame rate and look on a real GPU; MSAA depth resolve on real drivers (tested only in SwiftShader).
+- A real dive by CHAGY: the clips call `splash` with the numbers `onLand` uses.
+- Audio by ear: only that it builds, runs without errors and is silent when it should be.
