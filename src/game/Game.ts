@@ -36,7 +36,7 @@ import { Minimap } from '../ui/Minimap';
 import { Fx } from '../render/fx';
 import { Character, RIDE_STRIKE_TIME, loadChagy } from '../render/chagy';
 import { SquirrelActor, loadSquirrel } from '../render/SquirrelActor';
-import { loadAllyAsset, type AllyAsset } from '../render/loadAlly';
+import { loadAllyAssetWithin, type AllyAsset } from '../render/loadAlly';
 import { PakoActor, STASIS_DOME_RADIUS, createPako } from '../render/ally/PakoActor';
 import { StasisBubble } from '../core/rift/stasisBubble';
 import { StasisShield } from '../core/allies/stasisShield';
@@ -65,6 +65,8 @@ import { buildPizzaSlice } from '../render/pizza';
 import { SPIRE_RADIUS, type GlassSpire } from '../render/glass';
 import { MAX_PUSH, type Pusher } from '../render/grass';
 import { MAX_RIFT_FX, type HauntParams } from '../render/haunt';
+import { markLate } from '../render/water/refraction';
+import { FALLS_AUDIO, fallsMix, type FallsMix, type Listener } from '../core/water';
 import { TouchControls } from '../ui/TouchControls';
 import { Input } from './input';
 import { Enemy, ENEMY_STATS, updateEnemy, type EnemyContext } from './enemies';
@@ -81,6 +83,10 @@ import {
 } from './constants';
 
 const PIZZAS_PER_RUN = 6;
+/** Longest the loading screen waits for the ally models before using their placeholders (ms). */
+const ALLY_WAIT_MS = 25_000;
+/** Longest it waits for the enemy meshes; they keep loading in the background after this (ms). */
+const ENEMY_WAIT_MS = 8_000;
 /** How far CHAGY's seated pelvis hangs below his root, so the root height that puts him on the cushion is seat - this. */
 let BUGGY_SEAT_DROP = 0.5;
 const ENEMY_RADIUS = Object.fromEntries(Object.entries(ENEMY_STATS).map(([k, v]) => [k, v.radius])) as Record<EnemyKind, number>;
@@ -265,10 +271,20 @@ const STORE = {
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 export class Game {
-  static async create(canvas: HTMLCanvasElement): Promise<Game> {
+  /**
+   * Loads what the title screen needs, then builds the world. Only CHAGY's model is required:
+   * allies fall back to their procedural placeholder if they are still downloading after
+   * `ALLY_WAIT_MS`, and the enemy meshes keep loading in the background after `ENEMY_WAIT_MS`
+   * (spawns use the procedural stand-in until they arrive), so a slow connection cannot hold
+   * the loading screen forever. `onStage` reports when the downloads are done and the
+   * (synchronous) world build is about to start.
+   */
+  static async create(canvas: HTMLCanvasElement, onStage?: (stage: 'building') => Promise<void> | void): Promise<Game> {
     // load the GLB enemies for the tier this device will most likely pick, so the first spawn is already textured
     const stored = parseQuality(STORE.get('quality', ''), window.matchMedia('(max-width: 900px)').matches || 'ontouchstart' in window ? 'low' : 'high');
-    const [gltf, squirrelGltf, pakoAsset] = await Promise.all([loadChagy(), loadSquirrel(), loadAllyAsset('pako'), preloadEnemyGlbs(QUALITY_TIERS[stored].modelLod)]);
+    const enemies = Promise.race([preloadEnemyGlbs(QUALITY_TIERS[stored].modelLod), new Promise<void>((r) => setTimeout(r, ENEMY_WAIT_MS))]);
+    const [gltf, squirrelGltf, pakoAsset] = await Promise.all([loadChagy(), loadAllyAssetWithin('squirrel', ALLY_WAIT_MS), loadAllyAssetWithin('pako', ALLY_WAIT_MS), enemies]);
+    await onStage?.('building');
     return new Game(canvas, gltf, squirrelGltf, pakoAsset);
   }
 
@@ -364,6 +380,8 @@ export class Game {
   private pizzaFound = 0;
   private readonly handPos = new THREE.Vector3();
   private readonly tmpV = new THREE.Vector3();
+  private readonly listener: Listener = { x: 0, y: 0, z: 0, rightX: 1, rightZ: 0 };
+  private readonly fallsMixOut: FallsMix = { gain: 0, pan: 0, lowpass: 0 };
   private readonly hauntParams: HauntParams = {
     time: 0, debt: 0, glitch: 0, backlash: 0, hurt: 0, dilate: 0, tint: new THREE.Color(1, 1, 1), sat: 1, dim: 0, pulse: 0,
     sunUv: new THREE.Vector2(0.5, 0.9), sunVisible: false, sunColor: new THREE.Color(1, 0.75, 0.4), god: 1, aspect: 1.7, riftDesat: 0,
@@ -525,13 +543,14 @@ export class Game {
     this.missions = new MissionDirector(this.rng);
     this.minimap = new Minimap(this.layout);
     this.gr.scene.add(this.fx.group);
+    // rain, dust and snow draw after the water so the refracting pool never covers them
+    for (const o of [this.weatherFx.rain, this.weatherFx.dust, this.weatherFx.snow]) markLate(o);
     this.gr.scene.add(this.decals.mesh, this.crowd.mesh, this.weatherFx.rain, this.weatherFx.dust, this.weatherFx.snow, this.stormFx.group, this.gunship.group, this.muzzle, this.headlight);
     this.buildWorldEntities();
     findTitleSpot(this.grid);
     this.gr.scene.add(this.shieldFx.mesh);
     this.gr.scene.add(this.visorBeams.group);
     this.gr.scene.add(this.wreck.mesh);
-    this.stage.grass.onEmber = (x, z) => this.fx.mote(x, 0.25 + Math.random() * 0.4, z, 0xff9a3a, 0.13, 0.9);
     this.rebuildWalls();
 
     this.chagy = new Character(gltf, 'player');
@@ -550,7 +569,8 @@ export class Game {
     this.audio.muted = STORE.get('muted', '0') === '1';
     this.refreshToggleLabels();
 
-    window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', (e) => { this.reducedMotion = e.matches; });
+    this.stage.water.setReducedMotion(this.reducedMotion);
+    window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', (e) => { this.reducedMotion = e.matches; this.stage.water.setReducedMotion(e.matches); });
     window.addEventListener('resize', () => this.onResize());
     window.addEventListener('chagy:resize', () => this.fx.setCameraScale(window.innerHeight * this.gr.renderer.getPixelRatio(), this.gr.camera.fov));
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.phase === 'playing') this.pause(); });
@@ -591,7 +611,9 @@ export class Game {
     this.stage.setShadowMapSize(cfg.shadowMapSize);
     this.fx.setDensity(cfg.fxDensity);
     this.stage.grass.setDensity(cfg.grassBlades / GRASS_BASE_COUNT);
+    this.stage.fire.setCaps(cfg.fire);
     this.stage.setTreeQuality(cfg.trees);
+    this.stage.water.setQuality(cfg.water);
     setEnemyLod(cfg.modelLod);
     void preloadEnemyGlbs(cfg.modelLod);
     void this.landmarks.build({
@@ -2572,15 +2594,16 @@ export class Game {
    *  shoves back everything close; a plain jump just kicks up dust. */
   private onLand(landing: LandingEvent): void {
     const p = this.p;
-    this.audio.land();
     const water = this.stage.water;
     if (water.inPool(p.x, p.z)) {
-      // into the plunge pool: a column of water instead of a shockwave
+      // into the plunge pool: a crown of water instead of a shockwave, and a splash, not a thud
       water.splash(p.x, p.z, Math.round(30 + Math.min(1, landing.apex / 12) * 60), 1 + Math.min(1.5, landing.apex / 8));
+      this.audio.splash(Math.min(1, 0.3 + landing.apex / 12));
       this.playMoment(this.moments.onLand(true, landing.apex, p.x, p.z));
       this.shakeAmt = Math.max(this.shakeAmt, 0.12);
       return;
     }
+    this.audio.land();
     this.moments.onLand(false, landing.apex, p.x, p.z);
     if (!landing.pound) {
       this.fx.ring(p.x, p.z, 0xdff8ff, 1.6, 0.25);
@@ -4488,6 +4511,7 @@ export class Game {
     env.wet = this.weather.wet;
     env.rain = this.weather.rain;
     env.dust = this.weather.dust;
+    env.reducedMotion = this.reducedMotion; env.reducedFlash = this.flashReduced;
     env.alarm = this.enemies.some((e) => e.kind === 'maru' && !e.dead) ? 1 : Math.max(0, 1 - Math.hypot(p.x - LAIR.x, p.z - LAIR.z) / 70) * 0.5;
     this.stage.update(raw, this.clock, this.displayDebt, stage, this.inst, this.domeUses, this.collectPushers(), env);
     this.landmarks.update(this.gr.camera);
@@ -4598,8 +4622,19 @@ export class Game {
       this.audio.update(stage, p.hp < 30);
       this.audio.engine(!!drv && this.phase === 'playing' && !p.dead, clamp(spd / 26, 0, 1), !!drv && drv.st.boost > 0);
       this.audio.weather(this.phase === 'playing' ? env.rain : 0, this.phase === 'playing' ? env.dust : 0);
-    } else if (this.phase === 'title') {
-      this.audio.update(0, false);
+      // the falls' roar from where the camera stands, and CHAGY wading through the pool or stream
+      const live = this.phase === 'playing' && !p.dead;
+      const wade = this.stage.water.wade(p.x, groundY(p.x, p.z) + this.air.y, p.z, raw, (k) => this.audio.splash(k));
+      const cam = this.gr.camera;
+      this.tmpV.setFromMatrixColumn(cam.matrixWorld, 0);
+      const L = this.listener;
+      L.x = cam.position.x; L.y = cam.position.y; L.z = cam.position.z; L.rightX = this.tmpV.x; L.rightZ = this.tmpV.z;
+      const mix = fallsMix(L, this.stage.water.impact, this.fallsMixOut);
+      this.audio.water(live ? mix.gain : 0, mix.pan, mix.lowpass, live ? wade.speed : 0);
+    } else {
+      if (this.phase === 'title') this.audio.update(0, false);
+      // the roar and the wading fade out on every other screen too (game over, the ending)
+      this.audio.water(0, 0, FALLS_AUDIO.farHz, 0);
     }
     this.crosshair.style.transform = `translate(${this.input.mouseX}px, ${this.input.mouseY}px)`;
     this.crosshair.style.left = '0';
@@ -4662,6 +4697,8 @@ export class Game {
       const rx = Math.abs(this.tmpV.x * 0.5 + 0.5 - cx);
       gr.haunt.setRift(i, cx, cy, rx, rx * hp.aspect * 0.9, r.strength);
     }
+    // heat haze over grass fires, in the same pass
+    this.stage.fire.haze.push(cam, gr.haunt, hp.aspect);
   }
 
   // =====================================================================
@@ -4871,6 +4908,8 @@ export class Game {
       closeup: (v: boolean, yaw = 0.52) => { this.debugCloseup = v; this.debugCloseupYaw = yaw; },
       cam: (...c: number[]) => { this.debugCam = c.length === 6 ? (c as [number, number, number, number, number, number]) : null; },
       /** Light the visor lens and optionally move it (calibration only). */
+      // ?debug fire: __chagy.fire() lights a fire 4 m ahead of CHAGY; __chagy.fire(x, z, r, heat) anywhere
+      fire: (x = this.p.x + Math.sin(this.p.aim) * 4, z = this.p.z + Math.cos(this.p.aim) * 4, r = 2, heat = 1) => { this.stage.grass.addBurn(x, z, r, heat); return { x, z, burning: this.stage.fire.field.burningCount, active: this.stage.fire.field.activeCount }; },
       lens: (glow = 1, x?: number, y?: number, z?: number) => {
         this.visorLens.setGlow(glow);
         if (x !== undefined && y !== undefined && z !== undefined) this.visorLens.group.position.set(x, y, z);

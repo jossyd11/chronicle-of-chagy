@@ -3,10 +3,15 @@ import '@fontsource/orbitron/latin-900.css';
 import '@fontsource/rajdhani/latin-500.css';
 import '@fontsource/rajdhani/latin-600.css';
 import './style.css';
+import { DefaultLoadingManager } from 'three';
 import { Game } from './game/Game';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const loading = document.getElementById('loading')!;
+const loadingText = document.getElementById('loading-text')!;
+
+/** After this long the loading line says the connection is slow, so it never looks frozen (ms). */
+const SLOW_HINT_MS = 12_000;
 
 function webglAvailable(): boolean {
   try {
@@ -17,21 +22,56 @@ function webglAvailable(): boolean {
   }
 }
 
+/**
+ * Resolves after the browser has painted, so a status line shows before a long synchronous step.
+ * Capped by a timeout: hidden tabs pause animation frames, and loading must not wait on them.
+ */
+function nextPaint(): Promise<void> {
+  return new Promise((r) => {
+    const t = setTimeout(r, 150);
+    requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(); }));
+  });
+}
+
+/** Shows how many files have arrived (every GLTFLoader uses the default manager, which also counts embedded textures). */
+function trackProgress(): () => void {
+  const t0 = performance.now();
+  let line = 'Rewinding the lab…';
+  const show = (): void => {
+    loadingText.textContent = performance.now() - t0 > SLOW_HINT_MS ? `${line} Slow connection, still loading.` : line;
+  };
+  DefaultLoadingManager.onProgress = (_url, loaded, total) => {
+    line = `Rewinding the lab… files ${loaded}/${total}`;
+    show();
+  };
+  const timer = setInterval(show, 1000);
+  return () => {
+    clearInterval(timer);
+    DefaultLoadingManager.onProgress = () => {};
+  };
+}
+
 async function boot(): Promise<void> {
   if (!webglAvailable()) {
     loading.classList.add('done');
     document.getElementById('nowebgl')!.hidden = false;
     return;
   }
+  const stopProgress = trackProgress();
   try {
-    const game = await Game.create(canvas);
+    const game = await Game.create(canvas, async () => {
+      stopProgress();
+      loadingText.textContent = 'Building the world…';
+      await nextPaint();
+    });
     game.setReady();
     if (new URLSearchParams(location.search).has('debug')) {
       (window as unknown as { __chagy: unknown }).__chagy = game.debugApi();
     }
   } catch (err) {
+    stopProgress();
     console.error(err);
-    document.getElementById('loading-text')!.textContent = 'Failed to load. Reload the page to retry.';
+    loadingText.textContent = 'Failed to load. Reload the page to retry.';
     return;
   }
   loading.classList.add('done');

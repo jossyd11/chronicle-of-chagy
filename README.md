@@ -92,6 +92,8 @@ a stream across its top and a waterfall that pours off the north face into a plu
 - **Falling and gliding**: walk off a ledge and you fall. Hold `C` high above the ground to **glide**: a slow, steady sink
   at 1.4x speed that costs a third of the levitation drain. A high dive widens the lens and wind streaks past the frame.
   Landing hard is a ground pound; landing in the plunge pool is a splash.
+- **The water**: the falls pour in a real arc with spray and mist. The pool refracts what is under it (true screen-space
+  refraction on high), ripples where you dive or wade, takes rain rings, and you can hear the roar from far off.
 - **Shooting over terrain**: shots fly in 3D. A ridge is cover for you and for them, robots without a clear line hold
   fire, and your shots find bodies below you instead of the ground in front of them. Shooting down on a target from more
   than 3 m above adds 5% damage per metre, up to +50% (gold sparks show it).
@@ -188,7 +190,11 @@ Steering docs, the spec and agent hooks live in [`/.kiro`](.kiro/). The ten corr
 See [`docs/SUBMISSION.md`](docs/SUBMISSION.md) for the write-up template.
 
 ## Play it
-Live URL: _to be added after deploy_.
+Live URL: https://chronicleofchagy.netlify.app/
+
+Deploys come from `main`. `.github/workflows/netlify.yml` builds, tests and publishes every push to
+`main` with the Netlify CLI once the `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID` repository secrets are set
+(it skips with a notice until then). Netlify's own Git integration (`netlify.toml`) works too when it is connected.
 
 ## Pre-existing work (disclosed)
 See [`docs/ASSETS.md`](docs/ASSETS.md).
@@ -199,7 +205,7 @@ MIT, see [LICENSE](LICENSE).
 ## Environment (golden-hour Yawa Zone)
 
 - Low molten sun, light shafts and a glass skyline with fake refraction, all procedural (no new assets).
-- Living grass that parts around CHAGY and burns under the visor laser.
+- Living grass that parts around CHAGY and burns under the visor laser. Fire is simulated on a 512 × 512 burn map over the whole world (`src/core/fire/`): a ragged flame front runs downwind and uphill, burns each blade from the tip down, then leaves embers, char and grey ash. The grass grows back about 75 s after it caught. Water, rock, roads and snow stop it, and rain or snow puts it out. Flames, sparks and smoke share one draw call on high and medium; low keeps the scars and the fire line without particles. Heat haze shimmers above the flames, inside the existing post pass. Fire is cosmetic and hurts no one.
 - The Visor Laser (weapon 4) and the charged `V` shot fire cyan beams straight out of the goggles on CHAGY's face: a white-hot core, cyan glow and racing energy pulses, with a flare at the eyes and at the impact (`src/render/visorBeam.ts`). The goggles light up while the visor charges or fires; nothing is held or floats in front of him.
 - Crystal spires block shots until shattered, then stitch themselves back together. A spire that stands between the camera and CHAGY ghosts out.
 - Time rifts (from wave 2) slow and desaturate the world and pitch the audio down.

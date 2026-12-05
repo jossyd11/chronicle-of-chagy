@@ -1,5 +1,6 @@
 import type { WeaponId } from '../core/weapons';
 import { ECHO_DELAY } from '../core/echoEvents';
+import { WaterAudio } from './waterAudio';
 
 type Ctx = AudioContext;
 
@@ -38,6 +39,7 @@ export class AudioEngine {
   private radioNext = 0;
   private radioStep = 0;
   private duckUntil = 0;
+  private waterAudio: WaterAudio | null = null;
 
   /** Must be called from a user gesture. Safe to call repeatedly. */
   unlock(): void {
@@ -554,6 +556,24 @@ export class AudioEngine {
     this.rainGain.gain.setTargetAtTime(rain * 0.1, t, 0.4);
     this.windGain!.gain.setTargetAtTime(dust * 0.16 + 0.015, t, 0.5);
     this.windFilter!.frequency.setTargetAtTime(300 + dust * 500 + Math.sin(t * 0.4) * 60, t, 0.5);
+  }
+
+  private ensureWater(): WaterAudio | null {
+    if (!this.ctx) return null;
+    this.waterAudio ??= new WaterAudio(this.ctx, this.sfx, this.noiseBuf, this.echoSend);
+    return this.waterAudio;
+  }
+
+  /** Waterfall roar (gain 0..1, pan -1..1, low-pass Hz) and wading speed (m/s, 0 when dry). */
+  water(gain: number, pan: number, lowpass: number, wadeSpeed: number): void {
+    // silence never needs the graph built
+    if (!this.waterAudio && gain <= 0 && wadeSpeed <= 0) return;
+    this.ensureWater()?.update(gain, pan, lowpass, wadeSpeed);
+  }
+
+  /** A splash in the water; size 0..1 (a small kick while wading up to a high dive). */
+  splash(size: number): void {
+    this.ensureWater()?.splash(size);
   }
 
   /** 0 off, 1 afrobeat, 2 synthwave, 3 lore broadcast. */
