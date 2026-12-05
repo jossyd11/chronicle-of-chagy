@@ -37,6 +37,9 @@ export interface Env {
 
 const col = (c: RGB): THREE.Color => new THREE.Color(c[0], c[1], c[2]);
 
+/** Radius of the hole the flat floor and ground leave over the plunge pool, so its dug basin shows. */
+const POOL_HOLE = WATER.pool.r + 1.6;
+
 /** The current look, blended toward the target chapter's grade over a couple of seconds. */
 class LiveGrade {
   horizon = new THREE.Color();
@@ -210,7 +213,10 @@ export class Stage {
 
     // ---- the ground: savanna earth, dry river, glass-city asphalt, frozen coast, lab concrete ----
     this.floorMat = new THREE.MeshStandardMaterial({ color: 0x2a1a0e, roughness: 1, metalness: 0 });
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(300, 48).rotateX(-Math.PI / 2), this.floorMat);
+    // the plunge pool is dug below this floor: cut it out, as the ground shader does (Shape y becomes world -z)
+    const floorShape = new THREE.Shape().absarc(0, 0, 300, 0, Math.PI * 2, false);
+    floorShape.holes.push(new THREE.Path().absarc(WATER.pool.x, -WATER.pool.z, POOL_HOLE, 0, Math.PI * 2, true));
+    const floor = new THREE.Mesh(new THREE.ShapeGeometry(floorShape, 48).rotateX(-Math.PI / 2), this.floorMat);
     floor.position.y = -0.08;
     this.group.add(floor);
 
@@ -238,7 +244,7 @@ export class Stage {
         void main(){
           vec2 p = vW.xz;
           // the Mesa's plunge pool is dug below the flat ground: let the terrain show through
-          if (length(p - vec2(${WATER.pool.x.toFixed(2)}, ${WATER.pool.z.toFixed(2)})) < ${(WATER.pool.r + 1.6).toFixed(2)}) discard;
+          if (length(p - vec2(${WATER.pool.x.toFixed(2)}, ${WATER.pool.z.toFixed(2)})) < ${POOL_HOLE.toFixed(2)}) discard;
           vec4 rw = regionW(p);
           vec3 neon = mix(uNeon, vec3(1.0,0.18,0.3), uDebt);
           float n = vnoise(p*0.45)*0.6 + vnoise(p*2.3)*0.4;
@@ -353,7 +359,18 @@ export class Stage {
     // the mountains and the Mesa: lit, shadowed terrain patches from the shared heightfield
     this.terrainMeshes = new TerrainMeshes(this.terrain, { step: treeQuality === 'low' ? 1 : 0.5, shadows: true }, this.groundMat.uniforms.uEarth as { value: THREE.Color });
     this.group.add(this.terrainMeshes.group);
-    this.shadowCatch = new THREE.Mesh(new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.45 }));
+    const catchMat = new THREE.ShadowMaterial({ opacity: 0.45 });
+    // it follows the player at ground level: over the dug pool it would hide the water (and the
+    // basin terrain already receives its own shadows), so it leaves the same hole as the ground
+    catchMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vCatchXZ;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCatchXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vCatchXZ;')
+        .replace('void main() {', `void main() {\n  if (length(vCatchXZ - vec2(${WATER.pool.x.toFixed(2)}, ${WATER.pool.z.toFixed(2)})) < ${POOL_HOLE.toFixed(2)}) discard;`);
+    };
+    this.shadowCatch = new THREE.Mesh(new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2), catchMat);
     this.shadowCatch.position.y = 0.02;
     this.shadowCatch.receiveShadow = true;
     this.group.add(this.shadowCatch);
@@ -477,7 +494,7 @@ export class Stage {
     this.group.add(this.signal, this.signalGlow);
 
     // ---- the Mesa's water: plateau stream, the falls in a real arc, the plunge pool, spray, mist ----
-    this.water = new MesaWater(this.terrain, QUALITY_TIERS.high.water);
+    this.water = new MesaWater(this.terrain, QUALITY_TIERS.high.water, terrainUniforms(this.terrain, this.heightTex));
     this.group.add(this.water.group);
     // trailhead cairns, trail-edge boulders and summit beacons
     this.markers = new TerrainMarkers(this.terrain);

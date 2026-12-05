@@ -17,7 +17,6 @@ export interface WaterLook {
   windSpeed: number;
   rain: number;
   snow: number;
-  reducedMotion?: boolean;
   /** Where the player is (xz): spray and mist are skipped when far from the falls. */
   focusX: number;
   focusZ: number;
@@ -89,7 +88,8 @@ export function applyWaterLook(u: WaterUniforms, time: number, look: WaterLook):
 export const WATER_GLSL = /* glsl */ `
   uniform float uTime, uNight, uFogDensity;
   uniform vec3 uSunDir, uSunCol, uHemiSky, uHemiGround, uSkyH, uSkyZ, uFogColor;
-  float wh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+  // sin-free hash (Dave Hoskins): a sin() hash goes blocky at world coordinates ~100 m out
+  float wh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
   float wn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
     return mix(mix(wh(i),wh(i+vec2(1,0)),f.x), mix(wh(i+vec2(0,1)),wh(i+vec2(1,1)),f.x), f.y); }
   // the sky seen along r: horizon to zenith, with the sun, darkened at night

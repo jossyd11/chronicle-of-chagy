@@ -4,6 +4,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { HauntPass } from './haunt';
+import { LATE_LAYER, LateWaterPass, SceneWithoutLatePass } from './water/refraction';
 import { BLOOM, COMPOSER_SAMPLES, QUALITY_TIERS, type Quality } from './qualityConfig';
 
 export type { Quality };
@@ -26,6 +27,8 @@ export class GameRenderer {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.camera.position.set(0, 12.5, 18.5);
     this.camera.lookAt(0, 0.5, -1);
+    // the water and weather layer: drawn in the normal pass, or after a scene copy on high
+    this.camera.layers.enable(LATE_LAYER);
   }
 
   setQuality(q: Quality): void {
@@ -43,14 +46,27 @@ export class GameRenderer {
   }
 
   private buildComposer(): void {
-    this.composer?.dispose();
+    if (this.composer) {
+      // the composer frees only its own targets; the passes (bloom, copy quads) are ours, the
+      // haunt pass outlives every rebuild
+      for (const p of this.composer.passes) if (p !== this.haunt) p.dispose();
+      this.composer.dispose();
+    }
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     const target = new THREE.WebGLRenderTarget(size.x || 1, size.y || 1, {
       type: THREE.HalfFloatType,
       samples: COMPOSER_SAMPLES, // 4x MSAA on every tier: leaf edges depend on alpha-to-coverage
     });
+    // true water refraction (high): the scene's depth is resolved into a texture the water reads
+    const refract = QUALITY_TIERS[this.quality].water.refraction === 'screen';
+    if (refract) target.depthTexture = new THREE.DepthTexture(size.x || 1, size.y || 1);
     this.composer = new EffectComposer(this.renderer, target);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    if (refract) {
+      this.composer.addPass(new SceneWithoutLatePass(this.scene, this.camera));
+      this.composer.addPass(new LateWaterPass(this.scene, this.camera));
+    } else {
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+    }
     this.bloom = null;
     if (QUALITY_TIERS[this.quality].bloom) {
       this.bloom = new UnrealBloomPass(new THREE.Vector2(this.width, this.height), BLOOM.strength, BLOOM.radius, BLOOM.threshold);

@@ -65,6 +65,8 @@ import { buildPizzaSlice } from '../render/pizza';
 import { SPIRE_RADIUS, type GlassSpire } from '../render/glass';
 import { MAX_PUSH, type Pusher } from '../render/grass';
 import { MAX_RIFT_FX, type HauntParams } from '../render/haunt';
+import { markLate } from '../render/water/refraction';
+import { FALLS_AUDIO, fallsMix, type FallsMix, type Listener } from '../core/water';
 import { TouchControls } from '../ui/TouchControls';
 import { Input } from './input';
 import { Enemy, ENEMY_STATS, updateEnemy, type EnemyContext } from './enemies';
@@ -364,6 +366,8 @@ export class Game {
   private pizzaFound = 0;
   private readonly handPos = new THREE.Vector3();
   private readonly tmpV = new THREE.Vector3();
+  private readonly listener: Listener = { x: 0, y: 0, z: 0, rightX: 1, rightZ: 0 };
+  private readonly fallsMixOut: FallsMix = { gain: 0, pan: 0, lowpass: 0 };
   private readonly hauntParams: HauntParams = {
     time: 0, debt: 0, glitch: 0, backlash: 0, hurt: 0, dilate: 0, tint: new THREE.Color(1, 1, 1), sat: 1, dim: 0, pulse: 0,
     sunUv: new THREE.Vector2(0.5, 0.9), sunVisible: false, sunColor: new THREE.Color(1, 0.75, 0.4), god: 1, aspect: 1.7, riftDesat: 0,
@@ -525,6 +529,8 @@ export class Game {
     this.missions = new MissionDirector(this.rng);
     this.minimap = new Minimap(this.layout);
     this.gr.scene.add(this.fx.group);
+    // rain, dust and snow draw after the water so the refracting pool never covers them
+    for (const o of [this.weatherFx.rain, this.weatherFx.dust, this.weatherFx.snow]) markLate(o);
     this.gr.scene.add(this.decals.mesh, this.crowd.mesh, this.weatherFx.rain, this.weatherFx.dust, this.weatherFx.snow, this.stormFx.group, this.gunship.group, this.muzzle, this.headlight);
     this.buildWorldEntities();
     findTitleSpot(this.grid);
@@ -550,7 +556,8 @@ export class Game {
     this.audio.muted = STORE.get('muted', '0') === '1';
     this.refreshToggleLabels();
 
-    window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', (e) => { this.reducedMotion = e.matches; });
+    this.stage.water.setReducedMotion(this.reducedMotion);
+    window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', (e) => { this.reducedMotion = e.matches; this.stage.water.setReducedMotion(e.matches); });
     window.addEventListener('resize', () => this.onResize());
     window.addEventListener('chagy:resize', () => this.fx.setCameraScale(window.innerHeight * this.gr.renderer.getPixelRatio(), this.gr.camera.fov));
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.phase === 'playing') this.pause(); });
@@ -2573,15 +2580,16 @@ export class Game {
    *  shoves back everything close; a plain jump just kicks up dust. */
   private onLand(landing: LandingEvent): void {
     const p = this.p;
-    this.audio.land();
     const water = this.stage.water;
     if (water.inPool(p.x, p.z)) {
-      // into the plunge pool: a column of water instead of a shockwave
+      // into the plunge pool: a crown of water instead of a shockwave, and a splash, not a thud
       water.splash(p.x, p.z, Math.round(30 + Math.min(1, landing.apex / 12) * 60), 1 + Math.min(1.5, landing.apex / 8));
+      this.audio.splash(Math.min(1, 0.3 + landing.apex / 12));
       this.playMoment(this.moments.onLand(true, landing.apex, p.x, p.z));
       this.shakeAmt = Math.max(this.shakeAmt, 0.12);
       return;
     }
+    this.audio.land();
     this.moments.onLand(false, landing.apex, p.x, p.z);
     if (!landing.pound) {
       this.fx.ring(p.x, p.z, 0xdff8ff, 1.6, 0.25);
@@ -4599,8 +4607,19 @@ export class Game {
       this.audio.update(stage, p.hp < 30);
       this.audio.engine(!!drv && this.phase === 'playing' && !p.dead, clamp(spd / 26, 0, 1), !!drv && drv.st.boost > 0);
       this.audio.weather(this.phase === 'playing' ? env.rain : 0, this.phase === 'playing' ? env.dust : 0);
-    } else if (this.phase === 'title') {
-      this.audio.update(0, false);
+      // the falls' roar from where the camera stands, and CHAGY wading through the pool or stream
+      const live = this.phase === 'playing' && !p.dead;
+      const wade = this.stage.water.wade(p.x, groundY(p.x, p.z) + this.air.y, p.z, raw, (k) => this.audio.splash(k));
+      const cam = this.gr.camera;
+      this.tmpV.setFromMatrixColumn(cam.matrixWorld, 0);
+      const L = this.listener;
+      L.x = cam.position.x; L.y = cam.position.y; L.z = cam.position.z; L.rightX = this.tmpV.x; L.rightZ = this.tmpV.z;
+      const mix = fallsMix(L, this.stage.water.impact, this.fallsMixOut);
+      this.audio.water(live ? mix.gain : 0, mix.pan, mix.lowpass, live ? wade.speed : 0);
+    } else {
+      if (this.phase === 'title') this.audio.update(0, false);
+      // the roar and the wading fade out on every other screen too (game over, the ending)
+      this.audio.water(0, 0, FALLS_AUDIO.farHz, 0);
     }
     this.crosshair.style.transform = `translate(${this.input.mouseX}px, ${this.input.mouseY}px)`;
     this.crosshair.style.left = '0';

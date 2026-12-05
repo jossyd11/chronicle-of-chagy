@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { FALLS, PulseEmitter, type WaterLayout } from '../../core/water';
 import { Rng } from '../../core/rng';
-import { WATER_GLSL, type WaterLook, type WaterUniforms } from './waterShared';
+import type { WaterLook, WaterUniforms } from './waterShared';
+import { Pool } from './particlePool';
+import { PARTICLE_FRAG, PARTICLE_VERT } from './waterParticleShaders';
 
 /** Particle caps per tier. Zero everywhere draws nothing. */
 export interface WaterParticleCaps {
@@ -17,36 +19,6 @@ export interface WaterParticleCaps {
 }
 
 const DROP = 0, FOAM = 1, RING = 2, MIST = 3;
-
-/** A fixed-size pool of particles (struct of arrays); dead ones are swapped out, nothing is allocated. */
-class Pool {
-  n = 0;
-  readonly px: Float32Array; readonly py: Float32Array; readonly pz: Float32Array;
-  readonly vx: Float32Array; readonly vy: Float32Array; readonly vz: Float32Array;
-  readonly s0: Float32Array; readonly s1: Float32Array; readonly age: Float32Array; readonly life: Float32Array;
-  readonly seed: Float32Array; readonly str: Float32Array; readonly kind: Uint8Array;
-  constructor(public cap: number, readonly max: number) {
-    const f = () => new Float32Array(max);
-    this.px = f(); this.py = f(); this.pz = f(); this.vx = f(); this.vy = f(); this.vz = f();
-    this.s0 = f(); this.s1 = f(); this.age = f(); this.life = f(); this.seed = f(); this.str = f();
-    this.kind = new Uint8Array(max);
-  }
-  add(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, s0: number, s1: number, life: number, str: number, seed: number): number {
-    if (this.n >= this.cap) return -1;
-    const i = this.n++;
-    this.kind[i] = kind; this.px[i] = x; this.py[i] = y; this.pz[i] = z;
-    this.vx[i] = vx; this.vy[i] = vy; this.vz[i] = vz; this.s0[i] = s0; this.s1[i] = s1;
-    this.age[i] = 0; this.life[i] = life; this.str[i] = str; this.seed[i] = seed;
-    return i;
-  }
-  kill(i: number): void {
-    const j = --this.n;
-    if (i === j) return;
-    this.kind[i] = this.kind[j]; this.px[i] = this.px[j]; this.py[i] = this.py[j]; this.pz[i] = this.pz[j];
-    this.vx[i] = this.vx[j]; this.vy[i] = this.vy[j]; this.vz[i] = this.vz[j]; this.s0[i] = this.s0[j]; this.s1[i] = this.s1[j];
-    this.age[i] = this.age[j]; this.life[i] = this.life[j]; this.str[i] = this.str[j]; this.seed[i] = this.seed[j];
-  }
-}
 
 /**
  * Spray, foam, rings and mist for the Mesa's water in one instanced mesh (one draw call).
@@ -78,7 +50,14 @@ export class WaterParticles {
   private rate = 0;
   private readonly side: { x: number; z: number };
 
-  constructor(private readonly L: WaterLayout, shared: WaterUniforms, private readonly ground: (x: number, z: number) => number, max: WaterParticleCaps) {
+  constructor(
+    private readonly L: WaterLayout,
+    shared: WaterUniforms,
+    private readonly ground: (x: number, z: number) => number,
+    max: WaterParticleCaps,
+    /** Called when a droplet falls back into the pool (`big` for the larger ones). */
+    private readonly onLand: (x: number, z: number, big: boolean) => void = () => {},
+  ) {
     this.side = { x: L.dir.z, z: -L.dir.x };
     this.falls = new Pool(0, max.falls);
     this.player = new Pool(0, max.player);
@@ -114,86 +93,8 @@ export class WaterParticles {
         uDir: { value: new THREE.Vector2(L.dir.x, L.dir.z) },
         uPoolY: { value: L.pool.y },
       },
-      vertexShader: /* glsl */ `
-        attribute vec4 iPos, iVel, iDat;
-        varying vec2 vC; varying float vKind, vAge, vSeed, vStr; varying vec3 vW;
-        void main(){
-          float kind = iVel.w; float size = iPos.w;
-          vC = position.xy; vKind = kind; vAge = iDat.x; vSeed = iDat.y; vStr = iDat.z;
-          vec3 wp = iPos.xyz;
-          if (kind > 0.5 && kind < 2.5) {
-            // foam and rings lie flat on the water, turned by their seed
-            float a = iDat.y * 6.2831;
-            vec2 c = mat2(cos(a), -sin(a), sin(a), cos(a)) * position.xy * size;
-            wp += vec3(c.x, 0.0, c.y);
-            vW = wp;
-            gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
-            return;
-          }
-          // camera right and up in world space, so billboards are built in the world
-          vec3 cr = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
-          vec3 cu = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
-          vec2 off;
-          if (kind < 0.5) {
-            // droplets stretch along their motion on screen
-            vec2 vv = vec2(dot(iVel.xyz, cr), dot(iVel.xyz, cu));
-            float l = length(vv);
-            vec2 ax = l > 1e-4 ? vv / l : vec2(0.0, 1.0);
-            vec2 px = vec2(ax.y, -ax.x);
-            float len = size + l * 0.05;
-            off = ax * position.y * len + px * position.x * size;
-          } else {
-            off = position.xy * size;
-          }
-          wp += cr * off.x + cu * off.y;
-          vW = wp;
-          gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
-        }`,
-      fragmentShader: /* glsl */ `
-        uniform vec3 uLip; uniform vec2 uDir; uniform float uPoolY;
-        varying vec2 vC; varying float vKind, vAge, vSeed, vStr; varying vec3 vW;
-        ${WATER_GLSL}
-        void main(){
-          vec3 up = vec3(0.0, 1.0, 0.0);
-          vec3 v = normalize(cameraPosition - vW);
-          float r = length(vC) * 2.0;
-          vec3 col; float a;
-          if (vKind < 0.5) {
-            // droplet: a soft capsule, bright where it catches the sun
-            a = (1.0 - smoothstep(0.35, 1.0, r)) * vStr * (1.0 - vAge * vAge);
-            float sun = pow(max(dot(-v, uSunDir), 0.0), 6.0);
-            col = vec3(0.92, 0.97, 1.0) * waterLight(v) * 1.7 + uSunCol * sun * 1.1 * (1.0 - uNight);
-          } else if (vKind < 1.5) {
-            // foam fleck: a noisy patch that thins out and dissolves
-            float n = wn(vC * 5.0 + vSeed * 31.0) * 0.6 + wn(vC * 13.0 - vSeed * 17.0) * 0.4;
-            float body = 1.0 - smoothstep(0.45, 1.0, r + (n - 0.5) * 0.5);
-            a = body * smoothstep(vAge * 0.85, vAge * 0.85 + 0.22, n) * vStr;
-            col = vec3(0.92, 0.96, 0.98) * waterLight(up) * 1.55;
-          } else if (vKind < 2.5) {
-            // landing ring: a thin bright circle that widens and fades
-            float ring = exp(-pow((r - 0.82) / 0.07, 2.0));
-            a = ring * (1.0 - vAge) * vStr;
-            col = mix(waterSky(reflect(-v, up)) * 1.2, vec3(0.92, 0.96, 0.98) * waterLight(up) * 1.5, 0.6);
-          } else {
-            // mist: soft, lumpy, lit from the sun side, never additive
-            float n = wn(vC * 2.6 + vSeed * 19.0 + vAge * 0.8);
-            float blob = 1.0 - smoothstep(0.15, 1.0, r + (n - 0.5) * 0.45);
-            a = blob * blob * vStr * sin(3.14159 * clamp(vAge, 0.0, 1.0));
-            // fades where it meets the pool surface and the cliff face, and below the cliff top
-            float along = dot(vW.xz - uLip.xz, uDir);
-            a *= smoothstep(0.0, 0.9, vW.y - uPoolY) * smoothstep(0.2, 1.6, along) * (1.0 - smoothstep(uLip.y - 3.5, uLip.y - 0.8, vW.y));
-            float fwd = pow(max(dot(-v, uSunDir), 0.0), 3.0);
-            // water mist is pale and cool: take the light's brightness, mostly not its colour
-            vec3 lit = uHemiSky * 0.8 + uSunCol * (0.35 + fwd * 0.6);
-            float lum = dot(lit, vec3(0.3, 0.59, 0.11));
-            col = mix(vec3(lum), lit, 0.3) * vec3(0.93, 0.97, 1.03) * 1.05 * mix(1.0, 0.25, uNight);
-          }
-          // anything right in front of the lens fades, or a droplet becomes a big bright smear
-          a *= smoothstep(1.2, 4.0, length(cameraPosition - vW));
-          if (a < 0.003) discard;
-          col = waterFog(col, vW);
-          gl_FragColor = vec4(col * a, a);
-        }`,
+      vertexShader: PARTICLE_VERT,
+      fragmentShader: PARTICLE_FRAG,
     });
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.name = 'water-particles';
@@ -319,6 +220,7 @@ export class WaterParticles {
       if (inPool) {
         // a larger droplet leaves a ring, now and then a fleck of foam
         const big = P.s0[i] > 0.095;
+        this.onLand(P.px[i], P.pz[i], big);
         if (big || this.rng.chance(0.22)) this.foam.add(RING, P.px[i], L.pool.y + 0.02, P.pz[i], 0, 0, 0, 0.12, big ? this.rng.range(0.7, 1.1) : this.rng.range(0.35, 0.6), this.rng.range(0.6, 0.9), big ? 0.5 : 0.32, this.rng.next());
         if (big && this.rng.chance(0.35)) this.foam.add(FOAM, P.px[i], L.pool.y + 0.03, P.pz[i], P.vx[i] * 0.05, 0, P.vz[i] * 0.05, 0.15, this.rng.range(0.35, 0.6), this.rng.range(1, 1.8), 0.6, this.rng.next());
       }
