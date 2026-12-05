@@ -4663,6 +4663,8 @@ export class Game {
       const rx = Math.abs(this.tmpV.x * 0.5 + 0.5 - cx);
       gr.haunt.setRift(i, cx, cy, rx, rx * hp.aspect * 0.9, r.strength);
     }
+    // heat haze over grass fires, in the same pass
+    this.stage.fire.haze.push(cam, gr.haunt, hp.aspect);
   }
 
   // =====================================================================

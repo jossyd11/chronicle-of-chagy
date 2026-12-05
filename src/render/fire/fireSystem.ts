@@ -4,8 +4,10 @@ import type { Heightfield } from '../../core/terrain';
 import { BurnMap } from './burnMap';
 import { createBurnUniforms, type BurnUniforms } from './burnGlsl';
 import { FireParticles, type FireParticleCaps } from './fireParticles';
+import { HeatHaze } from './heatHaze';
 
 export type { FireParticleCaps } from './fireParticles';
+export { MAX_HAZE, type HazeTarget } from './heatHaze';
 export { BURN_GROUND_GLSL, BURN_COMMON_GLSL, type BurnUniforms } from './burnGlsl';
 
 /** Weather and lighting the fire reads each frame (a subset of the stage's `Env`). */
@@ -23,6 +25,8 @@ export class FireSystem {
   readonly field: FireField;
   readonly uniforms: BurnUniforms;
   readonly particles: FireParticles;
+  /** Heat-haze columns for the post pass (no draw calls of its own). */
+  readonly haze: HeatHaze;
   private readonly map: BurnMap;
   private clock = 0;
 
@@ -31,6 +35,7 @@ export class FireSystem {
     this.map = new BurnMap(this.field.size);
     this.uniforms = createBurnUniforms(this.map.texture);
     this.particles = new FireParticles({ ...this.uniforms, uNight: { value: 0 } });
+    this.haze = new HeatHaze(this.field.half);
   }
 
   /** Same contract as the old `Grass.addBurn`: scorch below heat 0.7, fire above. */
@@ -53,12 +58,14 @@ export class FireSystem {
     const pu = (this.particles.mesh.material as THREE.ShaderMaterial).uniforms;
     pu.uNight.value = env.night;
     this.particles.update(d, this.field);
+    this.haze.update(d, this.field, env.reducedMotion);
   }
 
   reset(): void {
     this.field.reset();
     this.map.sync(this.field);
     this.particles.clear();
+    this.haze.reset();
   }
 
   dispose(): void {

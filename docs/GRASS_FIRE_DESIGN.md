@@ -93,7 +93,7 @@ Grass (vertex texture fetch, already used for height), the ground and the terrai
 
 - Reduced motion: slower flame noise and no flicker.
 - Reduced flash: emissive halved and no bright ignition flash.
-- **Heat haze:** deferred. It needs an extra full-screen distortion pass, and high is already over the draw-call budget.
+- **Heat haze:** first deferred because a separate distortion pass would cost a draw call. Built later inside the existing `HauntPass` at no draw-call cost; see 4.
 
 ### Files touched
 - New: `src/core/fire/*`, `src/render/fire/*`, `tests/fire*.test.ts`.
@@ -157,7 +157,23 @@ With no fire, the particle mesh is hidden and nothing is uploaded. The per-pixel
 - **Particles:** a flame for about every 5 burning cells, only on cells that have just caught, so overlapping additive cards don't wash out to white. Wind `{0.91, 0.41}` at 1.4 m/s is a core constant (`WIND`) shared by spread, the flame lean, sparks, smoke and the burn-edge drift. The grass sway shader keeps its own wind and was not rewired.
 - **Accessibility:** reduced flash scales all fire glow by 0.6, and reduced motion runs the flicker clock at 0.35×.
 
+### Heat haze
+Added after the first PR review round, at the owner's request ("creatively build heat haze").
+
+- **No new pass or draw call.** The distortion runs inside the existing full-screen `HauntPass` (`src/render/haunt.ts`), which already runs on every tier. It offsets the sample position before the chromatic-aberration fetches, so it adds no texture reads either.
+- **Where:** `HazeFinder` (`src/core/fire/fireHaze.ts`, pure, tested in `tests/fireHaze.test.ts`) sums burning cells, and embers at 0.3 weight, into 6 m bins at the fire's 15 Hz tick. It keeps the hottest bins and merges overlapping ones, then hands back up to 4 columns with a centre, a radius of 1.2–7 m and a strength of 0..1.
+- **Smoothing:** `HeatHaze` (`src/render/fire/heatHaze.ts`) matches each new column to the nearest existing one, so a moving front keeps its column. Strength eases in and out over about 0.3 s. A new fire only takes a free slot, so no column ever slides across the screen.
+- **Look:** each frame a column is projected from the ground to 1.8 + 0.9·r m up. In the shader it is a plume whose edges and top are eaten by upward-drifting noise. Inside it, the wobble is two octaves of noise rising through the column, strongest just above the flames and fading with height. A slight colour fringe imitates dispersion. The wobble is sized to the column on screen, so near and far fires shimmer alike, capped at 1.2% of the screen width.
+- **Accessibility:** reduced motion cuts the strength to 0.35 and slows the wobble to 0.35×.
+- **Limits:** there is no depth buffer, so an object standing inside the column in front of the fire is warped too, for example a tree trunk between the camera and the flames.
+
+| Capture | File |
+|---|---|
+| Same frame with haze off and on, plus the difference ×8 (day and night) | [after-heat-haze.jpg](media/grass-fire/after-heat-haze.jpg) |
+| 5 s clip in real game time (canvas only, no HUD) | [heat-haze.webm](media/grass-fire/heat-haze.webm), frames: [clip-frames.jpg](media/grass-fire/clip-frames.jpg) |
+
+The clip was recorded by stopping the browser's animation loop and stepping `Game.frame` at 1/24 s, piping JPEG frames into Playwright's bundled ffmpeg (VP9). This also gets round the slow headless game time.
+
 ### Not verified
 - Frame rate and look on a real GPU. The captures use software GL.
 - A long laser hold in the live game loop. Headless game time runs too slowly to hold the trigger for a realistic time, so the laser capture calls `fireBeam` directly.
-- No video. The sandbox has no encoder, so each "clip" is a time-lapse strip.
