@@ -1,0 +1,116 @@
+# Grass fire VFX: audit and design note
+
+Branch `feat/grass-fire-vfx` (from `feat/ally-ai`). Status: **step 1, waiting for approval.**
+
+## 1. Audit of the current implementation
+
+Captures were taken in headless Chromium with software GL. Game time runs about 3x slower than
+wall time there, so the frame labels give the logged burn age in game seconds.
+
+| Capture | File |
+|---|---|
+| Single laser hit, 0.3 s to 7 s | [before-hit.jpg](media/grass-fire/before-hit.jpg) |
+| Laser line, 0.3 s to 4 s | [before-line.jpg](media/grass-fire/before-line.jpg) |
+| Large explosion (r 3 + r 1.8), 0.3 s to 7 s | [before-explosion.jpg](media/grass-fire/before-explosion.jpg) |
+| Slopes (-50, 58) and (-89, 25), and night (phase 0.5) | [before-slope-night.jpg](media/grass-fire/before-slope-night.jpg) |
+
+There is no video. This sandbox has no encoder (ffmpeg), so each "clip" is a time-lapse strip.
+
+### Suspected causes from the brief
+
+| # | Cause | Verdict | Evidence |
+|---|---|---|---|
+| 1 | Perfect circles | **Confirmed** | `smoothstep` on plain `length()`, no noise (`grass.ts`, `stage.ts:329`). A laser line shows as a row of separate stamped discs. |
+| 2 | Bright smooth orange ring | **Confirmed** | `stage.ts:335` adds `vec3(1.5,0.5,0.1)·heat²` in a band from 0.45r to r. It reads as a donut, and at night as a neon ring. |
+| 3 | Hot blades glow everywhere | **Confirmed, milder than suspected** | `grass.ts` adds `vec3(1.6,0.55,0.12)·heat²·(0.35+y)·1.4` uniformly inside the radius. It is visible in the explosion frames and at night. Bloom does not blow it out at the current settings, but the whole interior glows, not just a front. |
+| 4 | No flames or smoke | **Confirmed** | The only effect is `onEmber` → `fx.mote`. |
+| 5 | Heat floor 0.06, no recovery | **Confirmed, with a second problem** | `max(0.06, …)`. Scars never regrow. They only vanish when the 40-slot ring buffer evicts the oldest one, which **pops it out instantly**. Holding the laser for about 2 s fills all 40 slots. |
+| 6 | Spread always +x | **Confirmed** | `b.x + 1.1 + rand·0.6`. Spread also only happens above heat 0.8, so most fires never spread. |
+| 7 | No snow, rain, water or region checks | **Confirmed for scars and spread** | Blades are already culled on water, snow, roads and rock, so no blades burn there. But `addBurn` and the ground scar ignore surface type, so scars do print on asphalt, ice and riverbed. Rain and blizzards don't put fires out. |
+| 8 | Terrain meshes don't read `uBurn` | **Confirmed** | `terrainMesh.ts` has no burn input. A heat-1 burn at (-89, 25), on a 4 m-high slope, leaves no scar at all, because the flat ground plane that draws scars is hidden under the terrain mesh. Grass is sparse there, so charred blades are hard to see. At (-50, 58) a scar does show, but I could not tell whether it is on the terrain or on flat ground nearby. |
+| 9 | `smoothstep(edge0 > edge1)` | **Confirmed** | `grass.ts` (`smoothstep(b.z, b.z*0.45, d)`) and `stage.ts` (`smoothstep(b.z, b.z*0.35, d)`). GLSL leaves this undefined. It works on current drivers by luck. The same pattern appears elsewhere (push, river); I'll only fix the burn code, as scoped. |
+
+### Other findings
+- **Cost:** the ground shader runs a 40-iteration loop for every pixel on screen, and the grass runs one for every vertex, even with no fires. A texture lookup is cheaper.
+- **Draw calls are already over budget before any fire work:** spawn scene, `scripts/perf-probe.cjs`: high **229** calls / 576k tris, medium **227** / 455k, low **177** / 270k. The budget is under 200. Fire currently adds 0 calls (shader only).
+- **Heat values from callers:** 0.5–0.6 comes from the hammer, ground-pound, landings and wrecks. 0.92 comes from laser segments. 1.0 comes from heavy kills, MARU and explosive props.
+
+## 2. Proposal
+
+### Burn map (recommended: world-wide 512 × 512)
+One `RGBA8` `DataTexture` covers the whole ±130 m world at **0.51 m per texel**. The same footprint and maths are used as the existing height texture.
+
+| Channel | Meaning |
+|---|---|
+| R | heat 0..1 (flames, fire line, embers) |
+| G | char 0..1 (blade height, ground darkness; decays during regrowth) |
+| B | fuel 0..1 (0 on water, snow, ice, roads, rock, Mesa top, steep slopes; burns down, regrows) |
+| A | burn phase (time since ignition; drives tip-down burning and per-blade timing) |
+
+**Memory:** 1 MiB on the GPU. About 4 MiB on the CPU (Float32 heat, fuel and char for the simulation, plus the 1 MiB upload mirror). **Upload:** the simulation ticks at 15 Hz. Only the dirty rows of each active area are uploaded, via `texture.addUpdateRange` (Three.js 0.187 supports it). A large fire of 64×64 texels is about 16 KB per tick, roughly 240 KB/s. The number of burning cells is capped (4096), so the worst case is bounded. Nothing is uploaded when no fire is active.
+
+Rejected alternatives:
+- **256² world-wide (1 m texels):** 0.8 m laser hits would be 1–2 texels wide and blocky.
+- **128² window around the player:** small, but scars would vanish when you walk away and reappear clean when you come back.
+
+Grass (vertex texture fetch, already used for height), the ground and the terrain meshes all sample the map through one shared GLSL chunk. This replaces both 40-iteration loops.
+
+### Pure fire simulation (`src/core/fire/`, no Three.js)
+- `fireConfig.ts` holds all the numbers.
+- `fuel.ts` bakes the fuel field once from the existing core data: `regionWeights`, `inRiver`, `WATER`, the heightfield's height and slope, and `onMesa`.
+- `fireField.ts` has `ignite(x, z, r, heat)`, `step(dt, weather)`, and readers for the renderer.
+- It is seeded (`Rng`) and only updates active cells. `dt` is clamped, so long or NaN frames are harmless.
+
+**Per-cell lifecycle** (game seconds, tunable): ignite 0.2 s → flame front 1.2–2.5 s (fuel burns down, timing varies per cell) → embers 4–7 s (uneven pulse, decaying to **exactly 0**) → char and ash held about 25 s → regrowth over about 45 s (char back to 0, fuel back to full). About 75 s from ignition to grass again.
+
+**Spread:** each tick, every burning cell tries its 8 neighbours. The chance depends on the neighbour's fuel, the wind direction (the same wind the grass sways in; it becomes a core constant shared by both), and the slope (faster uphill). Fire stops at zero fuel, so water, rock, snow and roads stop it. Rain, falling snow and settled snow lower the spread chance and speed up cooling, so a downpour or blizzard puts fires out.
+
+**Every fire ends:** each ignition gets a finite spread budget, proportional to r × heat. Fuel only goes down while burning, and regrowth never reignites a cell. There is also a global cap on burning cells.
+
+**`addBurn(x, z, r, heat)` stays as is** and forwards to `ignite`. How existing calls map:
+
+| Heat | Callers | Result |
+|---|---|---|
+| < 0.7 | hammer, ground-pound, landings, wrecks | scorch and a brief glow, no flames, no spread |
+| 0.7–0.95 | laser segments | small flames, about 1 m of creep |
+| 1.0 | explosions, heavy kills, MARU | full fire, spreads about 4–8 m downwind |
+
+### Rendering (`src/render/fire/`)
+- **Ground and terrain:** the burn map is sampled through noise-warped coordinates, giving ragged edges, and neighbouring burns merge on their own because they share one map. The ground grades from dark char to grey ash as it ages. A thin, broken, flickering fire line appears only where heat and fuel overlap, which is the advancing edge. The interior goes dark. Faint warm light reaches a short distance onto the nearby ground. **The orange donut is removed.**
+- **Grass:** blades burn from the tip down. A glowing band moves down each blade, and above it the blade chars, curls, leans downwind and shortens. Timing is offset per blade from its existing random attribute.
+- **Particles:** one pooled `InstancedMesh` holds flame cards (soft noise-masked, wind-leaning), sparks (rising, wind-drifting) and thin smoke. It uses premultiplied-alpha blending, so additive flames and normally blended smoke share a **single draw call**. Instances are chosen each tick from burning cells with no allocations.
+- **Colour and intensity:** palette amber `#ffb347` into deep red embers. HDR peaks stay around 1.5 so bloom picks them up without blowing out (art direction: "keep bloom moderate"). Fire is an environment effect, so it stays warm and does not take CHAGY's cyan.
+- **No new lights.**
+
+### Quality tiers and accessibility
+| | Low | Medium | High |
+|---|---|---|---|
+| Burn map, char, fire line, tip-down blades | yes | yes | yes |
+| Flame cards / sparks | – | 96 / 96 | 160 / 192 |
+| Smoke | – | – | 48 |
+| Extra draw calls | **0** | **+1** | **+1** |
+
+- Reduced motion: slower flame noise and no flicker.
+- Reduced flash: emissive halved and no bright ignition flash.
+- **Heat haze:** deferred. It needs an extra full-screen distortion pass, and high is already over the draw-call budget.
+
+### Files touched
+- New: `src/core/fire/*`, `src/render/fire/*`, `tests/fire*.test.ts`.
+- Changed: `grass.ts` (burn loop and burn list replaced by the map), `stage.ts` (ground burn loop replaced; the fire module is fed `env` weather), `terrainMesh.ts` (burn chunk injected).
+- `Game.ts` gets one line: a `?debug` command, `__chagy.fire(x?, z?, r = 2, heat = 1)`. With no position, it lights a fire 4 m in front of CHAGY.
+
+### Tests (Vitest + fast-check)
+- Heat, fuel and char stay in [0, 1].
+- Every fire ends within a bounded time.
+- Fire never spreads onto zero-fuel cells (water, snow, rock).
+- The same seed gives the same field.
+- Bad `dt` values (0, negative, huge, NaN) are harmless.
+- Rain cools fires faster than dry weather.
+- `addBurn` heat below 0.7 never spreads.
+
+## 3. Decisions needed before step 2
+1. **Burn map:** world-wide 512² (recommended), or 256² to save memory?
+2. **Draw-call budget:** high and medium are already at 227–229 before any fire work. The fire adds at most +1. Is that acceptable, with getting under 200 handled as a separate task? Or should this branch also find savings elsewhere? (That would go beyond the brief's scope.)
+3. **Gameplay:** fire stays cosmetic and damages no one. Please confirm.
+4. **Spread amounts** as in the table above (laser about 1 m, explosions 4–8 m downwind). Too much, too little?
+5. **Heat haze:** OK to defer?
