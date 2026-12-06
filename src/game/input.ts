@@ -36,7 +36,12 @@ export class Input {
 
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
+      // keep the browser from scrolling or tabbing away mid-run, but let menus be used from the
+      // keyboard: Tab moves focus and Space presses a focused button or types into a field
+      const t = e.target;
+      const ui = t instanceof HTMLButtonElement || t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t instanceof HTMLAnchorElement;
+      // (menus and the end screen are off the 'playing' body class: there everything works as normal)
+      if (!ui && document.body.classList.contains('playing') && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
       this.keys.add(e.code);
       this.pressed.add(e.code);
     });
@@ -46,6 +51,10 @@ export class Input {
       if (e.pointerType === 'touch') return;
       this.mouseX = e.clientX;
       this.mouseY = e.clientY;
+      // a release we never saw (devtools, a native menu, another window): trust the live buttons
+      if (this.middleDown && !(e.buttons & 4)) this.middleDown = false;
+      if (this.rightDown && !(e.buttons & 2)) this.rightDown = false;
+      if (this.mouseDown && !(e.buttons & 1)) this.mouseDown = false;
       if (this.middleDown || (this.rightDown && this.rightTurnsCamera)) this.orbitPx += e.clientX - this.dragX;
       this.dragX = e.clientX;
     });
@@ -73,6 +82,10 @@ export class Input {
       if (e.button === 0 && e.pointerType !== 'touch') this.mouseDown = false;
       if (e.button === 2) this.rightDown = false;
       if (e.button === 1) this.middleDown = false;
+    });
+    window.addEventListener('pointercancel', (e) => {
+      if (e.pointerType === 'touch') return;
+      this.mouseDown = this.rightDown = this.middleDown = false;
     });
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('wheel', (e) => { this.wheel += e.deltaY; }, { passive: true });

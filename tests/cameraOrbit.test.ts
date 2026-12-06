@@ -69,3 +69,21 @@ describe('free 360-degree camera orbit', () => {
     expect(CAMERA.orbitPerPixel).toBeGreaterThan(0);
   });
 });
+
+describe('camera reset for a new run', () => {
+  it('drops the free orbit and the shoulder, and keeps the chosen zoom', () => {
+    const r = new CameraRig();
+    r.turn(2.4);
+    r.swap();
+    r.nudgeZoom(0.2);
+    settle(r);
+    const zoom = r.userZoom;
+    r.reset();
+    expect(r.orbit).toBe(0);
+    expect(r.yaw).toBe(0);
+    expect(r.side).toBe('center');
+    expect(r.userZoom).toBe(zoom);
+    settle(r);
+    expect(Math.abs(r.yaw)).toBeLessThan(1e-6);
+  });
+});

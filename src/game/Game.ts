@@ -507,7 +507,8 @@ export class Game {
   private bulletPool: THREE.Mesh[] = [];
   private pickups: Pickup[] = [];
   private stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: 0, powerups: 0, phases: 0, reflected: 0, shattered: 0, pizzas: 0, caches: 0, scrubs: 0, maruDown: false, rammed: 0, squirrelKills: 0 };
-  private best = Number(STORE.get('best', '0')) || 0;
+  // a stored value that is not a sane finite score (hand-edited, Infinity) reads as no best yet
+  private best = ((v: number) => (Number.isFinite(v) && v > 0 ? Math.min(Math.floor(v), 1e9) : 0))(Number(STORE.get('best', '0')));
   private ending: Ending | null = null;
   private get wavesCleared(): number {
     return this.tier;
@@ -610,7 +611,8 @@ export class Game {
 
     $('btn-start').addEventListener('click', () => this.startRun());
     $('btn-again').addEventListener('click', () => this.startRun(this.social.againChallenge()));
-    $('btn-restart').addEventListener('click', () => this.startRun(this.social.daily ? this.social.todayChallenge() : null));
+    // restart the same challenge, even if the date has rolled over since it began
+    $('btn-restart').addEventListener('click', () => this.startRun(this.social.daily));
     $('btn-resume').addEventListener('click', () => this.resume());
     $('btn-endrun').addEventListener('click', () => {
       if (this.phase !== 'paused') return;
@@ -760,6 +762,8 @@ export class Game {
     this.hud.clearTransient();
     this.hud.show(true);
     this.input.reset();
+    // a new run starts on the default view, not wherever the last run left the free orbit
+    this.cam.reset();
     this.placePizzas();
     this.hud.showBanner(REGION_NAMES.campus, REGION_BLURBS.campus, false, 3200);
     this.hud.toast(this.input.touchMode ? 'TAP A WEAPON BUTTON · THE DOME GLOWS TO THE NORTH' : 'PRESS 1 TO MATERIALIZE A WEAPON · THE DOME GLOWS TO THE NORTH', 5200);
@@ -1047,6 +1051,9 @@ export class Game {
       this.step(raw * scale, raw);
     } else if (this.phase === 'title') {
       this.attract(raw);
+    } else if (this.phase === 'paused' && (this.input.consume('Escape') || this.input.consume('KeyP'))) {
+      // the same key that paused resumes
+      this.resume();
     }
 
     if (this.phase !== 'paused') {

@@ -75,8 +75,13 @@ export class CardCache {
       const t0 = performance.now();
       this.pending++;
       const p = renderShareCard(v, { summary: this.summary, frame: this.frame(), site: siteLabel() });
-      void p.then(() => this.pending--, () => this.pending--);
-      c = { p, ms: p.then(() => performance.now() - t0, () => -1) };
+      const entry = { p, ms: p.then(() => performance.now() - t0, () => -1) };
+      // a failed draw is not kept, so the next tap tries again instead of failing for the whole run
+      void p.then(() => this.pending--, () => {
+        this.pending--;
+        if (this.cards.get(v) === entry) this.cards.delete(v);
+      });
+      c = entry;
       this.cards.set(v, c);
     }
     return { blob: c.p, ms: c.ms };
@@ -96,7 +101,7 @@ export async function shareRun(v: CardVariant, cards: CardCache): Promise<ShareO
   if (file && typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
     try {
       const at = performance.now();
-      const p = navigator.share({ files: [file], title: t('share.title'), text: `${text} ${link}`, url: link });
+      const p = navigator.share({ files: [file], title: t('share.title'), text, url: link });
       await p;
       return { status: t('end.shared'), ms, at };
     } catch (e) {

@@ -117,6 +117,15 @@ export class CameraRig {
     this.homing = true;
   }
 
+  /** A new run: no free orbit, centered, settled (the player's chosen wheel zoom is kept). */
+  reset(): void {
+    this.side = 'center';
+    this.yaw = this.baseYaw = this.yawV = 0;
+    this.orbit = 0;
+    this.homing = false;
+    this.fovImpulse = this.rollImpulse = 0;
+  }
+
   /** Turns the free orbit by `rad` (any amount, so the view can go all the way round). */
   turn(rad: number): void {
     if (!Number.isFinite(rad) || rad === 0) return;

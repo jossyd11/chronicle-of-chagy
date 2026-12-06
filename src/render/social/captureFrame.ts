@@ -22,6 +22,12 @@ export class FrameGrabber {
     this.onFrame = done ?? null;
   }
 
+  /** Drops a pending request (the end screen was left before the frame came). */
+  cancel(): void {
+    this.wanted = false;
+    this.onFrame = null;
+  }
+
   /** Call right after every `render()`. Does nothing unless a capture was requested. */
   afterRender(src: HTMLCanvasElement): void {
     if (!this.wanted) return;

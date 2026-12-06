@@ -206,6 +206,10 @@ kbd { font-family: var(--font-display); font-size: 10px; padding: 2px 6px; margi
 
 .panel { display: flex; flex-direction: column; gap: 12px; align-items: stretch; min-width: 300px; padding: 32px 40px; background: rgba(5,12,18,0.9); border: 1px solid rgba(25,227,201,0.35); box-shadow: 0 0 60px rgba(25,227,201,0.12); }
 .panel.wide { min-width: min(620px, 92vw); align-items: center; text-align: center; }
+/* never taller than the screen: on a short phone the panel scrolls, so AGAIN and RESTART stay reachable */
+.screen > .panel { max-height: calc(100dvh - 12px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+/* ...and AGAIN stays pinned at the bottom of the scrolling end panel */
+#end .panel #btn-again { position: sticky; bottom: 0; z-index: 1; flex-shrink: 0; }
 .panel h2 { font-family: var(--font-display); font-weight: 900; font-size: clamp(26px, 5vw, 52px); letter-spacing: 0.18em; text-align: center; }
 .panel p { font-size: 20px; line-height: 1.4; color: #b6cfd2; max-width: 520px; }
 .panel.lose h2 { color: var(--maru); text-shadow: 0 0 24px rgba(255,59,92,0.7), 3px 0 var(--echo); }
@@ -352,6 +356,12 @@ body.touch #whisper { font-size: 17px; }
 #t-act { right: calc(104px + var(--sr)); bottom: calc(112px + var(--sb)); width: 64px; height: 64px; border-color: var(--amber); }
 #t-unbind { right: calc(104px + var(--sr)); bottom: calc(184px + var(--sb)); width: 64px; height: 64px; border-color: #b24ae0; }
 #t-scrub { right: calc(14px + var(--sr)); bottom: calc(104px + var(--sb)); }
+/* short landscape phones: the weapon column reaches the bottom-right corner, so SCRUB moves into
+   the gap between MELEE and DASH, and DASH shrinks to clear slot 7 */
+@media (max-height: 480px) {
+  #t-scrub { right: calc(100px + var(--sr)); bottom: calc(16px + var(--sb)); }
+  #t-dash { width: 66px; height: 66px; font-size: 11px; }
+}
 #t-radio { right: calc(78px + var(--sr)); bottom: calc(184px + var(--sb)); }
 #t-melee { right: calc(174px + var(--sr)); bottom: calc(16px + var(--sb)); border-color: var(--amber); }
 #t-cam { left: calc(214px + var(--sl)); top: calc(12px + var(--st)); width: 46px; height: 46px; border-color: #ffd27a; }

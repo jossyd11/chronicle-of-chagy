@@ -31,6 +31,8 @@ export class EndShare {
 
   /** Shows the summary of a daily run (or the way into today's Daily after a normal run). */
   show(summary: RunSummary | null, newBest: boolean): void {
+    // a share from the last end screen that never settled must not lock this one
+    this.busy = false;
     this.panel.classList.toggle('daily', !!summary);
     this.root.hidden = false;
     this.root.replaceChildren();
@@ -54,14 +56,17 @@ export class EndShare {
     );
     const status = el('div', 'es-status');
     const actions = el('div', 'es-actions');
-    const go = (kind: ShareKind): void => void this.run(kind, status);
-    actions.append(button('primary', t('end.share'), () => go('card')), button('ghost', t('end.story'), () => go('story')));
+    const go = (kind: ShareKind): void => void this.run(kind, status, actions);
+    const share = button('primary', t('end.share'), () => go('card'));
+    actions.append(share, button('ghost', t('end.story'), () => go('story')));
     this.root.append(
       el('div', 'es-label', `${t('end.dailyScore')} · ${t(`faction.${summary.faction}` as StringKey)} · ${modName(summary.modifierId)}`),
       el('div', 'es-score', scoreText(summary.score)),
     );
     if (newBest) this.root.append(el('div', 'es-best', t('end.newBest')));
     this.root.append(chips, actions, status, el('div', 'es-note', t('daily.unverified')));
+    // keyboard players land on Share
+    requestAnimationFrame(() => { if (!this.root.hidden) share.focus({ preventScroll: true }); });
   }
 
   hide(): void {
@@ -70,9 +75,11 @@ export class EndShare {
     this.again.textContent = this.againText;
   }
 
-  private async run(kind: ShareKind, status: HTMLElement): Promise<void> {
+  private async run(kind: ShareKind, status: HTMLElement, actions: HTMLElement): Promise<void> {
     if (this.busy) return;
     this.busy = true;
+    const buttons = [...actions.querySelectorAll('button')];
+    for (const b of buttons) b.disabled = true;
     setText(status, t('end.sharing'));
     this.root.querySelector('.es-link')?.remove();
     try {
@@ -88,7 +95,11 @@ export class EndShare {
     } catch {
       setText(status, t('end.shareFailed'));
     } finally {
-      this.busy = false;
+      // a short hold after each share, so a burst of taps is one download, not several
+      setTimeout(() => {
+        this.busy = false;
+        for (const b of buttons) b.disabled = false;
+      }, 1200);
     }
   }
 

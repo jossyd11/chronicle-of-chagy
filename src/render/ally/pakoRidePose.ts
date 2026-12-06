@@ -82,6 +82,8 @@ const tAim = new THREE.Vector3();
  * toward `pole`. Writes the two bone directions (unit).
  */
 export function twoBone(s: THREE.Vector3, t: THREE.Vector3, a: number, b: number, pole: THREE.Vector3, d1: THREE.Vector3, d2: THREE.Vector3): void {
+  // a rig with a missing or zero-length bone: point straight down rather than write NaN
+  if (!(a > 1e-6) || !(b > 1e-6)) { d1.set(0, -1, 0); d2.set(0, -1, 0); return; }
   tU.subVectors(t, s);
   const raw = tU.length();
   if (raw < 1e-6) tU.set(0, -1, 0);

@@ -81,14 +81,24 @@ export class SocialUi implements SocialUiPort {
     this.cards = cards;
     // the next rendered frame is the run's last; draw the card from it once the end screen settles
     this.grabber.request(() => {
-      this.prerender = window.setTimeout(() => void cards.get('card').ms.then((ms) => this.note(ms)), PRERENDER_MS);
+      // landscape first (the Share button), then the story, so neither tap waits on a draw
+      this.prerender = window.setTimeout(() => {
+        void cards.get('card').ms.then((ms) => {
+          this.note(ms);
+          if (this.cards === cards) void cards.get('story').ms.then((s) => this.note(s, 'story'));
+        });
+      }, PRERENDER_MS);
     });
   }
 
   hideEnd(): void {
     window.clearTimeout(this.prerender);
+    this.grabber.cancel();
     this.cards = null;
     this.end.hide();
+    // a run has begun: the shared-result banner has done its job (its code is already off the URL)
+    this.banner?.close();
+    this.banner = null;
   }
 
   get busy(): boolean {

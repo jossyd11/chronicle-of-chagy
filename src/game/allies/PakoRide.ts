@@ -42,6 +42,8 @@ export type RideControl =
   | { mode: 'approach'; goal: { x: number; z: number } }
   | { mode: 'riding'; vehicle: RideableVehicle };
 
+const FOOT: RideControl = { mode: 'foot' };
+
 /** Seat heights if a mesh does not report its own (m above the vehicle origin). */
 const SEAT_FALLBACK = { buggy: 0.9, hoverbike: 0.92, crab: 1.2 } as const;
 /** How far beside the vehicle he lands when climbing off (m). */
@@ -82,6 +84,11 @@ export class PakoRide {
 
   /** One frame. `active` is false while PAKO reboots or is not following. */
   update(dt: number, active: boolean, motion: AllyMotion, actor: PakoActor): RideControl {
+    // on foot with CHAGY on foot too: nothing can start, so skip building the world view
+    if (!this.veh && this.rider.phase === 'foot' && !this.host.driving()) {
+      this.rider.cool(dt);
+      return FOOT;
+    }
     const { leader, list } = this.world();
     const st = this.veh?.st;
     const step = this.rider.step({ dt, active, self: st ? { x: st.x, z: st.z } : { x: motion.x, z: motion.z }, speed: st ? st.speed : motion.speed, leader, vehicles: list, roll: () => this.host.roll() });
@@ -97,7 +104,7 @@ export class PakoRide {
       const v = this.host.vehicles()[this.rider.vehicleId];
       if (v) return { mode: 'approach', goal: { x: v.st.x, z: v.st.z } };
     }
-    return { mode: 'foot' };
+    return FOOT;
   }
 
   private mount(v: RideableVehicle | undefined, actor: PakoActor): void {
@@ -114,10 +121,15 @@ export class PakoRide {
     this.veh = null;
     if (!v) return;
     v.occupied = false;
-    // climb off on his right (away from the +X, left, side), clear of anything solid
+    // climb off on his right, or his left if that side is a wall, a drop, the map edge or CHAGY's
+    // vehicle; failing both, straight down where he sits
     const rx = Math.cos(v.st.heading);
     const rz = -Math.sin(v.st.heading);
-    const spot = { x: v.st.x - rx * DISMOUNT_SIDE, z: v.st.z - rz * DISMOUNT_SIDE };
+    let spot = { x: v.st.x, z: v.st.z };
+    for (const s of [-1, 1]) {
+      const c = { x: v.st.x + rx * s * DISMOUNT_SIDE, z: v.st.z + rz * s * DISMOUNT_SIDE };
+      if (!this.blocked(v.st.x, v.st.z, c.x, c.z, 0.6)) { spot = c; break; }
+    }
     this.host.resolve(spot, 0.6);
     motion.x = spot.x;
     motion.z = spot.z;
@@ -147,14 +159,14 @@ export class PakoRide {
   }
 
   /** Is (x, z) somewhere his vehicle cannot be: inside a collider, up a cliff, off the map, or on CHAGY? */
-  private blocked(x0: number, z0: number, x: number, z: number): boolean {
+  private blocked(x0: number, z0: number, x: number, z: number, r = VEHICLE_RADIUS): boolean {
     const h = this.host;
     const lim = h.worldHalf - 3;
     if (Math.abs(x) > lim || Math.abs(z) > lim) return true;
     const q = this.probe;
     q.x = x;
     q.z = z;
-    h.resolve(q, VEHICLE_RADIUS);
+    h.resolve(q, r);
     if (Math.hypot(q.x - x, q.z - z) > 0.05) return true;
     h.fence(q, x0, z0);
     if (Math.hypot(q.x - x, q.z - z) > 0.05) return true;
@@ -181,14 +193,6 @@ export class PakoRide {
     stepVehicle(st, input, dt);
     const pre = { x: st.x, z: st.z };
     h.resolve(st, VEHICLE_RADIUS);
-    // never sit on CHAGY's vehicle: keep a gap and slide off it
-    const drv = h.driving();
-    if (drv) {
-      const dx = st.x - drv.st.x;
-      const dz = st.z - drv.st.z;
-      const d = Math.hypot(dx, dz);
-      if (d < VEHICLE_CLEAR && d > 1e-4) { st.x = drv.st.x + (dx / d) * VEHICLE_CLEAR; st.z = drv.st.z + (dz / d) * VEHICLE_CLEAR; }
-    }
     const lim = h.worldHalf - 2;
     st.x = clamp(st.x, -lim, lim);
     st.z = clamp(st.z, -lim, lim);
@@ -197,6 +201,29 @@ export class PakoRide {
     const pz = st.z - pre.z;
     const pl = Math.hypot(px, pz);
     if (pl > 1e-3) crash(st, px / pl, pz / pl);
+    // never sit on CHAGY's vehicle: ease out of the overlap (at most 0.25 m a frame, so a ram is a
+    // shove, not a teleport) and drop only the speed into him, keeping the slide along him
+    const drv = h.driving();
+    if (drv) {
+      const dx = st.x - drv.st.x;
+      const dz = st.z - drv.st.z;
+      const d = Math.hypot(dx, dz);
+      if (d < VEHICLE_CLEAR && d > 1e-4) {
+        const nx = dx / d;
+        const nz = dz / d;
+        const push = Math.min(VEHICLE_CLEAR - d, 0.25);
+        const q = { x: st.x + nx * push, z: st.z + nz * push };
+        h.resolve(q, VEHICLE_RADIUS);
+        st.x = q.x;
+        st.z = q.z;
+        const into = (st.vx - drv.st.vx) * nx + (st.vz - drv.st.vz) * nz;
+        if (into < 0) {
+          st.vx -= nx * into;
+          st.vz -= nz * into;
+          st.speed = st.vx * Math.sin(st.heading) + st.vz * Math.cos(st.heading);
+        }
+      }
+    }
     // marks and dust, the same rules as CHAGY's ride
     const sp = Math.hypot(st.vx, st.vz);
     const sliding = (Math.abs(st.slip) > 2.4 || (input.handbrake && sp > 5)) && sp > 4;

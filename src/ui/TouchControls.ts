@@ -140,9 +140,11 @@ export class TouchControls {
       if (e.pointerId !== id) return;
       const dx = e.clientX - lastX;
       lastX = e.clientX;
+      const before = travel;
       travel += Math.abs(dx);
-      // a small wobble is still a tap; past that it is a turn
-      if (travel > CAM_DRAG_SLOP) this.input.addOrbit(dx * CAM_DRAG_GAIN);
+      // a small wobble is still a tap; past that it is a turn (counted from the slop point on,
+      // so the turn does not lag the finger by the slop)
+      if (travel > CAM_DRAG_SLOP) this.input.addOrbit(Math.sign(dx) * (travel - Math.max(before, CAM_DRAG_SLOP)) * CAM_DRAG_GAIN);
     });
     const up = (e: PointerEvent): void => {
       if (e.pointerId !== id) return;
@@ -156,6 +158,12 @@ export class TouchControls {
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
+    // capture can be lost without an up or cancel (the controls hidden mid-drag): never stay locked
+    el.addEventListener('lostpointercapture', (e) => {
+      if (e.pointerId !== id) return;
+      id = -1;
+      el.classList.remove('down');
+    });
   }
 
   private bindButton(el: HTMLElement, code: string): void {

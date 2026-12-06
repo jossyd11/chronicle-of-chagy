@@ -121,6 +121,11 @@ export class AllyRider {
     this.timer = this.cooldown = this.lookT = this.farT = this.stuckT = 0;
   }
 
+  /** Counts down the retry cooldown on frames where `step` is skipped (both on foot). */
+  cool(dt: number): void {
+    if (Number.isFinite(dt) && dt > 0) this.cooldown = Math.max(0, this.cooldown - dt);
+  }
+
   /** Seats the ally on vehicle `id` straight away (debug and scripted moments). */
   claim(id: number, side: -1 | 1 = -1): void {
     this.phase = 'riding';
