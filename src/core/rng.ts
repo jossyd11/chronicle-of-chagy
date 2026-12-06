@@ -4,6 +4,14 @@ export class Rng {
   constructor(seed = 0x9e3779b9) {
     this.s = seed >>> 0;
   }
+  /** Restarts the stream from `seed`, exactly as `new Rng(seed)` would (used to seed a daily run). */
+  reseed(seed: number): void {
+    this.s = seed >>> 0;
+  }
+  /** A whole number in [0, 2^32). */
+  uint32(): number {
+    return Math.floor(this.next() * 4294967296) >>> 0;
+  }
   next(): number {
     this.s = (this.s + 0x6d2b79f5) >>> 0;
     let t = this.s;

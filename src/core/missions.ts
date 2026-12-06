@@ -70,13 +70,25 @@ export function missionLine(m: MissionState): string {
  * awards score and a little Time Debt relief, then offers a new one after a short break.
  * Pure and deterministic given the same rng stream, in the style of ThreatDirector/DropDirector.
  */
+/** The contract rotation every normal run uses. */
+export const DEFAULT_MISSION_ORDER: readonly MissionKind[] = ['hunt', 'defend', 'survive'];
+
 export class MissionDirector {
   current: MissionState | null = null;
   private cooldown = 6;
   private cycle = 0;
   completedCount = 0;
 
+  /** Contract rotation. A daily run sets its seeded order; normal runs use the default. */
+  private order: readonly MissionKind[] = DEFAULT_MISSION_ORDER;
+
   constructor(private readonly rng: Rng) {}
+
+  /** Sets the rotation (e.g. a daily challenge's seeded order). Unknown or empty input keeps the default. */
+  setOrder(order: readonly string[]): void {
+    const valid = order.filter((k): k is MissionKind => k === 'hunt' || k === 'defend' || k === 'survive');
+    this.order = valid.length > 0 ? valid : DEFAULT_MISSION_ORDER;
+  }
 
   reset(): void {
     this.current = null;
@@ -95,7 +107,7 @@ export class MissionDirector {
   }
 
   private rollMission(tier: number, region: Region, px: number, pz: number, campCount: number): MissionState {
-    const order: MissionKind[] = ['hunt', 'defend', 'survive'];
+    const order = this.order;
     // defend needs at least one camp to exist; otherwise skip to the next kind in rotation
     let kind = order[this.cycle % order.length];
     if (kind === 'defend' && campCount === 0) kind = 'hunt';
