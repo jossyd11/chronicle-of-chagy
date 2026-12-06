@@ -163,3 +163,13 @@ describe('pushOutOfFootprint and exitSpot', () => {
     }));
   });
 });
+
+describe('exitSpot in a tight spot', () => {
+  it('finds a corner or a spot further out when every side is shut', () => {
+    const st = { x: 0, z: 0, heading: 0 };
+    const corner = exitSpot(st, 'buggy', (x, z) => Math.abs(x) > 1 && Math.abs(z) > 1)!;
+    expect(corner).not.toBeNull();
+    const far = exitSpot(st, 'crab', (x, z) => Math.hypot(x, z) > 5)!;
+    expect(Math.hypot(far.x, far.z)).toBeGreaterThan(5);
+  });
+});

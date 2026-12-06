@@ -114,3 +114,15 @@ describe('kick and invariants', () => {
     }));
   });
 });
+
+describe('seating cuts a move short', () => {
+  it('a gesture or wind-up started on foot never lands from the seat', () => {
+    const a = new PakoAbilities();
+    a.step(calm({ enemiesNear: 3 }));
+    expect(kinds(run(a, calm({ enemiesNear: 3, seated: true }), 2))).not.toContain('taunt');
+    const b = new PakoAbilities();
+    b.absorb(A.release.capacity);
+    expect(kinds(b.step(calm({ enemiesInBlast: 2 })))).toContain('windup');
+    expect(kinds(run(b, calm({ enemiesInBlast: 2, seated: true }), A.release.windup + 0.5))).not.toContain('release');
+  });
+});

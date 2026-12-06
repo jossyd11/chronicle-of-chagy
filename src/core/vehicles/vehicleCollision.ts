@@ -267,14 +267,21 @@ export function exitSpot(st: Pick<VehicleState, 'x' | 'z' | 'heading'>, kind: Ve
   // the vehicle's left is (cos h, -sin h): the old exit side, kept first
   const lx = fz;
   const lz = -fx;
-  for (const extra of [0, 1.2]) {
+  for (const extra of [0, 1.2, 2.6]) {
     const side = fp.halfWidth + clearance + extra;
     const end = fp.halfLength + clearance + extra;
+    // the four sides first, then the four corners (a narrow gap often leaves only a corner)
+    const cs = side * 0.75;
+    const ce = end * 0.75;
     const tries: [number, number][] = [
       [lx * side, lz * side],
       [-lx * side, -lz * side],
       [-fx * end, -fz * end],
       [fx * end, fz * end],
+      [lx * cs - fx * ce, lz * cs - fz * ce],
+      [-lx * cs - fx * ce, -lz * cs - fz * ce],
+      [lx * cs + fx * ce, lz * cs + fz * ce],
+      [-lx * cs + fx * ce, -lz * cs + fz * ce],
     ];
     for (const [ox, oz] of tries) {
       const x = st.x + ox;

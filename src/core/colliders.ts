@@ -23,6 +23,8 @@ export class ColliderGrid {
   private readonly cells = new Map<number, Item[]>();
   private readonly n: number;
   private readonly seen = new Set<Item>();
+  /** Scratch for the ray queries (never nested), so a ray allocates nothing. */
+  private readonly raySeen = new Set<Item>();
 
   constructor(private readonly cell = 16, private readonly half = WORLD_HALF + 24) {
     this.n = Math.ceil((half * 2) / cell) + 1;
@@ -174,7 +176,8 @@ export class ColliderGrid {
   rayHit3d(ox: number, oy: number, oz: number, dx: number, dz: number, slope: number, maxLen: number): number | null {
     let best: number | null = null;
     const step = this.cell * 0.5;
-    const seen = new Set<Item>();
+    const seen = this.raySeen;
+    seen.clear();
     for (let d = 0; d <= maxLen + step; d += step) {
       const x = ox + dx * Math.min(d, maxLen);
       const z = oz + dz * Math.min(d, maxLen);
@@ -216,7 +219,8 @@ export class ColliderGrid {
   rayHit(ox: number, oz: number, dx: number, dz: number, maxLen: number): number | null {
     let best: number | null = null;
     const step = this.cell * 0.5;
-    const seen = new Set<Item>();
+    const seen = this.raySeen;
+    seen.clear();
     for (let d = 0; d <= maxLen + step; d += step) {
       const x = ox + dx * Math.min(d, maxLen);
       const z = oz + dz * Math.min(d, maxLen);

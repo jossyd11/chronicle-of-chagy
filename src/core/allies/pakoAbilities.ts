@@ -115,12 +115,13 @@ export class PakoAbilities {
       this.tauntLeft -= dt;
       if (this.tauntLeft <= 0 || !i.active) { this.tauntLeft = 0; out.push({ kind: 'tauntEnd' }); }
     }
-    if (!i.active) {
-      // downed or gone: gestures and wind-ups are cut short (the stored charge is kept)
+    if (!i.active || i.seated) {
+      // downed, gone or climbing into a seat: gestures and wind-ups are cut short (the stored
+      // charge is kept). A seated PAKO can still throw the present, below.
       this.gestureT = 0;
       this.windupT = 0;
-      return out;
     }
+    if (!i.active) return out;
 
     if (this.gestureT > 0) {
       this.gestureT -= dt;

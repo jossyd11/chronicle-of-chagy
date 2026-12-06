@@ -103,9 +103,15 @@ export function sunState(phase: number): SunState {
   // the key light: the sun (never too low), crossing to the moon through a dim spell, so the
   // shadows do not swing round in full strength
   const sunLightEl = Math.max(SUN.minLightElevation, sun.el);
-  const lightAz = moon < 0.5 ? sun.az : moonAz;
-  const lightEl = moon < 0.5 ? sunLightEl : MOON.el;
-  const light = dirOf(lightAz, lightEl);
+  // the direction slides from sun to moon across the dim spell instead of snapping at the middle
+  const sunDir = dirOf(sun.az, sunLightEl);
+  const moonDir = dirOf(moonAz, MOON.el);
+  const m = smooth(0.3, 0.7, moon);
+  const lx = sunDir[0] + (moonDir[0] - sunDir[0]) * m;
+  const ly = sunDir[1] + (moonDir[1] - sunDir[1]) * m;
+  const lz = sunDir[2] + (moonDir[2] - sunDir[2]) * m;
+  const ll = Math.hypot(lx, ly, lz) || 1;
+  const light: Vec3 = [lx / ll, ly / ll, lz / ll];
   const swap = 1 - Math.abs(moon - 0.5) * 2; // 1 right at the hand-over, 0 either side
   const dayI = 0.55 + 0.45 * smooth(0, 25, sun.el);
   const intensity = (dayI * (1 - moon) + SUN.moonIntensity * moon) * (1 - 0.75 * swap);

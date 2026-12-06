@@ -405,6 +405,13 @@ export class Game {
     ground: (x, z) => groundY(x, z),
     worldHalf: WORLD_HALF,
   };
+  /** The crosshair's "shot would stop short" hint, refreshed every few frames. */
+  private aimBlocked = false;
+  private aimBlockedTick = 0;
+  /** `shotWorld` without the spires (the crosshair hint), built once. */
+  private shotWorldNoSpires: Pick<ShotWorld, 'prop' | 'terrain'> | null = null;
+  /** Vehicle positions before the contact pass (x, z pairs), reused every frame. */
+  private readonly vehiclePrev: number[] = [];
   /** The Mesa's stream and plunge pool, for safe exit spots (built on first use). */
   private waterMap: WaterLayout | null = null;
   /** PAKO's abilities (Taunt Fire, Last Present, Absorb and Release, the kick), per roster id. */
@@ -1755,7 +1762,7 @@ export class Game {
 
   /** Where a shot fired from (ox, oy, oz) toward `dir` at `slope` stops within `reach`. */
   private traceShot(ox: number, oy: number, oz: number, dir: number, slope: number, reach: number, spires = true): ShotTrace {
-    const w = spires ? this.shotWorld : { prop: this.shotWorld.prop, terrain: this.shotWorld.terrain };
+    const w = spires ? this.shotWorld : (this.shotWorldNoSpires ??= { prop: this.shotWorld.prop, terrain: this.shotWorld.terrain });
     return traceShot(ox, oy, oz, Math.sin(dir), Math.cos(dir), slope, reach, w);
   }
 
@@ -2382,6 +2389,8 @@ export class Game {
     const live = this.enemies;
     const prev = this.enemyPrev;
     prev.length = 0;
+    this.ctxAlly = null;
+    this.ctx.player = this.p;
     for (const e of live) {
       prev.push(e.x, e.z);
       if (!e.dead) {
@@ -2395,9 +2404,13 @@ export class Game {
           this.ctx.player = this.ctxAllyPos;
           e.mode = 'hunt';
         } else if (t) this.taunted.delete(e);
-        updateEnemy(e, this.ctx, insideAny(e.x, e.z, this.riftZones) ? dt * 0.6 : dt);
-        this.ctxAlly = null;
-        this.ctx.player = this.p;
+        try {
+          updateEnemy(e, this.ctx, insideAny(e.x, e.z, this.riftZones) ? dt * 0.6 : dt);
+        } finally {
+          // always hand CHAGY back, or one throw would point every robot at PAKO from then on
+          this.ctxAlly = null;
+          this.ctx.player = this.p;
+        }
       }
     }
     // separation so crowds do not stack into one body
@@ -4469,17 +4482,19 @@ export class Game {
     const hf = getTerrain();
     const base = groundY(v.st.x, v.st.z);
     const water = (this.waterMap ??= waterLayout(hf));
-    return exitSpot(v.st, v.kind, (x, z) => {
+    const clear = (x: number, z: number): boolean => {
       if (!inWorld(x, z, 3)) return false;
       if (this.grid.blocked(x, z, PLAYER_RADIUS)) return false;
-      if (!standable(hf, x, z)) return false;
-      if (Math.abs(groundY(x, z) - base) > 1.6) return false;
-      if (waterAt(water, hf, x, z)) return false;
       for (const o of this.vehicles) {
         if (o !== v && distanceToFootprint(o.kind, o.st.x, o.st.z, o.st.heading, x, z) < PLAYER_RADIUS + 0.2) return false;
       }
       return true;
-    });
+    };
+    const ideal = exitSpot(v.st, v.kind, (x, z) => clear(x, z) && standable(hf, x, z) && Math.abs(groundY(x, z) - base) <= 1.6 && !waterAt(water, hf, x, z));
+    if (ideal) return ideal;
+    // nowhere ideal (wedged in a gap, parked in the stream, on a steep bank): wading or a short
+    // drop beats being stuck in the seat, as long as it is not inside something
+    return exitSpot(v.st, v.kind, (x, z) => clear(x, z) && Math.abs(groundY(x, z) - base) <= 4);
   }
 
   /**
@@ -4490,7 +4505,19 @@ export class Game {
   private collideVehicles(): void {
     const vs = this.vehicles;
     if (!vs.length) return;
+    const before = this.vehiclePrev;
+    before.length = 0;
+    for (const v of vs) before.push(v.st.x, v.st.z);
     const contacts = separateVehicles(vs, this.vehicleWorld);
+    // a shove is a move like any other: it stops at cliff lips, slopes and the world edge
+    for (let i = 0; i < vs.length; i++) {
+      const v = vs[i];
+      const x0 = before[i * 2];
+      const z0 = before[i * 2 + 1];
+      if (v.st.x === x0 && v.st.z === z0) continue;
+      moveVehicle(v.st, v.kind, x0, z0, this.vehicleWorld);
+      if (v !== this.driving) v.mesh.place(v.st.x, v.st.z, v.st.heading, v.st.speed, 0, this.clock, false);
+    }
     for (const c of contacts) {
       if (c.impact < 3) continue;
       const mine = this.driving && (vs[c.a] === this.driving || vs[c.b] === this.driving);
@@ -4507,13 +4534,13 @@ export class Game {
       for (const e of this.enemies) {
         if (e.dead || e.spawning || e.kind === 'drone' || e.kind === 'maru') continue;
         if (Math.abs(e.x - st.x) > bound + e.radius || Math.abs(e.z - st.z) > bound + e.radius) continue;
-        pushOutOfFootprint(st, v.kind, e, e.radius * 0.9);
+        if (pushOutOfFootprint(st, v.kind, e, e.radius * 0.9) > 0) this.grid.resolve(e, e.radius);
       }
       for (const m of this.squad.getRoster()) {
         const mo = this.squadMotion.get(m.rosterId);
         if (!mo || (this.pakoRide.vehicle === v && this.squadActors.get(m.rosterId) instanceof PakoActor)) continue;
         if (Math.abs(mo.x - st.x) > bound + 1 || Math.abs(mo.z - st.z) > bound + 1) continue;
-        pushOutOfFootprint(st, v.kind, mo, 0.45);
+        if (pushOutOfFootprint(st, v.kind, mo, 0.45) > 0) this.grid.resolve(mo, 0.45);
       }
       if (!this.driving && !this.p.dead && Math.abs(this.p.x - st.x) < bound + 1 && Math.abs(this.p.z - st.z) < bound + 1 && this.air.y < 0.6) {
         if (pushOutOfFootprint(st, v.kind, this.p, PLAYER_RADIUS) > 0) this.grid.resolve(this.p, PLAYER_RADIUS);
@@ -5056,7 +5083,10 @@ export class Game {
       this.audio.water(0, 0, FALLS_AUDIO.farHz, 0);
     }
     this.crosshair.style.transform = `translate(${this.input.mouseX}px, ${this.input.mouseY}px)`;
-    this.crosshair.classList.toggle('blocked', this.phase === 'playing' && !this.input.touchMode && this.shotBlocked());
+    // the red ring traces the shot: every third frame is plenty for a cursor hint
+    if (this.phase !== 'playing' || this.input.touchMode) this.aimBlocked = false;
+    else if (++this.aimBlockedTick % 3 === 0) this.aimBlocked = this.shotBlocked();
+    this.crosshair.classList.toggle('blocked', this.aimBlocked);
     this.crosshair.style.left = '0';
     this.crosshair.style.top = '0';
   }

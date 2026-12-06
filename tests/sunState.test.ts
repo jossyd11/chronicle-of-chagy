@@ -46,3 +46,13 @@ describe('sun state', () => {
     expect(dot(sunState(0).light, sunState(1).light)).toBeCloseTo(1, 6);
   });
 });
+
+describe('sun to moon hand-over', () => {
+  it('the key light turns smoothly: under 1.5 degrees per frame at 60 fps over a 420 s day', () => {
+    const frame = 1 / (420 * 60);
+    const minDot = Math.cos((1.5 * Math.PI) / 180);
+    let worst = 1;
+    for (let p = 0; p < 1; p += frame) worst = Math.min(worst, dot(sunState(p).light, sunState(p + frame).light));
+    expect(worst).toBeGreaterThan(minDot);
+  });
+});

@@ -96,6 +96,7 @@ export class SkyEnv {
   }
 
   dispose(): void {
+    if (this.scene.environment === this.target?.texture) this.scene.environment = null;
     this.target?.dispose();
     this.tex.dispose();
     this.pmrem.dispose();
