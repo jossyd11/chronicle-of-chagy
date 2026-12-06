@@ -19,6 +19,13 @@ export class Input {
   rightDown = false;
   private mousePressed = false;
   private wheel = 0;
+  /** Middle button held: turns the camera. */
+  private middleDown = false;
+  /** Set by the game each frame: a right-drag turns the camera unless the scope needs the button. */
+  rightTurnsCamera = true;
+  private dragX = 0;
+  /** Horizontal drag (pixels) that should turn the camera, since the last `consumeOrbit`. */
+  private orbitPx = 0;
   touchMode = false;
   private forcedTouch = new URLSearchParams(location.search).has('touch');
   private readonly touchMove = { x: 0, y: 0 };
@@ -39,6 +46,8 @@ export class Input {
       if (e.pointerType === 'touch') return;
       this.mouseX = e.clientX;
       this.mouseY = e.clientY;
+      if (this.middleDown || (this.rightDown && this.rightTurnsCamera)) this.orbitPx += e.clientX - this.dragX;
+      this.dragX = e.clientX;
     });
     window.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') {
@@ -53,10 +62,17 @@ export class Input {
         this.mousePressed = true;
       }
       if (e.button === 2 && !this.touchMode) this.rightDown = true;
+      if (e.button === 1 && !this.touchMode) {
+        // middle drag turns the camera; stop the browser's autoscroll
+        e.preventDefault();
+        this.middleDown = true;
+      }
+      this.dragX = e.clientX;
     });
     window.addEventListener('pointerup', (e) => {
       if (e.button === 0 && e.pointerType !== 'touch') this.mouseDown = false;
       if (e.button === 2) this.rightDown = false;
+      if (e.button === 1) this.middleDown = false;
     });
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('wheel', (e) => { this.wheel += e.deltaY; }, { passive: true });
@@ -67,6 +83,18 @@ export class Input {
     const w = this.wheel;
     this.wheel = 0;
     return w;
+  }
+
+  /** Camera-turning drag since the last call, in pixels (positive = dragged right). Clears it. */
+  consumeOrbit(): number {
+    const v = this.orbitPx;
+    this.orbitPx = 0;
+    return v;
+  }
+
+  /** Touch: the CAM button is dragged sideways. */
+  addOrbit(px: number): void {
+    if (Number.isFinite(px)) this.orbitPx += px;
   }
 
   private setTouchMode(on: boolean): void {
@@ -86,6 +114,8 @@ export class Input {
     this.pressed.clear();
     this.mouseDown = false;
     this.rightDown = false;
+    this.middleDown = false;
+    this.orbitPx = 0;
     this.mousePressed = false;
     this.touchMove.x = this.touchMove.y = 0;
     this.touchAim.x = this.touchAim.y = 0;

@@ -18,6 +18,12 @@ export const CAMERA = {
   aimLeanMax: 0.22,
   zoomMin: 0.7,
   zoomMax: 1.45,
+  /** Free orbit: radians per pixel of mouse or CAM-button drag. */
+  orbitPerPixel: 0.006,
+  /** Free orbit: radians per second while a turn key is held. */
+  orbitKeyRate: 2.2,
+  /** How fast recenter eases the free orbit home, 1/s. */
+  orbitHomeRate: 7,
   /** Largest field-of-view and roll impulses, so a stack of hits can never wrench the view. */
   maxFovImpulse: 9,
   maxRollImpulse: 0.09,
@@ -81,9 +87,16 @@ export function orbitOffset(yaw: number, dist: number): { x: number; z: number }
  */
 export class CameraRig {
   side: CameraSide = 'center';
-  /** Smoothed orbit yaw actually used. */
+  /** Orbit yaw actually used: the smoothed shoulder and aim lean, plus the free orbit. */
   yaw = 0;
+  private baseYaw = 0;
   private yawV = 0;
+  /**
+   * Free orbit the player turns all the way round (mouse drag, turn keys, the CAM button on
+   * touch), radians. Applied directly, without the shoulder smoothing, so a drag tracks the hand.
+   */
+  orbit = 0;
+  private homing = false;
   /** Smoothed zoom multiplier. */
   zoom = 1;
   private zoomV = 0;
@@ -98,9 +111,17 @@ export class CameraRig {
     return this.side;
   }
 
-  /** Back to the default over-the-top view. */
+  /** Back to the default over-the-top view; the free orbit eases home the short way round. */
   recenter(): void {
     this.side = 'center';
+    this.homing = true;
+  }
+
+  /** Turns the free orbit by `rad` (any amount, so the view can go all the way round). */
+  turn(rad: number): void {
+    if (!Number.isFinite(rad) || rad === 0) return;
+    this.orbit += rad;
+    this.homing = false;
   }
 
   /** Wheel input: a positive amount zooms out. Clamped, so it can never lose the player. */
@@ -132,10 +153,19 @@ export class CameraRig {
     if (!Number.isFinite(dt) || dt <= 0) return;
     const lean = clamp(Number.isFinite(aimLean) ? aimLean : 0, -1, 1) * CAMERA.aimLeanMax;
     const yawTarget = sideYaw(this.side) + lean;
-    const y = smoothDamp(this.yaw, yawTarget, this.yawV, CAMERA.swapSmoothTime, dt);
+    const y = smoothDamp(this.baseYaw, yawTarget, this.yawV, CAMERA.swapSmoothTime, dt);
     const z = smoothDamp(this.zoom, clamp(zoomTarget, 0.5, 3) * this.userZoom, this.zoomV, 0.5, dt);
-    this.yaw = instant ? yawTarget : y.value;
+    this.baseYaw = instant ? yawTarget : y.value;
     this.yawV = instant ? 0 : y.velocity;
+    // keep the free orbit within one turn (only its sine and cosine matter), and ease it home
+    // the short way after a recenter
+    const TAU = Math.PI * 2;
+    this.orbit -= Math.round(this.orbit / TAU) * TAU;
+    if (this.homing) {
+      this.orbit *= instant ? 0 : Math.exp(-CAMERA.orbitHomeRate * dt);
+      if (Math.abs(this.orbit) < 1e-3) { this.orbit = 0; this.homing = false; }
+    }
+    this.yaw = this.baseYaw + this.orbit;
     this.zoom = z.value;
     this.zoomV = z.velocity;
     // impulses decay exponentially, so they always end and never accumulate
