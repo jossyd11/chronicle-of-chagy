@@ -10,6 +10,13 @@ export default defineConfig({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1200,
+    rollupOptions: {
+      output: {
+        // three.js in its own chunk: both chunks stay under the size limit, and a game update
+        // does not make returning players download the engine again
+        manualChunks: (id: string) => (id.includes('/node_modules/three/') ? 'three' : undefined),
+      },
+    },
   },
   test: {
     include: ['tests/**/*.test.ts'],

@@ -109,13 +109,14 @@ export class Enemy {
   /** Counts volleys and combo dashes. */
   volley = 0;
 
-  constructor(readonly kind: EnemyKind, x: number, z: number, hpScale: number, rng: Rng) {
+  /** `bossHpScale` scales MARU's health only (a daily modifier); other kinds use `hpScale`. */
+  constructor(readonly kind: EnemyKind, x: number, z: number, hpScale: number, rng: Rng, bossHpScale = 1) {
     this.stats = ENEMY_STATS[kind];
     this.x = x;
     this.z = z;
     this.homeX = this.wx = x;
     this.homeZ = this.wz = z;
-    this.maxHp = this.stats.hp * (kind === 'maru' ? 1 : hpScale);
+    this.maxHp = this.stats.hp * (kind === 'maru' ? bossHpScale : hpScale);
     this.hp = this.maxHp;
     this.cd = 0.6 + rng.next();
     this.strafe = rng.chance(0.5) ? 1 : -1;

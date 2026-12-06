@@ -66,6 +66,8 @@ import { SPIRE_RADIUS, type GlassSpire } from '../render/glass';
 import { MAX_PUSH, type Pusher } from '../render/grass';
 import { MAX_RIFT_FX, type HauntParams } from '../render/haunt';
 import { markLate } from '../render/water/refraction';
+import { SocialFeature } from './social/SocialFeature';
+import { scaledCount, type DailyChallenge, type EndCause, type RunSetup } from '../core/social';
 import { FALLS_AUDIO, fallsMix, type FallsMix, type Listener } from '../core/water';
 import { TouchControls } from '../ui/TouchControls';
 import { Input } from './input';
@@ -150,7 +152,7 @@ interface Pickup {
 interface Ending {
   win: boolean;
   t: number;
-  cause: 'robots' | 'collapse' | 'retire';
+  cause: EndCause;
 }
 
 interface VehicleEnt {
@@ -430,14 +432,10 @@ export class Game {
   /** Per-enemy cooldown (a sim-time deadline) before that enemy may land another proximity
    *  strike against an engaged Squirrel, so a crowd cannot shred one every frame. */
   private readonly squirrelStrikeCd = new Map<Enemy, number>();
-  private readonly spawnDirector = new SpawnDirector({
-    seed: 1337,
-    maxActive: 2,
-    totalToSpawn: 5,
-    minDistanceFromPlayer: 25,
-    respawnDelaySeconds: 45,
-    anchors: RIFT_CAGE_ANCHORS,
-  });
+  /** Rebuilt for every run in `applyRunSetup` (it used to carry its spawn count into the next run). */
+  private spawnDirector = Game.cageDirector(1337, 5, 2);
+  /** Social S1 (Daily Challenge, Run Summary, Share Card, Deep Link). Neutral when its flag is off. */
+  private readonly social = new SocialFeature();
   private cages: CageEnt[] = [];
   private freedCount = 0;
   private readonly hackCd = { t: 0 };
@@ -582,8 +580,8 @@ export class Game {
     this.refreshTouchTitle();
 
     $('btn-start').addEventListener('click', () => this.startRun());
-    $('btn-again').addEventListener('click', () => this.startRun());
-    $('btn-restart').addEventListener('click', () => this.startRun());
+    $('btn-again').addEventListener('click', () => this.startRun(this.social.againChallenge()));
+    $('btn-restart').addEventListener('click', () => this.startRun(this.social.daily ? this.social.todayChallenge() : null));
     $('btn-resume').addEventListener('click', () => this.resume());
     $('btn-endrun').addEventListener('click', () => {
       if (this.phase !== 'paused') return;
@@ -716,11 +714,13 @@ export class Game {
     this.chagy.root.visible = true;
   }
 
-  startRun(): void {
+  /** Starts a run; with `daily`, that day's seeded challenge (Social S1). */
+  startRun(daily: DailyChallenge | null = null): void {
     this.audio.unlock();
     this.teardownTitleScene();
     this.resetWorld();
     this.stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: this.time, powerups: 0, phases: 0, reflected: 0, shattered: 0, pizzas: 0, caches: 0, scrubs: 0, maruDown: false, rammed: 0, squirrelKills: 0 };
+    this.applyRunSetup(this.social.beginRun(daily, this.time));
     this.phase = 'playing';
     document.body.classList.add('playing');
     for (const id of ['title', 'pause', 'end']) $(id).hidden = true;
@@ -922,7 +922,22 @@ export class Game {
     this.audio.unlock();
   }
 
-  private finish(win: boolean, cause: 'robots' | 'collapse' | 'retire'): void {
+  /** Seeds the run's existing generators and applies its modifier (Social S1; neutral for a normal run). */
+  private applyRunSetup(r: RunSetup): void {
+    if (r.rngSeed !== null) this.rng.reseed(r.rngSeed);
+    if (r.stormSeed !== null) this.storm = new StormController(r.stormSeed);
+    this.spawnDirector = Game.cageDirector(r.cageSeed, r.cagesTotal, r.cagesActive);
+    this.missions.setOrder(r.contractOrder);
+    this.air.gravityScale = r.mods.gravity;
+    this.stage.grass.heatScale = r.mods.fireHeat;
+    this.p.hp = Math.max(1, Math.round(PLAYER_MAX_HP * r.mods.startHealth));
+  }
+
+  private static cageDirector(seed: number, total: number, active: number): SpawnDirector {
+    return new SpawnDirector({ seed, maxActive: active, totalToSpawn: total, minDistanceFromPlayer: 25, respawnDelaySeconds: 45, anchors: RIFT_CAGE_ANCHORS });
+  }
+
+  private finish(win: boolean, cause: EndCause): void {
     if (this.ending) return;
     this.ending = { win, t: win ? 2.4 : 1.8, cause };
     if (!win) this.p.dead = true;
@@ -939,11 +954,13 @@ export class Game {
       this.best = this.stats.score;
       STORE.set('best', String(this.best));
     }
-    const text = e.cause === 'retire' ? LOSE_TEXT.retire : e.win ? (this.freedCount > 0 ? WIN_TEXT_SQUAD : WIN_TEXT) : LOSE_TEXT[e.cause];
+    this.social.endRun(e.cause, { runScore: this.stats.score, alliesFreed: this.freedCount, enemiesDefeated: this.stats.kills, contractsCompleted: this.missions.completedCount, region: this.region, simNow: this.time });
+    const daily = this.social.endText(e.cause);
+    const text = daily ?? (e.cause === 'retire' ? LOSE_TEXT.retire : e.win ? (this.freedCount > 0 ? WIN_TEXT_SQUAD : WIN_TEXT) : e.cause === 'robots' || e.cause === 'collapse' ? LOSE_TEXT[e.cause] : LOSE_TEXT.retire);
     const panel = document.querySelector('#end .panel') as HTMLElement;
     panel.classList.toggle('win', e.win);
     panel.classList.toggle('lose', !e.win);
-    $('end-kicker').textContent = e.win ? 'RUN COMPLETE' : `TIER ${this.tier} · ${REGION_NAMES[this.region]}`;
+    $('end-kicker').textContent = daily ? daily.kicker : e.win ? 'RUN COMPLETE' : `TIER ${this.tier} · ${REGION_NAMES[this.region]}`;
     $('end-title').textContent = text.title;
     $('end-text').textContent = text.text;
     const secs = Math.floor(this.time - this.stats.started);
@@ -1047,6 +1064,8 @@ export class Game {
     if (this.ending) {
       this.ending.t -= raw;
       if (this.ending.t <= 0) { this.showEnd(); return; }
+    } else if (this.social.timedOut(this.time)) {
+      this.finish(true, 'timeout');
     }
 
     // Time Dilation slows the world (enemies, their bullets, their corpses) but never the player
@@ -1758,7 +1777,7 @@ export class Game {
   }
 
   private addDebt(n: number): void {
-    if (this.debt.add(n)) this.triggerBacklash();
+    if (this.debt.add(n * this.social.mods.debtGain)) this.triggerBacklash();
   }
 
   // =====================================================================
@@ -2189,7 +2208,7 @@ export class Game {
     const pos = { x: clamp(sx ?? 0, -WORLD_HALF + 2, WORLD_HALF - 2), z: clamp(sz ?? 0, -WORLD_HALF + 2, WORLD_HALF - 2) };
     if (kind !== 'drone') this.grid.resolve(pos, ENEMY_RADIUS[kind]);
     const hpScale = 1 + 0.08 * this.tier;
-    const e = new Enemy(kind, pos.x, pos.z, hpScale, this.rng);
+    const e = new Enemy(kind, pos.x, pos.z, hpScale, this.rng, this.social.mods.bossHp);
     e.mode = mode;
     this.enemies.push(e);
     this.gr.scene.add(e.group);
@@ -2294,7 +2313,7 @@ export class Game {
 
   private damageEnemy(e: Enemy, dmg: number, dirX: number, dirZ: number, echo: boolean, knock: number, source: 'player' | string = 'player'): void {
     if (e.dead || e.spawning || e.invuln > 0) return;
-    const r = applyDamage(e.hp, dmg);
+    const r = applyDamage(e.hp, dmg * this.social.mods.damageDealt);
     e.hp = r.hp;
     e.flash = 1;
     e.stagger = 1;
@@ -2354,6 +2373,7 @@ export class Game {
       this.stats.score += 5000;
       this.stats.maruDown = true;
       this.bossState = 'down';
+      if (this.social.daily) this.finish(true, 'victory');
       this.bossRearm = 300;
       for (const o of this.enemies) {
         if (o !== e && !o.dead && o.mode === 'hunt' && Math.hypot(o.x - e.x, o.z - e.z) < 30) {
@@ -2848,7 +2868,7 @@ export class Game {
       if (p.dashT > 0 && !this.phased) this.onPhase();
       return;
     }
-    let dmg = raw * damageTakenMultiplier(this.debt.stage());
+    let dmg = raw * damageTakenMultiplier(this.debt.stage()) * this.social.mods.damageTaken;
     // standing inside PAKO's Stasis Shield: the dome soaks the hit first
     dmg = this.coverAbsorb(p.x, p.z, dmg, null, fromX, fromZ);
     if (dmg <= 0.01) { p.invuln = 0.25; return; }
@@ -3766,12 +3786,13 @@ export class Game {
     this.updateStorm(dt, rw.dome);
     this.weather.update(dt, this.dayClock, rw, this.storm.intensity);
     if (this.debugWeather) { this.weather.rain = this.debugWeather.rain; this.weather.dust = this.debugWeather.dust; this.weather.wet = this.debugWeather.wet; }
+    else if (this.social.mods.forceRain) { this.weather.rain = 1; this.weather.wet = 1; this.weather.dust = 0; }
     this.audio.openness = region === 'savanna' || region === 'coast' || region === 'desert' ? 1 : region === 'city' || region === 'industrial' ? 0.15 : 0.5;
     this.scrubCd = Math.max(0, this.scrubCd - dt);
     this.scrubT = Math.max(0, this.scrubT - dt);
 
     const patrol = this.director2.update(dt, this.enemies.length, this.tier, region, region === 'dome' || !!this.ending || p.dead);
-    if (patrol) this.spawnPatrol(patrol);
+    if (patrol) this.spawnPatrol(this.social.mods.enemyScale < 1 ? patrol.slice(0, scaledCount(patrol.length, this.social.mods.enemyScale)) : patrol);
     this.updateCamps(dt);
     this.updateMissions(dt, region);
     this.updateBoss(dt);
@@ -4878,6 +4899,13 @@ export class Game {
       addDebt: (n: number) => this.addDebt(n),
       setDebt: (n: number) => { this.debt.value = n; },
       setTier: (n: number) => { this.tier = n; this.stats.kills = Math.max(this.stats.kills, TIER_KILLS[n] ?? 0); },
+      /** Social S1: start a daily run (today, or `date`); `limitSec` shortens the clock for tests. */
+      daily: (date?: string, limitSec?: number) => {
+        this.startRun(date ? this.social.challengeFor(date) : this.social.todayChallenge());
+        if (limitSec !== undefined) this.social.debugLimit(limitSec, this.time);
+        return this.social.daily;
+      },
+      dailyState: () => ({ daily: this.social.daily, timeLeft: this.social.timeLeft(this.time), mods: this.social.mods, last: this.social.lastResult, hp: this.p.hp, gravity: this.air.gravityScale, heat: this.stage.grass.heatScale, cages: this.spawnDirector.totalSpawned, progress: this.social.progress }),
       setTime: (phase: number) => { this.dayClock = phase * DAY_LENGTH; this.debugTimeLock = true; this.stage.snapTarget(this.currentGrade()); },
       unlockTime: () => { this.debugTimeLock = false; },
       seatDrop: (n?: number) => { if (n !== undefined) BUGGY_SEAT_DROP = n; return BUGGY_SEAT_DROP; },

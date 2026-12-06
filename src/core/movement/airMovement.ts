@@ -57,6 +57,8 @@ export class AirState {
   levitating = false;
   /** Levitating high above the ground: a slow sink with faster travel. */
   gliding = false;
+  /** Multiplies `AIR.gravity` (1 normally; a daily modifier can lower it). */
+  gravityScale = 1;
 
   /**
    * The ground under CHAGY moved by `delta` metres since last tick (he walked up or down a slope,
@@ -145,8 +147,9 @@ export class AirState {
       this.gliding = false;
       // exact for constant gravity (not "apply gravity, then move"), so jump height does not
       // depend on the frame rate: a slow machine jumps exactly as high as a fast one
-      this.y += this.vy * dt - 0.5 * AIR.gravity * dt * dt;
-      this.vy -= AIR.gravity * dt;
+      const g = AIR.gravity * this.gravityScale;
+      this.y += this.vy * dt - 0.5 * g * dt * dt;
+      this.vy -= g * dt;
     }
 
     this.apex = Math.max(this.apex, this.y);
