@@ -7,6 +7,8 @@ interface Item {
   z: number;
   a: number; // radius, or half width
   b: number; // half depth (boxes)
+  /** World height of its top: shots above it pass over (Infinity: blocks at any height). */
+  top: number;
 }
 
 const EPS = 1e-6;
@@ -49,12 +51,13 @@ export class ColliderGrid {
     }
   }
 
-  addCircle(c: Circle): void {
-    this.insert({ kind: 0, x: c.x, z: c.z, a: c.r, b: c.r }, c.x - c.r, c.x + c.r, c.z - c.r, c.z + c.r);
+  /** `base` is the ground height it stands on; its top is `base + c.h` (no `h`: infinitely tall). */
+  addCircle(c: Circle, base = 0): void {
+    this.insert({ kind: 0, x: c.x, z: c.z, a: c.r, b: c.r, top: c.h !== undefined ? base + c.h : Infinity }, c.x - c.r, c.x + c.r, c.z - c.r, c.z + c.r);
   }
 
-  addBox(b: BoxDef): void {
-    this.insert({ kind: 1, x: b.x, z: b.z, a: b.hw, b: b.hd }, b.x - b.hw, b.x + b.hw, b.z - b.hd, b.z + b.hd);
+  addBox(b: BoxDef, base = 0): void {
+    this.insert({ kind: 1, x: b.x, z: b.z, a: b.hw, b: b.hd, top: base + b.h }, b.x - b.hw, b.x + b.hw, b.z - b.hd, b.z + b.hd);
   }
 
   clear(): void {
@@ -144,6 +147,71 @@ export class ColliderGrid {
     return false;
   }
 
+  /**
+   * Is a point at world height `y` inside a blocker? Like `blocked`, but a shot flying above a
+   * rock, a tree or a roof is clear of it. Spires (`dynamic`) count at any height.
+   */
+  blockedAt(x: number, y: number, z: number, r = 0): boolean {
+    for (const it of this.near(x, z, r + 1)) {
+      if (y > it.top) continue;
+      if (it.kind === 0) { if (Math.hypot(x - it.x, z - it.z) < it.a + r) return true; }
+      else {
+        const qx = Math.max(it.x - it.a, Math.min(x, it.x + it.a));
+        const qz = Math.max(it.z - it.b, Math.min(z, it.z + it.b));
+        if (Math.hypot(x - qx, z - qz) < r + EPS && (r > 0 || (Math.abs(x - it.x) <= it.a && Math.abs(z - it.z) <= it.b))) return true;
+      }
+    }
+    for (const c of this.dynamic) if (Math.hypot(x - c.x, z - c.z) < c.r + r) return true;
+    return false;
+  }
+
+  /**
+   * Horizontal distance along a 3D shot to the first static blocker it meets, or null. The shot
+   * leaves (ox, oy, oz) along (dx, dz) (unit, horizontal) and rises `slope` metres per metre. A
+   * blocker is hit where the shot is inside its footprint and below its top: a shot can clear a
+   * rock, pass over a roof, or come down onto one. Spires are tested by the caller.
+   */
+  rayHit3d(ox: number, oy: number, oz: number, dx: number, dz: number, slope: number, maxLen: number): number | null {
+    let best: number | null = null;
+    const step = this.cell * 0.5;
+    const seen = new Set<Item>();
+    for (let d = 0; d <= maxLen + step; d += step) {
+      const x = ox + dx * Math.min(d, maxLen);
+      const z = oz + dz * Math.min(d, maxLen);
+      const cx = this.cellOf(x);
+      const cz = this.cellOf(z);
+      for (let j = -1; j <= 1; j++) {
+        for (let i = -1; i <= 1; i++) {
+          const gx = cx + i;
+          const gz = cz + j;
+          if (gx < 0 || gz < 0 || gx >= this.n || gz >= this.n) continue;
+          const list = this.cells.get(this.idx(gx, gz));
+          if (!list) continue;
+          for (const it of list) {
+            if (seen.has(it)) continue;
+            seen.add(it);
+            const span = it.kind === 0 ? rayCircleSpan(ox, oz, dx, dz, it.x, it.z, it.a) : rayBoxSpan(ox, oz, dx, dz, it);
+            if (!span) continue;
+            const t0 = Math.max(0, span[0]);
+            const t1 = Math.min(maxLen, span[1]);
+            if (t0 > t1) continue;
+            const y0 = oy + slope * t0;
+            let t: number | null = null;
+            if (y0 <= it.top) t = t0;
+            else if (slope < 0) {
+              // above it on entry: does it come down onto it before leaving the footprint?
+              const tc = t0 + (y0 - it.top) / -slope;
+              if (tc <= t1) t = tc;
+            }
+            if (t !== null && (best === null || t < best)) best = t;
+          }
+        }
+      }
+      if (best !== null && best <= d - step) break;
+    }
+    return best;
+  }
+
   /** Distance along a ray to the first static blocker, or null. Spires are tested by the caller. */
   rayHit(ox: number, oz: number, dx: number, dz: number, maxLen: number): number | null {
     let best: number | null = null;
@@ -204,4 +272,38 @@ function rayBoxT(ox: number, oz: number, dx: number, dz: number, it: Item): numb
     }
   }
   return tmin;
+}
+
+/** Entry and exit distance of a 2D ray through a circle, or null if it misses. */
+function rayCircleSpan(ox: number, oz: number, dx: number, dz: number, cx: number, cz: number, r: number): [number, number] | null {
+  const fx = ox - cx;
+  const fz = oz - cz;
+  const b = fx * dx + fz * dz;
+  const c = fx * fx + fz * fz - r * r;
+  const disc = b * b - c;
+  if (disc < 0) return null;
+  const sq = Math.sqrt(disc);
+  const t1 = -b + sq;
+  if (t1 < 0) return null;
+  return [-b - sq, t1];
+}
+
+/** Entry and exit distance of a 2D ray through a box (slab method), or null if it misses. */
+function rayBoxSpan(ox: number, oz: number, dx: number, dz: number, it: Item): [number, number] | null {
+  let tmin = -Infinity;
+  let tmax = Infinity;
+  for (const [o, d, c, h] of [[ox, dx, it.x, it.a], [oz, dz, it.z, it.b]] as const) {
+    if (Math.abs(d) < EPS) {
+      if (o < c - h || o > c + h) return null;
+    } else {
+      let t1 = (c - h - o) / d;
+      let t2 = (c + h - o) / d;
+      if (t1 > t2) [t1, t2] = [t2, t1];
+      tmin = Math.max(tmin, t1);
+      tmax = Math.min(tmax, t2);
+      if (tmin > tmax) return null;
+    }
+  }
+  if (tmax < 0) return null;
+  return [tmin, tmax];
 }

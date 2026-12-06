@@ -172,6 +172,9 @@ body.touch #dialogue { bottom: 46%; }
 #crosshair::before { left: 50%; top: -7px; bottom: -7px; width: 1.5px; margin-left: -0.75px; clip-path: polygon(0 0, 100% 0, 100% 30%, 0 30%, 0 70%, 100% 70%, 100% 100%, 0 100%); }
 #crosshair::after { top: 50%; left: -7px; right: -7px; height: 1.5px; margin-top: -0.75px; clip-path: polygon(0 0, 30% 0, 30% 100%, 0 100%, 70% 0, 100% 0, 100% 100%, 70% 100%); }
 #crosshair.empty { border-color: var(--dim); box-shadow: none; opacity: 0.6; }
+/* the shot would stop on a wall, a roof or a ridge before the cursor */
+#crosshair.blocked { border-color: #ff3b5c; box-shadow: 0 0 10px #ff3b5c, inset 0 0 6px rgba(255,59,92,0.5); }
+#crosshair.blocked::before, #crosshair.blocked::after { background: #ff3b5c; }
 /* Horizon Rail scope: a dark lens vignette and a tighter, gold reticle */
 body.scoped::after { content: ''; position: fixed; inset: 0; z-index: 5; pointer-events: none; background: radial-gradient(ellipse at center, transparent 52%, rgba(4, 8, 12, 0.32) 78%, rgba(4, 8, 12, 0.6) 100%); }
 body.scoped #crosshair { width: 22px; height: 22px; margin: -11px 0 0 -11px; border-color: #ffd27a; box-shadow: 0 0 12px #ffd27a; }

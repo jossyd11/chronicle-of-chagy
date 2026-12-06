@@ -72,6 +72,7 @@ import { SocialUi } from './social/SocialUi';
 import { scaledCount, type DailyChallenge, type EndCause, type RunSetup } from '../core/social';
 import { FALLS_AUDIO, fallsMix, waterAt, waterLayout, type FallsMix, type Listener, type WaterLayout } from '../core/water';
 import { distanceToFootprint, FOOTPRINTS } from '../core/vehicles/footprint';
+import { SHOT, burnAlong, easeAim, shotSlope as solveSlope, traceShot, type ShotTrace, type ShotWorld } from '../core/combat/aimSolve';
 import { exitSpot, moveVehicle, pushOutOfFootprint, separateVehicles, type VehicleWorld } from '../core/vehicles/vehicleCollision';
 import { TouchControls } from '../ui/TouchControls';
 import { Input } from './input';
@@ -542,8 +543,10 @@ export class Game {
   private lastStage: DebtStage = 0;
   private readonly camTarget = new THREE.Vector3();
   private readonly raycaster = new THREE.Raycaster();
-  private readonly aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1);
+  /** Where shots aim, eased so the shot height does not jump (see `aimFromCursor`). */
   private readonly aimPoint = new THREE.Vector3();
+  /** The cursor's raw world point this frame: CHAGY turns to face it at once. */
+  private readonly aimRaw = new THREE.Vector3();
   private readonly crosshair = $('crosshair');
   private titleScene: TitleScene | null = null;
   private debugCloseup = false;
@@ -1409,8 +1412,8 @@ export class Game {
       this.gr.camera.updateMatrixWorld();
       const ndc = new THREE.Vector2((input.mouseX / window.innerWidth) * 2 - 1, -(input.mouseY / window.innerHeight) * 2 + 1);
       this.raycaster.setFromCamera(ndc, this.gr.camera);
-      if (this.aimFromCursor() && active) {
-        p.aim = Math.atan2(this.aimPoint.x - p.x, this.aimPoint.z - p.z);
+      if (this.aimFromCursor(dt) && active) {
+        p.aim = Math.atan2(this.aimRaw.x - p.x, this.aimRaw.z - p.z);
       }
     }
 
@@ -1422,13 +1425,12 @@ export class Game {
       const oz = p.z + Math.cos(p.aim) * 0.95;
       const oy = groundY(p.x, p.z) + this.air.y + 1.2;
       const reach = WEAPONS.sniper.speed * WEAPONS.sniper.life;
-      const slope = this.shotSlope(ox, oy, oz, p.aim, reach, !input.touchMode);
-      let len = reach;
-      const wall = this.grid.rayHit(ox, oz, Math.sin(p.aim), Math.cos(p.aim), len);
-      if (wall !== null && wall < len) len = wall;
-      const rock = rayTerrain(getTerrain(), ox, oy, oz, Math.sin(p.aim), slope, Math.cos(p.aim), len);
-      if (rock !== null && rock < len) len = rock;
-      this.fx.beam(ox, oz, ox + Math.sin(p.aim) * len, oz + Math.cos(p.aim) * len, 0xff3b5c, 0.025, 0.05, 1.2, oy, oy + slope * len);
+      const slope0 = this.shotSlope(ox, oy, oz, p.aim, reach, !input.touchMode);
+      const my = this.clearMuzzle(ox, oy, oz, p.aim, slope0);
+      const slope = my === oy ? slope0 : this.shotSlope(ox, my, oz, p.aim, reach, !input.touchMode);
+      // the same trace the round uses, so the dot is where it will land
+      const len = this.traceShot(ox, my, oz, p.aim, slope, reach).len;
+      this.fx.beam(ox, oz, ox + Math.sin(p.aim) * len, oz + Math.cos(p.aim) * len, 0xff3b5c, 0.025, 0.05, 1.2, my, my + slope * len);
     }
     document.body.classList.toggle('scoped', this.scoped);
 
@@ -1691,8 +1693,62 @@ export class Game {
       const d = Math.min(reach, 10);
       k = (groundY(ox + fx * d, oz + fz * d) + 1.2 - oy) / d;
     }
-    if (Math.abs(k) * Math.min(reach, 12) < 0.45) k = 0;
-    return clamp(k, -2.5, 2.5);
+    // flat ground still fires level; steep shots (down a cliff, up a tower) go up to ~80 degrees
+    return solveSlope(k, reach);
+  }
+
+  /** The 3D world a shot flies through: props with heights, the terrain, the glass spires. */
+  private readonly shotWorld: ShotWorld = {
+    prop: (ox, oy, oz, dx, dz, slope, maxLen) => this.grid.rayHit3d(ox, oy, oz, dx, dz, slope, maxLen),
+    terrain: (ox, oy, oz, dx, dz, slope, maxLen) => rayTerrain(getTerrain(), ox, oy, oz, dx, slope, dz, maxLen),
+    spire: (ox, oz, dx, dz, maxLen) => {
+      let best: { t: number; i: number } | null = null;
+      this.stage.spires.forEach((sp, i) => {
+        if (!sp.solid) return;
+        const t = rayCircle({ x: ox, z: oz }, { x: dx, z: dz }, { x: sp.x, z: sp.z }, SPIRE_RADIUS);
+        if (t !== null && t < maxLen && (!best || t < best.t)) best = { t, i };
+      });
+      return best;
+    },
+  };
+
+  /**
+   * Would the current weapon's shot stop on a prop or the terrain well short of the cursor? The
+   * crosshair shows it (a red ring), the same trace the round will take.
+   */
+  private shotBlocked(): boolean {
+    const id = this.arsenal.current;
+    if (!id || id === 'hammer') return false;
+    const def = WEAPONS[id];
+    const drv = this.driving;
+    const x = drv ? drv.st.x : this.p.x;
+    const z = drv ? drv.st.z : this.p.z;
+    const dir = drv ? this.rideAim : this.p.aim;
+    const ox = x + Math.sin(dir) * 0.95;
+    const oz = z + Math.cos(dir) * 0.95;
+    const oy0 = groundY(x, z) + this.air.y + 1.2;
+    const reach = def.hitscan ? def.range : def.speed * def.life;
+    const slope0 = this.shotSlope(ox, oy0, oz, dir, reach, true);
+    const oy = this.clearMuzzle(ox, oy0, oz, dir, slope0);
+    const slope = oy === oy0 ? slope0 : this.shotSlope(ox, oy, oz, dir, reach, true);
+    const want = Math.min(reach, Math.hypot(this.aimRaw.x - ox, this.aimRaw.z - oz));
+    const tr = this.traceShot(ox, oy, oz, dir, slope, want, false);
+    return tr.stop !== 'none' && tr.len < want - 1.5;
+  }
+
+  /** Where a shot fired from (ox, oy, oz) toward `dir` at `slope` stops within `reach`. */
+  private traceShot(ox: number, oy: number, oz: number, dir: number, slope: number, reach: number, spires = true): ShotTrace {
+    const w = spires ? this.shotWorld : { prop: this.shotWorld.prop, terrain: this.shotWorld.terrain };
+    return traceShot(ox, oy, oz, Math.sin(dir), Math.cos(dir), slope, reach, w);
+  }
+
+  /**
+   * A muzzle tucked against a ledge (CHAGY at a summit's edge, firing down) would hit the rock it
+   * stands on: fire from the eye line instead. Returns the height to fire from.
+   */
+  private clearMuzzle(ox: number, oy: number, oz: number, dir: number, slope: number): number {
+    const t = rayTerrain(getTerrain(), ox, oy, oz, Math.sin(dir), slope, Math.cos(dir), SHOT.muzzleBlockedWithin);
+    return t !== null ? oy + SHOT.muzzleLift : oy;
   }
 
   /** Damage bonus for shooting down on a target (C5): +5% per metre above, from 3 m, up to +50%. */
@@ -1701,11 +1757,14 @@ export class Game {
   }
 
   /**
-   * Mouse aim (C1): the cursor ray picks an enemy body first, then the terrain, then a plane at
-   * the player's chest. Sets `aimPoint` to a world point with real height.
+   * Mouse aim (C1): the cursor ray picks an enemy body first, then the nearer of a prop (a wall,
+   * a roof, a trunk, at its real height) and the terrain, then a stable point out in the sky.
+   * `aimRaw` is that point; `aimPoint`, which sets how high shots go, eases toward it so sliding
+   * the cursor off a ridge or past the horizon does not throw the shot up or down in one frame.
    */
-  private aimFromCursor(): boolean {
+  private aimFromCursor(dt = 0): boolean {
     const ray = this.raycaster.ray;
+    const raw = this.aimRaw;
     let bestT = Infinity;
     const c = new THREE.Vector3();
     for (const e of this.enemies) {
@@ -1714,18 +1773,34 @@ export class Game {
       c.set(e.x, b.mid, e.z);
       const r = e.radius + 0.35;
       const t = ray.origin.distanceTo(c);
-      if (t < bestT && ray.distanceSqToPoint(c) < r * r) { bestT = t; this.aimPoint.copy(c); }
+      if (t < bestT && ray.distanceSqToPoint(c) < r * r) { bestT = t; raw.copy(c); }
     }
-    if (bestT < Infinity) return true;
-    const d = ray.direction;
-    const t = rayTerrain(getTerrain(), ray.origin.x, ray.origin.y, ray.origin.z, d.x, d.y, d.z, 260);
-    if (t !== null && t > 0) {
-      this.aimPoint.copy(ray.origin).addScaledVector(d, t);
-      this.aimPoint.y += 1.0;
-      return true;
+    if (bestT === Infinity) {
+      const d = ray.direction;
+      const hl = Math.hypot(d.x, d.z);
+      const o = ray.origin;
+      const terrainT = rayTerrain(getTerrain(), o.x, o.y, o.z, d.x, d.y, d.z, 260);
+      // props: the same height-aware trace shots use (horizontal distance, so convert)
+      const propH = hl > 1e-4 ? this.grid.rayHit3d(o.x, o.y, o.z, d.x / hl, d.z / hl, d.y / hl, 260 * hl) : null;
+      const propT = propH !== null ? propH / hl : null;
+      if (propT !== null && (terrainT === null || propT < terrainT)) {
+        // a wall or roof: aim at the spot on it
+        raw.copy(o).addScaledVector(d, propT);
+      } else if (terrainT !== null && terrainT > 0) {
+        raw.copy(o).addScaledVector(d, terrainT);
+        raw.y += 1.0;
+      } else {
+        // the sky: a fixed distance out along the ray, so the shot height does not swing with
+        // where a plane under CHAGY happens to cut it
+        const t = hl > 1e-4 ? SHOT.skyDistance / hl : 120;
+        raw.copy(o).addScaledVector(d, t);
+        const floor = groundY(this.p.x, this.p.z) + 1;
+        if (raw.y < floor) raw.y = floor;
+      }
     }
-    this.aimPlane.constant = -(groundY(this.p.x, this.p.z) + 1);
-    return ray.intersectPlane(this.aimPlane, this.aimPoint) !== null;
+    if (!Number.isFinite(raw.x) || !Number.isFinite(raw.y) || !Number.isFinite(raw.z)) return false;
+    easeAim(this.aimPoint, raw, dt);
+    return true;
   }
 
   /** Pitches and rolls a vehicle (and its rider) to sit flat on the slope under it, eased so a
@@ -1905,9 +1980,11 @@ export class Game {
       return;
     }
     // the muzzle's world height: on the ground, in the air, or on a summit
-    const oy = eye ? eye.y : groundY(x, z) + (echo ? 0 : this.air.y) + 1.2;
+    const oy0 = eye ? eye.y : groundY(x, z) + (echo ? 0 : this.air.y) + 1.2;
     const reach = def.hitscan ? def.range : def.speed * def.life;
-    const slope = this.shotSlope(ox, oy, oz, dir, reach, !this.input.touchMode && !echo);
+    const slope0 = this.shotSlope(ox, oy0, oz, dir, reach, !this.input.touchMode && !echo);
+    const oy = eye ? oy0 : this.clearMuzzle(ox, oy0, oz, dir, slope0);
+    const slope = oy === oy0 ? slope0 : this.shotSlope(ox, oy, oz, dir, reach, !this.input.touchMode && !echo);
     if (def.hitscan) {
       this.fireBeam(def.color, ox, oz, dir, def.damage * mult, def.range, echo, oy, slope, fromEyes);
       return;
@@ -1954,23 +2031,15 @@ export class Game {
   private fireBeam(color: number, ox: number, oz: number, dir: number, dmg: number, range: number, echo: boolean, oy = 1.2, slope = 0, fromEyes = false): void {
     const dx = Math.sin(dir);
     const dz = Math.cos(dir);
-    let len = range;
-    let hitSpire: GlassSpire | null = null;
-    const wall = this.grid.rayHit(ox, oz, dx, dz, len);
-    if (wall !== null && wall < len) { len = wall; hitSpire = null; }
-    // the beam stops where it meets a slope
-    const rock = rayTerrain(getTerrain(), ox, oy, oz, dx, slope, dz, len);
-    const hitRock = rock !== null && rock < len;
-    if (hitRock) { len = rock; hitSpire = null; }
-    for (const sp of this.stage.spires) {
-      if (!sp.solid) continue;
-      const t = rayCircle({ x: ox, z: oz }, { x: dx, z: dz }, { x: sp.x, z: sp.z }, SPIRE_RADIUS);
-      if (t !== null && t < len) { len = t; hitSpire = sp; }
-    }
+    // props (with their heights), the terrain and the spires, in one trace
+    const tr = this.traceShot(ox, oy, oz, dir, slope, range);
+    const len = tr.len;
+    const hitSpire: GlassSpire | null = tr.stop === 'spire' ? this.stage.spires[tr.spire] : null;
+    const hitRock = tr.stop === 'terrain';
     const ex = ox + dx * len;
     const ez = oz + dz * len;
-    // a laser cuts a glowing scar through the grass
-    for (let d = 1.4; d < len; d += 1.7) this.stage.grass.addBurn(ox + dx * d, oz + dz * d, 0.8, 0.92);
+    // a laser cuts a glowing scar through the grass, where it skims the ground or lands on it
+    for (const d of burnAlong(ox, oy, oz, dx, dz, slope, len, groundY, 1.4, 1.7, hitRock || tr.stop === 'none')) this.stage.grass.addBurn(ox + dx * d, oz + dz * d, 0.8, 0.92);
     if (hitSpire) this.shatterSpire(hitSpire, ex, ez, dx, dz);
     const ey = oy + slope * len;
     if (hitRock) this.fx.burst(ex, ey - groundY(ex, ez), ez, 0xffd27a, 2, 3, 0.2, 0.1);
@@ -1997,11 +2066,7 @@ export class Game {
   private sniperTracer(ox: number, oy: number, oz: number, dir: number, slope: number, reach: number, echo: boolean): void {
     const dx = Math.sin(dir);
     const dz = Math.cos(dir);
-    let len = reach;
-    const wall = this.grid.rayHit(ox, oz, dx, dz, len);
-    if (wall !== null && wall < len) len = wall;
-    const rock = rayTerrain(getTerrain(), ox, oy, oz, dx, slope, dz, len);
-    if (rock !== null && rock < len) len = rock;
+    const len = this.traceShot(ox, oy, oz, dir, slope, reach).len;
     const ex = ox + dx * len;
     const ez = oz + dz * len;
     const ey = oy + slope * len;
@@ -2055,7 +2120,8 @@ export class Game {
           if (gy < 0.05 && !b.hostile && this.rng.chance(0.5)) this.decals.add('pit', b.x, b.z, this.rng.next() * 3, 0.45);
           break;
         }
-        if (this.grid.blocked(b.x, b.z, 0.05)) {
+        // props have heights: a shot over a rock or a roof flies on
+        if (this.grid.blockedAt(b.x, b.y, b.z, 0.05)) {
           alive = false;
           this.fx.burst(b.x, 1.1, b.z, 0xaadddd, 4, 4, 0.25, 0.12);
           if (!b.hostile && this.rng.chance(0.5)) this.decals.add('pit', b.x, b.z, this.rng.next() * 3, 0.45);
@@ -2223,7 +2289,10 @@ export class Game {
       const ty = this.playerChestY();
       if (!lineOfSight(getTerrain(), x, oy, z, this.p.x, ty, this.p.z)) return;
       const d = Math.max(1, Math.hypot(this.p.x - x, this.p.z - z));
-      const slope = clamp((ty - oy) / d, -2.5, 2.5);
+      const slope = clamp((ty - oy) / d, -SHOT.slopeMax, SHOT.slopeMax);
+      // a wall or a tree between them is cover too: hold fire rather than shoot the prop
+      const wall = this.grid.rayHit3d(x, oy, z, (this.p.x - x) / d, (this.p.z - z) / d, slope, d - 0.8);
+      if (wall !== null) return;
       const mesh = this.acquireBullet(color, false, 0.9);
       mesh.position.set(x, oy, z);
       mesh.rotation.order = 'YXZ';
@@ -2866,24 +2935,16 @@ export class Game {
     const dx = Math.sin(p.aim);
     const dz = Math.cos(p.aim);
     const slope = this.shotSlope(ox, oy, oz, p.aim, VISOR_RANGE, !this.input.touchMode);
-    let len = VISOR_RANGE;
-    const wall = this.grid.rayHit(ox, oz, dx, dz, len);
-    if (wall !== null && wall < len) len = wall;
-    const rock = rayTerrain(getTerrain(), ox, oy, oz, dx, slope, dz, len);
-    if (rock !== null && rock < len) len = rock;
-    let hitSpire: GlassSpire | null = null;
-    for (const sp of this.stage.spires) {
-      if (!sp.solid) continue;
-      const t = rayCircle({ x: ox, z: oz }, { x: dx, z: dz }, { x: sp.x, z: sp.z }, SPIRE_RADIUS);
-      if (t !== null && t < len) { len = t; hitSpire = sp; }
-    }
+    const tr = this.traceShot(ox, oy, oz, p.aim, slope, VISOR_RANGE);
+    const len = tr.len;
+    const hitSpire: GlassSpire | null = tr.stop === 'spire' ? this.stage.spires[tr.spire] : null;
     const ex = ox + dx * len;
     const ez = oz + dz * len;
     const ey = oy + slope * len;
     // a white-hot cyan beam from the goggles: wider, hotter and longer-lived the more it charged
     this.visorBeams.blast(this.beamA.set(ox, oy, oz), this.beamB.set(ex, ey, ez), width * 0.4, 0.28 + charge01 * 0.22, charge01);
     this.visorLens.fire(0.5 + charge01 * 0.5);
-    for (let d = 1.4; d < len; d += 1.4) this.stage.grass.addBurn(ox + dx * d, oz + dz * d, 0.6 + charge01 * 0.6, 0.92);
+    for (const d of burnAlong(ox, oy, oz, dx, dz, slope, len, groundY, 1.4, 1.4, tr.stop === 'terrain' || tr.stop === 'none')) this.stage.grass.addBurn(ox + dx * d, oz + dz * d, 0.6 + charge01 * 0.6, 0.92);
     // sparks off the lens and a splash where the beam lands (fx heights are above the ground)
     this.fx.burst(ox, oy - groundY(ox, oz), oz, 0x7ff8ff, 4 + Math.round(charge01 * 8), 4, 0.22, 0.12, 0, 0.1);
     this.fx.burst(ex, ey - groundY(ex, ez), ez, 0x7ff8ff, 6 + Math.round(charge01 * 14), 6, 0.3, 0.2, 0, 0.1);
@@ -3002,10 +3063,12 @@ export class Game {
 
   private buildWorldEntities(): void {
     const L = this.layout;
-    for (const c of L.circles) this.grid.addCircle(c);
-    for (const b of L.buildings) this.grid.addBox(b);
+    // every blocker carries its height above the ground it stands on, so shots pass over rocks
+    // and roofs and come down onto them (movement still treats them as walls)
+    for (const c of L.circles) this.grid.addCircle(c, groundY(c.x, c.z));
+    for (const b of L.buildings) this.grid.addBox(b, groundY(b.x, b.z));
     // the scattered GLB buildings are solid, at every quality tier, so the world plays the same everywhere
-    for (const l of L.landmarks) this.grid.addCircle({ x: l.x, z: l.z, r: l.r });
+    for (const l of L.landmarks) this.grid.addCircle({ x: l.x, z: l.z, r: l.r, h: l.height }, groundY(l.x, l.z));
     this.gr.scene.add(this.landmarks.group);
 
     const colors = [0xffb347, 0x19e3c9, 0xff4da6, 0xbfefff, 0xb18cff, 0x6dff9c];
@@ -4292,8 +4355,8 @@ export class Game {
       this.gr.camera.updateMatrixWorld();
       const ndc = new THREE.Vector2((input.mouseX / window.innerWidth) * 2 - 1, -(input.mouseY / window.innerHeight) * 2 + 1);
       this.raycaster.setFromCamera(ndc, this.gr.camera);
-      if (this.aimFromCursor()) {
-        p.aim = Math.atan2(this.aimPoint.x - st.x, this.aimPoint.z - st.z);
+      if (this.aimFromCursor(dt)) {
+        p.aim = Math.atan2(this.aimRaw.x - st.x, this.aimRaw.z - st.z);
       }
     }
 
@@ -4802,6 +4865,7 @@ export class Game {
       this.audio.water(0, 0, FALLS_AUDIO.farHz, 0);
     }
     this.crosshair.style.transform = `translate(${this.input.mouseX}px, ${this.input.mouseY}px)`;
+    this.crosshair.classList.toggle('blocked', this.phase === 'playing' && !this.input.touchMode && this.shotBlocked());
     this.crosshair.style.left = '0';
     this.crosshair.style.top = '0';
   }
