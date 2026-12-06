@@ -67,6 +67,7 @@ import { MAX_PUSH, type Pusher } from '../render/grass';
 import { MAX_RIFT_FX, type HauntParams } from '../render/haunt';
 import { markLate } from '../render/water/refraction';
 import { SocialFeature } from './social/SocialFeature';
+import { SocialUi } from './social/SocialUi';
 import { scaledCount, type DailyChallenge, type EndCause, type RunSetup } from '../core/social';
 import { FALLS_AUDIO, fallsMix, type FallsMix, type Listener } from '../core/water';
 import { TouchControls } from '../ui/TouchControls';
@@ -591,6 +592,7 @@ export class Game {
       this.finish(true, 'retire');
     });
     for (const id of ['btn-quality', 'btn-quality2']) $(id).addEventListener('click', () => this.applyQuality(nextQualityInCycle(this.gr.quality)));
+    if (this.social.enabled) this.social.attachUi(new SocialUi(this.social, { play: (c) => this.startRun(c), share: () => Promise.resolve({ status: '' }) }));
     for (const id of ['btn-flash', 'btn-flash2']) $(id).addEventListener('click', () => { this.flashReduced = !this.flashReduced; STORE.set('flash', this.flashReduced ? 'reduced' : 'full'); this.refreshToggleLabels(); });
     for (const id of ['btn-sound', 'btn-sound2']) $(id).addEventListener('click', () => this.toggleSound());
 
@@ -712,6 +714,7 @@ export class Game {
     this.hud.show(false);
     this.resetWorld();
     this.chagy.root.visible = true;
+    this.social.refreshTitle();
   }
 
   /** Starts a run; with `daily`, that day's seeded challenge (Social S1). */
@@ -1028,6 +1031,7 @@ export class Game {
     this.updateDebugSquirrels(raw);
     this.liftToGround();
     this.gr.render();
+    this.social.afterRender(this.gr.renderer.domElement);
     this.input.endFrame();
   };
 
@@ -1067,6 +1071,7 @@ export class Game {
     } else if (this.social.timedOut(this.time)) {
       this.finish(true, 'timeout');
     }
+    this.social.tickHud(this.time);
 
     // Time Dilation slows the world (enemies, their bullets, their corpses) but never the player
     this.inst = instability(this.debt.normalized(), this.stats.powerups, this.domeUses);

@@ -19,6 +19,16 @@ export interface RunEndStats {
   simNow: number;
 }
 
+/** What `SocialFeature` asks of the UI (implemented by `SocialUi`; absent in tests and with the flag off). */
+export interface SocialUiPort {
+  refreshTitle(): void;
+  tick(modifierId: string | null, left: number | null): void;
+  showEnd(summary: RunSummary | null, newBest: boolean): void;
+  hideEnd(): void;
+  /** Called right after each `gr.render()`, while the drawing buffer is still valid. */
+  afterRender(canvas: HTMLCanvasElement): void;
+}
+
 /** What the last finished run produced, for the end screen. */
 export interface RunEndResult {
   summary: RunSummary;
@@ -44,10 +54,29 @@ export class SocialFeature {
   private progressState: SocialProgress;
   private lastWasDaily = false;
   private last: RunEndResult | null = null;
+  private ui: SocialUiPort | null = null;
 
   constructor(private readonly now: () => number = () => Date.now(), private readonly storage: SaveStorage = browserStorage, enabled = FEATURES.socialS1) {
     this.enabled = enabled;
     this.progressState = enabled ? loadProgress(storage) : loadProgress({ getItem: () => null, setItem: () => {} });
+  }
+
+  attachUi(ui: SocialUiPort): void {
+    if (this.enabled) this.ui = ui;
+  }
+
+  /** Per-frame UI tick (the daily timer pill). */
+  tickHud(simNow: number): void {
+    this.ui?.tick(this.run ? this.run.challenge.modifierId : null, this.timeLeft(simNow));
+  }
+
+  /** Per-frame, right after the frame is rendered (frame capture for the share card). */
+  afterRender(canvas: HTMLCanvasElement): void {
+    this.ui?.afterRender(canvas);
+  }
+
+  refreshTitle(): void {
+    this.ui?.refreshTitle();
   }
 
   /** The knobs for the run in progress (neutral outside a daily run). */
@@ -86,6 +115,7 @@ export class SocialFeature {
     this.run = d ? new DailyRun(d, simNow) : null;
     this.setup = runSetup(d);
     this.last = null;
+    this.ui?.hideEnd();
     return this.setup;
   }
 
@@ -105,7 +135,10 @@ export class SocialFeature {
     this.run = null;
     this.lastWasDaily = !!run;
     this.setup = runSetup(null);
-    if (!run) return null;
+    if (!run) {
+      this.ui?.showEnd(null, false);
+      return null;
+    }
     const summary = buildRunSummary(
       {
         runScore: stats.runScore,
@@ -127,6 +160,7 @@ export class SocialFeature {
     this.progressState = recordRun(this.progressState, summary.date, summary.score, this.today());
     writeProgress(this.storage, this.progressState);
     this.last = { summary, previousBest, newBest: summary.score > previousBest };
+    this.ui?.showEnd(summary, this.last.newBest);
     return this.last;
   }
 

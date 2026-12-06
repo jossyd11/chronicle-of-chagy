@@ -102,14 +102,19 @@ export function modDesc(id: string): string {
 }
 
 /** 'm:ss' for a number of seconds (rounded up, never negative). */
+/** A whole number in [0, MAX_SAFE_INTEGER] (so `toString` never switches to exponent form). */
+function whole(n: number, round: (x: number) => number): number {
+  return Number.isFinite(n) ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, round(n))) : 0;
+}
+
 export function clockText(sec: number): string {
-  const s = Math.max(0, Math.ceil(Number.isFinite(sec) ? sec : 0));
+  const s = whole(sec, Math.ceil);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
 /** 'h:mm:ss' for a countdown in milliseconds. */
 export function countdownText(ms: number): string {
-  const s = Math.max(0, Math.floor((Number.isFinite(ms) ? ms : 0) / 1000));
+  const s = whole(ms / 1000, Math.floor);
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   return `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -117,5 +122,5 @@ export function countdownText(ms: number): string {
 
 /** Thousands separators that do not depend on the device locale (same on every card). */
 export function scoreText(n: number): string {
-  return Math.max(0, Math.floor(Number.isFinite(n) ? n : 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return whole(n, Math.floor).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
