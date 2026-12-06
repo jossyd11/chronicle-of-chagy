@@ -1,6 +1,8 @@
 name: Deploy to Netlify
 
-# Builds main and publishes it to the Netlify site with the Netlify CLI. This does not depend
+# Builds main and publishes it to the Netlify site with the Netlify CLI. MAIYAWAZONE (the
+# integration branch) is published as a branch deploy at https://maiyawazone--<site>.netlify.app,
+# leaving production untouched. This does not depend
 # on Netlify's own Git integration (which stopped picking up pushes to main after Dec 3).
 # Needs two repository secrets (Settings → Secrets and variables → Actions):
 #   NETLIFY_AUTH_TOKEN  a personal access token (Netlify → User settings → Applications)
@@ -8,14 +10,14 @@ name: Deploy to Netlify
 # Without them the job skips with a notice instead of failing.
 on:
   push:
-    branches: [main]
+    branches: [main, MAIYAWAZONE]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: netlify-production
+  group: netlify-${{ github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -47,5 +49,10 @@ jobs:
       - run: npm run build
         if: steps.secrets.outputs.ok == 'true'
       - name: Publish dist/ to production
-        if: steps.secrets.outputs.ok == 'true'
+        if: steps.secrets.outputs.ok == 'true' && github.ref_name == 'main'
         run: npx --yes netlify-cli@27.23.0 deploy --prod --dir=dist --no-build --message "main ${GITHUB_SHA::7}"
+      - name: Publish dist/ as a branch deploy
+        if: steps.secrets.outputs.ok == 'true' && github.ref_name != 'main'
+        run: |
+          alias=$(echo "$GITHUB_REF_NAME" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' '-')
+          npx --yes netlify-cli@27.23.0 deploy --alias "$alias" --dir=dist --no-build --message "$GITHUB_REF_NAME ${GITHUB_SHA::7}"

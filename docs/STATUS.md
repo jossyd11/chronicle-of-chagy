@@ -104,6 +104,70 @@ New `src/ui/WeaponList.ts` and `src/ui/weaponIcons.ts`: six original SVG weapon 
 - **Cost:** with no fire, draw calls are unchanged (229 / 227 / 177). During a fire, high and medium add at most 1 and low adds 0. The two 40-iteration burn loops in the ground and grass shaders were removed.
 - **Not verified**: frame rate and look on a real GPU; a long laser hold in the live game (headless game time runs slowly, so shots were driven through the debug hook `__chagy.fire` and by stepping the simulation by hand).
 
+## Social S1 built (S1-T2 to S1-T10, branch `feat/social-s1`)
+Daily Challenge, run summary, share card (landscape and story) and deep link banner are in, behind `FEATURES.socialS1`
+(on by default, `?social=0` turns it off). Pure rules in `src/core/social`, UI in `src/ui/social`, card in `src/render/social`,
+wiring in `src/game/social`. Scores are client-side and unverified. Not merged to `main` and not deployed: waiting on the owner's
+real phone test, card review, og.png artwork and deploy approval. Progress per task: `.kiro/specs/social-s1/tasks.md`.
+
+## Social S1 audit (S1-T1, spec: `.kiro/specs/social-s1/`, source `docs/SOCIAL_SPEC.md`)
+Read-only audit of what the Daily Challenge, Run Summary, Share Card and Deep Link can build on. Line numbers are `src/game/Game.ts` at `21030c1`.
+
+**Run stats that exist today**
+
+| Spec field | Source today | Notes |
+|---|---|---|
+| score | `stats.score` (inline object, line 482; reset in `startRun`, line 723) | Already weighted: kills × enemy score × debt stage × 1.25 for echo kills, MARU +5000, phase dodge +50, contract award 400–600, cache 100–500, pizza +500, all pizzas +2000 |
+| enemies defeated | `stats.kills` (line 2317) | Also drives the tier (`TIER_KILLS = [0, 8, 24, 50, 90]`) |
+| allies freed | `freedCount` (line 442, `++` in `onCageFreed`) | Squirrels only. There is no PAKO-freed counter (`this.pako` exists). Cages: `totalToSpawn: 5`; the end screen says `/4` |
+| contracts completed | `missions.completedCount` (`MissionDirector.claim()`) | Not in `stats` |
+| duration | `this.time - stats.started` (sim time, pauses excluded) | `this.time` is never reset; `started` is set per run |
+| region reached | `this.region` (`Region` in `src/core/map.ts`: campus, savanna, city, coast, dome, desert, industrial, winter) | Current region only; no furthest-region record |
+| outcome | `finish(win, cause)` with cause `robots`, `collapse` (losses) or `retire` (pause menu, counts as `win: true`) | **No natural win exists.** MARU's death (`stats.maruDown`) does not end the run |
+| best score | `STORE` key `chagy.best` | One all-time number |
+
+Also available: tier, `flow.best`, `debt.peak`, `debt.backlashes`, echo kills and strikes, pizzas, caches, scrubs, shattered glass, power-ups, phase dodges.
+
+**End screen:** `#end` in `index.html` (kicker, title, text, `#end-stats`, `#btn-again`). `showEnd()` (line 931) fills it, writes the best score and plays the stinger. It runs from `step()` after the `finish()` slow-motion, so it runs before that frame's `gr.render()` (line 1013).
+
+**Title screen:** `#title` with `#btn-start` (enabled by `setReady()`), the settings row and `#title-best`. `startRun()` (line 716) takes no arguments and calls `resetWorld()` first. `Phase` is `'title' | 'playing' | 'paused' | 'ended'`.
+
+**Save utility:**
+- `STORE` (`Game.ts` line 262) is unversioned string storage under `chagy.*`, module-private, and wraps `localStorage` in try/catch.
+- The only versioned save is `src/core/regions/saveGame.ts`: `SAVE_VERSION = 1`, a `SaveStorage` interface, and `parseSave` never throws and returns a fresh save on any mismatch. **Nothing imports it.**
+- Social progress will reuse its `SaveStorage` interface and its parse-or-fresh pattern under its own key, so a bump to world saves can never wipe social progress, or the reverse.
+
+**Seeded RNG and generators:**
+- `Rng` (`src/core/rng.ts`, mulberry32) has `next`, `range`, `pick` and `chance`. It has no reseed.
+- `Game.rng` is built once from `Date.now()` and shared by `ThreatDirector` (enemy patrols), `MissionDirector` (contracts), `DropDirector`, camp groups and pizzas.
+- `StormController` (the weather timeline) is rebuilt per run from `Date.now()`.
+- `SpawnDirector` (`src/core/rift/spawnDirector.ts`) places Rift Cages. It is not the enemy spawner (`ThreatDirector` is). Its seed is fixed at 1337.
+- **Bug found:** `SpawnDirector` is a `readonly` field that is never reset, so its spawned count and occupied anchors carry into the next run. A second run in one session gets fewer cages or none.
+- `generateLayout(2026)` is fixed, so the world map is the same every run.
+- `src/core` has no `Math.random`. The `Math.random` calls in `src/render`, `src/audio`, the HUD and camera shake are cosmetic.
+
+**Contracts:** `MissionDirector` rotates `hunt → defend → survive` by a cycle counter. Its only random draw is the camp index for `defend`. Rewards are claimed by polling `claim()`. There is no event emitter.
+
+**Gaps for S1:**
+- No version define (`package.json` is 1.0.0).
+- No i18n module.
+- No feature-flag file (only `?debug` and `?touch`).
+- No win condition.
+- No reseedable RNG.
+- No contract-order input.
+- `preserveDrawingBuffer` is off. That is correct, so a frame must be read in the same task right after `gr.render()`.
+
+**Proposed daily score:** `computeScore` inputs and weights live in `SCORE_CONFIG`.
+- **Inputs and weights:**
+  - `runScore` (`stats.score`) × 1
+  - `alliesFreed` × 1000
+  - `contractsCompleted` × 500
+  - `enemiesDefeated` × 10
+  - `durationSec` × 2, capped at 480 s
+  - win bonus 2500
+- **Clamping:** each input is clamped to [0, its cap] and NaN counts as 0. The sum is floored, which keeps the score a finite, non-negative integer that never drops when any input rises.
+- **Overlap:** kills and contracts are already inside `runScore`. The extra weights reward allies and contracts, the social goals, and the kill weight is small so combat does not swamp them.
+
 ## Known issues
 - **Touch layout is crowded** at 844x390: SCRUB overlaps the weapon list, HOP and JUMP sit over the hint toast, and VISOR takes space from the aim area. All buttons work; the layout needs a designed pass.
 - **Grass reads silver-blue** near the Mend Dome even though the chapter grades define golden grass. Root cause not investigated.

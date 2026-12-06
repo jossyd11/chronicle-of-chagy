@@ -1,0 +1,86 @@
+/* Social S1 UI: daily panel (title), daily timer (HUD), run summary and share (end), link banner. */
+
+.daily-panel { position: absolute; right: max(4vw, env(safe-area-inset-right)); top: 50%; translate: 0 -50%; width: min(340px, 34vw);
+  display: flex; flex-direction: column; gap: 10px; padding: 20px 22px; background: rgba(5,12,18,0.86); border: 1px solid rgba(255,179,71,0.45);
+  box-shadow: 0 0 40px rgba(255,179,71,0.12); font-family: var(--font-display); letter-spacing: 0.14em; pointer-events: auto; }
+.daily-panel .dp-kicker { font-size: 11px; letter-spacing: 0.4em; color: var(--amber); }
+.daily-panel .dp-mod { font-size: 20px; font-weight: 900; color: #fff; line-height: 1.15; }
+.daily-panel .dp-desc { font-family: var(--font-body); font-size: 15px; letter-spacing: 0.02em; color: #c9dadc; line-height: 1.35; }
+.daily-panel .dp-line { font-size: 11px; color: var(--dim); display: flex; justify-content: space-between; gap: 8px; }
+.daily-panel .dp-line b { color: var(--ink); font-weight: 700; }
+.daily-panel .dp-actions { display: flex; flex-direction: column; gap: 10px; }
+.daily-panel .dp-team { display: flex; gap: 8px; }
+.daily-panel .dp-team button { flex: 1; min-height: 44px; padding: 8px 6px; font-size: 10px; letter-spacing: 0.16em; }
+.daily-panel .dp-team button[aria-pressed='true'] { background: rgba(255,179,71,0.22); border-color: var(--amber); color: #fff; }
+.daily-panel .dp-team.need button { border-color: var(--amber); box-shadow: 0 0 14px rgba(255,179,71,0.45); }
+.daily-panel .dp-play { min-height: 52px; font-size: 16px; padding: 12px 18px; border-color: var(--amber); background: linear-gradient(90deg, rgba(255,179,71,0.32), rgba(255,179,71,0.08)); }
+.daily-panel .dp-note { font-family: var(--font-body); font-size: 12px; letter-spacing: 0.02em; color: var(--dim); }
+.daily-panel .dp-hint { font-family: var(--font-body); font-size: 13px; letter-spacing: 0.02em; color: var(--amber); min-height: 1em; }
+
+.daily-hud { margin-top: 6px; display: inline-flex; gap: 10px; align-items: center; padding: 4px 12px; font-size: 11px; letter-spacing: 0.24em;
+  color: var(--amber); background: rgba(5,12,18,0.7); border: 1px solid rgba(255,179,71,0.45); }
+.daily-hud b { color: #fff; font-size: 14px; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
+.daily-hud.low b { color: var(--maru); }
+
+.end-share { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+.end-share .es-score { font-family: var(--font-display); font-weight: 900; font-size: clamp(34px, 7vw, 64px); letter-spacing: 0.06em; color: #fff; line-height: 1; }
+.end-share .es-label { font-family: var(--font-display); font-size: 11px; letter-spacing: 0.4em; color: var(--amber); }
+.end-share .es-best { font-family: var(--font-display); font-size: 11px; letter-spacing: 0.3em; color: var(--echo); }
+.end-share .es-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.end-share .es-chip { font-family: var(--font-display); font-size: 11px; letter-spacing: 0.16em; color: var(--dim); padding: 6px 10px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.03); }
+.end-share .es-chip b { color: #fff; margin-left: 6px; }
+.end-share .es-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.end-share .es-actions button { min-height: 48px; }
+.end-share .es-status { font-family: var(--font-display); font-size: 11px; letter-spacing: 0.24em; color: var(--echo); min-height: 1em; }
+.end-share .es-link { width: min(420px, 80vw); font-family: var(--font-body); font-size: 14px; padding: 8px 10px; color: var(--ink); background: rgba(0,0,0,0.4); border: 1px solid rgba(25,227,201,0.4); pointer-events: auto; }
+.end-share .es-note { font-family: var(--font-body); font-size: 12px; color: var(--dim); }
+#end .panel.daily { max-height: 100dvh; overflow-y: auto; }
+
+.link-banner { position: absolute; z-index: 30; right: max(4vw, env(safe-area-inset-right)); top: 50%; translate: 0 -50%; width: min(340px, 34vw);
+  display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; background: rgba(5,12,18,0.94); border: 1px solid var(--amber);
+  box-shadow: 0 0 30px rgba(255,179,71,0.25); pointer-events: auto; animation: bannerIn 0.35s ease-out; }
+#title.has-link .daily-panel { display: none; }
+.link-banner .lb-head { display: flex; align-items: center; gap: 8px; }
+.link-banner .lb-tag { font-family: var(--font-display); font-size: 9px; letter-spacing: 0.3em; color: var(--maru); border: 1px solid var(--maru); padding: 3px 6px; white-space: nowrap; }
+.link-banner .lb-date { flex: 1; font-family: var(--font-display); font-size: 10px; letter-spacing: 0.24em; color: var(--dim); }
+.link-banner .lb-text { margin: 0; font-family: var(--font-body); font-size: 17px; line-height: 1.3; color: #fff; overflow-wrap: anywhere; }
+.link-banner .lb-hint { font-family: var(--font-body); font-size: 13px; color: var(--amber); }
+.link-banner .lb-hint:empty { display: none; }
+.link-banner .lb-actions { display: flex; gap: 8px; }
+.link-banner .lb-actions button { flex: 1; }
+.link-banner .lb-play { min-height: 52px; font-size: 16px; padding: 10px 18px; border-color: var(--amber); background: linear-gradient(90deg, rgba(255,179,71,0.32), rgba(255,179,71,0.08)); }
+.link-banner .lb-team { min-height: 48px; padding: 6px; font-size: 10px; letter-spacing: 0.14em; border-color: var(--amber); }
+.link-banner .lb-close { min-height: 48px; min-width: 48px; padding: 0; margin: -6px 0; font-size: 22px; letter-spacing: 0; }
+@keyframes bannerIn { from { opacity: 0; } }
+
+/* below desktop width, or on short screens: a compact strip top-right, above the title's settings row */
+@media (max-width: 1199px), (max-height: 520px) {
+  .daily-panel { top: max(26px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); translate: none; width: 300px; gap: 5px; padding: 10px 12px; }
+  .daily-panel .dp-kicker { font-size: 9px; letter-spacing: 0.3em; }
+  .daily-panel .dp-mod { font-size: 15px; }
+  .daily-panel .dp-line { font-size: 9px; }
+  .daily-panel .dp-desc, .daily-panel .dp-note, .daily-panel .dp-best, .daily-panel .dp-teamlabel { display: none; }
+  .daily-panel .dp-hint { min-height: 0; font-size: 12px; }
+  .daily-panel .dp-actions { display: flex; flex-direction: row; gap: 6px; }
+  .daily-panel .dp-team { flex: 1.3; gap: 4px; }
+  .daily-panel .dp-team button { min-height: 44px; font-size: 8px; letter-spacing: 0.06em; padding: 4px 3px; }
+  .daily-panel .dp-play { flex: 1; min-height: 44px; font-size: 11px; padding: 6px 8px; letter-spacing: 0.16em; }
+  .link-banner { top: max(26px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); translate: none; width: 300px; gap: 6px; padding: 10px 12px; }
+  .link-banner .lb-play { min-height: 44px; font-size: 13px; padding: 6px 10px; }
+  .link-banner .lb-team { min-height: 44px; font-size: 9px; letter-spacing: 0.08em; }
+  .link-banner .lb-close { min-height: 44px; min-width: 44px; }
+}
+
+/* short landscape phones: tighter end screen and banner */
+@media (max-height: 520px) {
+  #end .panel.daily { padding: 14px 18px; gap: 6px; }
+  #end .panel.daily #end-stats, #end .panel.daily #end-text { display: none; }
+  #end .panel.daily h2 { font-size: 24px; }
+  .end-share .es-score { font-size: 36px; }
+  .link-banner .lb-text { font-size: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link-banner { animation: none; }
+  .daily-panel button, .end-share button, .link-banner button { transition: none; }
+}

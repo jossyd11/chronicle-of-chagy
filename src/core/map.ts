@@ -19,7 +19,9 @@ export const REGION_NAMES: Record<Region, string> = {
   winter: 'PURE WINTER',
 };
 
-export interface Circle { x: number; z: number; r: number }
+/** A round blocker. `h` is how tall it stands above the ground (m); unset means it blocks shots at
+ *  any height (old behaviour). Movement ignores it. */
+export interface Circle { x: number; z: number; r: number; h?: number }
 export interface BoxDef { x: number; z: number; hw: number; hd: number; h: number }
 
 /** The glowing heart of the map. Visible from everywhere, and a safe place to stand. */
@@ -221,7 +223,7 @@ export function generateLayout(seed = 2026): Layout {
   while (out.pillars.length < 44 && guard++ < 2000) {
     const p = pick();
     if (!inOpen(p.x, p.z) || !clearOf(p.x, p.z, solid(), 4)) continue;
-    const c = { x: p.x, z: p.z, r: rng.range(0.9, 1.4) };
+    const c = { x: p.x, z: p.z, r: rng.range(0.9, 1.4), h: 4.6 };
     out.pillars.push(c);
     out.circles.push(c);
   }
@@ -231,7 +233,7 @@ export function generateLayout(seed = 2026): Layout {
     if (!inOpen(p.x, p.z) || regionWeights(p.x, p.z).coast > 0.3 || !clearOf(p.x, p.z, solid(), 6)) continue;
     const s = rng.range(0.9, 1.7);
     out.baobabs.push({ x: p.x, z: p.z, s, rot: rng.next() * 6.28 });
-    out.circles.push({ x: p.x, z: p.z, r: 1.5 * s });
+    out.circles.push({ x: p.x, z: p.z, r: 1.5 * s, h: 4.6 * s });
   }
   // ---- flowering trees: green canopies in bloom, scattered through the open savanna
   //      and clustered a little thicker at the campus fringe, where the labs still water them ----
@@ -243,7 +245,7 @@ export function generateLayout(seed = 2026): Layout {
     if (!inOpen(p.x, p.z) || regionWeights(p.x, p.z).coast > 0.3 || !clearOf(p.x, p.z, solid(), 5)) continue;
     const s = bloomRng.range(0.85, 1.4);
     out.flowerTrees.push({ x: p.x, z: p.z, s, rot: bloomRng.next() * 6.28, color: bloomRng.pick(colors) });
-    out.circles.push({ x: p.x, z: p.z, r: 1.1 * s });
+    out.circles.push({ x: p.x, z: p.z, r: 1.1 * s, h: 3.8 * s });
   }
   // ---- the Mesa is real terrain now (src/core/terrain): its walls are the heightfield's
   //      cliffs, not boxes, so `cliffs` stays empty and nothing here blocks the ramp ----
@@ -273,7 +275,7 @@ export function generateLayout(seed = 2026): Layout {
     const s = indRng.range(0.8, 1.5);
     const c = { x, z, s, rot: indRng.next() * 6.28, kind };
     out.industrialProps.push(c);
-    if (kind === 'tank') out.circles.push({ x, z, r: 1.6 * s });
+    if (kind === 'tank') out.circles.push({ x, z, r: 1.6 * s, h: 5.6 * s });
   }
 
   guard = 0;
@@ -283,7 +285,7 @@ export function generateLayout(seed = 2026): Layout {
     if (rw.city > 0.2 || rw.campus > 0.2 || rw.desert > 0.2 || rw.industrial > 0.2 || onMesa(p.x, p.z) || !clearOf(p.x, p.z, solid(), 1.5)) continue;
     const s = rng.range(0.6, 2.1);
     out.rocks.push({ x: p.x, z: p.z, s, rot: rng.next() * 6.28 });
-    if (s > 1.1) out.circles.push({ x: p.x, z: p.z, r: 0.85 * s });
+    if (s > 1.1) out.circles.push({ x: p.x, z: p.z, r: 0.85 * s, h: 0.9 * s });
   }
   guard = 0;
   while (out.spires.length < 26 && guard++ < 3000) {

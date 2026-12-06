@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Rng } from '../core/rng';
 import { gradeFor, type Grade, type RGB } from '../core/grade';
 import { DOME, LAIR, START, WORLD_HALF, offTerrain, type Layout } from '../core/map';
@@ -15,6 +16,7 @@ import { buildTree, createForest, createTreeWind, scatterPlacements, updateTreeW
 import { GRASS_BASE_COUNT, QUALITY_TIERS } from './qualityConfig';
 import { FireSystem, BURN_GROUND_GLSL } from './fire/fireSystem';
 import { BAOBAB_VARIANT, FOREST_SCATTER, FOREST_VARIANTS, TREE_COUNTS } from './forestConfig';
+import { sunState, type SunState } from '../core/environment/sunState';
 
 /** What the world looks like right now, beyond the colour grade. */
 export interface Env {
@@ -150,6 +152,13 @@ export class Stage {
   private pulseOn = false;
   private px = 0;
   private pz = 0;
+  /** The one sun (core/environment/sunState): key light, disc, sky glow, glass, trees, water. */
+  private sunNow: SunState = sunState(0);
+  /** Half-size of the shadow box around the player (m), per quality tier. */
+  private shadowExtent = 30;
+  private readonly lightF = new THREE.Vector3();
+  private readonly lightR = new THREE.Vector3();
+  private readonly lightU = new THREE.Vector3();
   private sunMat: THREE.SpriteMaterial;
 
   constructor(scene: THREE.Scene, layout: Layout, grassCount = GRASS_BASE_COUNT, treeQuality: TreeQuality = 'high') {
@@ -206,16 +215,19 @@ export class Stage {
     this.sunSprite = new THREE.Sprite(this.sunMat);
     this.sunSprite.scale.set(30, 30, 1);
     this.group.add(this.sunSprite);
-    const shaftGeo = new THREE.PlaneGeometry(1, 1);
-    for (let i = 0; i < 5; i++) {
-      const m = new THREE.Mesh(
-        shaftGeo,
-        new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.75, 0.4), transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }),
-      );
-      m.renderOrder = 4;
-      this.shafts.push(m);
-      this.group.add(m);
-    }
+    // five shafts in one mesh (one draw call), facing the camera side: they stand between the
+    // player and the sun, so they are on screen whenever the sun is
+    const quads: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 5; i++) quads.push(new THREE.PlaneGeometry(3 + (i % 3) * 1.6, 34).translate((i - 2) * 4.5, 0, (i % 2) * 0.4));
+    const shaftGeo = mergeGeometries(quads)!;
+    for (const q of quads) q.dispose();
+    const shaft = new THREE.Mesh(
+      shaftGeo,
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.75, 0.4), transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide, fog: false }),
+    );
+    shaft.renderOrder = 4;
+    this.shafts.push(shaft);
+    this.group.add(shaft);
 
     // ---- the ground: savanna earth, dry river, glass-city asphalt, frozen coast, lab concrete ----
     this.floorMat = new THREE.MeshStandardMaterial({ color: 0x2a1a0e, roughness: 1, metalness: 0 });
@@ -553,11 +565,31 @@ export class Stage {
 
   /** Resizes the sun's shadow map for a quality tier (0 leaves it as is; the renderer disables
    *  shadows entirely at that tier). Disposes the old map so the GPU memory is released. */
-  setShadowMapSize(size: number): void {
-    if (size <= 0 || this.sun.shadow.mapSize.x === size) return;
+  setShadowMapSize(size: number, extent = this.shadowExtent): void {
+    if (size <= 0) return;
+    if (extent !== this.shadowExtent) {
+      this.shadowExtent = extent;
+      const sc = this.sun.shadow.camera;
+      sc.left = -extent; sc.right = extent; sc.top = extent; sc.bottom = -extent;
+      sc.updateProjectionMatrix();
+    }
+    // bias in step with the shadow texel, so a bigger box does not start to acne or peter-pan
+    const texel = (2 * this.shadowExtent) / size;
+    this.sun.shadow.bias = -0.00025 - texel * 0.00006;
+    this.sun.shadow.normalBias = 0.6 * texel;
+    if (this.sun.shadow.mapSize.x === size) return;
     this.sun.shadow.mapSize.set(size, size);
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
+  }
+
+  /** The sun for this frame (from the day phase). */
+  setSun(s: SunState): void {
+    this.sunNow = s;
+  }
+
+  get sunState(): SunState {
+    return this.sunNow;
   }
 
   /** Blend toward a new look (time of day and district). */
@@ -594,21 +626,37 @@ export class Stage {
   follow(x: number, z: number, groundY = 0): void {
     this.px = x;
     this.pz = z;
-    // the shadow frustum rides up the mountain with the player, so a summit is still shadowed
-    this.sun.position.set(x - 14, 28 + groundY, z + 12);
+    // the key light comes from the one sun; the shadow frustum rides up the mountain with the
+    // player, and its centre snaps to whole shadow texels so edges do not crawl as he moves
+    const s = this.sunNow;
+    const f = this.lightF.set(-s.light[0], -s.light[1], -s.light[2]);
+    const r = this.lightR.set(0, 1, 0).cross(f);
+    if (r.lengthSq() < 1e-8) r.set(1, 0, 0);
+    r.normalize();
+    const u = this.lightU.copy(f).cross(r).normalize();
+    const size = this.sun.shadow.mapSize.x || 2048;
+    const texel = (2 * this.shadowExtent) / size;
+    const tr = x * r.x + groundY * r.y + z * r.z;
+    const tu = x * u.x + groundY * u.y + z * u.z;
+    const dr = Math.round(tr / texel) * texel - tr;
+    const du = Math.round(tu / texel) * texel - tu;
+    const tx = x + r.x * dr + u.x * du;
+    const ty = groundY + r.y * dr + u.y * du;
+    const tz = z + r.z * dr + u.z * du;
+    this.sun.target.position.set(tx, ty, tz);
+    this.sun.position.set(tx + s.light[0] * 40, ty + s.light[1] * 40, tz + s.light[2] * 40);
     this.shadowCatch.position.set(Math.round(x), 0.02, Math.round(z));
     this.grass.setCenter(x, z - 6);
-    this.sun.target.position.set(x, groundY, z);
     this.lamp.position.set(x, 3.2 + groundY, z);
-    this.sunWorld.set(x - 26, 2.8, z - 56);
+    // the disc sits far out along the sun's direction from above the player, so it is where the
+    // light comes from and never sinks under the horizon however high he climbs
+    this.sunWorld.set(x + s.disc[0] * 220, groundY + 12 + s.disc[1] * 220, z + s.disc[2] * 220);
     this.sunSprite.position.copy(this.sunWorld);
     // shafts lean from the sun back across the arena
-    this.shafts.forEach((m, i) => {
-      const k = (i - 2) * 9;
-      m.position.set(this.sunWorld.x * 0.8 + k * 0.5, 6, this.sunWorld.z + 8);
-      m.lookAt(x, 6, z + 30);
-      m.scale.set(3 + (i % 3) * 1.6, 34, 1);
-    });
+    for (const m of this.shafts) {
+      m.position.set(x + (this.sunWorld.x - x) * 0.25, 6 + groundY, z + (this.sunWorld.z - z) * 0.25);
+      m.lookAt(x, 6 + groundY, z + 30);
+    }
   }
 
   /** Tear loose the trees a tornado reaches. See `Forest.uproot`. */
@@ -642,18 +690,23 @@ export class Stage {
     this.sky.uniforms.uSunCol.value.copy(g.sun);
     this.sky.uniforms.uTime.value = time;
     this.sky.uniforms.uNight.value = env.night;
+    const sd = this.sunNow.disc;
+    (this.sky.uniforms.uSunDir.value as THREE.Vector3).set(sd[0], sd[1], sd[2]);
     this.sunMat.color.copy(g.sun).multiplyScalar(1.15 + this.pulseAmount * 1.2);
-    this.shafts.forEach((m, i) => {
+    for (const m of this.shafts) {
       (m.material as THREE.MeshBasicMaterial).color.copy(g.sun);
-      (m.material as THREE.MeshBasicMaterial).opacity = (0.011 + 0.008 * Math.sin(time * 0.6 + i * 1.7) + this.pulseAmount * 0.03 + inst * 0.01) * strobe;
-    });
+      (m.material as THREE.MeshBasicMaterial).opacity = (0.012 + 0.006 * Math.sin(time * 0.6) + this.pulseAmount * 0.03 + inst * 0.01) * strobe * (1 - this.sunNow.moon);
+    }
 
     // lights
     this.hemi.color.copy(g.hemiSky).lerp(RED, debt01 * 0.5).multiplyScalar(strobe);
     this.hemi.groundColor.copy(g.hemiGround);
     this.hemi.intensity = 0.85 - 0.25 * debt01;
     this.sun.color.copy(g.key);
-    this.sun.intensity = 1.25 + this.pulseAmount * 0.7;
+    this.sun.intensity = 1.25 * this.sunNow.intensity + this.pulseAmount * 0.7;
+    // the flat ground's shadow catcher matches how dark the lit terrain's shadows are
+    const catchK = this.sun.intensity / (this.sun.intensity + this.hemi.intensity * 0.9 + 1e-3);
+    (this.shadowCatch.material as THREE.ShadowMaterial).opacity = Math.min(0.5, Math.max(0.12, 0.62 * catchK));
     this.lamp.color.set(0x6ff7ff).lerp(RED, debt01);
     this.lamp.intensity = 14 * (stageIdx >= 2 ? 0.7 + 0.3 * Math.sin(time * 21) * Math.sin(time * 7) : 1);
 
@@ -663,7 +716,7 @@ export class Stage {
     glassShared.uSkyH.value.copy(horizon);
     glassShared.uSkyZ.value.copy(g.zenith);
     glassShared.uSunCol.value.copy(g.sun);
-    glassShared.uSunDir.value.set(this.sunWorld.x - this.px, this.sunWorld.y - 12, this.sunWorld.z - this.pz - 18).normalize();
+    glassShared.uSunDir.value.set(sd[0], sd[1], sd[2]);
     glassShared.uFlicker.value = Math.min(1, inst * 0.9 + debt01 * 0.2);
     glassShared.uPulse.value = this.pulseAmount * 0.6;
     glassShared.uDesat.value = Math.min(1, domeUses * 0.14 + inst * 0.2);
@@ -694,6 +747,8 @@ export class Stage {
     // trees: same wind clock and push field as the grass, so the whole ground cover sways
     // and bends away from CHAGY together
     updateTreeWind(this.treeWind, time, pushers);
+    const sl = this.sunNow.light;
+    this.treeWind.uSun.value.set(sl[0], sl[1], sl[2]);
     this.forest.sync();
 
     // edge curtain, runes, night props

@@ -141,6 +141,20 @@ Weapons, dashes and echoes raise your **Time Debt** (0 to 100).
 
 At 100 you suffer a **Temporal Backlash**: a stun, 20 damage, and debt falls back to 45. Debt also decays when you stop gaining it, and **Time Shards** from fallen robots pay it down by 10. Higher stages multiply your score up to x2.
 
+## Daily Challenge and sharing
+The title screen has a **Daily Challenge**: one seeded run per UTC day, the same for every player, with a modifier
+such as *Rain Day* or *Double Allies, Half Health*. You have 8 minutes; killing MARU wins the run. Pick **Team Squirrel**
+or **Team PAKO** once (you can change it at any time). Your best score per day and the days played this week are stored
+on this device only (`localStorage`, key `chagy.social`).
+
+At the end of a daily run, **SHARE** opens your phone's share sheet with a score card (1200×630) and a link, or downloads
+the card and copies the link where the share sheet is not available. **STORY IMAGE** makes a 1080×1920 version. A friend
+who opens the link sees a banner with your faction and score, and **PLAY** starts the same day's challenge.
+
+**Scores are not verified.** Everything runs in the browser: there is no server, no account and no network request.
+The link's checksum only catches typos and casual edits; anyone can make a valid link with any score, so the banner and
+the card are marked *UNVERIFIED*. The feature can be turned off with `?social=0`.
+
 ## Graphics tiers
 The `GRAPHICS` button cycles **HIGH, MEDIUM, LOW**. They set the pixel ratio, shadow resolution, tree and grass
 counts and the post effects. All three keep 4x MSAA. The game drops a tier by itself if it cannot hold about 30 fps.

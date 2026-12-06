@@ -194,7 +194,8 @@ const HauntShader = {
 
       // vignette tightens as time runs out
       float v = smoothstep(0.3 + 0.25 * (1.0 - d), 0.95, length(c) * 1.2);
-      col *= 1.0 - v * (0.35 + d * 0.35);
+      // 0.25 at zero debt (the quality bar), closing in to 0.7 as the debt fills
+      col *= 1.0 - v * (0.25 + d * 0.45);
 
       // film grain
       col += (hash(uv * vec2(1920.0, 1080.0) + uTime) - 0.5) * (0.012 + 0.035 * d);

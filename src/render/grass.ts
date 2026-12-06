@@ -207,9 +207,13 @@ export class Grass {
     (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.max(1, Math.floor(this.total * f));
   }
 
+  /** Multiplies the heat of every `addBurn` (1 normally; a daily modifier raises it, or 0 for no fire). */
+  heatScale = 1;
+
   /** Scorch or set fire to the grass (see `core/fire`): heat below 0.7 scorches, above lights flames. */
   addBurn(x: number, z: number, r: number, heat = 1): void {
-    this.ignite(x, z, r, heat);
+    const h = heat * this.heatScale;
+    if (h > 0) this.ignite(x, z, r, h);
   }
 
   /** Put every fire out and regrow all grass. */
