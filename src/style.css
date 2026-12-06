@@ -209,7 +209,7 @@ kbd { font-family: var(--font-display); font-size: 10px; padding: 2px 6px; margi
 /* never taller than the screen: on a short phone the panel scrolls, so AGAIN and RESTART stay reachable */
 .screen > .panel { max-height: calc(100dvh - 12px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 /* ...and AGAIN stays pinned at the bottom of the scrolling end panel */
-#end .panel #btn-again { position: sticky; bottom: 0; z-index: 1; flex-shrink: 0; }
+#end .panel #btn-again { position: sticky; bottom: 0; z-index: 1; flex-shrink: 0; background-color: rgb(6, 22, 28); box-shadow: 0 -8px 12px rgba(5, 12, 18, 0.92); }
 .panel h2 { font-family: var(--font-display); font-weight: 900; font-size: clamp(26px, 5vw, 52px); letter-spacing: 0.18em; text-align: center; }
 .panel p { font-size: 20px; line-height: 1.4; color: #b6cfd2; max-width: 520px; }
 .panel.lose h2 { color: var(--maru); text-shadow: 0 0 24px rgba(255,59,92,0.7), 3px 0 var(--echo); }
