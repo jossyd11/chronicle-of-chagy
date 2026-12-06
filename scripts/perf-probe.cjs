@@ -35,7 +35,23 @@ const tiers = process.argv.slice(2).length ? process.argv.slice(2) : ['high', 'l
   const results = {};
   for (const tier of tiers) {
     await page.evaluate((t) => window.__chagy.game.applyQuality(t), tier);
+    // RIFTS=n opens n rifts (the game allows 3) in front of CHAGY before measuring
+    const rifts = Math.min(3, +(process.env.RIFTS || 0));
+    if (rifts) {
+      await page.evaluate((n) => {
+        const g = window.__chagy.game;
+        g.riftT = 1e9;
+        for (const r of g.rifts) { g.gr.scene.remove(r.group); r.dispose(); }
+        g.rifts.length = 0;
+        for (let i = 0; i < 200 && g.rifts.length < n; i++) g.spawnRift();
+        g.rifts.forEach((r, i) => {
+          r.x = g.p.x + (i - 1) * 7; r.z = g.p.z - 8;
+          r.group.position.set(r.x, 0, r.z); r.group.userData.gOut = undefined;
+        });
+      }, rifts);
+    }
     await page.waitForTimeout(1500);
+    if (rifts) results[`${tier}+rifts`] = await page.evaluate(() => window.__chagy.game.rifts.length);
     results[tier] = await page.evaluate(async () => {
       const gr = window.__chagy.game.gr;
       const info = gr.renderer.info;
