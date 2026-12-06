@@ -40,6 +40,8 @@ export interface TreeWind {
   uPushStrength: { value: number };
   uTime: { value: number };
   uPush: { value: Float32Array }; // MAX_PUSH entries of (x, z, radius, strength)
+  /** Direction toward the key light (the shared sun, see core/environment/sunState). */
+  uSun: { value: THREE.Vector3 };
 }
 
 export const MAX_TREE_PUSH = 6;
@@ -51,6 +53,7 @@ export function createTreeWind(): TreeWind {
     uPushStrength: { value: 0.9 },
     uTime: { value: 0 },
     uPush: { value: new Float32Array(MAX_TREE_PUSH * 4) },
+    uSun: { value: new THREE.Vector3(0.3, 0.8, 0.2).normalize() },
   };
 }
 
@@ -525,6 +528,7 @@ export function createForest(variants: TreeVariant[], placements: readonly Place
       mat.uniforms.uWindStrength.value = wind.uWindStrength.value;
       mat.uniforms.uPushRadius.value = wind.uPushRadius.value;
       mat.uniforms.uPushStrength.value = wind.uPushStrength.value;
+      (mat.uniforms.uSun.value as THREE.Vector3).copy(wind.uSun.value);
       const dst = mat.uniforms.uPush.value as THREE.Vector4[];
       const src = wind.uPush.value;
       for (let i = 0; i < MAX_TREE_PUSH; i++) dst[i].set(src[i * 4], src[i * 4 + 1], src[i * 4 + 2], src[i * 4 + 3]);

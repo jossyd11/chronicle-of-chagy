@@ -12,6 +12,8 @@ import type { EnemyKind } from '../core/waves';
 import { CAMPUS, CITY_BOX, LANDMARK_COUNT, DOME, LAIR, START, REGION_NAMES, WORLD_HALF, generateLayout, inWorld, regionAt, regionWeights, type Layout, type Region } from '../core/map';
 import { ColliderGrid } from '../core/colliders';
 import { DAY_LENGTH, clockLabel, gradeAtPhase, mixGrade, nightness, phaseAt } from '../core/daynight';
+import { sunState } from '../core/environment/sunState';
+import { SkyEnv } from '../render/light/skyEnv';
 import { GRADES, type Grade } from '../core/grade';
 import { ICE_TRACTION, MAX_SPEED, crash, newVehicle, stepVehicle, type VehicleState } from '../core/vehicle';
 import { newPed, stepPed, type Alert, type Ped } from '../core/crowd';
@@ -297,6 +299,8 @@ export class Game {
 
   // ---- systems ----
   private readonly gr: GameRenderer;
+  /** The sky as image-based light for standard materials (off on the low tier). */
+  private readonly skyEnv: SkyEnv;
   private readonly stage: Stage;
   private readonly fx = new Fx();
   private readonly input = new Input();
@@ -582,6 +586,7 @@ export class Game {
   private constructor(canvas: HTMLCanvasElement, gltf: GLTF, private readonly squirrelGltf: AllyAsset, private readonly pakoAsset: AllyAsset) {
     this.gr = new GameRenderer(canvas);
     this.stage = new Stage(this.gr.scene, this.layout);
+    this.skyEnv = new SkyEnv(this.gr.renderer, this.gr.scene);
     this.director2 = new ThreatDirector(this.rng);
     this.missions = new MissionDirector(this.rng);
     this.minimap = new Minimap(this.layout);
@@ -653,7 +658,9 @@ export class Game {
   private applyQuality(q: Quality): void {
     const cfg = QUALITY_TIERS[q];
     this.gr.setQuality(q);
-    this.stage.setShadowMapSize(cfg.shadowMapSize);
+    // a wider shadow box where the map is big enough to keep it sharp
+    this.stage.setShadowMapSize(cfg.shadowMapSize, q === 'high' ? 34 : 30);
+    this.skyEnv.setEnabled(q !== 'low');
     this.fx.setDensity(cfg.fxDensity);
     this.stage.grass.setDensity(cfg.grassBlades / GRASS_BASE_COUNT);
     this.stage.fire.setCaps(cfg.fire);
@@ -4733,6 +4740,8 @@ export class Game {
     const kd = Math.exp(-9 * raw);
     this.kickX *= kd;
     this.kickZ *= kd;
+    // one sun from the day clock: key light, shadows, the disc, sky glow, glass, trees, water
+    this.stage.setSun(sunState(phase));
     this.stage.follow(p.x, p.z, groundY(p.x, p.z));
     const env = this.env;
     env.night = night;
@@ -4743,6 +4752,7 @@ export class Game {
     env.alarm = this.enemies.some((e) => e.kind === 'maru' && !e.dead) ? 1 : Math.max(0, 1 - Math.hypot(p.x - LAIR.x, p.z - LAIR.z) / 70) * 0.5;
     this.stage.update(raw, this.clock, this.displayDebt, stage, this.inst, this.domeUses, this.collectPushers(), env);
     this.landmarks.update(this.gr.camera);
+    this.skyEnv.update(raw, this.stage.live.horizon, this.stage.live.zenith, this.stage.live.sun, this.stage.sunState.disc);
     env.winter = regionWeights(p.x, p.z).winter;
     env.snow = this.weather.snow;
     env.storm = this.storm.intensity;
