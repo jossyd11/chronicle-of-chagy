@@ -10,7 +10,7 @@ Status key: [x] done, [~] partial, [ ] not started. After every task: `npm test`
 - [x] **S1-T6** Daily run mode: `dailyRun.ts`, `SocialFeature`, feature flag, Game hooks (seeding, modifiers, 8-minute timer, win on MARU, rollover) + tests (S1-R6, S1-R9, Time Debt coupling)
 - [x] **S1-T7** `strings.ts`, `DailyPanel`, `DailyHud`, `EndShare` (desktop and phone-sized viewports) (S1-R5, S1-R19, S1-R20)
 - [x] **S1-T8** `captureFrame.ts`, `shareCard.ts`, Web Share with fallback, timing under 1.5 s (S1-R10 to S1-R12). Measured on medium: card 41 ms (4× CPU 195 ms), story 82 ms (4× CPU 403 ms), tap to share 1–3 ms with the pre-rendered card. Draw calls 234/232/182, unchanged.
-- [ ] **S1-T9** `DeepLinkBanner.ts` (S1-R14, S1-R15)
+- [x] **S1-T9** `DeepLinkBanner.ts` (S1-R14, S1-R15). Banner takes the Daily panel slot while open; first-time visitors pick a team in the banner and the pick starts the run; `?c=` is removed from the address bar after reading.
 - [ ] **S1-T10** `public/og.png`, meta tags, flag default on, README and `SUBMISSION.md` notes, final QA (S1-R18, S1-R21)
 
 ## Merge checklist

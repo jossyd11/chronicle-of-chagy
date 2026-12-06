@@ -7,3 +7,4 @@ export * from './dailyChallenge';
 export * from './dailyRun';
 export * from './shareCode';
 export * from './socialProgress';
+export * from './deepLink';

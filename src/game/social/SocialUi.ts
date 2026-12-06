@@ -1,9 +1,10 @@
 import '../../ui/social/social.css';
 import type { DailyChallenge, FactionId, RunSummary } from '../../core/social';
-import { setFaction } from '../../core/social';
+import { readDeepLink, setFaction, withoutShareParam } from '../../core/social';
 import { DailyPanel } from '../../ui/social/DailyPanel';
 import { DailyHud } from '../../ui/social/DailyHud';
 import { EndShare, type ShareKind } from '../../ui/social/EndShare';
+import { DeepLinkBanner } from '../../ui/social/DeepLinkBanner';
 import type { SocialFeature, SocialUiPort } from './SocialFeature';
 import { FrameGrabber } from '../../render/social/captureFrame';
 import { CardCache, shareRun } from './shareFlow';
@@ -26,6 +27,7 @@ export class SocialUi implements SocialUiPort {
   private readonly hud: DailyHud;
   private readonly end: EndShare;
   private readonly grabber = new FrameGrabber();
+  private banner: DeepLinkBanner | null = null;
   private cards: CardCache | null = null;
   private prerender = 0;
 
@@ -43,6 +45,22 @@ export class SocialUi implements SocialUiPort {
     this.end = new EndShare(document.querySelector('#end .panel') as HTMLElement, document.getElementById('btn-again') as HTMLButtonElement, {
       share: (kind) => this.share(kind),
       playToday: () => host.play(social.todayChallenge()),
+    });
+    this.openLink(social, host, title);
+  }
+
+  /** A `?c=` link (S1-R14): show the banner; a bad code is ignored (S1-R15). */
+  private openLink(social: SocialFeature, host: SocialUiHost, title: HTMLElement): void {
+    const link = readDeepLink(location.search, social.today());
+    if (!link) return;
+    // drop the code from the address bar, so a reload or a copied URL does not bring it back
+    try {
+      history.replaceState(history.state, '', `${location.pathname}${withoutShareParam(location.search)}${location.hash}`);
+    } catch { /* not allowed (file://): keep the URL */ }
+    this.banner = new DeepLinkBanner(title, link, {
+      progress: () => social.progress,
+      pickFaction: (f: FactionId) => social.setProgress(setFaction(social.progress, f)),
+      play: (date) => host.play(social.challengeFor(date)),
     });
   }
 
@@ -111,6 +129,7 @@ export class SocialUi implements SocialUiPort {
   dispose(): void {
     window.clearTimeout(this.prerender);
     this.grabber.dispose();
+    this.banner?.close();
     this.panel.dispose();
     this.hud.dispose();
     this.end.dispose();
