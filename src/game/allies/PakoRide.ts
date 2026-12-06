@@ -1,7 +1,8 @@
 import type * as THREE from 'three';
 import { AllyRider, avoidSteer, rideSteer, type RideLeader, type RideStep, type RideVehicle } from '../../core/allies/allyRiding';
-import { clamp, wrapAngle } from '../../core/math';
+import { wrapAngle } from '../../core/math';
 import { crash, stepVehicle, VEHICLE_RADIUS, type VehicleState } from '../../core/vehicle';
+import type { MoveResult } from '../../core/vehicles/vehicleCollision';
 import type { AllyMotion } from '../../core/companion/allyMotion';
 import type { PakoActor } from '../../render/ally/PakoActor';
 
@@ -24,6 +25,8 @@ export interface RideHost {
   resolve(o: { x: number; z: number }, r: number): void;
   /** Keep a step on drivable slope. */
   fence(st: { x: number; z: number }, x0: number, z0: number): void;
+  /** Carry a vehicle from (x0, z0) to where it wants to be with the shared footprint collision. */
+  move(st: VehicleState, kind: RideableVehicle['kind'], x0: number, z0: number): MoveResult;
   /** Pitch and roll a vehicle body to the terrain. */
   tilt(o: THREE.Object3D, heading: number, dt: number): void;
   /** Grip 0..1 at a point (ice). */
@@ -191,39 +194,11 @@ export class PakoRide {
     const x0 = st.x;
     const z0 = st.z;
     stepVehicle(st, input, dt);
-    const pre = { x: st.x, z: st.z };
-    h.resolve(st, VEHICLE_RADIUS);
-    const lim = h.worldHalf - 2;
-    st.x = clamp(st.x, -lim, lim);
-    st.z = clamp(st.z, -lim, lim);
-    h.fence(st, x0, z0);
-    const px = st.x - pre.x;
-    const pz = st.z - pre.z;
-    const pl = Math.hypot(px, pz);
-    if (pl > 1e-3) crash(st, px / pl, pz / pl);
-    // never sit on CHAGY's vehicle: ease out of the overlap (at most 0.25 m a frame, so a ram is a
-    // shove, not a teleport) and drop only the speed into him, keeping the slide along him
-    const drv = h.driving();
-    if (drv) {
-      const dx = st.x - drv.st.x;
-      const dz = st.z - drv.st.z;
-      const d = Math.hypot(dx, dz);
-      if (d < VEHICLE_CLEAR && d > 1e-4) {
-        const nx = dx / d;
-        const nz = dz / d;
-        const push = Math.min(VEHICLE_CLEAR - d, 0.25);
-        const q = { x: st.x + nx * push, z: st.z + nz * push };
-        h.resolve(q, VEHICLE_RADIUS);
-        st.x = q.x;
-        st.z = q.z;
-        const into = (st.vx - drv.st.vx) * nx + (st.vz - drv.st.vz) * nz;
-        if (into < 0) {
-          st.vx -= nx * into;
-          st.vz -= nz * into;
-          st.speed = st.vx * Math.sin(st.heading) + st.vz * Math.cos(st.heading);
-        }
-      }
-    }
+    // the same footprint collision as every vehicle (colliders, slope, cliff edges, the world
+    // edge); contact with CHAGY's vehicle and the others is the game's shared pass afterwards
+    const moved = h.move(st, v.kind, x0, z0);
+    const pl = Math.hypot(moved.pushX, moved.pushZ);
+    if (pl > 1e-3) crash(st, moved.pushX / pl, moved.pushZ / pl);
     // marks and dust, the same rules as CHAGY's ride
     const sp = Math.hypot(st.vx, st.vz);
     const sliding = (Math.abs(st.slip) > 2.4 || (input.handbrake && sp > 5)) && sp > 4;

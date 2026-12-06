@@ -13,7 +13,7 @@ import { CAMPUS, CITY_BOX, LANDMARK_COUNT, DOME, LAIR, START, REGION_NAMES, WORL
 import { ColliderGrid } from '../core/colliders';
 import { DAY_LENGTH, clockLabel, gradeAtPhase, mixGrade, nightness, phaseAt } from '../core/daynight';
 import { GRADES, type Grade } from '../core/grade';
-import { ICE_TRACTION, MAX_SPEED, VEHICLE_RADIUS, crash, newVehicle, stepVehicle, type VehicleState } from '../core/vehicle';
+import { ICE_TRACTION, MAX_SPEED, crash, newVehicle, stepVehicle, type VehicleState } from '../core/vehicle';
 import { newPed, stepPed, type Alert, type Ped } from '../core/crowd';
 import { TIER_KILLS, ThreatDirector, campSize, composeGroup, maxAlive, tierFor } from '../core/threat';
 import { MissionDirector, missionLine } from '../core/missions';
@@ -70,7 +70,9 @@ import { markLate } from '../render/water/refraction';
 import { SocialFeature } from './social/SocialFeature';
 import { SocialUi } from './social/SocialUi';
 import { scaledCount, type DailyChallenge, type EndCause, type RunSetup } from '../core/social';
-import { FALLS_AUDIO, fallsMix, type FallsMix, type Listener } from '../core/water';
+import { FALLS_AUDIO, fallsMix, waterAt, waterLayout, type FallsMix, type Listener, type WaterLayout } from '../core/water';
+import { distanceToFootprint, FOOTPRINTS } from '../core/vehicles/footprint';
+import { exitSpot, moveVehicle, pushOutOfFootprint, separateVehicles, type VehicleWorld } from '../core/vehicles/vehicleCollision';
 import { TouchControls } from '../ui/TouchControls';
 import { Input } from './input';
 import { Enemy, ENEMY_STATS, updateEnemy, type EnemyContext } from './enemies';
@@ -370,6 +372,7 @@ export class Game {
     roll: () => this.rng.next(),
     resolve: (o, r) => { this.grid.resolve(o, r); },
     fence: (st, x0, z0) => this.fence(st, x0, z0, WALK.vehicleMaxSlope),
+    move: (st, kind, x0, z0) => moveVehicle(st, kind, x0, z0, this.vehicleWorld),
     tilt: (o, h, dt) => this.tiltToTerrain(o, h, dt),
     traction: (x, z) => 1 - (1 - ICE_TRACTION) * smoothstep(0.15, 0.7, regionWeights(x, z).winter),
     worldHalf: WORLD_HALF,
@@ -387,6 +390,15 @@ export class Game {
     },
     puff: (x, z) => this.fx.burst(x, 0.6, z, 0xffc857, 8, 3, 0.3, 0.12),
   });
+  /** What vehicle movement sees of the world: colliders, drivable slope, the ground, the edge. */
+  private readonly vehicleWorld: VehicleWorld = {
+    resolve: (o, r) => this.grid.resolve(o, r),
+    fence: (o, x0, z0) => this.fence(o, x0, z0, WALK.vehicleMaxSlope),
+    ground: (x, z) => groundY(x, z),
+    worldHalf: WORLD_HALF,
+  };
+  /** The Mesa's stream and plunge pool, for safe exit spots (built on first use). */
+  private waterMap: WaterLayout | null = null;
   private nearCage: CageEnt | null = null;
   private driftHold = 0;
   private ramCd = new Map<Enemy, number>();
@@ -1123,6 +1135,7 @@ export class Game {
     this.updateRiftCages(dt);
     this.updatePakoBubble(dt);
     this.updateSquad(dt);
+    this.collideVehicles();
     this.updateCorpses(wdt);
     this.updateBullets(dt, wdt);
     this.updatePickups(dt);
@@ -4087,11 +4100,17 @@ export class Game {
       st.speed *= Math.exp(-2.2 * dt);
       st.vx *= Math.exp(-2.2 * dt);
       st.vz *= Math.exp(-2.2 * dt);
-      const cx0 = st.x;
-      const cz0 = st.z;
-      st.x += st.vx * dt;
-      st.z += st.vz * dt;
-      this.fence(st, cx0, cz0, WALK.vehicleMaxSlope);
+      st.slip *= Math.exp(-2.2 * dt);
+      // a coasting or shoved vehicle collides like a driven one (footprint, slope, cliff edges)
+      if (Math.hypot(st.vx, st.vz) > 0.02) {
+        const cx0 = st.x;
+        const cz0 = st.z;
+        st.x += st.vx * dt;
+        st.z += st.vz * dt;
+        const m = moveVehicle(st, v.kind, cx0, cz0, this.vehicleWorld);
+        const pl = Math.hypot(m.pushX, m.pushZ);
+        if (pl > 0.001) crash(st, m.pushX / pl, m.pushZ / pl);
+      } else st.vx = st.vz = st.speed = st.slip = 0;
       v.mesh.place(st.x, st.z, st.heading, st.speed, 0, this.clock, false);
       this.tiltToTerrain(v.mesh.group, st.heading, dt);
     }
@@ -4178,10 +4197,8 @@ export class Game {
     const sp = Math.hypot(v.st.vx, v.st.vz);
     if (sp > 10) { this.hud.toast('SLOW DOWN TO GET OUT', 1200); return; }
     const p = this.p;
-    const fx = Math.sin(v.st.heading);
-    const fz = Math.cos(v.st.heading);
-    const spot = { x: v.st.x + fz * 2.5, z: v.st.z - fx * 2.5 };
-    this.grid.resolve(spot, PLAYER_RADIUS);
+    const spot = this.safeExitSpot(v);
+    if (!spot) { this.hud.toast('NO SAFE SPOT TO GET OUT · MOVE CLEAR', 1400); return; }
     p.x = spot.x;
     p.z = spot.z;
     this.driving = null;
@@ -4191,6 +4208,69 @@ export class Game {
     this.chagy.root.rotation.z = 0;
     this.setStation(0);
     this.audio.engine(false, 0, false);
+  }
+
+  /**
+   * Somewhere CHAGY can stand beside vehicle `v`: not in a collider or another vehicle, on
+   * walkable ground, out of the water, inside the world, and not over a drop (so getting out on
+   * the Mesa lip does not leave him at the foot of the wall).
+   */
+  private safeExitSpot(v: VehicleEnt): { x: number; z: number } | null {
+    const hf = getTerrain();
+    const base = groundY(v.st.x, v.st.z);
+    const water = (this.waterMap ??= waterLayout(hf));
+    return exitSpot(v.st, v.kind, (x, z) => {
+      if (!inWorld(x, z, 3)) return false;
+      if (this.grid.blocked(x, z, PLAYER_RADIUS)) return false;
+      if (!standable(hf, x, z)) return false;
+      if (Math.abs(groundY(x, z) - base) > 1.6) return false;
+      if (waterAt(water, hf, x, z)) return false;
+      for (const o of this.vehicles) {
+        if (o !== v && distanceToFootprint(o.kind, o.st.x, o.st.z, o.st.heading, x, z) < PLAYER_RADIUS + 0.2) return false;
+      }
+      return true;
+    });
+  }
+
+  /**
+   * After everything has moved this frame: vehicles shove each other apart by mass (parked,
+   * driven or ridden by PAKO), and bodies under a vehicle are eased out from beneath it. A slow
+   * vehicle never hurts anyone; ramming damage stays with `updateDriving` above 6 m/s.
+   */
+  private collideVehicles(): void {
+    const vs = this.vehicles;
+    if (!vs.length) return;
+    const contacts = separateVehicles(vs, this.vehicleWorld);
+    for (const c of contacts) {
+      if (c.impact < 3) continue;
+      const mine = this.driving && (vs[c.a] === this.driving || vs[c.b] === this.driving);
+      this.fx.burst(c.x, 0.7, c.z, 0xffd27a, Math.min(16, 4 + Math.round(c.impact)), 6, 0.35, 0.12, 8);
+      if (mine) {
+        this.audio.crash(Math.min(1, c.impact / 18));
+        this.shakeAmt = Math.max(this.shakeAmt, Math.min(0.5, c.impact / 30));
+        if (c.impact > 16) this.hurtPlayer((c.impact - 16) * 1.2, 0, c.x, c.z, 2);
+      }
+    }
+    for (const v of vs) {
+      const st = v.st;
+      const bound = FOOTPRINTS[v.kind].bound;
+      for (const e of this.enemies) {
+        if (e.dead || e.spawning || e.kind === 'drone' || e.kind === 'maru') continue;
+        if (Math.abs(e.x - st.x) > bound + e.radius || Math.abs(e.z - st.z) > bound + e.radius) continue;
+        pushOutOfFootprint(st, v.kind, e, e.radius * 0.9);
+      }
+      for (const m of this.squad.getRoster()) {
+        const mo = this.squadMotion.get(m.rosterId);
+        if (!mo || (this.pakoRide.vehicle === v && this.squadActors.get(m.rosterId) instanceof PakoActor)) continue;
+        if (Math.abs(mo.x - st.x) > bound + 1 || Math.abs(mo.z - st.z) > bound + 1) continue;
+        pushOutOfFootprint(st, v.kind, mo, 0.45);
+      }
+      if (!this.driving && !this.p.dead && Math.abs(this.p.x - st.x) < bound + 1 && Math.abs(this.p.z - st.z) < bound + 1 && this.air.y < 0.6) {
+        if (pushOutOfFootprint(st, v.kind, this.p, PLAYER_RADIUS) > 0) this.grid.resolve(this.p, PLAYER_RADIUS);
+      }
+    }
+    // CHAGY rides where his vehicle ended up
+    if (this.driving) { this.p.x = this.driving.st.x; this.p.z = this.driving.st.z; }
   }
 
   private updateDriving(dt: number, active: boolean): void {
@@ -4261,15 +4341,11 @@ export class Game {
     const sz0 = st.z;
     const r = stepVehicle(st, { dx: mv.x, dz: mv.z, boost, handbrake: hand, traction }, dt);
 
-    // collisions: colliders, the world edge, and slopes too steep for wheels (a cliff is a wall)
-    const pre = { x: st.x, z: st.z };
-    this.grid.resolve(st, VEHICLE_RADIUS);
-    const lim = WORLD_HALF - 2;
-    st.x = clamp(st.x, -lim, lim);
-    st.z = clamp(st.z, -lim, lim);
-    this.fence(st, sx0, sz0, WALK.vehicleMaxSlope);
-    const px = st.x - pre.x;
-    const pz = st.z - pre.z;
+    // collisions: the whole footprint against colliders, the world edge, slopes too steep for
+    // wheels and cliff edges, in short sub-steps so a boost cannot skip through a tree
+    const moved = moveVehicle(st, v.kind, sx0, sz0, this.vehicleWorld);
+    const px = moved.pushX;
+    const pz = moved.pushZ;
     const pl = Math.hypot(px, pz);
     if (pl > 0.001) {
       const into = crash(st, px / pl, pz / pl);
@@ -4284,13 +4360,13 @@ export class Game {
     const hl = sp || 1;
     // ram the glass
     for (const sq of this.stage.spires) {
-      if (sq.solid && sp > 8 && Math.hypot(st.x - sq.x, st.z - sq.z) < VEHICLE_RADIUS + SPIRE_RADIUS + 0.45) this.shatterSpire(sq, sq.x, sq.z, st.vx / hl, st.vz / hl);
+      if (sq.solid && sp > 8 && distanceToFootprint(v.kind, st.x, st.z, st.heading, sq.x, sq.z) < SPIRE_RADIUS + 0.45) this.shatterSpire(sq, sq.x, sq.z, st.vx / hl, st.vz / hl);
     }
     // ram the robots
     if (sp > 6) {
       for (const e of this.enemies) {
         if (e.dead || e.spawning) continue;
-        if (Math.hypot(e.x - st.x, e.z - st.z) < e.radius + 1.55 && (this.ramCd.get(e) ?? 0) <= this.time) {
+        if (distanceToFootprint(v.kind, st.x, st.z, st.heading, e.x, e.z) < e.radius + 0.25 && (this.ramCd.get(e) ?? 0) <= this.time) {
           this.ramCd.set(e, this.time + 0.45);
           const heavy = isHeavy(e.kind);
           this.stats.rammed++;
