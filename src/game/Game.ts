@@ -592,7 +592,7 @@ export class Game {
       this.finish(true, 'retire');
     });
     for (const id of ['btn-quality', 'btn-quality2']) $(id).addEventListener('click', () => this.applyQuality(nextQualityInCycle(this.gr.quality)));
-    if (this.social.enabled) this.social.attachUi(new SocialUi(this.social, { play: (c) => this.startRun(c), share: () => Promise.resolve({ status: '' }) }));
+    if (this.social.enabled) this.social.attachUi(new SocialUi(this.social, { play: (c) => this.startRun(c) }));
     for (const id of ['btn-flash', 'btn-flash2']) $(id).addEventListener('click', () => { this.flashReduced = !this.flashReduced; STORE.set('flash', this.flashReduced ? 'reduced' : 'full'); this.refreshToggleLabels(); });
     for (const id of ['btn-sound', 'btn-sound2']) $(id).addEventListener('click', () => this.toggleSound());
 
@@ -1030,8 +1030,11 @@ export class Game {
     this.visuals(raw);
     this.updateDebugSquirrels(raw);
     this.liftToGround();
-    this.gr.render();
-    this.social.afterRender(this.gr.renderer.domElement);
+    // the end screen holds its last frame while a share card encodes (Social S1)
+    if (!this.social.holdRender) {
+      this.gr.render();
+      this.social.afterRender(this.gr.renderer.domElement);
+    }
     this.input.endFrame();
   };
 
@@ -4910,6 +4913,7 @@ export class Game {
         if (limitSec !== undefined) this.social.debugLimit(limitSec, this.time);
         return this.social.daily;
       },
+      previewCards: (summary: Parameters<SocialFeature['previewCards']>[0]) => this.social.previewCards(summary),
       dailyState: () => ({ daily: this.social.daily, timeLeft: this.social.timeLeft(this.time), mods: this.social.mods, last: this.social.lastResult, hp: this.p.hp, gravity: this.air.gravityScale, heat: this.stage.grass.heatScale, cages: this.spawnDirector.totalSpawned, progress: this.social.progress }),
       setTime: (phase: number) => { this.dayClock = phase * DAY_LENGTH; this.debugTimeLock = true; this.stage.snapTarget(this.currentGrade()); },
       unlockTime: () => { this.debugTimeLock = false; },

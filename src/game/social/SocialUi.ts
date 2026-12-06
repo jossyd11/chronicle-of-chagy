@@ -5,13 +5,16 @@ import { DailyPanel } from '../../ui/social/DailyPanel';
 import { DailyHud } from '../../ui/social/DailyHud';
 import { EndShare, type ShareKind } from '../../ui/social/EndShare';
 import type { SocialFeature, SocialUiPort } from './SocialFeature';
+import { FrameGrabber } from '../../render/social/captureFrame';
+import { CardCache, shareRun } from './shareFlow';
 
 export interface SocialUiHost {
   /** Start a run on this challenge. */
   play: (c: DailyChallenge) => void;
-  /** Make and share the card for the last run (Social S1-T8). */
-  share: (kind: ShareKind, summary: RunSummary) => Promise<{ status: string; link?: string }>;
 }
+
+/** Delay before the landscape card is drawn on the end screen (lets the end screen settle first). */
+const PRERENDER_MS = 300;
 
 /**
  * Mounts the social UI into the existing screens: the Daily panel in `#title`, the timer pill in
@@ -22,6 +25,9 @@ export class SocialUi implements SocialUiPort {
   private readonly panel: DailyPanel;
   private readonly hud: DailyHud;
   private readonly end: EndShare;
+  private readonly grabber = new FrameGrabber();
+  private cards: CardCache | null = null;
+  private prerender = 0;
 
   constructor(social: SocialFeature, host: SocialUiHost) {
     const title = document.getElementById('title')!;
@@ -35,10 +41,7 @@ export class SocialUi implements SocialUiPort {
     });
     this.hud = new DailyHud(document.querySelector('#hud .hud-tc') as HTMLElement);
     this.end = new EndShare(document.querySelector('#end .panel') as HTMLElement, document.getElementById('btn-again') as HTMLButtonElement, {
-      share: (kind) => {
-        const s = social.lastResult?.summary;
-        return s ? host.share(kind, s) : Promise.resolve({ status: '' });
-      },
+      share: (kind) => this.share(kind),
       playToday: () => host.play(social.todayChallenge()),
     });
   }
@@ -53,17 +56,61 @@ export class SocialUi implements SocialUiPort {
 
   showEnd(summary: RunSummary | null, newBest: boolean): void {
     this.end.show(summary, newBest);
+    window.clearTimeout(this.prerender);
+    this.cards = null;
+    if (!summary) return;
+    const cards = new CardCache(summary, () => this.grabber.frame);
+    this.cards = cards;
+    // the next rendered frame is the run's last; draw the card from it once the end screen settles
+    this.grabber.request(() => {
+      this.prerender = window.setTimeout(() => void cards.get('card').ms.then((ms) => this.note(ms)), PRERENDER_MS);
+    });
   }
 
   hideEnd(): void {
+    window.clearTimeout(this.prerender);
+    this.cards = null;
     this.end.hide();
   }
 
-  afterRender(_canvas: HTMLCanvasElement): void {
-    // frame capture for the share card arrives in S1-T8
+  get busy(): boolean {
+    return !!this.cards?.busy;
+  }
+
+  afterRender(canvas: HTMLCanvasElement): void {
+    this.grabber.afterRender(canvas);
+  }
+
+  async previewCards(summary: RunSummary): Promise<Record<string, string>> {
+    await new Promise<void>((r) => this.grabber.request(() => r()));
+    const cards = new CardCache(summary, () => this.grabber.frame);
+    const out: Record<string, string> = {};
+    for (const v of ['card', 'story'] as const) {
+      const bytes = new Uint8Array(await (await cards.get(v).blob).arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      out[v] = btoa(bin);
+    }
+    return out;
+  }
+
+  private async share(kind: ShareKind): Promise<{ status: string; link?: string }> {
+    if (!this.cards) return { status: '' };
+    const t0 = performance.now();
+    const r = await shareRun(kind, this.cards);
+    this.note(r.ms, kind);
+    // tap to share sheet (or download), for checks
+    document.body.dataset.shareTapMs = String(Math.round((r.at ?? performance.now()) - t0));
+    return r;
+  }
+
+  private note(ms: number, kind: ShareKind = 'card'): void {
+    document.body.dataset[kind === 'story' ? 'shareStoryMs' : 'shareMs'] = String(Math.round(ms));
   }
 
   dispose(): void {
+    window.clearTimeout(this.prerender);
+    this.grabber.dispose();
     this.panel.dispose();
     this.hud.dispose();
     this.end.dispose();

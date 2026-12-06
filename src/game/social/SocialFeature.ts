@@ -27,6 +27,10 @@ export interface SocialUiPort {
   hideEnd(): void;
   /** Called right after each `gr.render()`, while the drawing buffer is still valid. */
   afterRender(canvas: HTMLCanvasElement): void;
+  /** True while a share card is being made (end screen only): the 3D view may hold still. */
+  readonly busy: boolean;
+  /** Debug only: both cards for `summary` from the next frame, as base64 PNGs. */
+  previewCards(summary: RunSummary): Promise<Record<string, string>>;
 }
 
 /** What the last finished run produced, for the end screen. */
@@ -77,6 +81,15 @@ export class SocialFeature {
 
   refreshTitle(): void {
     this.ui?.refreshTitle();
+  }
+
+  /**
+   * True while a share card is being made. Only ever on the end screen (no gameplay), for about
+   * a tenth of a second on real hardware: the 3D view behind the end screen holds its last frame
+   * so the encode gets the GPU and the main thread to itself (S1-R10: no frame hitch).
+   */
+  get holdRender(): boolean {
+    return !!this.ui?.busy;
   }
 
   /** The knobs for the run in progress (neutral outside a daily run). */
@@ -180,6 +193,11 @@ export class SocialFeature {
   /** What "again" should start: today's challenge if the last run was a daily (S1-R6), else a normal run. */
   againChallenge(): DailyChallenge | null {
     return this.enabled && this.lastWasDaily ? this.todayChallenge() : null;
+  }
+
+  /** Debug only (`__chagy.previewCards`): render both share cards for any summary. */
+  previewCards(summary: RunSummary): Promise<Record<string, string>> {
+    return this.ui ? this.ui.previewCards(summary) : Promise.resolve({});
   }
 
   /** Debug only (`__chagy.daily`): restart the daily clock with a shorter limit. */
