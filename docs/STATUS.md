@@ -104,6 +104,12 @@ New `src/ui/WeaponList.ts` and `src/ui/weaponIcons.ts`: six original SVG weapon 
 - **Cost:** with no fire, draw calls are unchanged (229 / 227 / 177). During a fire, high and medium add at most 1 and low adds 0. The two 40-iteration burn loops in the ground and grass shaders were removed.
 - **Not verified**: frame rate and look on a real GPU; a long laser hold in the live game (headless game time runs slowly, so shots were driven through the debug hook `__chagy.fire` and by stepping the simulation by hand).
 
+## Social S1 built (S1-T2 to S1-T10, branch `feat/social-s1`)
+Daily Challenge, run summary, share card (landscape and story) and deep link banner are in, behind `FEATURES.socialS1`
+(on by default, `?social=0` turns it off). Pure rules in `src/core/social`, UI in `src/ui/social`, card in `src/render/social`,
+wiring in `src/game/social`. Scores are client-side and unverified. Not merged to `main` and not deployed: waiting on the owner's
+real phone test, card review, og.png artwork and deploy approval. Progress per task: `.kiro/specs/social-s1/tasks.md`.
+
 ## Social S1 audit (S1-T1, spec: `.kiro/specs/social-s1/`, source `docs/SOCIAL_SPEC.md`)
 Read-only audit of what the Daily Challenge, Run Summary, Share Card and Deep Link can build on. Line numbers are `src/game/Game.ts` at `21030c1`.
 

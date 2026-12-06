@@ -4,8 +4,8 @@
  * off must leave the game exactly as it was before the feature.
  */
 
-/** S1-R21: the default flips to on only after the S1 tests and build pass. */
-const DEFAULTS: Record<'social', boolean> = { social: false };
+/** S1-R21: on by default since S1-T10 (tests and build green). `?social=0` turns it off. */
+const DEFAULTS: Record<'social', boolean> = { social: true };
 
 function read(name: keyof typeof DEFAULTS): boolean {
   try {

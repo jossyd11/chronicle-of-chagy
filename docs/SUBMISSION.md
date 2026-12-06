@@ -23,6 +23,11 @@ robots a second time. But every weapon you materialize from thin air, every dash
 the debt rises the world itself glitches, desaturates and whispers, until time collapses on you. Built with Kiro using spec-driven
 development, steering docs, agent hooks and property-based tests.
 
+**Daily Challenge (Social S1).** A seeded run per UTC day with a daily modifier, an 8-minute clock and a win on MARU,
+a share card (landscape and story) with Web Share, and a deep link that shows the shared score. Judges should know: scores are
+computed and stored **client-side only** and are **unverified** (no server, no network request, no personal data). The share
+code has a checksum against typos, not against cheating. The card and banner say *UNVERIFIED*. `?social=0` disables it.
+
 ## "How I used Kiro" (honest draft)
 Only claims backed by something in the repository are stated as fact. Items marked **TODO (owner)** need your own
 experience and must be filled in or deleted before submitting. Do not claim anything that is not in the build.
