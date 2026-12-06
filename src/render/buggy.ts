@@ -147,6 +147,11 @@ export class Buggy implements RidableMesh {
   }
 
   /** How high the body is floating right now. The rider adds this to the seat height so he rides it, not through it. */
+  /** Top of the driver's cushion above the vehicle's origin (m), for seating a rider. */
+  seatTop(): number {
+    return this.seat.y + this.body.position.y;
+  }
+
   lift(): number {
     return this.body.position.y;
   }
@@ -188,6 +193,10 @@ const clampSteer = (v: number): number => Math.max(-1.2, Math.min(1.2, v));
 export class Hoverbike implements RidableMesh {
   readonly group = new THREE.Group();
   private readonly body = new THREE.Group();
+  /** Top of the saddle above the bike's origin (m), for seating a rider. */
+  seatTop(): number {
+    return this.body.position.y + 0.72;
+  }
   private readonly frontFan: THREE.Mesh;
   private readonly thruster: THREE.MeshBasicMaterial;
   private readonly rim: THREE.MeshBasicMaterial;

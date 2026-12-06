@@ -38,6 +38,7 @@ import { Character, RIDE_STRIKE_TIME, loadChagy } from '../render/chagy';
 import { SquirrelActor, loadSquirrel } from '../render/SquirrelActor';
 import { loadAllyAssetWithin, type AllyAsset } from '../render/loadAlly';
 import { PakoActor, STASIS_DOME_RADIUS, createPako } from '../render/ally/PakoActor';
+import { PakoRide } from './allies/PakoRide';
 import { StasisBubble } from '../core/rift/stasisBubble';
 import { StasisShield } from '../core/allies/stasisShield';
 import { THAW_DURATION, THAW_HOLD_SECONDS, THAW_JOIN_AT, thawLineAt } from '../core/allies/pakoThaw';
@@ -47,7 +48,7 @@ import { AirState, type LandingEvent } from '../core/movement/airMovement';
 import { CinematicDirector, type Moment } from '../core/cinematics';
 import { AllyMotion, planCombat, slotWorld, type MotionGoal, type MotionWorld, type Neighbour } from '../core/companion/allyMotion';
 import { getTerrain, groundY, lineOfSight, moveOnTerrain, rayTerrain, standable, WALK } from '../core/terrain';
-import { CameraRig, combatEngage, orbitOffset, screenToWorld, type CameraSide } from '../core/camera/cameraRig';
+import { CAMERA, CameraRig, combatEngage, orbitOffset, screenToWorld, type CameraSide } from '../core/camera/cameraRig';
 import type { CompanionState } from '../core/companion/companion';
 import { SquadManager, type RosterMember } from '../core/squad/squadManager';
 import { RiftCage } from '../core/rift/riftCage';
@@ -356,6 +357,33 @@ export class Game {
   private gunshipTo = new THREE.Vector3();
   private strikes: { x: number; z: number; t: number }[] = [];
   private nearVehicle: VehicleEnt | null = null;
+  /** Real (unscaled) seconds of the current frame, for input-rate things like camera turn keys. */
+  private lastRaw = 0;
+  /** PAKO taking a free buggy or hoverbike and riding beside CHAGY (src/game/allies/PakoRide.ts). */
+  private readonly pakoRide = new PakoRide({
+    vehicles: () => this.vehicles,
+    driving: () => this.driving,
+    leaderOnFoot: () => ({ x: this.p.x, z: this.p.z, vx: this.p.vx, vz: this.p.vz, heading: this.p.aim }),
+    roll: () => this.rng.next(),
+    resolve: (o, r) => { this.grid.resolve(o, r); },
+    fence: (st, x0, z0) => this.fence(st, x0, z0, WALK.vehicleMaxSlope),
+    tilt: (o, h, dt) => this.tiltToTerrain(o, h, dt),
+    traction: (x, z) => 1 - (1 - ICE_TRACTION) * smoothstep(0.15, 0.7, regionWeights(x, z).winter),
+    worldHalf: WORLD_HALF,
+    clock: () => this.clock,
+    skid: (st, sliding, mark) => {
+      const fx = Math.sin(st.heading);
+      const fz = Math.cos(st.heading);
+      const sp = Math.hypot(st.vx, st.vz);
+      if (mark) {
+        const rot = -Math.atan2(st.vx, st.vz);
+        for (const sd of [-1, 1]) this.decals.add('skid', st.x - fx * 1.1 + fz * 0.95 * sd, st.z - fz * 1.1 - fx * 0.95 * sd, rot, 0.9 + sp * 0.03);
+      }
+      if (sliding) this.fx.mote(st.x - fx * 1.3 + (this.rng.next() - 0.5) * 1.6, 0.25 + this.rng.next() * 0.5, st.z - fz * 1.3 + (this.rng.next() - 0.5) * 1.6, 0x8c7f70, 0.5 + this.rng.next() * 0.3, 0.9);
+      if (st.boost > 0) this.fx.mote(st.x - fx * 1.7, 0.45, st.z - fz * 1.7, 0xffc857, 0.32, 0.45);
+    },
+    puff: (x, z) => this.fx.burst(x, 0.6, z, 0xffc857, 8, 3, 0.3, 0.12),
+  });
   private nearCage: CageEnt | null = null;
   private driftHold = 0;
   private ramCd = new Map<Enemy, number>();
@@ -981,6 +1009,7 @@ export class Game {
   private frame = (now: number): void => {
     requestAnimationFrame(this.frame);
     const raw = Math.min((now - this.last) / 1000, 0.05);
+    this.lastRaw = raw;
     this.last = now;
     // a hidden tab renders nothing (requirement G6); browsers throttle rAF there, this makes it explicit
     if (document.hidden) return;
@@ -3208,7 +3237,10 @@ export class Game {
       const state = out?.state ?? member.companion.getState();
       const target = out?.targetId ? this.enemyById(out.targetId) : null;
       const engaged = !!target && member.active && (state === 'CHASE' || state === 'ATTACK' || state === 'MELEE' || state === 'HACK');
-      const chest = groundY(motion.x, motion.z) + 1.2;
+      // PAKO may take a free buggy or hoverbike while CHAGY drives (src/game/allies/PakoRide.ts)
+      const ride = actor instanceof PakoActor ? this.pakoRide.update(dt, member.active && state !== 'REBOOT', motion, actor) : null;
+      const seated = ride?.mode === 'riding';
+      const chest = groundY(motion.x, motion.z) + (seated ? 1.75 : 1.2);
 
       if (out?.fireAt) {
         const t = this.enemyById(out.fireAt);
@@ -3220,7 +3252,7 @@ export class Game {
           // PAKO's Merc Barrage is a gold tracer; the squirrels' Zap Drone stays violet
           this.fx.beam(motion.x, motion.z, t.x, t.z, isPako ? 0xffc857 : 0xb24ae0, 0.05, 0.15, 1.2, chest, this.enemyBand(t).mid);
           this.fx.burst(motion.x + (dx / d) * 0.5, 1.2, motion.z + (dz / d) * 0.5, isPako ? 0xffc857 : 0xb24ae0, 3, 3, 0.15, 0.1, 0);
-          if (actor instanceof PakoActor) actor.fire();
+          if (actor instanceof PakoActor) actor.fire(Math.atan2(dx, dz));
           else actor.strike('zap');
         }
       }
@@ -3244,10 +3276,20 @@ export class Game {
         }
       }
 
+      // seated: the ride already moved him and his vehicle; he only aims and fires from the seat
+      if (seated && actor instanceof PakoActor) {
+        member.companion.setPosition({ x: motion.x, z: motion.z });
+        actor.update(dt, state, false, 0);
+        continue;
+      }
+
       // where to be: a fighting position round the target, or the formation slot
       const dPlayer = Math.hypot(motion.x - p.x, motion.z - p.z);
       let goal: MotionGoal;
-      if (state === 'REBOOT' || !member.active) {
+      if (ride?.mode === 'approach') {
+        // heading for a free vehicle to climb on
+        goal = { x: ride.goal.x, z: ride.goal.z, speed: variant.moveSpeed * 1.7, arrive: 0.5 };
+      } else if (state === 'REBOOT' || !member.active) {
         goal = { x: motion.x, z: motion.z, speed: 0, arrive: 1 };
       } else if (engaged && target && dPlayer < 24 && !drv) {
         const ranged = hasRanged(variant);
@@ -3280,7 +3322,7 @@ export class Game {
       // left behind (a cliff between them, a vehicle at speed): step through a rift to CHAGY
       const apart = (this.allyApart.get(member.rosterId) ?? 0) + (member.active && state !== 'REBOOT' && !engaged && (Math.abs(groundY(motion.x, motion.z) - leaderY) > 4 || motion.detouring) && dPlayer > 9 ? dt : -dt);
       this.allyApart.set(member.rosterId, Math.max(0, apart));
-      if (member.active && state !== 'REBOOT' && (dPlayer > (drv ? 22 : 28) || apart > 2.5)) this.riftStepToPlayer(member, motion);
+      if (member.active && state !== 'REBOOT' && !(ride?.mode === 'approach' && dPlayer < 40) && (dPlayer > (drv ? 22 : 28) || apart > 2.5)) this.riftStepToPlayer(member, motion);
 
       const radius = this.squad.radiusOf(member) * (isPako ? 1.15 : 1);
       const neighbours: Neighbour[] = [{ x: p.x, z: p.z, clear: drv ? 3.2 : 1.4 }];
@@ -3433,6 +3475,8 @@ export class Game {
     const id = member.rosterId;
     const variant = member.variantId;
     const actor = this.squadActors.get(id);
+    // a recaptured PAKO lets go of any vehicle he was riding
+    if (actor instanceof PakoActor) this.pakoRide.release(actor);
     if (actor) {
       this.gr.scene.remove(actor.root);
       actor.dispose();
@@ -3468,6 +3512,7 @@ export class Game {
   }
 
   private resetSquadAndCages(): void {
+    this.pakoRide.release();
     for (const c of this.cages) {
       this.gr.scene.remove(c.obj);
       c.shieldMat.dispose();
@@ -4052,6 +4097,11 @@ export class Game {
     // camera: B swaps shoulders (works on foot and while riding), N recenters, the wheel zooms
     if (input.consume('KeyB')) this.hud.toast(`CAMERA · ${Game.SIDE_NAMES[this.cam.swap()]}`, 800);
     if (input.consume('KeyN')) { this.cam.recenter(); this.hud.toast('CAMERA · CENTER', 800); }
+    // free 360-degree orbit: middle- or right-drag (right only when the scope does not need it),
+    // the , and . keys, or dragging the CAM button on touch
+    input.rightTurnsCamera = this.arsenal.current !== 'sniper';
+    const orbitDt = this.lastRaw;
+    this.cam.turn(-input.consumeOrbit() * CAMERA.orbitPerPixel + ((input.isHeld('Period') ? 1 : 0) - (input.isHeld('Comma') ? 1 : 0)) * CAMERA.orbitKeyRate * orbitDt);
     const wheel = input.consumeWheel();
     if (wheel !== 0) this.cam.nudgeZoom(wheel * 0.0007);
     if (!active) return;
@@ -4490,10 +4540,13 @@ export class Game {
       oy + lift + (Math.random() - 0.5) * shake * 0.6,
       this.camTarget.z + oz + (Math.random() - 0.5) * shake,
     );
+    // the look point sits a little beyond the target, away from the lens; it turns with the orbit
+    const ahead = (title || this.debugCloseup ? 0 : 0.5) + this.cine * 6;
+    const lookYaw = title ? 0 : this.cam.yaw + ask.orbit;
     gr.camera.lookAt(
-      this.camTarget.x,
+      this.camTarget.x - Math.sin(lookYaw) * ahead,
       (title ? 1.2 : this.debugCloseup ? 1.0 : 0.5) + this.cine * 8 + this.camGround,
-      this.camTarget.z - (title || this.debugCloseup ? 0 : 0.5) - this.cine * 6,
+      this.camTarget.z - Math.cos(lookYaw) * ahead,
     );
     // a touch of roll: the camera banks into a hard turn and carries any hit impulse
     const bank = drv && !this.reducedMotion ? clamp(-drv.st.slip * 0.006, -0.05, 0.05) : 0;
@@ -4898,6 +4951,16 @@ export class Game {
       pizzas: () => this.pizzas.map((q) => ({ x: q.x, z: q.z, got: q.got })),
       teleport: (x: number, z: number) => { this.p.x = x; this.p.z = z; if (this.driving) { this.driving.st.x = x; this.driving.st.z = z; } this.camTarget.set(x, 0, z); },
       vehicles: () => this.vehicles.map((v) => ({ x: v.st.x, z: v.st.z, occupied: v.occupied })),
+      /** Seat the squad's PAKO straight onto vehicle `i` (a free buggy or hoverbike). */
+      pakoRide: (i: number) => {
+        const m = this.squad.getRoster().find((r) => r.variantId === 'pako');
+        const a = m && this.squadActors.get(m.rosterId);
+        return !!(m && a instanceof PakoActor && this.pakoRide.forceMount(i, this.motionFor(m), a));
+      },
+      rideState: () => {
+        const v = this.pakoRide.vehicle;
+        return { phase: this.pakoRide.rider.phase, vehicle: this.pakoRide.rider.vehicleId, kind: v?.kind ?? null, last: this.pakoRide.last, speed: v ? Math.hypot(v.st.vx, v.st.vz) : 0, x: v?.st.x, z: v?.st.z, camYaw: this.cam.yaw, orbit: this.cam.orbit };
+      },
       enter: (i = 0) => { const v = this.vehicles[i]; if (v) { this.p.x = v.st.x; this.p.z = v.st.z; this.enterVehicle(v); } },
       spawn: (kind: EnemyKind, dx = 0, dz = -10, mode: 'patrol' | 'hunt' = 'hunt') => this.spawnEnemy(kind, this.p.x + dx, this.p.z + dz, mode),
       camps: () => this.camps.map((c) => ({ x: c.x, z: c.z, region: c.region, cool: c.cool, n: c.garrison.length })),
