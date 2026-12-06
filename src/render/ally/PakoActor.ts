@@ -34,7 +34,14 @@ const CLIP = {
   fire: 'Weapon_Combo_1',
   startle: 'Back_Jump_inplace',
   stagger: 'Stumble_Walk_inplace',
+  // one-shot ability moves (see core/allies/pakoAbilities)
+  taunt: 'ymca_dance',
+  kick: 'Step_in_High_Kick',
+  sweep: 'Backflip_Sweep_Kick_inplace',
+  throw: 'Weapon_Combo_1',
 } as const;
+
+export type PakoMove = 'taunt' | 'kick' | 'sweep' | 'throw';
 
 /** How long one Merc Barrage burst holds the firing clip, so the shot actually reads on screen. */
 const FIRE_HOLD = 0.9;
@@ -86,6 +93,11 @@ export class PakoActor {
   private fireHold = 0;
   private braceHold = 0;
   private startleHold = 0;
+  /** An ability move playing now (taunt gesture, kick, release sweep, gift throw) and its time left. */
+  private move: PakoMove | null = null;
+  private moveHold = 0;
+  /** 0..1 through Absorb and Release's wind-up: the dome and his body glow brighter. */
+  private windup = 0;
   private frozen = false;
   private shield = 0;
   private shieldTarget = 0;
@@ -137,6 +149,10 @@ export class PakoActor {
       for (const clip of asset.animations) this.actions.set(clip.name, this.mixer.clipAction(inPlace(clip), this.model));
       const startle = this.actions.get(CLIP.startle);
       if (startle) { startle.setLoop(THREE.LoopOnce, 1); startle.clampWhenFinished = true; }
+      for (const k of ['taunt', 'kick', 'sweep'] as const) {
+        const a = this.actions.get(CLIP[k]);
+        if (a) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+      }
       this.play(CLIP.guard, 0);
     }
 
@@ -209,6 +225,24 @@ export class PakoActor {
     this.recoil = 1;
     this.fireHold = FIRE_HOLD;
     if (aimYaw !== undefined && Number.isFinite(aimYaw)) { this.aimWorld = aimYaw; this.rideAimHold = RIDE_AIM_HOLD; }
+  }
+
+  /**
+   * Plays an ability move for `hold` seconds from its start (a short taste of a long clip, like
+   * the taunt's dance), then normal behaviour resumes. Ignored while seated.
+   */
+  perform(move: PakoMove, hold: number): void {
+    if (this.riding) return;
+    this.move = move;
+    this.moveHold = hold;
+    const a = this.actions.get(CLIP[move]);
+    if (a && this.current === a) { a.reset(); a.play(); }
+    else if (a) { this.play(CLIP[move], 0.08); a.reset().play(); }
+  }
+
+  /** Absorb and Release wind-up progress, 0..1 (0 when not winding up). */
+  setWindup(t01: number): void {
+    this.windup = clamp(Number.isFinite(t01) ? t01 : 0, 0, 1);
   }
 
   /** Is he seated on a vehicle right now? */
@@ -383,6 +417,8 @@ export class PakoActor {
     this.fireHold = Math.max(0, this.fireHold - dt);
     this.braceHold = Math.max(0, this.braceHold - dt);
     this.startleHold = Math.max(0, this.startleHold - dt);
+    this.moveHold = Math.max(0, this.moveHold - dt);
+    if (this.moveHold <= 0) this.move = null;
     this.shieldFlare = Math.max(0, this.shieldFlare - dt * 3);
     this.shield += (this.shieldTarget - this.shield) * damp(8, dt);
 
@@ -399,7 +435,9 @@ export class PakoActor {
       this.mixer.timeScale = 1;
       if (this.startleHold > 0) this.play(CLIP.startle, 0.08);
       else if (state === 'REBOOT') { this.play(CLIP.stagger, 0.3); this.mixer.timeScale = 0.45; }
-      else if (this.braceHold > 0) this.play(CLIP.guard, 0.1);
+      else if (this.move) this.play(CLIP[this.move], 0.08);
+      // winding up a release: he braces behind the glowing dome
+      else if (this.windup > 0 || this.braceHold > 0) this.play(CLIP.guard, 0.1);
       // he fires on the move at a walk (the barrage clip reads from the hips up), and only a
       // full run breaks the firing stance
       else if (this.fireHold > 0 && speed < 2.8) this.play(CLIP.fire, 0.12);
@@ -418,17 +456,18 @@ export class PakoActor {
         m.emissive.copy(SHIELD_GOLD).multiplyScalar(0.35 + 0.1 * Math.sin(this.clock * 2));
         m.emissiveIntensity = 1;
       } else {
-        m.emissive.copy(PAKO_GLOW).multiplyScalar(glow);
-        m.emissiveIntensity = glow * 1.5;
+        const g = Math.max(glow, this.windup * (0.5 + 0.5 * Math.sin(this.clock * 18)));
+        m.emissive.copy(PAKO_GLOW).multiplyScalar(g);
+        m.emissiveIntensity = g * 1.5;
       }
     }
 
-    const vis = this.shield * (0.35 + 0.65 * this.shieldCharge);
+    const vis = Math.max(this.shield * (0.35 + 0.65 * this.shieldCharge), this.windup * 0.9);
     this.dome.visible = vis > 0.02;
     this.domeMat.uniforms.uOpacity.value = vis;
     this.domeMat.uniforms.uTime.value = this.clock;
-    this.domeMat.uniforms.uFlare.value = this.shieldFlare;
-    this.dome.scale.setScalar(0.92 + 0.08 * this.shield + this.shieldFlare * 0.04);
+    this.domeMat.uniforms.uFlare.value = Math.max(this.shieldFlare, this.windup * 0.9);
+    this.dome.scale.setScalar(0.92 + 0.08 * this.shield + this.shieldFlare * 0.04 + this.windup * 0.12);
     // the dome is centred on PAKO in world space; cancel the root's heading so the bands do not spin with him
     this.dome.rotation.y = -this.root.rotation.y;
   }

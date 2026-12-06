@@ -13,6 +13,7 @@ import { CAMPUS, CITY_BOX, LANDMARK_COUNT, DOME, LAIR, START, REGION_NAMES, WORL
 import { ColliderGrid } from '../core/colliders';
 import { DAY_LENGTH, clockLabel, gradeAtPhase, mixGrade, nightness, phaseAt } from '../core/daynight';
 import { sunState } from '../core/environment/sunState';
+import { PAKO_ABILITIES, PakoAbilities, capAllyDamage, releaseDamage, type AbilityEvent } from '../core/allies/pakoAbilities';
 import { SkyEnv } from '../render/light/skyEnv';
 import { GRADES, type Grade } from '../core/grade';
 import { ICE_TRACTION, MAX_SPEED, crash, newVehicle, stepVehicle, type VehicleState } from '../core/vehicle';
@@ -143,6 +144,8 @@ interface Bullet {
   homing?: boolean;
   /** CHAGY's weapon that fired it (unset for enemy and vehicle shots). */
   weapon?: WeaponId;
+  /** An enemy shot at a taunting ally (its roster id) instead of CHAGY. */
+  atAlly?: string;
 }
 
 interface Pickup {
@@ -404,6 +407,13 @@ export class Game {
   };
   /** The Mesa's stream and plunge pool, for safe exit spots (built on first use). */
   private waterMap: WaterLayout | null = null;
+  /** PAKO's abilities (Taunt Fire, Last Present, Absorb and Release, the kick), per roster id. */
+  private readonly pakoAbilities = new Map<string, PakoAbilities>();
+  /** Enemies taunted by PAKO: until when, and by whom. */
+  private readonly taunted = new Map<Enemy, { until: number; by: string }>();
+  /** While an enemy thinks, the ally it has been taunted onto (its roster id), else null. */
+  private ctxAlly: string | null = null;
+  private readonly ctxAllyPos = { x: 0, z: 0 };
   private nearCage: CageEnt | null = null;
   private driftHold = 0;
   private ramCd = new Map<Enemy, number>();
@@ -2169,6 +2179,15 @@ export class Game {
           this.fx.burst(b.x, 1.2, b.z, 0x4da3ff, 8, 5, 0.3, 0.16);
           continue;
         }
+        if (b.hostile && b.atAlly) {
+          // a shot at a taunting PAKO: it can hit him (his shield first)
+          const pos = this.tauntTarget(b.atAlly);
+          if (pos && Math.hypot(b.x - pos.x, b.z - pos.z) < 0.7 + b.r && b.y > groundY(pos.x, pos.z) - 0.4 && b.y < groundY(pos.x, pos.z) + 2.4) {
+            this.hurtAlly(b.atAlly, b.dmg, b.x - b.vx, b.z - b.vz);
+            alive = false;
+            continue;
+          }
+        }
         if (b.hostile) {
           const feet = groundY(p.x, p.z) + this.air.y;
           if (!p.dead && b.y > feet - 0.4 && b.y < feet + 2.1 && Math.hypot(b.x - p.x, b.z - p.z) < PLAYER_RADIUS + b.r) {
@@ -2291,24 +2310,29 @@ export class Game {
     fx: this.fx,
     audio: this.audio,
     fireBullet: (x, z, dir, speed, damage, debt, color = 0xff3b5c) => {
-      // aimed at CHAGY's chest, wherever he stands; a robot with no line of sight holds fire (C3)
+      // aimed at CHAGY's chest, wherever he stands (or at PAKO's, while he taunts this robot);
+      // a robot with no line of sight holds fire (C3)
       const oy = groundY(x, z) + 1.3;
-      const ty = this.playerChestY();
-      if (!lineOfSight(getTerrain(), x, oy, z, this.p.x, ty, this.p.z)) return;
-      const d = Math.max(1, Math.hypot(this.p.x - x, this.p.z - z));
+      const ally = this.ctxAlly;
+      const tgt = ally ? this.ctxAllyPos : this.p;
+      const ty = ally ? groundY(tgt.x, tgt.z) + 1.2 : this.playerChestY();
+      if (!lineOfSight(getTerrain(), x, oy, z, tgt.x, ty, tgt.z)) return;
+      const d = Math.max(1, Math.hypot(tgt.x - x, tgt.z - z));
       const slope = clamp((ty - oy) / d, -SHOT.slopeMax, SHOT.slopeMax);
       // a wall or a tree between them is cover too: hold fire rather than shoot the prop
-      const wall = this.grid.rayHit3d(x, oy, z, (this.p.x - x) / d, (this.p.z - z) / d, slope, d - 0.8);
+      const wall = this.grid.rayHit3d(x, oy, z, (tgt.x - x) / d, (tgt.z - z) / d, slope, d - 0.8);
       if (wall !== null) return;
       const mesh = this.acquireBullet(color, false, 0.9);
       mesh.position.set(x, oy, z);
       mesh.rotation.order = 'YXZ';
       mesh.rotation.set(-Math.atan(slope), dir, 0);
-      this.bullets.push({ mesh, x, y: oy, vy: slope * speed, oy, z, vx: Math.sin(dir) * speed, vz: Math.cos(dir) * speed, life: 4, dmg: damage, pierce: 0, hit: new Set(), echo: false, hostile: true, debt, r: 0.28 });
+      this.bullets.push({ mesh, x, y: oy, vy: slope * speed, oy, z, vx: Math.sin(dir) * speed, vz: Math.cos(dir) * speed, life: 4, dmg: damage, pierce: 0, hit: new Set(), echo: false, hostile: true, debt, r: 0.28, atAlly: ally ?? undefined });
     },
     // slams and lunges are ground attacks: they pass underneath a player who is clear of the ground
     // (bullets are not, they go through hurtPlayer directly and still hit)
     damagePlayer: (damage, debt, fx, fz, knock) => {
+      // a taunted robot's slams and lunges land on PAKO
+      if (this.ctxAlly) { this.hurtAlly(this.ctxAlly, damage, fx, fz); return; }
       if (this.air.clearsGround && !this.p.dead) { this.onAirDodge(); return; }
       // a slam or lunge cannot reach up or down a cliff face
       if (Math.abs(groundY(fx, fz) - groundY(this.p.x, this.p.z)) > 2.2) return;
@@ -2320,7 +2344,7 @@ export class Game {
       if (title.startsWith('MARU') && title !== 'MARU CALLS') this.earnPower('BOSS PHASE');
     },
     shake: (a) => { this.shakeAmt = Math.max(this.shakeAmt, a); },
-    playerDistanceTo: (x, z) => Math.hypot(this.p.x - x, this.p.z - z),
+    playerDistanceTo: (x, z) => (this.ctxAlly ? Math.hypot(this.ctxAllyPos.x - x, this.ctxAllyPos.z - z) : Math.hypot(this.p.x - x, this.p.z - z)),
     blocked: (x, z, r) => this.grid.blocked(x, z, r),
   };
 
@@ -2360,7 +2384,21 @@ export class Game {
     prev.length = 0;
     for (const e of live) {
       prev.push(e.x, e.z);
-      if (!e.dead) updateEnemy(e, this.ctx, insideAny(e.x, e.z, this.riftZones) ? dt * 0.6 : dt);
+      if (!e.dead) {
+        // taunted by PAKO: for this robot, PAKO is the one to chase, shoot and hit
+        const t = this.taunted.get(e);
+        const ally = t && t.until > this.time ? this.tauntTarget(t.by) : null;
+        if (ally) {
+          this.ctxAlly = t!.by;
+          this.ctxAllyPos.x = ally.x;
+          this.ctxAllyPos.z = ally.z;
+          this.ctx.player = this.ctxAllyPos;
+          e.mode = 'hunt';
+        } else if (t) this.taunted.delete(e);
+        updateEnemy(e, this.ctx, insideAny(e.x, e.z, this.riftZones) ? dt * 0.6 : dt);
+        this.ctxAlly = null;
+        this.ctx.player = this.p;
+      }
     }
     // separation so crowds do not stack into one body
     for (let i = 0; i < live.length; i++) {
@@ -3359,6 +3397,7 @@ export class Game {
       const ride = actor instanceof PakoActor ? this.pakoRide.update(dt, member.active && state !== 'REBOOT', motion, actor) : null;
       const seated = ride?.mode === 'riding';
       const chest = groundY(motion.x, motion.z) + (seated ? 1.75 : 1.2);
+      if (actor instanceof PakoActor) this.tickPakoAbilities(member, actor, motion, seated, state, dt);
 
       if (out?.fireAt) {
         const t = this.enemyById(out.fireAt);
@@ -3603,6 +3642,8 @@ export class Game {
     this.squadMotion.delete(id);
     this.allyApart.delete(id);
     this.pakoShields.delete(id);
+    this.pakoAbilities.delete(id);
+    for (const [e, t] of this.taunted) if (t.by === id) this.taunted.delete(e);
     for (let i = this.allyStrikes.length - 1; i >= 0; i--) if (this.allyStrikes[i].rosterId === id) this.allyStrikes.splice(i, 1);
     this.squad.remove(id);
 
@@ -3650,6 +3691,8 @@ export class Game {
     this.nearCage = null;
     this.removePakoBubble();
     this.pakoShields.clear();
+    this.pakoAbilities.clear();
+    this.taunted.clear();
     this.spawnPakoBubble();
   }
 
@@ -3841,6 +3884,141 @@ export class Game {
     this.hud.toast('PAKO JOINED THE SQUAD · STASIS SHIELD ONLINE', 3200);
   }
 
+  /** Where a taunting ally stands (on foot or in his seat), or null if he is gone. */
+  private tauntTarget(rosterId: string): { x: number; z: number } | null {
+    const m = this.squad.getRoster().find((r) => r.rosterId === rosterId);
+    if (!m || !m.active || m.companion.getState() === 'REBOOT') return null;
+    const mo = this.squadMotion.get(rosterId);
+    return mo ? { x: mo.x, z: mo.z } : m.companion.getPosition();
+  }
+
+  /** Enemy damage aimed at an ally (a taunted robot's shot or blow): his shield first, then him. */
+  private hurtAlly(rosterId: string, raw: number, fromX: number, fromZ: number): void {
+    const m = this.squad.getRoster().find((r) => r.rosterId === rosterId);
+    if (!m || !m.active || m.companion.getState() === 'REBOOT') return;
+    const pos = this.squadMotion.get(rosterId) ?? m.companion.getPosition();
+    const dmg = this.coverAbsorb(pos.x, pos.z, raw, null, fromX, fromZ);
+    if (dmg <= 0.01) return;
+    m.companion.takeDamage(dmg);
+    this.squadActors.get(rosterId)?.flashHit();
+    this.fx.burst(pos.x, 1.1, pos.z, 0xff3b5c, 6, 4, 0.3, 0.14);
+    if (m.companion.getState() === 'REBOOT') this.onAllyDowned(m, { x: pos.x, z: pos.z });
+  }
+
+  /** PAKO's chip line: what his abilities are doing. */
+  private pakoNote(rosterId: string): string | undefined {
+    const a = this.pakoAbilities.get(rosterId);
+    if (!a) return undefined;
+    if (a.windup01 > 0) return 'RELEASE!';
+    if (a.taunting || a.gesturing) return 'TAUNT FIRE';
+    if (a.charge01 >= 1) return 'RELEASE READY';
+    return a.charge01 > 0.05 ? `CHARGE ${Math.round(a.charge01 * 100)}%` : undefined;
+  }
+
+  /** Per frame for each PAKO: decide and play Taunt Fire, Last Present, Absorb and Release and the kick. */
+  private tickPakoAbilities(member: RosterMember, actor: PakoActor, motion: AllyMotion, seated: boolean, state: string, dt: number): void {
+    let ab = this.pakoAbilities.get(member.rosterId);
+    if (!ab) { ab = new PakoAbilities(); this.pakoAbilities.set(member.rosterId, ab); }
+    const A = PAKO_ABILITIES;
+    const p = this.p;
+    let near = 0;
+    let blast = 0;
+    let nearest = Infinity;
+    for (const e of this.enemies) {
+      if (e.dead || e.spawning) continue;
+      const d = Math.hypot(e.x - motion.x, e.z - motion.z) - e.radius;
+      if (d < nearest) nearest = d;
+      if (d <= A.taunt.radius) near++;
+      if (d <= A.release.radius) blast++;
+    }
+    const events = ab.step({
+      dt, active: member.active && state !== 'REBOOT', seated, enemiesNear: near, enemiesInBlast: blast, nearestEnemy: nearest,
+      chagyHp01: p.hp / PLAYER_MAX_HP, chagyDistance: Math.hypot(p.x - motion.x, p.z - motion.z), chagyDead: p.dead,
+    });
+    actor.setWindup(ab.windup01);
+    for (const ev of events) this.pakoAbility(member, actor, motion, ev);
+  }
+
+  private pakoAbility(member: RosterMember, actor: PakoActor, motion: AllyMotion, ev: AbilityEvent): void {
+    const id = member.rosterId;
+    const x = motion.x;
+    const z = motion.z;
+    const p = this.p;
+    if (ev.kind === 'tauntGesture') {
+      actor.perform('taunt', PAKO_ABILITIES.taunt.gesture);
+      this.fx.ring(x, z, 0xffc857, 2.2, 0.5);
+    } else if (ev.kind === 'taunt') {
+      // every robot close by turns on PAKO for a while; his dome takes it
+      let n = 0;
+      for (const e of this.enemies) {
+        if (e.dead || e.spawning || e.kind === 'maru') continue;
+        if (Math.hypot(e.x - x, e.z - z) - e.radius > ev.radius) continue;
+        this.taunted.set(e, { until: this.time + ev.duration, by: id });
+        this.fx.beam(x, z, e.x, e.z, 0xffc857, 0.04, 0.25, 1.4);
+        n++;
+      }
+      this.fx.ring(x, z, 0xffc857, ev.radius, 0.7);
+      if (n) this.hud.toast(`PAKO · TAUNT FIRE · ${n} ON HIM`, 1600);
+      this.audio.telegraph();
+    } else if (ev.kind === 'tauntEnd') {
+      for (const [e, t] of this.taunted) if (t.by === id) this.taunted.delete(e);
+    } else if (ev.kind === 'presentThrow') {
+      actor.perform('throw', 0.7);
+      actor.fire(Math.atan2(p.x - x, p.z - z));
+      this.fx.beam(x, z, p.x, p.z, 0xffc857, 0.08, ev.flight, 1.8, groundY(x, z) + 1.6, groundY(p.x, p.z) + 1.4);
+      for (let i = 0; i < 6; i++) {
+        const t = (i + 1) / 7;
+        this.fx.mote(x + (p.x - x) * t, 1.6 + Math.sin(t * Math.PI) * 2.2, z + (p.z - z) * t, 0xffc857, 0.28, ev.flight + 0.2);
+      }
+    } else if (ev.kind === 'presentLand') {
+      if (p.dead) return;
+      p.hp = Math.min(PLAYER_MAX_HP, p.hp + ev.heal);
+      for (const e of this.enemies) {
+        if (e.dead || e.spawning) continue;
+        if (Math.hypot(e.x - p.x, e.z - p.z) - e.radius > ev.stunRadius) continue;
+        e.stun = Math.max(e.stun, e.kind === 'maru' ? 0.6 : isHeavy(e.kind) ? 1.2 : ev.stun);
+      }
+      this.fx.ring(p.x, p.z, 0xffc857, ev.stunRadius, 0.6);
+      this.fx.burst(p.x, 1.3, p.z, 0xffc857, 26, 6, 0.7, 0.2);
+      this.audio.pickup();
+      this.hud.toast(`PAKO · LAST PRESENT · +${ev.heal}`, 1800);
+    } else if (ev.kind === 'windup') {
+      this.fx.telegraph(x, z, PAKO_ABILITIES.release.radius, ev.duration, 0x3ee08a);
+    } else if (ev.kind === 'release') {
+      actor.perform('sweep', 1.1);
+      this.fx.ring(x, z, 0x3ee08a, ev.radius, 0.6);
+      this.fx.ring(x, z, 0xffc857, ev.radius * 0.6, 0.45);
+      this.fx.burst(x, 1, z, 0x3ee08a, 40, 10, 0.7, 0.22);
+      this.shakeAmt = Math.max(this.shakeAmt, 0.35);
+      this.audio.nova();
+      for (const e of [...this.enemies]) {
+        if (e.dead || e.spawning) continue;
+        const dx = e.x - x;
+        const dz = e.z - z;
+        const d = Math.hypot(dx, dz);
+        const dmg = capAllyDamage(e.hp, releaseDamage(Math.max(0, d - e.radius)));
+        if (dmg <= 0) continue;
+        this.damageEnemy(e, dmg, d > 0.01 ? dx / d : 0, d > 0.01 ? dz / d : 1, false, 2.2, id);
+      }
+    } else if (ev.kind === 'kick') {
+      let best: Enemy | null = null;
+      let bd = ev.range;
+      for (const e of this.enemies) {
+        if (e.dead || e.spawning) continue;
+        const d = Math.hypot(e.x - x, e.z - z) - e.radius;
+        if (d <= bd) { bd = d; best = e; }
+      }
+      if (!best) return;
+      actor.perform('kick', 0.9);
+      const dx = best.x - x;
+      const dz = best.z - z;
+      const d = Math.hypot(dx, dz) || 1;
+      const dmg = capAllyDamage(best.hp, ev.damage);
+      if (dmg > 0) this.damageEnemy(best, dmg, dx / d, dz / d, false, 1.6, id);
+      this.fx.burst(best.x, 1, best.z, 0xffc857, 8, 5, 0.3, 0.14);
+    }
+  }
+
   /** Per frame for each PAKO: tick the shield, drop it while he is down, and raise it again the
    *  moment it is off cooldown, so the shield is up whenever he is fighting. */
   private tickPakoShield(member: RosterMember, actor: PakoActor, dt: number): void {
@@ -3867,6 +4045,8 @@ export class Game {
       if (Math.hypot(x - c.x, z - c.z) > STASIS_DOME_RADIUS) continue;
       const r = shield.absorb(dmg);
       if (r.absorbed <= 0) continue;
+      // Absorb and Release: what the dome soaks charges PAKO's shockwave
+      this.pakoAbilities.get(member.rosterId)?.absorb(r.absorbed);
       const actor = this.squadActors.get(member.rosterId);
       if (actor instanceof PakoActor) actor.shieldHit();
       this.fx.burst(x, 1.2, z, 0x3ee08a, 8, 5, 0.3, 0.14);
@@ -4815,6 +4995,7 @@ export class Game {
           state: m.companion.getState(),
           rebootLeft: Math.ceil(m.companion.getRebootRemaining()),
           color: ALLIES[m.variantId].cyberLevel > 0 || m.variantId === 'pako' ? ALLIES[m.variantId].glow : '#b24ae0',
+          note: this.pakoNote(m.rosterId),
         }));
       this.hud.update({
         hp: p.hp, maxHp: PLAYER_MAX_HP, dash01: 1 - clamp(p.dashCd / this.dashCdMax, 0, 1),
