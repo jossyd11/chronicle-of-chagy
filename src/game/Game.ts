@@ -52,8 +52,9 @@ import { CinematicDirector, type Moment } from '../core/cinematics';
 import { AllyMotion, planCombat, slotWorld, type MotionGoal, type MotionWorld, type Neighbour } from '../core/companion/allyMotion';
 import { getTerrain, groundY, lineOfSight, moveOnTerrain, rayTerrain, standable, WALK } from '../core/terrain';
 import { CAMERA, CameraRig, combatEngage, orbitOffset, screenToWorld, type CameraSide } from '../core/camera/cameraRig';
-import { CAMERA_COLLISION, CameraBoom, type CameraWorld } from '../core/camera/cameraCollision';
+import { CAMERA_COLLISION, CameraBoom, clearDistance, type CameraWorld } from '../core/camera/cameraCollision';
 import { setOcclusionCapsule } from '../render/occlusionFade';
+import { SCENIC, ScenicFraming } from '../core/camera/scenicFraming';
 import type { CompanionState } from '../core/companion/companion';
 import { SquadManager, type RosterMember } from '../core/squad/squadManager';
 import { RiftCage } from '../core/rift/riftCage';
@@ -587,9 +588,13 @@ export class Game {
   private readonly enemyPrev: number[] = [];
   /** The camera's smoothed ground height, so it rides up the mountains without bobbing. */
   private camGround = 0;
-  /** Extra camera height that keeps a ridge from hiding CHAGY, eased. */
   /** The camera boom: cranes and shortens round big blockers (core/camera/cameraCollision.ts). */
   private readonly boom = new CameraBoom();
+  /** The waterfall shot (core/camera/scenicFraming.ts), its settings switch, and whether a rift's
+   *  distortion sits over the middle of the screen (the shot pauses then). */
+  private readonly scenic = new ScenicFraming();
+  private scenicOn = STORE.get('scenic', 'on') !== 'off';
+  private riftAtCentre = false;
   /** What the boom sees: buildings, landmarks and the ground (trees and props are faded instead). */
   private readonly cameraWorld: CameraWorld = {
     prop: (ox, oy, oz, dx, dz, slope, maxLen) => this.grid.rayHit3d(ox, oy, oz, dx, dz, slope, maxLen, CAMERA_COLLISION.minBlockerRadius),
@@ -679,6 +684,7 @@ export class Game {
     for (const id of ['btn-quality', 'btn-quality2']) $(id).addEventListener('click', () => this.applyQuality(nextQualityInCycle(this.gr.quality)));
     if (this.social.enabled) this.social.attachUi(new SocialUi(this.social, { play: (c) => this.startRun(c) }));
     for (const id of ['btn-flash', 'btn-flash2']) $(id).addEventListener('click', () => { this.flashReduced = !this.flashReduced; STORE.set('flash', this.flashReduced ? 'reduced' : 'full'); this.refreshToggleLabels(); });
+    for (const id of ['btn-scenic', 'btn-scenic2']) $(id).addEventListener('click', () => this.setScenic(!this.scenicOn));
     for (const id of ['btn-sound', 'btn-sound2']) $(id).addEventListener('click', () => this.toggleSound());
 
     this.onResize();
@@ -733,6 +739,16 @@ export class Game {
     const f = `LIGHTNING: ${this.flashReduced ? 'REDUCED' : 'FULL'}`;
     $('btn-flash').textContent = f;
     $('btn-flash2').textContent = f;
+    const w = `WATERFALL CAM: ${this.scenicOn ? 'ON' : 'OFF'}`;
+    $('btn-scenic').textContent = w;
+    $('btn-scenic2').textContent = w;
+  }
+
+  /** The waterfall shot's settings switch (saved). Turning it off leaves the view where it is. */
+  private setScenic(on: boolean): void {
+    this.scenicOn = on;
+    STORE.set('scenic', on ? 'on' : 'off');
+    this.refreshToggleLabels();
   }
 
   private onResize(): void {
@@ -822,6 +838,7 @@ export class Game {
     // a new run starts on the default view, not wherever the last run left the free orbit
     this.cam.reset();
     this.boom.reset();
+    this.scenic.reset();
     this.placePizzas();
     this.hud.showBanner(REGION_NAMES.campus, REGION_BLURBS.campus, false, 3200);
     this.hud.toast(this.input.touchMode ? 'TAP A WEAPON BUTTON · THE DOME GLOWS TO THE NORTH' : 'PRESS 1 TO MATERIALIZE A WEAPON · THE DOME GLOWS TO THE NORTH', 5200);
@@ -2563,6 +2580,11 @@ export class Game {
     this.fx.burst(e.x, 1, e.z, e.kind === 'maru' ? 0xff3b5c : 0xffb347, big ? 50 : 18, big ? 11 : 7, 0.7, big ? 0.34 : 0.22);
     this.fx.burst(e.x, 1, e.z, echo ? 0x6ff7ff : 0xffffff, 8, 5, 0.5, 0.16);
     this.fx.ring(e.x, e.z, echo ? 0x6ff7ff : 0xffb347, big ? 5 : 2.4, 0.45);
+    // a kill in the plunge pool throws up a crown of water (the pool's own pooled splash)
+    if (this.stage.water.inPool(e.x, e.z)) {
+      this.stage.water.splash(e.x, e.z, big ? 70 : 36, big ? 2.2 : 1.3);
+      this.audio.splash(big ? 0.9 : 0.55);
+    }
     if (big) { this.shakeAmt = Math.max(this.shakeAmt, 0.5); this.hitstop = Math.max(this.hitstop, 0.08); }
 
     // drops: shards pay the debt down, repair cells heal
@@ -4403,7 +4425,8 @@ export class Game {
   /** Movement input rotated to the camera's current orbit, so up is always up the screen. */
   private screenMove(): { x: number; z: number } {
     const m = this.input.move();
-    return screenToWorld(m.x, m.z, this.cam.yaw);
+    // the waterfall shot's own turn is kept out of a held input, so it never steers CHAGY
+    return screenToWorld(m.x, m.z, this.scenic.inputYaw(this.cam.yaw, Math.hypot(m.x, m.z) > 0.05));
   }
 
   /** Aim-stick direction rotated the same way (touch aiming). Null when the stick is idle. */
@@ -4432,13 +4455,16 @@ export class Game {
       this.nearVehicle = best;
     } else this.nearVehicle = null;
     // camera: B swaps shoulders (works on foot and while riding), N recenters, the wheel zooms
-    if (input.consume('KeyB')) this.hud.toast(`CAMERA · ${Game.SIDE_NAMES[this.cam.swap()]}`, 800);
-    if (input.consume('KeyN')) { this.cam.recenter(); this.hud.toast('CAMERA · CENTER', 800); }
+    // (any hand turn also hands the view over from the waterfall shot at once)
+    if (input.consume('KeyB')) { this.scenic.manual(); this.hud.toast(`CAMERA · ${Game.SIDE_NAMES[this.cam.swap()]}`, 800); }
+    if (input.consume('KeyN')) { this.scenic.manual(); this.cam.recenter(); this.hud.toast('CAMERA · CENTER', 800); }
     // free 360-degree orbit: middle- or right-drag (right only when the scope does not need it),
     // the , and . keys, or dragging the CAM button on touch
     input.rightTurnsCamera = this.arsenal.current !== 'sniper';
     const orbitDt = this.lastRaw;
-    this.cam.turn(-input.consumeOrbit() * CAMERA.orbitPerPixel + ((input.isHeld('Period') ? 1 : 0) - (input.isHeld('Comma') ? 1 : 0)) * CAMERA.orbitKeyRate * orbitDt);
+    const handTurn = -input.consumeOrbit() * CAMERA.orbitPerPixel + ((input.isHeld('Period') ? 1 : 0) - (input.isHeld('Comma') ? 1 : 0)) * CAMERA.orbitKeyRate * orbitDt;
+    if (handTurn !== 0 && Number.isFinite(handTurn)) this.scenic.manual();
+    this.cam.turn(handTurn);
     const wheel = input.consumeWheel();
     if (wheel !== 0) this.cam.nudgeZoom(wheel * 0.0007);
     if (!active) return;
@@ -4879,6 +4905,23 @@ export class Game {
     }
     // while riding, the camera leans toward where CHAGY is aiming so you can see what you shoot
     const aimLean = drv && this.arsenal.current !== null ? clamp(wrapAngle(this.rideAim - drv.st.heading) / (Math.PI / 2), -1, 1) : 0;
+    // the waterfall shot: near the plunge pool the orbit swings round so the falls stand behind
+    // CHAGY (core/camera/scenicFraming.ts). It only ever adds to the free orbit, capped and eased.
+    {
+      const fx = drv ? drv.st.x : p.x;
+      const fz = drv ? drv.st.z : p.z;
+      const feet = groundY(fx, fz) + (drv ? 0 : this.air.y);
+      const mv = this.input.move();
+      const step = this.scenic.update({
+        x: fx, z: fz, y: feet, dt: raw, yaw: this.cam.yaw,
+        off: title || this.reducedMotion || !this.scenicOn || !!this.debugCam || this.debugCloseup,
+        hold: this.phase !== 'playing' || p.dead || this.scoped || spd > 8 || !!this.moments.active || this.gunshipT >= 0
+          || Math.hypot(fx - DOME.x, fz - DOME.z) < DOME.r || (this.riftIn > 0.05 && this.riftAtCentre),
+        moving: Math.hypot(mv.x, mv.z) > 0.05,
+        clearAt: (yaw) => this.scenicClear(fx, feet + 1.2, fz, yaw),
+      });
+      if (step !== 0) this.cam.orbit += step;
+    }
     this.cam.update(raw, aimLean, zoomT, this.reducedMotion || title);
     this.camZoom = this.cam.zoom;
     const cineT = this.gunshipT >= 0 ? Math.sin(Math.min(1, this.gunshipT) * Math.PI) : 0;
@@ -5096,7 +5139,9 @@ export class Game {
       const L = this.listener;
       L.x = cam.position.x; L.y = cam.position.y; L.z = cam.position.z; L.rightX = this.tmpV.x; L.rightZ = this.tmpV.z;
       const mix = fallsMix(L, this.stage.water.impact, this.fallsMixOut);
-      this.audio.water(live ? mix.gain : 0, mix.pan, mix.lowpass, live ? wade.speed : 0);
+      // the roar swells and opens up as the waterfall shot turns to face the falls
+      const sw = this.scenic.settle;
+      this.audio.water(live ? Math.min(1, mix.gain * (1 + 0.3 * sw)) : 0, mix.pan, Math.min(FALLS_AUDIO.nearHz, mix.lowpass * (1 + 0.5 * sw)), live ? wade.speed : 0);
     } else {
       if (this.phase === 'title') this.audio.update(0, false);
       // the roar and the wading fade out on every other screen too (game over, the ending)
@@ -5131,6 +5176,17 @@ export class Game {
     return out;
   }
 
+  /** Whether a lens at `yaw` (current zoom, no crane) would see CHAGY's chest past every big blocker. */
+  private scenicClear(fx: number, fy: number, fz: number, yaw: number): boolean {
+    const o = orbitOffset(yaw, CAMERA_BASE.oz * this.camZoom);
+    const vx = o.x;
+    const vy = this.camGround + CAMERA_BASE.oy * this.camZoom - fy;
+    const vz = o.z;
+    const len = Math.hypot(vx, vy, vz);
+    if (!(len > 0.1)) return true;
+    return clearDistance(this.cameraWorld, fx, fy, fz, vx / len, vy / len, vz / len, len) >= len * CAMERA_COLLISION.goodShare;
+  }
+
   /** Feed the post pass: chapter grade, sun position for god rays, rift distortion, dims and flashes. */
   private pushHaunt(glitch: number): void {
     const gr = this.gr;
@@ -5155,7 +5211,9 @@ export class Game {
     hp.sunVisible = this.tmpV.z < 1 && Math.abs(this.tmpV.x) < 1.7 && Math.abs(this.tmpV.y) < 1.7;
     hp.sunUv.set(this.tmpV.x * 0.5 + 0.5, this.tmpV.y * 0.5 + 0.5);
     gr.haunt.set(hp);
-    // time rifts: turn each one into a screen-space ellipse for the distortion pass
+    // time rifts: turn each one into a screen-space ellipse for the distortion pass (and note
+    // whether one covers the middle of the screen, where a camera swing would smear it)
+    this.riftAtCentre = false;
     for (let i = 0; i < MAX_RIFT_FX; i++) {
       const r = this.rifts[i];
       if (!r || r.strength < 0.02) { gr.haunt.setRift(i, 0.5, 0.5, 0.01, 0.01, 0); continue; }
@@ -5166,6 +5224,7 @@ export class Game {
       this.tmpV.set(r.x + r.r * 1.15, 1.3, r.z).project(cam);
       const rx = Math.abs(this.tmpV.x * 0.5 + 0.5 - cx);
       gr.haunt.setRift(i, cx, cy, rx, rx * hp.aspect * 0.9, r.strength);
+      if (Math.hypot(cx - 0.5, (cy - 0.5) / hp.aspect) < rx + 0.12) this.riftAtCentre = true;
     }
     // heat haze over grass fires, in the same pass
     this.stage.fire.haze.push(cam, gr.haunt, hp.aspect);
@@ -5374,6 +5433,12 @@ export class Game {
       nearestSpire: () => this.stage.spires.map((q, i) => ({ i, d: Math.hypot(q.x - this.p.x, q.z - this.p.z), x: q.x, z: q.z })).sort((a, b) => a.d - b.d)[0],
       pulse: () => this.mendDome(),
       pizzas: () => this.pizzas.map((q) => ({ x: q.x, z: q.z, got: q.got })),
+      /** The waterfall shot: switch it (like the settings button) and read its state. */
+      scenicShot: (on?: boolean) => {
+        if (on !== undefined) this.setScenic(on);
+        const s = this.scenic;
+        return { on: this.scenicOn, active: s.active, settle: +s.settle.toFixed(2), applied: +s.applied.toFixed(3), yaw: +this.cam.yaw.toFixed(3), target: SCENIC.yaw };
+      },
       teleport: (x: number, z: number) => { this.p.x = x; this.p.z = z; if (this.driving) { this.driving.st.x = x; this.driving.st.z = z; } this.camTarget.set(x, 0, z); },
       vehicles: () => this.vehicles.map((v) => ({ x: v.st.x, z: v.st.z, occupied: v.occupied })),
       /** Seat the squad's PAKO straight onto vehicle `i` (a free buggy or hoverbike). */
