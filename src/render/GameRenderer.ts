@@ -15,6 +15,8 @@ export class GameRenderer {
   readonly camera = new THREE.PerspectiveCamera(50, 1, 0.5, 400);
   readonly haunt = new HauntPass();
   quality: Quality = 'high';
+  /** Whether the late layer can read the scene's colour and depth this tier (`refractShared`). */
+  sceneDepth = false;
   private composer!: EffectComposer;
   private bloom: UnrealBloomPass | null = null;
   private width = 1;
@@ -57,8 +59,11 @@ export class GameRenderer {
       type: THREE.HalfFloatType,
       samples: COMPOSER_SAMPLES, // 4x MSAA on every tier: leaf edges depend on alpha-to-coverage
     });
-    // true water refraction (high): the scene's depth is resolved into a texture the water reads
-    const refract = QUALITY_TIERS[this.quality].water.refraction === 'screen';
+    // the scene's depth resolved into a texture, read by the late layer: true water refraction
+    // (high) and the time rifts' soft edges (high and medium). It costs one copy draw.
+    const cfg = QUALITY_TIERS[this.quality];
+    const refract = cfg.water.refraction === 'screen' || cfg.rift.soft;
+    this.sceneDepth = refract;
     if (refract) target.depthTexture = new THREE.DepthTexture(size.x || 1, size.y || 1);
     this.composer = new EffectComposer(this.renderer, target);
     if (refract) {

@@ -312,6 +312,75 @@ export class AudioEngine {
     this.riftAmount = v;
   }
 
+  /** A rift tears open: a rising, glassy chord over a reversed-sounding hiss. */
+  riftOpen(): void {
+    this.tone(110, 330, 0.9, 'sine', 0.08, 0.6);
+    this.tone(165, 660, 0.8, 'triangle', 0.035, 0.6, 0.06);
+    this.noise(0.7, 300, 1.8, 0.05, 'bandpass', 3200, 0.5);
+  }
+
+  /** A rift collapses: a falling tone and a soft low thump as the air rushes in. */
+  riftCollapse(): void {
+    this.tone(520, 70, 0.45, 'sine', 0.07, 0.5);
+    this.noise(0.35, 2400, 1.2, 0.05, 'bandpass', 180, 0.3);
+    this.tone(70, 40, 0.3, 'sine', 0.1, 0.2, 0.32);
+  }
+
+  private hum: { g: GainNode; pan: StereoPannerNode; f: BiquadFilterNode } | null = null;
+
+  /**
+   * The nearest rift's hum: two detuned low tones and a breathing band of noise, built once and
+   * left running at zero. `level` 0..1 (the game fades it with distance), `pan` -1..1.
+   */
+  riftHum(level: number, pan: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (!this.hum) {
+      if (level <= 0.001) return;
+      const pn = ctx.createStereoPanner();
+      pn.connect(this.sfx);
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      g.connect(pn);
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 500;
+      f.connect(g);
+      for (const [hz, v] of [[55, 0.5], [82.6, 0.3], [110.4, 0.12]] as const) {
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.value = hz;
+        const og = ctx.createGain();
+        og.gain.value = v;
+        o.connect(og).connect(f);
+        o.start();
+      }
+      const s = ctx.createBufferSource();
+      s.buffer = this.noiseBuf;
+      s.loop = true;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 420;
+      bp.Q.value = 3;
+      const ng = ctx.createGain();
+      ng.gain.value = 0.25;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 0.35;
+      const lg = ctx.createGain();
+      lg.gain.value = 0.18;
+      lfo.connect(lg).connect(ng.gain);
+      lfo.start();
+      s.connect(bp).connect(ng).connect(f);
+      s.start();
+      this.hum = { g, pan: pn, f };
+    }
+    const t = ctx.currentTime;
+    const l = Math.max(0, Math.min(1, Number.isFinite(level) ? level : 0));
+    this.hum.g.gain.setTargetAtTime(l * 0.16, t, 0.25);
+    this.hum.f.frequency.setTargetAtTime(300 + l * 700, t, 0.3);
+    this.hum.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, Number.isFinite(pan) ? pan : 0)), t, 0.2);
+  }
+
   /** A reversed-sounding swell: noise that grows and is cut off, as if time ran backwards. */
   private swell(): void {
     const ctx = this.ctx;

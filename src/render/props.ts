@@ -4,6 +4,8 @@ import type { Layout } from '../core/map';
 import { CAMPUS, COAST_X, LAIR, WORLD_HALF } from '../core/map';
 import { Rng } from '../core/rng';
 import { makeGlassMaterial } from './glass';
+import { PortalDisc } from './rift';
+import { groundY } from '../core/terrain';
 
 const CHUNK = 64;
 const DRAW_RANGE = 96;
@@ -84,6 +86,8 @@ export class WorldProps {
   private readonly lampMat: THREE.MeshBasicMaterial;
   private readonly lampGlow: THREE.MeshBasicMaterial;
   private readonly machineMat: THREE.MeshBasicMaterial;
+  /** The time machine's portal: the rifts' own shader, standing in its ring. */
+  private readonly machinePortal: PortalDisc;
   private readonly floaters: { mesh: THREE.Mesh; x: number; y: number; z: number; ph: number }[] = [];
   private readonly crystalMat: THREE.MeshStandardMaterial;
 
@@ -225,8 +229,13 @@ export class WorldProps {
     // ---- the campus: a crashed time machine, half buried and still humming ----
     this.machineMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x19e3c9).multiplyScalar(1.8) });
     const ring = new THREE.Mesh(new THREE.TorusGeometry(7, 0.55, 10, 40), this.machineMat);
-    ring.position.set(CAMPUS.x - 30, 3.2, CAMPUS.z + 8);
+    // seated on the terrain (half buried in it), not at a fixed height
+    const mx = CAMPUS.x - 30;
+    const mz = CAMPUS.z + 8;
+    ring.position.set(mx, groundY(mx, mz) + 3.2, mz);
     ring.rotation.set(0.5, 0.4, 0.2);
+    this.machinePortal = new PortalDisc(6.3, 3.1);
+    ring.add(this.machinePortal.mesh);
     const ring2 = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.32, 8, 32), this.machineMat);
     ring2.position.copy(ring.position);
     ring2.rotation.set(0.9, -0.3, 0.5);
@@ -272,6 +281,7 @@ export class WorldProps {
     this.lampGlow.opacity = 0.04 + night * 0.22;
     this.runeMat.color.copy(rune).multiplyScalar(1.6 + 0.2 * Math.sin(time * 3));
     this.machineMat.color.setRGB(0.1, 0.89, 0.79).multiplyScalar(1.4 + 0.5 * Math.sin(time * 1.7) + night * 1.2);
+    this.machinePortal.update(time, 0.85 + 0.15 * Math.sin(time * 1.7));
     this.crystalMat.emissiveIntensity = 0.4 + night * 0.9;
     for (const f of this.floaters) {
       if (Math.abs(f.x - px) > 80 || Math.abs(f.z - pz) > 80) continue;
