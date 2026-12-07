@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { EnemyKind } from '../core/waves';
-import { buildGlbEnemyModel, isGlbEnemy, type GlbEnemyKind } from './enemyGlb';
+import { buildGlbEnemyModel, enemyShadows, isGlbEnemy, type GlbEnemyKind } from './enemyGlb';
+import { buildRig, rigColor, type RigMaterials } from './enemyRig';
 
 export interface EnemyModel {
   group: THREE.Group;
@@ -24,20 +25,34 @@ function box(w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0,
   m.castShadow = true;
   return m;
 }
-function limb(parent: THREE.Object3D, mat: THREE.Material, w: number, h: number, d: number, x: number, y: number): THREE.Group {
-  const g = new THREE.Group();
-  g.position.set(x, y, 0);
-  g.add(box(w, h, d, mat, 0, -h / 2, 0));
-  parent.add(g);
-  return g;
-}
-
 /** Procedural look used while a GLB is still loading, or when the file is missing. */
 const STAND_IN: Record<GlbEnemyKind, 'scrapper' | 'brute'> = { trooper: 'scrapper', sentinel: 'scrapper', tracker: 'scrapper', colossus: 'brute' };
 
 export function buildEnemyModel(kind: EnemyKind): EnemyModel {
-  if (isGlbEnemy(kind)) return buildGlbEnemyModel(kind) ?? buildProcedural(STAND_IN[kind]);
-  return buildProcedural(kind as 'scrapper' | 'drone' | 'brute' | 'maru');
+  if (isGlbEnemy(kind)) return buildGlbEnemyModel(kind) ?? glowsCastNoShadow(buildProcedural(STAND_IN[kind]));
+  return glowsCastNoShadow(buildProcedural(kind as 'scrapper' | 'drone' | 'brute' | 'maru'));
+}
+
+/** Glowing trim (eyes, vents, blades) is too small and too bright to cast a visible shadow, and
+ *  every caster is another draw in the shadow pass. Below full detail no enemy casts at all,
+ *  the same rule as the GLB enemies (`enemyShadows`). */
+function glowsCastNoShadow(m: EnemyModel): EnemyModel {
+  const shadows = enemyShadows();
+  m.group.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
+    if (!shadows || (mat?.isMeshStandardMaterial && mat.color.getHex() === 0 && mat.emissiveIntensity > 0)) mesh.castShadow = false;
+  });
+  return m;
+}
+
+/** One lit armour material (tracked for the hit flash) and one unlit glow material per robot. */
+function rigMaterials(track: (m: THREE.MeshStandardMaterial) => THREE.MeshStandardMaterial, metalness: number, roughness: number, emissive: number, ei: number): RigMaterials {
+  return {
+    solid: track(new THREE.MeshStandardMaterial({ vertexColors: true, metalness, roughness, emissive, emissiveIntensity: ei })),
+    glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
+  };
 }
 
 function buildProcedural(kind: 'scrapper' | 'drone' | 'brute' | 'maru'): EnemyModel {
@@ -50,20 +65,34 @@ function buildProcedural(kind: 'scrapper' | 'drone' | 'brute' | 'maru'): EnemyMo
 
   switch (kind) {
     case 'scrapper': {
-      const hull = track(metal(0x2b3340, 0x200308, 0.4));
-      const trim = track(metal(0x55606e));
-      const eye = glow(RED, 4);
-      const body = box(0.72, 0.8, 0.5, hull, 0, 1.05, 0);
-      const vent = box(0.4, 0.1, 0.05, eye, 0, 1.15, 0.26);
-      const head = box(0.42, 0.32, 0.42, trim, 0, 1.68, 0.02);
-      const lens = box(0.3, 0.07, 0.05, eye, 0, 1.7, 0.24);
-      group.add(body, vent, head, lens);
-      const legL = limb(group, trim, 0.2, 0.7, 0.24, -0.2, 0.7);
-      const legR = limb(group, trim, 0.2, 0.7, 0.24, 0.2, 0.7);
-      const armL = limb(group, hull, 0.13, 0.65, 0.13, -0.46, 1.38);
-      const armR = limb(group, hull, 0.13, 0.65, 0.13, 0.46, 1.38);
-      armL.add(box(0.04, 0.5, 0.22, glow(RED, 1.5), 0, -0.55, 0.12));
-      armR.add(box(0.04, 0.5, 0.22, glow(RED, 1.5), 0, -0.55, 0.12));
+      // two skinned draws (armour and glow) instead of ten boxes (render/enemyRig.ts)
+      const hull = rigColor(0x2b3340);
+      const trim = rigColor(0x55606e);
+      const rig = buildRig('scrapper', {
+        bones: [
+          { name: 'base', parent: null, x: 0, y: 0, z: 0 },
+          { name: 'body', parent: null, x: 0, y: 1.05, z: 0 },
+          { name: 'head', parent: null, x: 0, y: 1.68, z: 0.02 },
+          { name: 'legL', parent: null, x: -0.2, y: 0.7, z: 0 },
+          { name: 'legR', parent: null, x: 0.2, y: 0.7, z: 0 },
+          { name: 'armL', parent: null, x: -0.46, y: 1.38, z: 0 },
+          { name: 'armR', parent: null, x: 0.46, y: 1.38, z: 0 },
+        ],
+        boxes: [
+          { bone: 'body', w: 0.72, h: 0.8, d: 0.5, x: 0, y: 0, z: 0, color: hull },
+          { bone: 'head', w: 0.42, h: 0.32, d: 0.42, x: 0, y: 0, z: 0, color: trim },
+          { bone: 'legL', w: 0.2, h: 0.7, d: 0.24, x: 0, y: -0.35, z: 0, color: trim },
+          { bone: 'legR', w: 0.2, h: 0.7, d: 0.24, x: 0, y: -0.35, z: 0, color: trim },
+          { bone: 'armL', w: 0.13, h: 0.65, d: 0.13, x: 0, y: -0.325, z: 0, color: hull },
+          { bone: 'armR', w: 0.13, h: 0.65, d: 0.13, x: 0, y: -0.325, z: 0, color: hull },
+          { bone: 'base', w: 0.4, h: 0.1, d: 0.05, x: 0, y: 1.15, z: 0.26, color: rigColor(RED, 4), glow: true },
+          { bone: 'base', w: 0.3, h: 0.07, d: 0.05, x: 0, y: 1.7, z: 0.24, color: rigColor(RED, 4), glow: true },
+          { bone: 'armL', w: 0.04, h: 0.5, d: 0.22, x: 0, y: -0.55, z: 0.12, color: rigColor(RED, 1.5), glow: true },
+          { bone: 'armR', w: 0.04, h: 0.5, d: 0.22, x: 0, y: -0.55, z: 0.12, color: rigColor(RED, 1.5), glow: true },
+        ],
+      }, rigMaterials(track, 0.8, 0.4, 0x200308, 0.4), enemyShadows());
+      group.add(rig.group);
+      const { body, head, legL, legR, armL, armR } = rig.bones;
       return {
         group, flashMats,
         animate(_t, moving, windup, gait) {
@@ -103,21 +132,35 @@ function buildProcedural(kind: 'scrapper' | 'drone' | 'brute' | 'maru'): EnemyMo
       };
     }
     case 'brute': {
-      const hull = track(metal(0x2a2f3a, 0x200308, 0.5, 0.55));
-      const plate = track(metal(0x4a4036, 0x000000, 0, 0.6));
-      const eye = glow(RED, 4);
-      const torso = box(1.5, 1.3, 1.0, hull, 0, 2.0, 0);
-      const chest = box(0.8, 0.3, 0.06, eye, 0, 2.1, 0.53);
-      const head = box(0.55, 0.42, 0.5, plate, 0, 2.95, 0.05);
-      const visor = box(0.42, 0.08, 0.05, eye, 0, 2.97, 0.31);
-      const shoulders = box(2.1, 0.35, 0.9, plate, 0, 2.55, 0);
-      group.add(torso, chest, head, visor, shoulders);
-      const legL = limb(group, plate, 0.5, 1.1, 0.55, -0.45, 1.15);
-      const legR = limb(group, plate, 0.5, 1.1, 0.55, 0.45, 1.15);
-      const armL = limb(group, hull, 0.45, 1.2, 0.45, -1.1, 2.5);
-      const armR = limb(group, hull, 0.45, 1.2, 0.45, 1.1, 2.5);
-      armL.add(box(0.7, 0.7, 0.7, plate, 0, -1.3, 0));
-      armR.add(box(0.7, 0.7, 0.7, plate, 0, -1.3, 0));
+      // two skinned draws (armour and glow) instead of eleven boxes (render/enemyRig.ts)
+      const hull = rigColor(0x2a2f3a);
+      const plate = rigColor(0x4a4036);
+      const rig = buildRig('brute', {
+        bones: [
+          { name: 'base', parent: null, x: 0, y: 0, z: 0 },
+          { name: 'torso', parent: null, x: 0, y: 2.0, z: 0 },
+          { name: 'shoulders', parent: null, x: 0, y: 2.55, z: 0 },
+          { name: 'legL', parent: null, x: -0.45, y: 1.15, z: 0 },
+          { name: 'legR', parent: null, x: 0.45, y: 1.15, z: 0 },
+          { name: 'armL', parent: null, x: -1.1, y: 2.5, z: 0 },
+          { name: 'armR', parent: null, x: 1.1, y: 2.5, z: 0 },
+        ],
+        boxes: [
+          { bone: 'torso', w: 1.5, h: 1.3, d: 1.0, x: 0, y: 0, z: 0, color: hull },
+          { bone: 'base', w: 0.55, h: 0.42, d: 0.5, x: 0, y: 2.95, z: 0.05, color: plate },
+          { bone: 'shoulders', w: 2.1, h: 0.35, d: 0.9, x: 0, y: 0, z: 0, color: plate },
+          { bone: 'legL', w: 0.5, h: 1.1, d: 0.55, x: 0, y: -0.55, z: 0, color: plate },
+          { bone: 'legR', w: 0.5, h: 1.1, d: 0.55, x: 0, y: -0.55, z: 0, color: plate },
+          { bone: 'armL', w: 0.45, h: 1.2, d: 0.45, x: 0, y: -0.6, z: 0, color: hull },
+          { bone: 'armR', w: 0.45, h: 1.2, d: 0.45, x: 0, y: -0.6, z: 0, color: hull },
+          { bone: 'armL', w: 0.7, h: 0.7, d: 0.7, x: 0, y: -1.3, z: 0, color: plate },
+          { bone: 'armR', w: 0.7, h: 0.7, d: 0.7, x: 0, y: -1.3, z: 0, color: plate },
+          { bone: 'base', w: 0.8, h: 0.3, d: 0.06, x: 0, y: 2.1, z: 0.53, color: rigColor(RED, 4), glow: true },
+          { bone: 'base', w: 0.42, h: 0.08, d: 0.05, x: 0, y: 2.97, z: 0.31, color: rigColor(RED, 4), glow: true },
+        ],
+      }, rigMaterials(track, 0.8, 0.57, 0x200308, 0.5), enemyShadows());
+      group.add(rig.group);
+      const { torso, shoulders, legL, legR, armL, armR } = rig.bones;
       return {
         group, flashMats,
         animate(_t, moving, windup, gait) {

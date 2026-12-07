@@ -57,6 +57,11 @@ export async function preloadEnemyGlbs(lod: Lod): Promise<void> {
   );
 }
 
+/** Enemies cast shadows only at full detail (high); the same rule covers the procedural ones. */
+export function enemyShadows(): boolean {
+  return currentLod === 0;
+}
+
 export function setEnemyLod(lod: Lod): void {
   currentLod = lod;
 }
@@ -184,7 +189,7 @@ export function buildGlbEnemyModel(kind: GlbEnemyKind): EnemyModel | null {
   const mesh = new THREE.Mesh(src.geometry, mat);
   mesh.scale.setScalar(scale);
   mesh.position.copy(offset);
-  mesh.castShadow = currentLod === 0;
+  mesh.castShadow = enemyShadows();
   // the deform moves vertices outside the original bounds, so skip culling on the tight box
   mesh.frustumCulled = false;
   mesh.userData.sharedGeometry = true;

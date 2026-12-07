@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStaticByMaterial } from './mergeStatic';
 
 /** A slice of pizza: a small love letter to the Pizzarophuges community, hidden around the arena. */
 export function buildPizzaSlice(): THREE.Group {
@@ -28,8 +29,11 @@ export function buildPizzaSlice(): THREE.Group {
     new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.75, 0.25).multiplyScalar(1.6), transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
   );
   glow.position.y = -0.55;
+  // cheese, crust and the three pepperoni never move apart: one draw per material (3, not 5)
+  const parts = [cheese, crust, ...(g.children as THREE.Mesh[])];
   const inner = new THREE.Group();
-  inner.add(cheese, crust, ...g.children);
+  for (const m of mergeStaticByMaterial(parts)) inner.add(m);
+  for (const m of parts) m.geometry.dispose();
   inner.rotation.set(Math.PI / 2 - 0.35, 0, 0);
   inner.position.y = 0.2;
   g.children.length = 0;

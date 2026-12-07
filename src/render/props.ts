@@ -6,7 +6,7 @@ import { makeGlassMaterial } from './glass';
 import { PortalDisc } from './rift';
 import { groundY } from '../core/terrain';
 
-const CHUNK = 64;
+const CHUNK = 512;
 const DRAW_RANGE = 96;
 
 interface Item {

@@ -2543,6 +2543,8 @@ export class Game {
       if (!m.isMesh) return;
       // GLB enemies share one geometry between all their clones, so only their own materials are freed
       if (!m.userData.sharedGeometry) m.geometry.dispose();
+      // skinned box robots own a bone texture each (render/enemyRig.ts)
+      if ((m as THREE.SkinnedMesh).isSkinnedMesh) (m as THREE.SkinnedMesh).skeleton.dispose();
       const mat = m.material as THREE.Material | THREE.Material[];
       if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
       else mat.dispose();
