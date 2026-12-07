@@ -26,7 +26,7 @@ import { Landmarks } from '../render/landmarks';
 import { StormFx } from '../render/stormFx';
 import { SPEED_OF_SOUND, StormController, tornadoPull, uproots, type StormState } from '../core/storm';
 import { preloadEnemyGlbs, setEnemyLod } from '../render/enemyGlb';
-import { GRASS_BASE_COUNT, QUALITY_TIERS, nextLowerQuality, nextQualityInCycle, parseQuality, type Quality } from '../render/qualityConfig';
+import { GRASS_BASE_COUNT, QUALITY_TIERS, nextLowerQuality, nextQualityInCycle, type Quality } from '../render/qualityConfig';
 import { Stage, type Env } from '../render/stage';
 import { Buggy, Hoverbike, type RidableMesh } from '../render/buggy';
 import { CrabVehicle } from '../render/crabVehicle';
@@ -54,6 +54,8 @@ import { getTerrain, groundY, lineOfSight, moveOnTerrain, rayTerrain, standable,
 import { CAMERA, CameraRig, combatEngage, orbitOffset, screenToWorld, type CameraSide } from '../core/camera/cameraRig';
 import { CAMERA_COLLISION, CameraBoom, clearDistance, type CameraWorld } from '../core/camera/cameraCollision';
 import { SCENIC, ScenicFraming } from '../core/camera/scenicFraming';
+import { DATA_SAVER, dataSaverOn, startTier } from '../core/platform/qualityDefaults';
+import { readDeviceHints } from './deviceHints';
 import type { CompanionState } from '../core/companion/companion';
 import { SquadManager, type RosterMember } from '../core/squad/squadManager';
 import { RiftCage } from '../core/rift/riftCage';
@@ -301,7 +303,8 @@ export class Game {
    */
   static async create(canvas: HTMLCanvasElement, onStage?: (stage: 'building') => Promise<void> | void): Promise<Game> {
     // load the GLB enemies for the tier this device will most likely pick, so the first spawn is already textured
-    const stored = parseQuality(STORE.get('quality', ''), window.matchMedia('(max-width: 900px)').matches || 'ontouchstart' in window ? 'low' : 'high');
+    const hints = readDeviceHints();
+    const stored = startTier(STORE.get('quality', ''), hints, dataSaverOn(STORE.get('datasaver', ''), hints));
     const enemies = Promise.race([preloadEnemyGlbs(QUALITY_TIERS[stored].modelLod), new Promise<void>((r) => setTimeout(r, ENEMY_WAIT_MS))]);
     // the allies (2 MB together) download alongside CHAGY (3.8 MB, required). A fixed timer would
     // give up on them on a slow connection while CHAGY is still arriving and leave the
@@ -611,6 +614,8 @@ export class Game {
    *  distortion sits over the middle of the screen (the shot pauses then). */
   private readonly scenic = new ScenicFraming();
   private scenicOn = STORE.get('scenic', 'on') !== 'off';
+  /** Data saver (saved): low tier, smaller pixel ratio cap, fewer particles. */
+  private dataSaver = false;
   private riftAtCentre = false;
   /** What the boom sees: buildings, landmarks and the ground (trees and props are ignored). */
   private readonly cameraWorld: CameraWorld = {
@@ -667,8 +672,11 @@ export class Game {
     this.mountWeaponHand(this.chagy);
     this.gr.scene.add(this.chagy.root, this.echo.root, this.ghost.root);
 
-    const defaultQuality: Quality = this.input.touchMode || window.matchMedia('(max-width: 900px)').matches ? 'low' : 'high';
-    this.applyQuality(parseQuality(STORE.get('quality', ''), defaultQuality));
+    // phones and weak devices start on low, others on medium; a saved choice always wins
+    // (core/platform/qualityDefaults.ts)
+    const hints = readDeviceHints();
+    this.dataSaver = dataSaverOn(STORE.get('datasaver', ''), hints);
+    this.applyQuality(startTier(STORE.get('quality', ''), hints, this.dataSaver));
     this.audio.muted = STORE.get('muted', '0') === '1';
     this.refreshToggleLabels();
 
@@ -696,7 +704,8 @@ export class Game {
       $('pause').hidden = true;
       this.finish(true, 'retire');
     });
-    for (const id of ['btn-quality', 'btn-quality2']) $(id).addEventListener('click', () => this.applyQuality(nextQualityInCycle(this.gr.quality)));
+    for (const id of ['btn-quality', 'btn-quality2']) $(id).addEventListener('click', () => this.chooseQuality(nextQualityInCycle(this.gr.quality)));
+    for (const id of ['btn-datasaver', 'btn-datasaver2']) $(id).addEventListener('click', () => this.setDataSaver(!this.dataSaver));
     if (this.social.enabled) this.social.attachUi(new SocialUi(this.social, { play: (c) => this.startRun(c) }));
     for (const id of ['btn-flash', 'btn-flash2']) $(id).addEventListener('click', () => { this.flashReduced = !this.flashReduced; STORE.set('flash', this.flashReduced ? 'reduced' : 'full'); this.refreshToggleLabels(); });
     for (const id of ['btn-scenic', 'btn-scenic2']) $(id).addEventListener('click', () => this.setScenic(!this.scenicOn));
@@ -711,8 +720,24 @@ export class Game {
   // lifecycle
   // =====================================================================
 
-  private applyQuality(q: Quality): void {
+  /** The player picked a tier with the settings button: it is saved and leaves data saver. */
+  private chooseQuality(q: Quality): void {
+    if (this.dataSaver) { this.dataSaver = false; STORE.set('datasaver', '0'); }
+    this.applyQuality(q, true);
+  }
+
+  /** Data saver: the low tier with a smaller pixel ratio and fewer particles (saved). */
+  private setDataSaver(on: boolean): void {
+    this.dataSaver = on;
+    STORE.set('datasaver', on ? '1' : '0');
+    this.applyQuality(on ? 'low' : startTier(STORE.get('quality', ''), readDeviceHints(), false));
+  }
+
+  /** Applies a tier. `save` stores it as the player's choice (the settings button, or the
+   *  one-off drop on a device that cannot hold the frame rate); automatic picks are not saved. */
+  private applyQuality(q: Quality, save = false): void {
     const cfg = QUALITY_TIERS[q];
+    this.gr.maxPixelRatio = this.dataSaver ? DATA_SAVER.pixelRatioCap : Infinity;
     this.gr.setQuality(q);
     // rifts: soft edges and lensing need the scene's depth and colour, which this tier may not have
     setRiftQuality(cfg.rift.soft && this.gr.sceneDepth, cfg.rift.lens && this.gr.sceneDepth);
@@ -724,7 +749,7 @@ export class Game {
     // a wider shadow box where the map is big enough to keep it sharp
     this.stage.setShadowMapSize(cfg.shadowMapSize, q === 'high' ? 34 : 30);
     this.skyEnv.setEnabled(q !== 'low');
-    this.fx.setDensity(cfg.fxDensity);
+    this.fx.setDensity(cfg.fxDensity * (this.dataSaver ? DATA_SAVER.fxDensityScale : 1));
     this.stage.grass.setDensity(cfg.grassBlades / GRASS_BASE_COUNT);
     this.stage.fire.setCaps(cfg.fire);
     this.stage.setTreeQuality(cfg.trees);
@@ -740,7 +765,7 @@ export class Game {
     });
     this.fx.setCameraScale(window.innerHeight * this.gr.renderer.getPixelRatio(), this.gr.camera.fov);
     this.squad.setQuality(cfg.squad);
-    STORE.set('quality', q);
+    if (save) STORE.set('quality', q);
     this.refreshToggleLabels();
   }
 
@@ -758,6 +783,9 @@ export class Game {
     $('btn-quality2').textContent = q;
     $('btn-sound').textContent = s;
     $('btn-sound2').textContent = s;
+    const ds = `DATA SAVER: ${this.dataSaver ? 'ON' : 'OFF'}`;
+    $('btn-datasaver').textContent = ds;
+    $('btn-datasaver2').textContent = ds;
     const f = `LIGHTNING: ${this.flashReduced ? 'REDUCED' : 'FULL'}`;
     $('btn-flash').textContent = f;
     $('btn-flash2').textContent = f;
@@ -1191,7 +1219,7 @@ export class Game {
     this.fpsChecks++;
     if (avg > 0.034) {
       const lower = nextLowerQuality(this.gr.quality);
-      this.applyQuality(lower);
+      this.applyQuality(lower, true);
       this.hud.toast(`GRAPHICS SET TO ${lower.toUpperCase()} FOR SMOOTHER PLAY`, 3200);
     }
   }

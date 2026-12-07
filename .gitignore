@@ -13,3 +13,9 @@ src/assets/source/
 
 # Raw incoming art (large, never shipped). See docs/asset_manifest.csv for what is in it.
 assets_incoming/
+
+# Android signing and local secrets (never commit)
+*.keystore
+*.jks
+.env*
+!.env.example

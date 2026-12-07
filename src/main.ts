@@ -5,6 +5,7 @@ import '@fontsource/rajdhani/latin-600.css';
 import './style.css';
 import { DefaultLoadingManager } from 'three';
 import { Game } from './game/Game';
+import { FpsMeter } from './ui/FpsMeter';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const loading = document.getElementById('loading')!;
@@ -65,8 +66,14 @@ async function boot(): Promise<void> {
       await nextPaint();
     });
     game.setReady();
-    if (new URLSearchParams(location.search).has('debug')) {
+    const debug = new URLSearchParams(location.search).has('debug');
+    if (debug) {
       (window as unknown as { __chagy: unknown }).__chagy = game.debugApi();
+    }
+    // the FPS and frame-time readout for device testing: ?debug, or a build with VITE_PERF_HUD=1
+    if (debug || import.meta.env.VITE_PERF_HUD === '1') {
+      const meter = new FpsMeter();
+      (window as unknown as { __chagyPerf: () => unknown }).__chagyPerf = () => meter.snapshot();
     }
   } catch (err) {
     stopProgress();
