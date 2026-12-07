@@ -171,9 +171,10 @@ export class ColliderGrid {
    * Horizontal distance along a 3D shot to the first static blocker it meets, or null. The shot
    * leaves (ox, oy, oz) along (dx, dz) (unit, horizontal) and rises `slope` metres per metre. A
    * blocker is hit where the shot is inside its footprint and below its top: a shot can clear a
-   * rock, pass over a roof, or come down onto one. Spires are tested by the caller.
+   * rock, pass over a roof, or come down onto one. Spires are tested by the caller. Circles under
+   * `minR` are skipped (the camera only steers round big blockers; boxes always count).
    */
-  rayHit3d(ox: number, oy: number, oz: number, dx: number, dz: number, slope: number, maxLen: number): number | null {
+  rayHit3d(ox: number, oy: number, oz: number, dx: number, dz: number, slope: number, maxLen: number, minR = 0): number | null {
     let best: number | null = null;
     const step = this.cell * 0.5;
     const seen = this.raySeen;
@@ -193,6 +194,7 @@ export class ColliderGrid {
           for (const it of list) {
             if (seen.has(it)) continue;
             seen.add(it);
+            if (it.kind === 0 && it.a < minR) continue;
             const span = it.kind === 0 ? rayCircleSpan(ox, oz, dx, dz, it.x, it.z, it.a) : rayBoxSpan(ox, oz, dx, dz, it);
             if (!span) continue;
             const t0 = Math.max(0, span[0]);

@@ -52,6 +52,8 @@ import { CinematicDirector, type Moment } from '../core/cinematics';
 import { AllyMotion, planCombat, slotWorld, type MotionGoal, type MotionWorld, type Neighbour } from '../core/companion/allyMotion';
 import { getTerrain, groundY, lineOfSight, moveOnTerrain, rayTerrain, standable, WALK } from '../core/terrain';
 import { CAMERA, CameraRig, combatEngage, orbitOffset, screenToWorld, type CameraSide } from '../core/camera/cameraRig';
+import { CAMERA_COLLISION, CameraBoom, type CameraWorld } from '../core/camera/cameraCollision';
+import { setOcclusionCapsule } from '../render/occlusionFade';
 import type { CompanionState } from '../core/companion/companion';
 import { SquadManager, type RosterMember } from '../core/squad/squadManager';
 import { RiftCage } from '../core/rift/riftCage';
@@ -586,7 +588,15 @@ export class Game {
   /** The camera's smoothed ground height, so it rides up the mountains without bobbing. */
   private camGround = 0;
   /** Extra camera height that keeps a ridge from hiding CHAGY, eased. */
-  private camOcclude = 0;
+  /** The camera boom: cranes and shortens round big blockers (core/camera/cameraCollision.ts). */
+  private readonly boom = new CameraBoom();
+  /** What the boom sees: buildings, landmarks and the ground (trees and props are faded instead). */
+  private readonly cameraWorld: CameraWorld = {
+    prop: (ox, oy, oz, dx, dz, slope, maxLen) => this.grid.rayHit3d(ox, oy, oz, dx, dz, slope, maxLen, CAMERA_COLLISION.minBlockerRadius),
+    ground: (x, z) => groundY(x, z),
+  };
+  /** How strongly small blockers are punched through (eased 0..1). */
+  private occOn = 0;
   /** 0..1 vista pull-back from standing high above the land around (K3). */
   private vista = 0;
   /** Sniper scope held this frame, and its eased blend for the camera. */
@@ -811,6 +821,7 @@ export class Game {
     this.input.reset();
     // a new run starts on the default view, not wherever the last run left the free orbit
     this.cam.reset();
+    this.boom.reset();
     this.placePizzas();
     this.hud.showBanner(REGION_NAMES.campus, REGION_BLURBS.campus, false, 3200);
     this.hud.toast(this.input.touchMode ? 'TAP A WEAPON BUTTON · THE DOME GLOWS TO THE NORTH' : 'PRESS 1 TO MATERIALIZE A WEAPON · THE DOME GLOWS TO THE NORTH', 5200);
@@ -4916,27 +4927,28 @@ export class Game {
     const gFocus = title ? 0 : drv ? groundY(drv.st.x, drv.st.z) : groundY(p.x, p.z);
     this.camGround += (gFocus - this.camGround) * damp(Math.abs(gFocus - this.camGround) > 6 ? 9 : 4, raw);
     const gCam = groundY(this.camTarget.x + ox, this.camTarget.z + oz);
-    // occlusion (K2): if a slope rises above the line from the lens to CHAGY's chest, lift the
-    // lens until the line clears it (scaled by how close to the lens the ridge is)
-    let need = 0;
-    if (!title && !this.debugCam) {
-      const chest = groundY(p.x, p.z) + this.air.y + 1.2;
-      const cx = this.camTarget.x + ox;
-      const cz = this.camTarget.z + oz;
-      const cy = this.camGround + oy;
-      for (let i = 1; i < 10; i++) {
-        const t = i / 10;
-        const over = groundY(cx + (p.x - cx) * t, cz + (p.z - cz) * t) + 0.6 - (cy + (chest - cy) * t);
-        if (over > 0) need = Math.max(need, over / (1 - t));
-      }
-    }
-    this.camOcclude += (Math.min(need, 40) - this.camOcclude) * damp(need > this.camOcclude ? 6 : 2, raw);
-    const lift = this.camGround + this.camOcclude + Math.max(0, gCam + 1.5 - (this.camGround + oy));
+    // where the lens would like to be, then the boom from CHAGY's chest to it: it cranes up over
+    // buildings, landmarks and cliffs, and shortens to just short of what it cannot clear, so
+    // the lens is never inside anything (core/camera/cameraCollision.ts). Yaw is untouched.
+    let lx = this.camTarget.x + ox;
+    let ly = this.camGround + oy + Math.max(0, gCam + 1.5 - (this.camGround + oy));
+    let lz = this.camTarget.z + oz;
+    const chestX = drv ? drv.st.x : p.x;
+    const chestZ = drv ? drv.st.z : p.z;
+    const chestY = groundY(chestX, chestZ) + (drv ? 0 : this.air.y) + 1.2;
+    if (!title && !this.debugCam && !this.debugCloseup) {
+      const b = this.boom.update(this.cameraWorld, chestX, chestY, chestZ, lx, ly, lz, raw);
+      lx = b.x; ly = b.y; lz = b.z;
+    } else this.boom.reset();
     gr.camera.position.set(
-      this.camTarget.x + ox + (Math.random() - 0.5) * shake,
-      oy + lift + (Math.random() - 0.5) * shake * 0.6,
-      this.camTarget.z + oz + (Math.random() - 0.5) * shake,
+      lx + (Math.random() - 0.5) * shake,
+      ly + (Math.random() - 0.5) * shake * 0.6,
+      lz + (Math.random() - 0.5) * shake,
     );
+    // small things in the way (trees, pillars, tanks) are punched through instead
+    this.occOn += ((title || this.debugCam ? 0 : 1) - this.occOn) * damp(4, raw);
+    this.tmpV.set(chestX, chestY, chestZ);
+    setOcclusionCapsule(gr.camera.position, this.tmpV, this.occOn);
     // the look point sits a little beyond the target, away from the lens; it turns with the orbit
     const ahead = (title || this.debugCloseup ? 0 : 0.5) + this.cine * 6;
     const lookYaw = title ? 0 : this.cam.yaw + ask.orbit;

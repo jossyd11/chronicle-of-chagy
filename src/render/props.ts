@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addOcclusionFade } from './occlusionFade';
 import type { Layout } from '../core/map';
 import { CAMPUS, COAST_X, LAIR, WORLD_HALF } from '../core/map';
 import { Rng } from '../core/rng';
@@ -88,7 +89,7 @@ export class WorldProps {
 
   constructor(layout: Layout) {
     const rng = new Rng(77);
-    const stone = new THREE.MeshStandardMaterial({ color: 0x6a5a4c, roughness: 0.92, metalness: 0.05, flatShading: true });
+    const stone = addOcclusionFade(new THREE.MeshStandardMaterial({ color: 0x6a5a4c, roughness: 0.92, metalness: 0.05, flatShading: true }));
     const add = (geo: THREE.BufferGeometry, mat: THREE.Material, items: Item[], opts?: { cast?: boolean; receive?: boolean }): void => {
       if (items.length) this.chunks.push(new Chunked(this.group, geo, mat, items, opts));
     };
@@ -120,9 +121,9 @@ export class WorldProps {
     // ---- flowering trees: slim trunk, a rounded green canopy, and a scatter of blossom
     //      puffs tucked into the foliage. Canopy and blossoms are white-base materials so
     //      InstancedMesh per-instance colour (below) gives the true hue per tree. ----
-    const bloomTrunkMat = new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 1 });
-    const bloomCanopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true });
-    const blossomMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, flatShading: true });
+    const bloomTrunkMat = addOcclusionFade(new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 1 }));
+    const bloomCanopyMat = addOcclusionFade(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true }));
+    const blossomMat = addOcclusionFade(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, flatShading: true }));
     const BLOSSOM_HUE: Record<string, THREE.Color> = {
       pink: new THREE.Color(0xff8fc6),
       yellow: new THREE.Color(0xffd84d),
@@ -184,8 +185,8 @@ export class WorldProps {
     add(dune, duneMat, layout.dunes.map((d) => ({ x: d.x, y: -0.4 * d.s, z: d.z, rot: d.rot, sx: d.len * d.s, sy: 1.1 * d.s, sz: 3.2 * d.s })), { cast: true, receive: true });
 
     // ---- the Rustworks: storage tanks, pipe runs and bare girders ----
-    const rustMat = new THREE.MeshStandardMaterial({ color: 0x8a5a32, emissive: 0x5a2c10, emissiveIntensity: 0.3, roughness: 0.8, metalness: 0.5, flatShading: true });
-    const girderMat = new THREE.MeshStandardMaterial({ color: 0x4a443a, emissive: 0x19e3c9, emissiveIntensity: 0.05, roughness: 0.7, metalness: 0.6, flatShading: true });
+    const rustMat = addOcclusionFade(new THREE.MeshStandardMaterial({ color: 0x8a5a32, emissive: 0x5a2c10, emissiveIntensity: 0.3, roughness: 0.8, metalness: 0.5, flatShading: true }));
+    const girderMat = addOcclusionFade(new THREE.MeshStandardMaterial({ color: 0x4a443a, emissive: 0x19e3c9, emissiveIntensity: 0.05, roughness: 0.7, metalness: 0.6, flatShading: true }));
     const tankGeo = new THREE.CylinderGeometry(1, 1, 1, 14);
     const pipeGeo = new THREE.CylinderGeometry(1, 1, 1, 8);
     const girderGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -248,7 +249,7 @@ export class WorldProps {
     }
     add(spike, this.crystalMat, waves, { cast: true });
     const junk = new THREE.BoxGeometry(1, 1, 1);
-    const junkMat = new THREE.MeshStandardMaterial({ color: 0x444a55, metalness: 0.6, roughness: 0.5, flatShading: true });
+    const junkMat = addOcclusionFade(new THREE.MeshStandardMaterial({ color: 0x444a55, metalness: 0.6, roughness: 0.5, flatShading: true }));
     for (let i = 0; i < 16; i++) {
       const m = new THREE.Mesh(junk, junkMat);
       const s = rng.range(0.6, 2.2);
