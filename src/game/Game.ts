@@ -53,7 +53,6 @@ import { AllyMotion, planCombat, slotWorld, type MotionGoal, type MotionWorld, t
 import { getTerrain, groundY, lineOfSight, moveOnTerrain, rayTerrain, standable, WALK } from '../core/terrain';
 import { CAMERA, CameraRig, combatEngage, orbitOffset, screenToWorld, type CameraSide } from '../core/camera/cameraRig';
 import { CAMERA_COLLISION, CameraBoom, clearDistance, type CameraWorld } from '../core/camera/cameraCollision';
-import { setOcclusionCapsule } from '../render/occlusionFade';
 import { SCENIC, ScenicFraming } from '../core/camera/scenicFraming';
 import type { CompanionState } from '../core/companion/companion';
 import { SquadManager, type RosterMember } from '../core/squad/squadManager';
@@ -613,13 +612,11 @@ export class Game {
   private readonly scenic = new ScenicFraming();
   private scenicOn = STORE.get('scenic', 'on') !== 'off';
   private riftAtCentre = false;
-  /** What the boom sees: buildings, landmarks and the ground (trees and props are faded instead). */
+  /** What the boom sees: buildings, landmarks and the ground (trees and props are ignored). */
   private readonly cameraWorld: CameraWorld = {
     prop: (ox, oy, oz, dx, dz, slope, maxLen) => this.grid.rayHit3d(ox, oy, oz, dx, dz, slope, maxLen, CAMERA_COLLISION.minBlockerRadius),
     ground: (x, z) => groundY(x, z),
   };
-  /** How strongly small blockers are punched through (eased 0..1). */
-  private occOn = 0;
   /** 0..1 vista pull-back from standing high above the land around (K3). */
   private vista = 0;
   /** Sniper scope held this frame, and its eased blend for the camera. */
@@ -5013,10 +5010,6 @@ export class Game {
       ly + (Math.random() - 0.5) * shake * 0.6,
       lz + (Math.random() - 0.5) * shake,
     );
-    // small things in the way (trees, pillars, tanks) are punched through instead
-    this.occOn += ((title || this.debugCam ? 0 : 1) - this.occOn) * damp(4, raw);
-    this.tmpV.set(chestX, chestY, chestZ);
-    setOcclusionCapsule(gr.camera.position, this.tmpV, this.occOn);
     // the look point sits a little beyond the target, away from the lens; it turns with the orbit
     const ahead = (title || this.debugCloseup ? 0 : 0.5) + this.cine * 6;
     const lookYaw = title ? 0 : this.cam.yaw + ask.orbit;

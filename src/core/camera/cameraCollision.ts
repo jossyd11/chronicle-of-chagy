@@ -7,7 +7,7 @@
  *    blocker. Shortening is immediate (the lens is never inside anything); lengthening and
  *    lowering again ease out slowly, so the shot does not pump at a building's edge.
  * It never changes the camera's yaw, so the player's controls (which follow the yaw) never turn
- * under them. Small things (trees, lamps, rocks) are not avoided here: the renderer fades them.
+ * under them. Small things (trees, lamps, rocks) are ignored: they are too small to hide CHAGY.
  * Tested in tests/cameraCollision.test.ts.
  */
 
