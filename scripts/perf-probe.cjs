@@ -35,7 +35,25 @@ const tiers = process.argv.slice(2).length ? process.argv.slice(2) : ['high', 'l
   const results = {};
   for (const tier of tiers) {
     await page.evaluate((t) => window.__chagy.game.applyQuality(t), tier);
+    // RIFTS=n opens n rifts (the game allows 3) in front of CHAGY before measuring
+    const rifts = Math.min(3, +(process.env.RIFTS || 0));
+    if (rifts) {
+      await page.evaluate((n) => {
+        const c = window.__chagy, g = c.game;
+        c.clearRifts();
+        // in view, side by side (forced: the measurement must not depend on the ground there)
+        for (let i = 0; i < n; i++) c.spawnRift(g.p.x + (i - 1) * 7, g.p.z - 8, true);
+      }, rifts);
+      // measure them open, after the one-off opening rings and arcs have gone
+      await page.evaluate(async () => {
+        const g = window.__chagy.game;
+        const fr = () => new Promise((r) => requestAnimationFrame(r));
+        for (let i = 0; i < 400 && g.rifts.some((r) => r.strength < 1); i++) await fr();
+        for (let i = 0; i < 60; i++) await fr();
+      });
+    }
     await page.waitForTimeout(1500);
+    if (rifts) results[`${tier}+rifts`] = await page.evaluate(() => window.__chagy.game.rifts.length);
     results[tier] = await page.evaluate(async () => {
       const gr = window.__chagy.game.gr;
       const info = gr.renderer.info;

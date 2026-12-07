@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { OCCLUSION_UNIFORMS, OCC_FRAG_PARS, OCC_VERT_PARS } from './occlusionFade';
 import { Rng } from '../core/rng';
 
 /**
@@ -382,9 +383,10 @@ const WIND_CHUNK = /* glsl */ `
 function makeTrunkMaterial(color: THREE.Color): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     lights: false,
-    uniforms: { uTime: { value: 0 }, uWindStrength: { value: 0 }, uPushRadius: { value: 4.5 }, uPushStrength: { value: 0.9 }, uPush: { value: new Array(MAX_TREE_PUSH).fill(null).map(() => new THREE.Vector4()) }, uColor: { value: color }, uSun: { value: new THREE.Vector3(0.3, 0.8, 0.2) } },
+    uniforms: { uTime: { value: 0 }, uWindStrength: { value: 0 }, uPushRadius: { value: 4.5 }, uPushStrength: { value: 0.9 }, uPush: { value: new Array(MAX_TREE_PUSH).fill(null).map(() => new THREE.Vector4()) }, uColor: { value: color }, uSun: { value: new THREE.Vector3(0.3, 0.8, 0.2) }, ...OCCLUSION_UNIFORMS },
     vertexShader: /* glsl */ `
       ${WIND_CHUNK}
+      ${OCC_VERT_PARS}
       varying vec3 vNormal;
       varying float vLight;
       void main() {
@@ -394,13 +396,16 @@ function makeTrunkMaterial(color: THREE.Color): THREE.ShaderMaterial {
         float phase = base.x * 0.3 + base.z * 0.7;
         vec3 moved = applyTreeMotion(wp.xyz, base.xyz, relHeight, phase);
         vNormal = normalize(mat3(instanceMatrix) * normal);
+        vOccW = moved;
         gl_Position = projectionMatrix * viewMatrix * vec4(moved, 1.0);
       }
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 uColor, uSun;
       varying vec3 vNormal;
+      ${OCC_FRAG_PARS}
       void main() {
+        occlusionDiscard();
         float lit = max(dot(normalize(vNormal), normalize(uSun)), 0.0) * 0.6 + 0.4;
         float ridgeShade = 0.85 + 0.15 * vNormal.y;
         gl_FragColor = vec4(uColor * lit * ridgeShade, 1.0);
@@ -416,9 +421,10 @@ function makeFoliageMaterial(light: THREE.Color, dark: THREE.Color): THREE.Shade
     // default FrontSide culls whichever half of the canopy happens to face away from the
     // camera, which reads as patchy from most angles and as an empty canopy from others.
     side: THREE.DoubleSide,
-    uniforms: { uTime: { value: 0 }, uWindStrength: { value: 0 }, uPushRadius: { value: 4.5 }, uPushStrength: { value: 0.9 }, uPush: { value: new Array(MAX_TREE_PUSH).fill(null).map(() => new THREE.Vector4()) }, uLight: { value: light }, uDark: { value: dark }, uSun: { value: new THREE.Vector3(0.3, 0.8, 0.2) } },
+    uniforms: { uTime: { value: 0 }, uWindStrength: { value: 0 }, uPushRadius: { value: 4.5 }, uPushStrength: { value: 0.9 }, uPush: { value: new Array(MAX_TREE_PUSH).fill(null).map(() => new THREE.Vector4()) }, uLight: { value: light }, uDark: { value: dark }, uSun: { value: new THREE.Vector3(0.3, 0.8, 0.2) }, ...OCCLUSION_UNIFORMS },
     vertexShader: /* glsl */ `
       ${WIND_CHUNK}
+      ${OCC_VERT_PARS}
       varying vec3 vNormal;
       varying vec2 vUv;
       void main() {
@@ -429,6 +435,7 @@ function makeFoliageMaterial(light: THREE.Color, dark: THREE.Color): THREE.Shade
         vec3 moved = applyTreeMotion(wp.xyz, base.xyz, 1.0, phase);
         vNormal = normalize(mat3(instanceMatrix) * normal);
         vUv = uv;
+        vOccW = moved;
         gl_Position = projectionMatrix * viewMatrix * vec4(moved, 1.0);
       }
     `,
@@ -436,7 +443,9 @@ function makeFoliageMaterial(light: THREE.Color, dark: THREE.Color): THREE.Shade
       uniform vec3 uLight, uDark, uSun;
       varying vec3 vNormal;
       varying vec2 vUv;
+      ${OCC_FRAG_PARS}
       void main() {
+        occlusionDiscard();
         // soft round leaf-card alpha, procedural (no texture file)
         float d = length(vUv - 0.5) * 2.0;
         if (d > 1.0) discard;
