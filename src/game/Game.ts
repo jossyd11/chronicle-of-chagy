@@ -85,6 +85,7 @@ import { exitSpot, moveVehicle, pushOutOfFootprint, separateVehicles, type Vehic
 import { TouchControls } from '../ui/TouchControls';
 import { Input } from './input';
 import { Enemy, ENEMY_STATS, updateEnemy, type EnemyContext } from './enemies';
+import type { ShellHooks } from './platformShell';
 import { ENEMY_NAMES, LOSE_TEXT, RADIO_LORE, REGION_BLURBS, STATION_NAMES, WHISPERS, WIN_TEXT, WIN_TEXT_SQUAD } from './lore';
 import {
   BACKLASH_DAMAGE, DASH_COOLDOWN, DASH_DEBT, DASH_SPEED, DASH_TIME, ECHO_DASH_DEBT,
@@ -5515,6 +5516,19 @@ export class Game {
   }
 
   /** Exposed for automated checks when the page is opened with ?debug. */
+  /** The few hooks the phone/app shell needs (game/platformShell.ts). */
+  shellHooks(): ShellHooks {
+    return {
+      phase: () => this.phase,
+      pause: () => this.pause(),
+      suspendAudio: () => this.audio.suspend(),
+      resumeAudio: () => this.audio.unlock(),
+      // three.js re-uploads every buffer, texture and target into the new context by itself;
+      // freeing the old pipeline here would only make the browser warn about foreign objects
+      restoreGraphics: () => { this.gr.renderer.shadowMap.needsUpdate = true; this.onResize(); },
+    };
+  }
+
   debugApi(): Record<string, unknown> {
     return {
       game: this,

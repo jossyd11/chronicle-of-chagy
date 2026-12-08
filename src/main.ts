@@ -6,6 +6,7 @@ import './style.css';
 import { DefaultLoadingManager } from 'three';
 import { Game } from './game/Game';
 import { FpsMeter } from './ui/FpsMeter';
+import { PlatformShell } from './game/platformShell';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const loading = document.getElementById('loading')!;
@@ -66,6 +67,8 @@ async function boot(): Promise<void> {
       await nextPaint();
     });
     game.setReady();
+    // back button, backgrounding, WebGL context loss and the platform flag
+    new PlatformShell(game.shellHooks(), canvas);
     const debug = new URLSearchParams(location.search).has('debug');
     if (debug) {
       (window as unknown as { __chagy: unknown }).__chagy = game.debugApi();

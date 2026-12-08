@@ -458,3 +458,10 @@ body.diving::before { content: ''; position: fixed; inset: -10%; z-index: 4; poi
   animation: windstreak 0.35s linear infinite; }
 @keyframes windstreak { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-130px, 22px, 0); } }
 @media (prefers-reduced-motion: reduce) { body.diving::before { animation: none; } }
+
+/* ---- app shell notices (src/game/platformShell.ts) ---- */
+#shell-note { position: fixed; z-index: 70; top: calc(10px + var(--sa-t)); left: 50%; translate: -50% 0; max-width: 80vw; padding: 7px 16px; font-family: var(--font-display); font-size: 11px; letter-spacing: 0.2em; text-align: center; color: var(--amber); background: rgba(5, 12, 18, 0.88); border: 1px solid rgba(255, 179, 71, 0.45); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+#shell-note.show { opacity: 1; }
+#gfx-lost { position: fixed; inset: 0; z-index: 80; display: grid; place-content: center; justify-items: center; gap: 16px; background: rgba(5, 7, 13, 0.92); font-family: var(--font-display); letter-spacing: 0.2em; color: var(--ink); text-align: center; }
+#gfx-lost[hidden] { display: none; }
+#gfx-lost p { font-size: 14px; }
