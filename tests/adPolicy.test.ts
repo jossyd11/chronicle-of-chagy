@@ -27,7 +27,7 @@ const ctx = fc.record<AdContext>({
   now: fc.integer({ min: 0, max: 1e9 }),
   interstitialsShown: fc.array(fc.integer({ min: 0, max: 1e9 }), { maxLength: 5 }),
 });
-const flags = fc.record<AdFlags>({ enabled: fc.boolean(), formats: fc.record({ banner: fc.boolean(), interstitial: fc.boolean(), rewarded: fc.boolean(), native: fc.boolean(), rewardedInterstitial: fc.boolean(), appOpen: fc.boolean() }) });
+const flags = fc.record<AdFlags>({ enabled: fc.boolean(), platformFrequency: fc.boolean(), formats: fc.record({ banner: fc.boolean(), interstitial: fc.boolean(), rewarded: fc.boolean(), native: fc.boolean(), rewardedInterstitial: fc.boolean(), appOpen: fc.boolean() }) });
 
 describe('ad placement policy', () => {
   it('no banner (or any ad) while a run is on screen', () => {
@@ -80,6 +80,14 @@ describe('ad placement policy', () => {
     expect(canShow('rewarded-revive', { ...ended, cause: 'collapse' }, on).ok).toBe(false);
     expect(canShow('rewarded-revive', { ...ended, win: true, cause: 'win' }, on).ok).toBe(false);
     expect(canShow('rewarded-revive', { ...ended, cause: 'retire' }, on).ok).toBe(false);
+  });
+
+  it('platform-managed frequency: the game adds no caps or grace, but still never during a run', () => {
+    const pf: AdFlags = { ...on, platformFrequency: true };
+    for (let i = 0; i < 10; i++) expect(canShow('run-end-interstitial', { ...ended, runsFinished: 0, now: 1e7 + i, interstitialsShown: Array.from({ length: i }, (_, k) => 1e7 + k) }, pf).ok).toBe(true);
+    expect(canShow('menu-banner', { ...ended, phase: 'title', runsFinished: 0 }, pf).ok).toBe(true);
+    for (const phase of ['playing', 'paused'] as GamePhase[]) expect(canShow('run-end-interstitial', { ...ended, phase }, pf).ok).toBe(false);
+    expect(canShow('rewarded-revive', { ...ended, dailyRun: true }, pf).ok).toBe(false);
   });
 });
 

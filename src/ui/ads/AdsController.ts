@@ -3,8 +3,9 @@ import { AD_OFFER_TEXT, rewardFor } from '../../core/ads/adRewards';
 import { parseSwitch, resolveSwitch } from '../../core/ads/adSwitch';
 import type { AdPlacement, AdProvider } from '../../core/ads/adTypes';
 import type { GamePhase, PlatformInfo } from '../../core/platform/platform';
-import { ADS_BUILD, type AdMobSession } from './adsBuild';
+import { ADS_BUILD, type AdMobSession, type AdsBuildConfig, type PlaygamaAdsConfig } from './adsBuild';
 import { noAdsProvider } from './noAdsProvider';
+import { persist } from '../../game/persist';
 
 /**
  * Puts the v1 ad placements around the game, through the `AdProvider` interface and the
@@ -34,20 +35,12 @@ const SWITCH_TIMEOUT_MS = 4000;
 const RUNS_KEY = 'chagy.ads.runs';
 
 function readNumber(key: string): number {
-  try {
-    const n = Number(localStorage.getItem(key));
-    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-  } catch {
-    return 0;
-  }
+  const n = Number(persist.getItem(key));
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
 function writeValue(key: string, v: string): void {
-  try {
-    localStorage.setItem(key, v);
-  } catch {
-    /* storage full or blocked: the counter just resets */
-  }
+  persist.setItem(key, v);
 }
 
 export class AdsController {
@@ -64,7 +57,9 @@ export class AdsController {
   private noteTimer = 0;
 
   constructor(private readonly hooks: AdHooks, platform: PlatformInfo) {
-    if (!ADS_BUILD || !platform.native) return;
+    if (!ADS_BUILD) return;
+    // AdMob only exists inside the native Android shell
+    if (ADS_BUILD.kind === 'admob' && !platform.native) return;
     window.addEventListener('chagy:run-start', () => this.onRunStart());
     window.addEventListener('chagy:run-end', (e) => this.onRunEnd((e as CustomEvent<RunEnd>).detail));
     document.addEventListener('visibilitychange', () => void this.refreshBanner());
@@ -73,7 +68,8 @@ export class AdsController {
   }
 
   private async start(): Promise<void> {
-    const cfg = ADS_BUILD!;
+    if (ADS_BUILD!.kind === 'playgama') return this.startPlaygama(ADS_BUILD as PlaygamaAdsConfig);
+    const cfg = ADS_BUILD as AdsBuildConfig;
     if (!(await this.readSwitch())) {
       console.info(`[ads] switched off for ${cfg.build} builds (ads-switch.json)`);
       return;
@@ -99,17 +95,30 @@ export class AdsController {
     await this.refreshBanner();
   }
 
+  /** Playgama: the platform handles consent and frequency; the game only chooses the moments. */
+  private async startPlaygama(cfg: PlaygamaAdsConfig): Promise<void> {
+    try {
+      const mod = await cfg.loadProvider();
+      this.provider = mod.createPlaygamaProvider();
+    } catch (err) {
+      console.warn('[ads] the Bridge ad module failed to load; no ads', err);
+      return;
+    }
+    this.consentReady = this.provider.id !== 'none';
+    this.flags = { enabled: this.consentReady, formats: V1_FORMATS, platformFrequency: true };
+    if (!this.consentReady) return;
+    this.provider.load('rewarded');
+    this.provider.load('interstitial');
+    await this.refreshBanner();
+  }
+
   /** The remote kill switch, with the last answer cached for offline launches. */
   private async readSwitch(): Promise<boolean> {
-    const cfg = ADS_BUILD!;
+    const cfg = ADS_BUILD as AdsBuildConfig;
     const cacheKey = `chagy.ads.switch.${cfg.build}`;
     let cached: boolean | null = null;
-    try {
-      const c = localStorage.getItem(cacheKey);
-      cached = c === '1' ? true : c === '0' ? false : null;
-    } catch {
-      cached = null;
-    }
+    const c = persist.getItem(cacheKey);
+    cached = c === '1' ? true : c === '0' ? false : null;
     let remote: boolean | null = null;
     const ctl = new AbortController();
     const t = window.setTimeout(() => ctl.abort(), SWITCH_TIMEOUT_MS);

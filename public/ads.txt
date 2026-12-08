@@ -1,0 +1,3 @@
+# Authorised sellers for this site (IAB ads.txt). Playgama Ad: ads on our own domain.
+# Source: https://ads.playgama.com/ads-txt/p_74e87966-9133-419d-a384-b32602b9c812.txt
+playgama.com, p_74e87966-9133-419d-a384-b32602b9c812, DIRECT

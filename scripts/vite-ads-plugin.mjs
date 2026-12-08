@@ -3,6 +3,7 @@
 // - `--mode android`: production IDs from src/config/ads.android.json (release APK).
 // - `--mode android-staging`: Google's sample test IDs from src/config/ads.test.json only
 //   (debug and staging APKs); the production file is not read at all.
+// - `--mode playgama`: no IDs at all; ads go through the Playgama Bridge (the platform's own).
 // CHAGY_ADMOB_TEST_DEVICES (comma-separated device IDs from logcat) registers test devices.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -25,6 +26,7 @@ export function adsConfigPlugin(mode) {
     },
     load(id) {
       if (id !== RESOLVED) return null;
+      if (mode === 'playgama') return `export default { kind: 'playgama', loadProvider: () => import('/src/ui/ads/playgamaProvider.ts') };\n`;
       const build = ANDROID_MODES[mode];
       if (!build) return 'export default null;\n';
       const file = build === 'release' ? 'ads.android.json' : 'ads.test.json';
@@ -35,6 +37,7 @@ export function adsConfigPlugin(mode) {
         .filter((s) => /^[A-Za-z0-9-]{8,64}$/.test(s));
       return [
         `export default {`,
+        `  kind: 'admob',`,
         `  build: ${JSON.stringify(build)},`,
         `  units: ${JSON.stringify(cfg.units)},`,
         `  testDevices: ${JSON.stringify(devices)},`,

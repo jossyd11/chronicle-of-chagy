@@ -1,0 +1,65 @@
+# Playgama build (HTML5 game portals)
+
+`npm run build:playgama` builds the game for [Playgama](https://playgama.com) and the portals it
+publishes to (CrazyGames, Poki, Yandex, GameDistribution and others), through the
+[Playgama Bridge SDK](https://wiki.playgama.com/playgama/bridge-sdk/api) 2.5.1.
+
+It writes `dist-playgama/` and **`chronicle-of-chagy-playgama.zip`** (about 9 MB, index.html at
+the root). Upload the zip in the Playgama developer cabinet.
+
+The normal web build (`npm run build`, Netlify and GitHub Pages) and the Android app are not
+affected: they contain no Bridge code.
+
+## What the Playgama build does
+
+| Playgama requirement | How |
+|---|---|
+| Config next to index.html | `playgama/playgama-bridge-config.json` is copied into the archive |
+| Bridge first in `<head>`, initialised before the game loads | `@playgama/bridge/vite` (local copy, `mode: 'local'`); `src/main.ts` awaits `bridge.initialize()` and only then loads the game (`src/app.ts`) |
+| Loading progress, then `game_ready` | 0-90% while files load, 100% and `game_ready` when the title screen is playable (`src/game/playgama.ts`) |
+| Language from `platform.language` | Used when the game has that language; the game is English-only today, so English |
+| Saves only through Bridge storage | Every saved value (settings, best score, daily progress) lives in one Bridge entry `chagy`, read before the game starts, written shortly after a change and when the tab hides (`src/game/persist.ts`); the build has no `localStorage` code |
+| Pause and audio states | The platform's pause pauses a run and silences the game; its audio state mutes and unmutes; checked at start too |
+| Interstitials at natural pauses | When the player taps AGAIN on the end screen. The Bridge decides how often (the game adds no timer of its own, as Playgama requires) |
+| Rewarded ads opt-in, once per attempt, reward only on `rewarded` | "WATCH AN AD · REVIVE WITH HALF HEALTH" on the end screen after a defeat by enemies, once per run, never in the Daily Challenge (`src/ui/ads/playgamaProvider.ts`) |
+| Hide what the platform does not support | The revive button only appears when `isRewardedSupported`; the banner only where `isBannerSupported` |
+| Banners only on idle screens | Title and end screens, hidden for the whole run |
+| No third-party ads | Only the Bridge serves ads in this build (no AdMob, no other network) |
+| Nothing loaded from outside the archive | Fonts, models and the Bridge are all inside; no service worker in this build |
+| Outside links only when `isExternalLinksAllowed` | Share buttons on the Daily end screen hide, and the About/Terms/Privacy pages show their outside links as plain text |
+| Esc is not used (1.5.2) | **P** pauses and resumes; the touch pause button too; the controls help says P |
+| Desktop vs touch controls follow `device.type` (1.5.4) | The Bridge's device type sets the starting mode; a real touch still switches to touch controls |
+
+## Before uploading
+
+1. In the Playgama developer cabinet, create the game and set its orientation to **landscape**
+   (the game shows a "rotate your device" card in portrait).
+2. Run `npm run build:playgama` and upload `chronicle-of-chagy-playgama.zip`.
+3. Test with the cabinet's sandbox link: the mock platform used on localhost reports every ad
+   format as unsupported, so ads can only be seen there.
+4. Some portals need their own IDs in `playgama/playgama-bridge-config.json` under `platforms`
+   (for example `game_distribution.gameId`). Add them from the Playgama cabinet when you publish
+   to those portals; [config reference](https://wiki.playgama.com/playgama/bridge-sdk/config).
+
+## Playgama ads on our own site (ads.txt)
+
+`public/ads.txt` authorises Playgama to sell ads on our own domain:
+
+```
+playgama.com, p_74e87966-9133-419d-a384-b32602b9c812, DIRECT
+```
+
+It is served at the web build's root (`https://chronicleofchagy.netlify.app/ads.txt`), never
+cached by the service worker, and left out of the portal archive (portals publish their own).
+ads.txt is only read at the **root of a domain**, so on GitHub Pages it would have to live in the
+`jossyd11.github.io` repository, not in this project's folder.
+
+Showing Playgama ads on our own site also needs the "standalone" host page from
+[Deploy by yourself](https://wiki.playgama.com/playgama/guides/deploy-a-game-on-your-own-domain/deploy-by-yourself):
+the Playgama build in an iframe with `?platform_id=standalone`, plus Playgama's two host scripts
+and the `clid` and `gameId` from the Playgama partner console. Not built yet.
+
+## Known gaps to check in moderation
+
+- Square (1:1) windows and the smallest phones (requirements 1.6.4, 1.6.8) were not checked.
+- `platform.language` is read, but the game has only English text.

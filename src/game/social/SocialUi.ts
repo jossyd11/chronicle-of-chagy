@@ -8,6 +8,7 @@ import { DeepLinkBanner } from '../../ui/social/DeepLinkBanner';
 import type { SocialFeature, SocialUiPort } from './SocialFeature';
 import { FrameGrabber } from '../../render/social/captureFrame';
 import { CardCache, shareRun } from './shareFlow';
+import { HOST } from '../hostPlatform';
 
 export interface SocialUiHost {
   /** Start a run on this challenge. */
@@ -44,6 +45,7 @@ export class SocialUi implements SocialUiPort {
     this.hud = new DailyHud(document.querySelector('#hud .hud-tc') as HTMLElement);
     this.end = new EndShare(document.querySelector('#end .panel') as HTMLElement, document.getElementById('btn-again') as HTMLButtonElement, {
       share: (kind) => this.share(kind),
+      canShare: () => HOST.externalLinks,
       playToday: () => host.play(social.todayChallenge()),
     });
     this.openLink(social, host, title);

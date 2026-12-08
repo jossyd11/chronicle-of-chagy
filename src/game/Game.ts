@@ -98,6 +98,8 @@ import {
   BOOST_HOP_TIME, BOOST_HOP_HEIGHT, BOOST_HOP_SPEED, BOOST_HOP_COOLDOWN, BOOST_HOP_DEBT,
   VISOR_CHARGE_TIME, VISOR_MIN_DAMAGE, VISOR_MAX_DAMAGE, VISOR_RANGE, VISOR_COOLDOWN, VISOR_DEBT,
 } from './constants';
+import { persist } from './persist';
+import { HOST } from './hostPlatform';
 
 const PIZZAS_PER_RUN = 6;
 /** How much longer than CHAGY the loading screen waits for the ally models before using their placeholders (ms). */
@@ -285,10 +287,10 @@ const RIFT_CAGE_ANCHORS: Anchor[] = [
 
 const STORE = {
   get(key: string, fallback: string): string {
-    try { return localStorage.getItem(`chagy.${key}`) ?? fallback; } catch { return fallback; }
+    return persist.getItem(`chagy.${key}`) ?? fallback;
   },
   set(key: string, value: string): void {
-    try { localStorage.setItem(`chagy.${key}`, value); } catch { /* storage unavailable */ }
+    persist.setItem(`chagy.${key}`, value);
   },
 };
 
@@ -1187,7 +1189,7 @@ export class Game {
       this.step(raw * scale, raw);
     } else if (this.phase === 'title') {
       this.attract(raw);
-    } else if (this.phase === 'paused' && (this.input.consume('Escape') || this.input.consume('KeyP'))) {
+    } else if (this.phase === 'paused' && HOST.pauseKeys.some((k) => this.input.consume(k))) {
       // the same key that paused resumes
       this.resume();
     }
@@ -1238,7 +1240,7 @@ export class Game {
   private step(dt: number, raw: number): void {
     this.time += dt;
     const input = this.input;
-    if (input.consume('Escape') || input.consume('KeyP')) { this.pause(); return; }
+    if (HOST.pauseKeys.some((k) => input.consume(k))) { this.pause(); return; }
 
     if (this.ending) {
       this.ending.t -= raw;

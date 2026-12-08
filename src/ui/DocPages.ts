@@ -1,3 +1,5 @@
+import { HOST } from '../game/hostPlatform';
+
 /**
  * The About, Terms and Privacy pages (public/*.html), opened in an overlay over the game rather
  * than by navigating away, so a paused run is never lost. The links are real links, so they
@@ -22,7 +24,7 @@ export class DocPages {
     window.addEventListener(
       'keydown',
       (e) => {
-        if (e.key !== 'Escape' || this.overlay!.hidden) return;
+        if (e.key !== 'Escape' || this.overlay!.hidden || !HOST.pauseKeys.includes('Escape')) return;
         e.preventDefault();
         e.stopImmediatePropagation();
         this.close();
@@ -35,7 +37,8 @@ export class DocPages {
 
   open(href: string, opener: HTMLElement | null = null): void {
     this.opener = opener;
-    this.frame!.src = href;
+    // where the host forbids leaving the game, the pages show their outside links as plain text
+    this.frame!.src = HOST.externalLinks ? href : `${href}${href.includes('?') ? '&' : '?'}nolinks`;
     this.frame!.title = opener?.textContent?.trim() || 'Document';
     this.overlay!.hidden = false;
     document.getElementById('doc-close')?.focus();

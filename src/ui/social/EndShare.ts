@@ -7,6 +7,8 @@ export type ShareKind = 'card' | 'story';
 export interface EndShareDeps {
   /** Make and share the image; resolves to a status line, and a link to show when the clipboard was refused. */
   share: (kind: ShareKind) => Promise<{ status: string; link?: string }>;
+  /** Share links leave the game: hidden where the host does not allow outside links (Playgama 1.2.6). */
+  canShare?: () => boolean;
   playToday: () => void;
 }
 
@@ -64,6 +66,10 @@ export class EndShare {
       el('div', 'es-score', scoreText(summary.score)),
     );
     if (newBest) this.root.append(el('div', 'es-best', t('end.newBest')));
+    if (this.deps.canShare && !this.deps.canShare()) {
+      this.root.append(chips, el('div', 'es-note', t('daily.unverified')));
+      return;
+    }
     this.root.append(chips, actions, status, el('div', 'es-note', t('daily.unverified')));
     // keyboard players land on Share
     requestAnimationFrame(() => { if (!this.root.hidden) share.focus({ preventScroll: true }); });

@@ -21,6 +21,12 @@ export interface AdFlags {
   /** The remote kill switch (and per-platform flag) resolved for this build. */
   enabled: boolean;
   formats: Readonly<Record<AdFormat, boolean>>;
+  /**
+   * The host platform sets how often ads may show (the Playgama Bridge). Then the game only
+   * chooses where: no first-runs grace and no interval or session caps of its own, which
+   * Playgama forbids. Never-during-a-run, consent and the Daily rules still apply.
+   */
+  platformFrequency?: boolean;
 }
 
 /** v1: rewarded, the capped run-end interstitial and the menu banner; the rest stay off. */
@@ -73,9 +79,10 @@ export function canShow(placement: AdPlacement, c: AdContext, flags: AdFlags): V
 
   switch (placement) {
     case 'menu-banner':
-      return c.runsFinished >= AD_POLICY.graceRuns ? yes : no('first runs');
+      return flags.platformFrequency || c.runsFinished >= AD_POLICY.graceRuns ? yes : no('first runs');
     case 'run-end-interstitial': {
       if (c.phase !== 'ended') return no('not at run end');
+      if (flags.platformFrequency) return yes;
       if (c.runsFinished <= AD_POLICY.graceRuns) return no('first runs');
       if (c.interstitialsShown.length >= AD_POLICY.interstitialsPerSession) return no('session cap');
       const last = c.interstitialsShown.length ? Math.max(...c.interstitialsShown) : -Infinity;
