@@ -5,6 +5,7 @@ import {
 import type { SaveStorage } from '../../core/regions/saveGame';
 import { t, type StringKey } from '../../i18n/strings';
 import { FEATURES } from '../features';
+import { persist } from '../persist';
 
 /** The game version baked in at build time (see `vite.config.ts`). */
 export const GAME_VERSION: string = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0';
@@ -41,8 +42,8 @@ export interface RunEndResult {
 }
 
 const browserStorage: SaveStorage = {
-  getItem: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
-  setItem: (k, v) => { localStorage.setItem(k, v); },
+  getItem: (k) => persist.getItem(k),
+  setItem: (k, v) => persist.setItem(k, v),
 };
 
 /**

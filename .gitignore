@@ -19,3 +19,7 @@ assets_incoming/
 *.jks
 .env*
 !.env.example
+
+# Playgama build output
+/dist-playgama
+/chronicle-of-chagy-playgama.zip

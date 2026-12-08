@@ -1,3 +1,5 @@
+import { HOST } from './hostPlatform';
+
 const STICK_DEADZONE = 0.15;
 const AIM_THRESHOLD = 0.28;
 
@@ -32,7 +34,8 @@ export class Input {
   private readonly touchAim = { x: 0, y: 0, active: false };
 
   constructor() {
-    this.setTouchMode(this.forcedTouch || coarse());
+    // the host's own device type wins when it gives one (Playgama: 1.5.4), else the pointer
+    this.setTouchMode(this.forcedTouch || (HOST.touchDevice ?? coarse()));
 
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;

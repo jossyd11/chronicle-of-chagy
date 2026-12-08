@@ -2,17 +2,25 @@ import { defineConfig } from 'vitest/config';
 import pkg from './package.json' with { type: 'json' };
 import { serviceWorkerPlugin } from './scripts/vite-sw-plugin.mjs';
 import { adsConfigPlugin } from './scripts/vite-ads-plugin.mjs';
+import { playgamaPackagePlugin } from './scripts/vite-playgama-plugin.mjs';
+import playgamaBridge from '@playgama/bridge/vite';
 
 export default defineConfig(({ mode }) => ({
   base: './',
   // production builds get dist/sw.js: offline shell and models, a versioned cache per build
-  // ads config only in the android build modes (scripts/vite-ads-plugin.mjs); none on the web
-  plugins: [serviceWorkerPlugin({ version: pkg.version }), adsConfigPlugin(mode)],
+  // web and Android: the offline service worker. Playgama (`--mode playgama`): the Bridge first in
+  // <head> (a local copy, nothing loaded from outside), its config, and the zipped archive; no
+  // service worker (the portal hosts and caches the files). Ads config per mode: vite-ads-plugin.
+  plugins: [
+    ...(mode === 'playgama' ? [playgamaBridge({ mode: 'local' }), playgamaPackagePlugin()] : [serviceWorkerPlugin({ version: pkg.version })]),
+    adsConfigPlugin(mode),
+  ],
   // the game version, for the daily challenge seed (its major part) and the run summary
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
   build: {
+    outDir: mode === 'playgama' ? 'dist-playgama' : 'dist',
     target: 'es2022',
     chunkSizeWarningLimit: 1200,
     rollupOptions: {

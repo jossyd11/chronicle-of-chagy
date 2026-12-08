@@ -7,7 +7,7 @@ import type { PlatformInfo } from '../core/platform/platform';
  * A new build installs in the background and is used from the next launch.
  */
 export function registerServiceWorker(platform: PlatformInfo): void {
-  if (!import.meta.env.PROD || platform.native || !('serviceWorker' in navigator)) return;
+  if (!import.meta.env.PROD || import.meta.env.MODE === 'playgama' || platform.native || !('serviceWorker' in navigator)) return;
   const q = new URLSearchParams(location.search);
   if (q.has('nosw') || (q.has('debug') && !q.has('sw'))) return;
   const go = (): void => {

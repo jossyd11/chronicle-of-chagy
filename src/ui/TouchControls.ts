@@ -83,7 +83,7 @@ export class TouchControls {
       this.bindButton(btn, `Digit${WEAPONS[id].key}`);
     }
     this.bindButton(this.dashBtn, 'Space');
-    this.bindButton($('t-pause'), 'Escape');
+    this.bindButton($('t-pause'), 'KeyP'); // P pauses on every build (Esc is the browser's on Playgama)
     this.bindButton(this.actBtn, 'KeyE');
     this.bindButton(this.unbindBtn, 'KeyG');
     this.bindButton($('t-scrub'), 'KeyR');

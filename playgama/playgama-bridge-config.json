@@ -1,0 +1,17 @@
+{
+  "advertisement": {
+    "interstitial": {
+      "placementFallback": "run_end",
+      "placements": [{ "id": "run_end" }]
+    },
+    "rewarded": {
+      "preloadOnStart": "revive",
+      "placementFallback": "revive",
+      "placements": [{ "id": "revive" }, { "id": "double_reward" }]
+    },
+    "banner": {
+      "placementFallback": "menu",
+      "placements": [{ "id": "menu" }]
+    }
+  }
+}

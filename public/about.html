@@ -5,7 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>About · Chronicle of Chagy</title>
   <link rel="stylesheet" href="legal.css" />
-  <script>if (window !== window.top) document.documentElement.classList.add('embedded');</script>
+  <script>
+    if (window !== window.top) document.documentElement.classList.add('embedded');
+    // ?nolinks: the host does not allow links that leave the game; outside links become plain text
+    if (/[?&]nolinks\b/.test(location.search)) document.addEventListener('DOMContentLoaded', function () {
+      document.querySelectorAll('a[href^="http"]').forEach(function (a) { var s = document.createElement('span'); s.textContent = a.textContent; a.replaceWith(s); });
+    });
+  </script>
 </head>
 <body>
 <main>
@@ -21,7 +27,8 @@
   non-graphic combat against robots and creatures.</p>
 
   <h2>Advertising</h2>
-  <p>The web version has no ads. The Android app may show ads from Google AdMob: optional "watch an
+  <p>The web version on our own site has no ads. On game portals (through Playgama) the portal
+  shows its own ads between runs. The Android app may show ads from Google AdMob: optional "watch an
   ad" rewards, an occasional ad between runs, and a banner on the menus, never during play. See the
   <a href="privacy.html">Privacy Policy</a> for what that means for your data.</p>
 

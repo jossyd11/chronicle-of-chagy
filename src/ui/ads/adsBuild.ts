@@ -21,6 +21,7 @@ export interface AdMobSession {
 }
 
 export interface AdsBuildConfig {
+  kind: 'admob';
   build: AdBuild;
   units: AdUnitIds;
   testDevices: string[];
@@ -28,5 +29,11 @@ export interface AdsBuildConfig {
   loadProvider: () => Promise<AdMobModule>;
 }
 
+/** The Playgama build: no IDs; the Bridge serves the platform's own ads. */
+export interface PlaygamaAdsConfig {
+  kind: 'playgama';
+  loadProvider: () => Promise<{ createPlaygamaProvider(): AdProvider }>;
+}
+
 /** This build's ads config, or null (the web build, and any build without ads). */
-export const ADS_BUILD = raw as AdsBuildConfig | null;
+export const ADS_BUILD = raw as AdsBuildConfig | PlaygamaAdsConfig | null;
