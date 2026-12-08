@@ -2,7 +2,7 @@
 // precache list and version baked in, and the routing rules from src/core/offline/cachePlan.ts
 // (transpiled and inlined, so the worker and the unit tests run the same code).
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import ts from 'typescript';
 
@@ -50,17 +50,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   const route = routeFor({ method: req.method, mode: req.mode, sameOrigin: url.origin === self.location.origin, scopedPath: scopedPath(req.url, self.registration.scope), precached: PRECACHED });
   if (route === 'passthrough') return;
-  if (route === 'root') {
-    // the site's address: fresh from the network (Netlify serves the ad page there); offline, the
-    // cached game
-    event.respondWith((async () => {
-      try { return await fetch(req); } catch {
-        const cache = await caches.open(CACHE);
-        return (await cache.match(new URL(SHELL, self.registration.scope).href)) || offline();
-      }
-    })());
-    return;
-  }
   if (route === 'shell') {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
@@ -87,7 +76,7 @@ self.addEventListener('fetch', (event) => {
 });
 `;
 
-/** @param {{ version: string, planPath?: string }} opts */
+/** @param {{ version: string, planPath?: string, drop?: string[] }} opts  `drop`: files or folders removed from the output first (web-only pages in the app build) */
 export function serviceWorkerPlugin(opts) {
   let outDir = 'dist';
   let root = process.cwd();
@@ -99,6 +88,7 @@ export function serviceWorkerPlugin(opts) {
       outDir = resolve(cfg.root, cfg.build.outDir);
     },
     closeBundle() {
+      for (const f of opts.drop ?? []) rmSync(join(outDir, f), { force: true, recursive: true });
       const files = walk(outDir).filter((f) => f !== 'sw.js');
       // the plan module is pure TS with no imports; pasted into the worker below
       const plan = inlinePlan(opts.planPath ?? resolve(root, 'src/core/offline/cachePlan.ts'));
