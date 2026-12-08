@@ -1,3 +1,4 @@
+:root { --sa-l: env(safe-area-inset-left, 0px); --sa-r: env(safe-area-inset-right, 0px); --sa-t: env(safe-area-inset-top, 0px); --sa-b: env(safe-area-inset-bottom, 0px); }
 :root {
   --void: #05070d;
   --teal: #19e3c9;
@@ -224,7 +225,7 @@ kbd { font-family: var(--font-display); font-size: 10px; padding: 2px 6px; margi
 #loading { position: absolute; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: center; gap: 16px; background: var(--void); font-family: var(--font-display); letter-spacing: 0.3em; font-size: 12px; color: var(--dim); transition: opacity 0.6s; }
 #loading.done { opacity: 0; pointer-events: none; }
 /* device-testing readout (?debug or VITE_PERF_HUD=1) */
-#fps-meter { position: fixed; z-index: 60; top: max(4px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); padding: 2px 8px; border-radius: 4px; background: rgba(5, 7, 13, 0.7); color: #9ff; font: 600 11px/1.4 var(--font-body, sans-serif); letter-spacing: 0.04em; pointer-events: none; white-space: nowrap; }
+#fps-meter { position: fixed; z-index: 60; top: max(4px, var(--sa-t)); left: 50%; transform: translateX(-50%); padding: 2px 8px; border-radius: 4px; background: rgba(5, 7, 13, 0.7); color: #9ff; font: 600 11px/1.4 var(--font-body, sans-serif); letter-spacing: 0.04em; pointer-events: none; white-space: nowrap; }
 .spin { width: 46px; height: 46px; border: 2px solid rgba(25,227,201,0.2); border-top-color: var(--teal); border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 #nowebgl { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: var(--void); font-size: 22px; }
@@ -251,7 +252,7 @@ body:not(.touch) .only-touch { display: none !important; }
 body.touch .only-kbd { display: none !important; }
 
 /* floating twin sticks */
-#touch { position: absolute; inset: 0; z-index: 7; pointer-events: none; --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-top, 0px); }
+#touch { position: absolute; inset: 0; z-index: 7; pointer-events: none; --sl: var(--sa-l); --sr: var(--sa-r); --sb: var(--sa-b); --st: var(--sa-t); }
 #touch .zone { position: absolute; top: 24%; bottom: 0; width: 50%; pointer-events: auto; touch-action: none; }
 #zone-move { left: 0; }
 #zone-aim { right: 0; }
@@ -294,18 +295,18 @@ body.touch .hud-bl, body.touch .debt-hint { display: none; }
 body.touch #powerbar { top: 58px; gap: 5px; }
 body.touch .pchip { padding: 3px 7px 7px 4px; font-size: 8px; grid-template-columns: 18px auto auto; }
 body.touch .pchip b { width: 18px; height: 18px; font-size: 10px; }
-body.touch #flow { top: 78px; right: calc(60px + env(safe-area-inset-right, 0px)); }
+body.touch #flow { top: 78px; right: calc(60px + var(--sa-r)); }
 body.touch #flow b { font-size: 15px; }
 body.touch #flow i { width: 80px; }
-body.touch .hud-tl { top: calc(10px + env(safe-area-inset-top, 0px)); left: calc(10px + env(safe-area-inset-left, 0px)); width: 190px; padding: 8px 10px; }
-body.touch .hud-tr { top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(60px + env(safe-area-inset-right, 0px)); min-width: 0; padding: 8px 12px; }
+body.touch .hud-tl { top: calc(10px + var(--sa-t)); left: calc(10px + var(--sa-l)); width: 190px; padding: 8px 10px; }
+body.touch .hud-tr { top: calc(10px + var(--sa-t)); right: calc(60px + var(--sa-r)); min-width: 0; padding: 8px 12px; }
 body.touch #score { font-size: 20px; }
 body.touch #hiscore { display: none; }
 body.touch .hud-tc { top: 8px; }
 body.touch #wave-label { font-size: 15px; }
 body.touch #enemy-count { font-size: 9px; }
 body.touch #boss { width: min(360px, 34vw); margin-top: 4px; }
-body.touch .hud-bc { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); width: min(300px, 32vw); }
+body.touch .hud-bc { bottom: calc(8px + var(--sa-b)); width: min(300px, 32vw); }
 body.touch .debt-head { font-size: 9px; margin-bottom: 3px; }
 body.touch #debt-stage { font-size: 11px; }
 body.touch .debt-bar { height: 12px; }
@@ -317,7 +318,7 @@ body.touch #whisper { font-size: 17px; }
 
 /* short landscape screens (phones) */
 @media (max-height: 520px) {
-  .title-wrap { margin-left: max(5vw, env(safe-area-inset-left, 0px)); }
+  .title-wrap { margin-left: max(5vw, var(--sa-l)); }
   .kicker { margin-bottom: 8px; font-size: 9px; }
   h1 { font-size: clamp(18px, 3.6vw, 28px); }
   h1 .big { font-size: clamp(40px, 9vw, 64px); }
@@ -386,14 +387,64 @@ body.touch #whisper { font-size: 17px; }
 #t-hop.ready, #t-visor.ready { box-shadow: 0 0 14px rgba(111,247,255,0.45); }
 #t-visor.ready { box-shadow: 0 0 14px rgba(255,59,107,0.55); }
 .tbtn[hidden] { display: none; }
-body.touch #minimap { top: calc(86px + env(safe-area-inset-top, 0px)); right: calc(60px + env(safe-area-inset-right, 0px)); width: 96px; height: 96px; }
-body.touch #objective { top: calc(186px + env(safe-area-inset-top, 0px)); right: calc(60px + env(safe-area-inset-right, 0px)); width: 96px; font-size: 8px; letter-spacing: 0.1em; }
-body.touch #mission { top: calc(208px + env(safe-area-inset-top, 0px)); right: calc(60px + env(safe-area-inset-right, 0px)); width: 96px; font-size: 7px; letter-spacing: 0.08em; }
+body.touch #minimap { top: calc(86px + var(--sa-t)); right: calc(60px + var(--sa-r)); width: 96px; height: 96px; }
+body.touch #objective { top: calc(186px + var(--sa-t)); right: calc(60px + var(--sa-r)); width: 96px; font-size: 8px; letter-spacing: 0.1em; }
+body.touch #mission { top: calc(208px + var(--sa-t)); right: calc(60px + var(--sa-r)); width: 96px; font-size: 7px; letter-spacing: 0.08em; }
 body.touch #prompt { bottom: 120px; font-size: 11px; }
 body.touch #speedo { bottom: 20px; right: auto; left: 50%; translate: -50% 0; text-align: center; }
 body.touch #speedo b { font-size: 28px; }
 body.touch #radio { bottom: 70px; right: 14px; }
 @media (max-height: 460px) { #minimap { width: 92px; height: 92px; top: 96px; } #objective { top: 192px; width: 92px; } #mission { top: 212px; width: 92px; } }
+
+/* every touch target is at least 48 px (tablets keep the weapon column) */
+body.touch .tw { height: 48px; }
+body.touch #t-pause, body.touch #t-cam { width: 48px; height: 48px; }
+
+/* ---- landscape phones (short screens): one layout, no overlaps, thumb-reachable ----
+   Right thumb: a bottom-right action cluster (52 px buttons, DASH 64 px in the corner) kept
+   right of the time-debt bar, with the seven weapons as a 4x2 grid of 48 px tiles above it.
+   The minimap moves under the vitals panel and the hint toast to the top centre, so no control
+   ever covers either. Positions include the safe-area insets (--sl/--sr/--sb/--st on #touch). */
+@media (max-height: 640px) {
+  body.touch .tw-col { display: grid; grid-template-columns: repeat(4, 48px); grid-auto-rows: 48px; gap: 4px; top: calc(60px + var(--st)); right: calc(10px + var(--sr)); }
+  body.touch .tw { width: 48px; height: 48px; display: block; padding: 0; }
+  body.touch .tw b { position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; font-size: 8px; border-width: 1px; }
+  body.touch .tw span { position: absolute; left: 5px; right: 5px; top: 17px; height: 15px; }
+  body.touch .tw em { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 7px; }
+  body.touch #t-pause { top: calc(6px + var(--st)); right: calc(10px + var(--sr)); }
+  body.touch .tbtn.small { width: 52px; height: 52px; }
+  body.touch #t-dash { right: calc(10px + var(--sr)); bottom: calc(12px + var(--sb)); width: 64px; height: 64px; font-size: 11px; }
+  body.touch #t-scrub { right: calc(18px + var(--sr)); bottom: calc(82px + var(--sb)); width: 48px; height: 48px; }
+  body.touch #t-jump { right: calc(80px + var(--sr)); bottom: calc(12px + var(--sb)); }
+  body.touch #t-hop { right: calc(80px + var(--sr)); bottom: calc(70px + var(--sb)); }
+  body.touch #t-visor { right: calc(80px + var(--sr)); bottom: calc(128px + var(--sb)); }
+  body.touch #t-melee { right: calc(138px + var(--sr)); bottom: calc(12px + var(--sb)); }
+  body.touch #t-punch { right: calc(138px + var(--sr)); bottom: calc(70px + var(--sb)); }
+  body.touch #t-cam { left: auto; top: auto; right: calc(138px + var(--sr)); bottom: calc(128px + var(--sb)); width: 52px; height: 52px; }
+  body.touch #t-act { right: calc(196px + var(--sr)); bottom: calc(70px + var(--sb)); width: 52px; height: 52px; }
+  body.touch #t-unbind { right: calc(196px + var(--sr)); bottom: calc(128px + var(--sb)); width: 52px; height: 52px; }
+  body.touch #t-radio { right: calc(254px + var(--sr)); bottom: calc(70px + var(--sb)); }
+  body.touch #zone-move::after { width: 96px; height: 96px; left: calc(36px + var(--sl)); bottom: calc(14px + var(--sb)); }
+  body.touch #zone-aim::after { width: 96px; height: 96px; right: calc(320px + var(--sr)); bottom: calc(60px + var(--sb)); }
+  body.touch #minimap { top: calc(130px + var(--sa-t)); left: calc(10px + var(--sa-l)); right: auto; width: 84px; height: 84px; }
+  body.touch #objective { top: calc(218px + var(--sa-t)); left: calc(10px + var(--sa-l)); right: auto; width: 84px; }
+  body.touch #mission { top: calc(238px + var(--sa-t)); left: calc(10px + var(--sa-l)); right: auto; width: 84px; }
+  /* messages live in the free column between the vitals panel and the weapon grid, and wrap */
+  body.touch #toast, body.touch #prompt, body.touch #powerbar { left: calc(210px + var(--sa-l)); right: calc(232px + var(--sa-r)); translate: none; margin: 0 auto; width: fit-content; max-width: none; white-space: normal; text-align: center; }
+  body.touch #toast { top: calc(58px + var(--sa-t)); bottom: auto; line-height: 1.4; }
+  body.touch #prompt { top: calc(126px + var(--sa-t)); bottom: auto; }
+  body.touch #powerbar { top: calc(164px + var(--sa-t)); }
+  body.touch .hud-bc { width: min(300px, 28vw); }
+  /* the region title shares the free column, so it never runs under the score line */
+  body.touch .hud-tc { left: calc(210px + var(--sa-l)); right: calc(232px + var(--sa-r)); translate: none; top: calc(6px + var(--sa-t)); }
+  body.touch #wave-label { font-size: 12px; letter-spacing: 0.18em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.touch #enemy-count, body.touch #clock-label { font-size: 8px; letter-spacing: 0.16em; margin-top: 1px; }
+  /* score on one line left of PAUSE, so the weapon grid can start just under it */
+  body.touch .hud-tr { display: flex; align-items: baseline; gap: 8px; padding: 4px 10px; }
+  body.touch .hud-tr .label { display: none; }
+  body.touch #score { font-size: 17px; }
+  body.touch #mult { margin-top: 0; font-size: 8px; letter-spacing: 0.12em; }
+}
 
 /* ---- terrain cinematics (src/core/cinematics.ts) ---- */
 #letterbox { --lb: 0; position: fixed; inset: 0; z-index: 4; pointer-events: none; }
