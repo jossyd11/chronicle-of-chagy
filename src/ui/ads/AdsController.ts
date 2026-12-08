@@ -99,7 +99,7 @@ export class AdsController {
   private async startPlaygama(cfg: PlaygamaAdsConfig): Promise<void> {
     try {
       const mod = await cfg.loadProvider();
-      this.provider = mod.createPlaygamaProvider();
+      this.provider = mod.createPlaygamaProvider({ onReadyChange: () => this.refreshOffers() });
     } catch (err) {
       console.warn('[ads] the Bridge ad module failed to load; no ads', err);
       return;

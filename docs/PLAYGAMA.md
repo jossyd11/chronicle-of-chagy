@@ -67,8 +67,17 @@ guide:
   own origin.
 - The game's Bridge runs in standalone mode: rewarded and interstitial ads are available, banners
   are not. Ads are the same as on the portals: the interstitial when AGAIN is tapped, the opt-in
-  revive after a defeat by enemies. If an ad has not opened after 8 s the game carries on
-  ("AD LOADING…" shows on AGAIN meanwhile).
+  revive after a defeat by enemies.
+- Preloading: on standalone the Bridge's own preload calls do nothing, and a show with nothing
+  loaded first runs Playgama's whole ad waterfall (20+ s before an ad opens or the answer is
+  "empty"). So the game preloads one rewarded and one interstitial at start-up through Playgama's
+  wrap client (`window.PLAYGAMA_WRAP.advService`), and loads the next one after each show. The
+  revive button and the AGAIN interstitial only appear when an ad is already loaded, so they open
+  straight away. An empty load is retried after 15 s, 30 s, 60 s, 120 s, then every 180 s
+  (`src/ui/ads/playgamaProvider.ts`). An ad that has not opened 10 s after a show is given up on.
+- Fill: whether an ad comes back is up to Playgama's demand. `sdk-config` for this clid returns
+  `account: null` and `rolloutPercentage: 0` for the domain, which points at account setup still
+  pending on Playgama's side. Headless browsers from data-centre IPs (our probes) get no fill.
 - The main page (`/`) has no ads. To make the ad version the main page, swap what `/` serves.
 - `gameId` is our own label for the game in Playgama's stats; change it in `public/play/index.html`
   if the partner console gives one.
