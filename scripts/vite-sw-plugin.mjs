@@ -2,7 +2,7 @@
 // precache list and version baked in, and the routing rules from src/core/offline/cachePlan.ts
 // (transpiled and inlined, so the worker and the unit tests run the same code).
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import ts from 'typescript';
 
@@ -76,7 +76,7 @@ self.addEventListener('fetch', (event) => {
 });
 `;
 
-/** @param {{ version: string, planPath?: string }} opts */
+/** @param {{ version: string, planPath?: string, drop?: string[] }} opts  `drop`: files or folders removed from the output first (web-only pages in the app build) */
 export function serviceWorkerPlugin(opts) {
   let outDir = 'dist';
   let root = process.cwd();
@@ -88,6 +88,7 @@ export function serviceWorkerPlugin(opts) {
       outDir = resolve(cfg.root, cfg.build.outDir);
     },
     closeBundle() {
+      for (const f of opts.drop ?? []) rmSync(join(outDir, f), { force: true, recursive: true });
       const files = walk(outDir).filter((f) => f !== 'sw.js');
       // the plan module is pure TS with no imports; pasted into the worker below
       const plan = inlinePlan(opts.planPath ?? resolve(root, 'src/core/offline/cachePlan.ts'));

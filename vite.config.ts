@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import pkg from './package.json' with { type: 'json' };
 import { serviceWorkerPlugin } from './scripts/vite-sw-plugin.mjs';
-import { adsConfigPlugin } from './scripts/vite-ads-plugin.mjs';
+import { ANDROID_MODES, adsConfigPlugin } from './scripts/vite-ads-plugin.mjs';
 import { playgamaPackagePlugin } from './scripts/vite-playgama-plugin.mjs';
 import playgamaBridge from '@playgama/bridge/vite';
 
@@ -12,7 +12,10 @@ export default defineConfig(({ mode }) => ({
   // <head> (a local copy, nothing loaded from outside), its config, and the zipped archive; no
   // service worker (the portal hosts and caches the files). Ads config per mode: vite-ads-plugin.
   plugins: [
-    ...(mode === 'playgama' ? [playgamaBridge({ mode: 'local' }), playgamaPackagePlugin()] : [serviceWorkerPlugin({ version: pkg.version })]),
+    ...(mode === 'playgama'
+      ? [playgamaBridge({ mode: 'local' }), playgamaPackagePlugin()]
+      : // the Android app never carries the web-only Playgama ad page (/play/) or ads.txt
+        [serviceWorkerPlugin({ version: pkg.version, drop: mode in ANDROID_MODES ? ['play', 'ads.txt'] : [] })]),
     adsConfigPlugin(mode),
   ],
   // the game version, for the daily challenge seed (its major part) and the run summary
