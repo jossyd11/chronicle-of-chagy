@@ -10,7 +10,8 @@ import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync 
 import { join, relative, resolve } from 'node:path';
 
 const CONFIG = 'playgama-bridge-config.json';
-const DROP = ['ads-switch.json'];
+// ads.txt is for our own domain's root; the portals publish their own
+const DROP = ['ads-switch.json', 'ads.txt'];
 
 function walk(dir, root = dir, out = []) {
   for (const name of readdirSync(dir).sort()) {

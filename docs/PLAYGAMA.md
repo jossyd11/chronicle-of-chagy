@@ -41,6 +41,24 @@ affected: they contain no Bridge code.
    (for example `game_distribution.gameId`). Add them from the Playgama cabinet when you publish
    to those portals; [config reference](https://wiki.playgama.com/playgama/bridge-sdk/config).
 
+## Playgama ads on our own site (ads.txt)
+
+`public/ads.txt` authorises Playgama to sell ads on our own domain:
+
+```
+playgama.com, p_74e87966-9133-419d-a384-b32602b9c812, DIRECT
+```
+
+It is served at the web build's root (`https://chronicleofchagy.netlify.app/ads.txt`), never
+cached by the service worker, and left out of the portal archive (portals publish their own).
+ads.txt is only read at the **root of a domain**, so on GitHub Pages it would have to live in the
+`jossyd11.github.io` repository, not in this project's folder.
+
+Showing Playgama ads on our own site also needs the "standalone" host page from
+[Deploy by yourself](https://wiki.playgama.com/playgama/guides/deploy-a-game-on-your-own-domain/deploy-by-yourself):
+the Playgama build in an iframe with `?platform_id=standalone`, plus Playgama's two host scripts
+and the `clid` and `gameId` from the Playgama partner console. Not built yet.
+
 ## Known gaps to check in moderation
 
 - Square (1:1) windows and the smallest phones (requirements 1.6.4, 1.6.8) were not checked.
