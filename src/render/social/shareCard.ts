@@ -22,7 +22,7 @@ export interface CardInput {
   summary: RunSummary;
   /** The captured frame, or null for a plain background. */
   frame: CanvasImageSource | null;
-  /** Shown at the bottom, e.g. 'chronicleofchagy.netlify.app'. */
+  /** Shown at the bottom, e.g. 'yawazoneera.netlify.app'. */
   site: string;
 }
 

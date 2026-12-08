@@ -49,7 +49,7 @@ affected: they contain no Bridge code.
 playgama.com, p_74e87966-9133-419d-a384-b32602b9c812, DIRECT
 ```
 
-It is served at the web build's root (`https://chronicleofchagy.netlify.app/ads.txt`), never
+It is served at the web build's root (`https://yawazoneera.netlify.app/ads.txt`), never
 cached by the service worker, and left out of the portal archive (portals publish their own).
 ads.txt is only read at the **root of a domain**, so on GitHub Pages it would have to live in the
 `jossyd11.github.io` repository, not in this project's folder.
