@@ -32,7 +32,7 @@ export interface AdsBuildConfig {
 /** The Playgama build: no IDs; the Bridge serves the platform's own ads. */
 export interface PlaygamaAdsConfig {
   kind: 'playgama';
-  loadProvider: () => Promise<{ createPlaygamaProvider(): AdProvider }>;
+  loadProvider: () => Promise<{ createPlaygamaProvider(hooks?: { onReadyChange?(): void }): AdProvider }>;
 }
 
 /** This build's ads config, or null (the web build, and any build without ads). */
