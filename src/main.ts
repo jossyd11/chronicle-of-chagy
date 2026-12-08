@@ -8,6 +8,7 @@ import { Game } from './game/Game';
 import { FpsMeter } from './ui/FpsMeter';
 import { PlatformShell } from './game/platformShell';
 import { registerServiceWorker } from './game/serviceWorker';
+import { DocPages } from './ui/DocPages';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const loading = document.getElementById('loading')!;
@@ -55,6 +56,8 @@ function trackProgress(): () => void {
 }
 
 async function boot(): Promise<void> {
+  // About / Terms / Privacy work from the first paint, even while the game loads
+  new DocPages();
   if (!webglAvailable()) {
     loading.classList.add('done');
     document.getElementById('nowebgl')!.hidden = false;

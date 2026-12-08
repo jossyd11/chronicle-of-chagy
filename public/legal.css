@@ -1,0 +1,15 @@
+/* About, Terms and Privacy pages: readable on a phone, in the game's colours. */
+:root { color-scheme: dark; --ink: #d8f6f8; --dim: #7d9aa0; --echo: #6ff7ff; --amber: #ffb347; --void: #05070d; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--void); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
+main { max-width: 760px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 48px max(20px, env(safe-area-inset-left)); }
+h1 { margin: 0 0 4px; font-size: 24px; letter-spacing: 0.12em; color: var(--echo); }
+h2 { margin: 28px 0 6px; font-size: 17px; letter-spacing: 0.06em; color: var(--ink); }
+p, li { color: #b6cfd2; }
+a { color: var(--echo); }
+.updated { margin: 0 0 20px; font-size: 13px; color: var(--dim); }
+.note { padding: 10px 14px; border-left: 3px solid var(--amber); background: rgba(255, 179, 71, 0.08); }
+mark { background: rgba(255, 179, 71, 0.22); color: var(--amber); padding: 0 3px; }
+nav { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 32px 0 0; padding-top: 16px; border-top: 1px solid rgba(111, 247, 255, 0.2); font-size: 14px; }
+/* opened inside the game (an overlay): the game's own CLOSE button replaces the back link */
+html.embedded .back { display: none; }

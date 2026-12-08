@@ -196,7 +196,7 @@ h1.glitch { animation: echoLag 3s ease-in-out infinite; }
 }
 .tag { margin: 14px 0 28px; font-size: 22px; letter-spacing: 0.18em; color: var(--ink); opacity: 0.9; font-style: italic; }
 .menu { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
-.menu .row { display: flex; gap: 10px; }
+.menu .row { display: flex; flex-wrap: wrap; gap: 10px; }
 button { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.25em; font-size: 13px; color: var(--ink); background: rgba(5,12,18,0.7); border: 1px solid rgba(25,227,201,0.4); padding: 12px 22px; cursor: pointer; pointer-events: auto; transition: all 0.15s; clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); }
 button:hover:not(:disabled) { background: rgba(25,227,201,0.15); border-color: var(--teal); box-shadow: 0 0 20px rgba(25,227,201,0.35); transform: translateX(4px); }
 button:disabled { opacity: 0.5; cursor: wait; }
@@ -465,3 +465,21 @@ body.diving::before { content: ''; position: fixed; inset: -10%; z-index: 4; poi
 #gfx-lost { position: fixed; inset: 0; z-index: 80; display: grid; place-content: center; justify-items: center; gap: 16px; background: rgba(5, 7, 13, 0.92); font-family: var(--font-display); letter-spacing: 0.2em; color: var(--ink); text-align: center; }
 #gfx-lost[hidden] { display: none; }
 #gfx-lost p { font-size: 14px; }
+
+/* ---- About / Terms / Privacy (src/ui/DocPages.ts) ---- */
+.doc-links { display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 11px; letter-spacing: 0.2em; }
+.doc-links a { display: inline-flex; align-items: center; min-height: 48px; padding: 0 12px; color: var(--dim); text-decoration: none; }
+.doc-links a:hover, .doc-links a:focus-visible { color: var(--echo); }
+#pause .doc-links { justify-content: center; }
+#doc-overlay { position: fixed; inset: 0; z-index: 75; display: grid; grid-template-rows: 1fr auto; background: var(--void); padding: var(--sa-t) var(--sa-r) var(--sa-b) var(--sa-l); }
+#doc-overlay[hidden] { display: none; }
+#doc-frame { width: 100%; height: 100%; border: 0; background: var(--void); }
+#doc-close { justify-self: center; min-height: 48px; margin: 8px 0 10px; }
+@media (max-height: 520px) { #title .doc-links { margin-top: -4px; } }
+/* short screens: the pause menu in two columns, so every option and the policy links fit unscrolled */
+@media (max-height: 520px) {
+  #pause .panel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; min-width: min(620px, 94vw); }
+  #pause .panel > h2, #pause .panel > .primary, #pause .panel > .doc-links { grid-column: 1 / -1; }
+}
+/* touch: every menu button is a 48 px target */
+body.touch button.ghost, body.touch button.primary { min-height: 48px; }
