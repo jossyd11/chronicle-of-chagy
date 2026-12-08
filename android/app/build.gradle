@@ -18,6 +18,14 @@ if (appVersionCode < 1) throw new GradleException('package.json needs "chagy": {
 def signingEnv = ['CHAGY_KEYSTORE', 'CHAGY_KEYSTORE_PASSWORD', 'CHAGY_KEY_ALIAS', 'CHAGY_KEY_PASSWORD']
 def missingSigning = signingEnv.findAll { !System.getenv(it) }
 
+// ---- AdMob: App IDs from the same files the web build reads (src/config) ----
+// release: the production App ID; debug and staging: Google's sample App ID (test ads only)
+def adsProd = new groovy.json.JsonSlurper().parse(rootProject.file('../src/config/ads.android.json'))
+def adsTest = new groovy.json.JsonSlurper().parse(rootProject.file('../src/config/ads.test.json'))
+def PROD_PUBLISHER = (adsProd.appId as String).split('~')[0]
+def TEST_PUBLISHER = (adsTest.appId as String).split('~')[0]
+if (PROD_PUBLISHER == TEST_PUBLISHER) throw new GradleException('src/config/ads.android.json must hold the production AdMob IDs, not the test ones')
+
 android {
     namespace = "app.chronicleofchagy"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -29,6 +37,7 @@ android {
         // phones in the dApp Store (Saga, Seeker) and current Android phones are all 64-bit ARM
         ndk { abiFilters 'arm64-v8a' }
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders = [admobAppId: adsTest.appId]
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -53,6 +62,17 @@ android {
             if (missingSigning.isEmpty()) signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            manifestPlaceholders = [admobAppId: adsProd.appId]
+        }
+        // release-like (minified, not debuggable) for device and performance testing, with test ads
+        // only; signed with the debug key and installed beside the store app (".staging")
+        staging {
+            initWith release
+            signingConfig signingConfigs.debug
+            applicationIdSuffix ".staging"
+            versionNameSuffix "-staging"
+            matchingFallbacks = ['release']
+            manifestPlaceholders = [admobAppId: adsTest.appId]
         }
     }
 }
@@ -69,6 +89,27 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+// the bundled web build must match the build type: release never carries Google's test ad units,
+// debug and staging never carry the production ones (build them with npm run android:release /
+// android:staging / android:debug, which pick the right Vite mode)
+def scanPublicFor = { String pattern ->
+    def dir = file('src/main/assets/public')
+    if (!dir.exists()) return false
+    def re = java.util.regex.Pattern.compile(pattern)
+    return fileTree(dir).matching { include '**/*.js', '**/*.json', '**/*.html' }.any { re.matcher(it.text).find() }
+}
+['Release', 'Staging', 'Debug'].each { variant ->
+    tasks.matching { it.name == "pre${variant}Build" }.configureEach { t ->
+        t.doFirst {
+            def testUnits = scanPublicFor(java.util.regex.Pattern.quote(TEST_PUBLISHER) + '/\\d{10}')
+            def prodUnits = scanPublicFor(java.util.regex.Pattern.quote(PROD_PUBLISHER) + '/\\d{10}')
+            if (variant == 'Release' && testUnits) throw new GradleException('This release build bundles Google test ad units. Run npm run android:release (Vite mode "android").')
+            if (variant != 'Release' && prodUnits) throw new GradleException("This ${variant.toLowerCase()} build bundles production ad units. Run npm run android:${variant.toLowerCase()} (Vite mode \"android-staging\").")
+            if (variant == 'Release' && !prodUnits) logger.warn('Note: this release build has no ad units bundled (a web-mode build); it will show no ads.')
+        }
+    }
+}
 
 // a release build is never produced unsigned: stop early with the names of the missing variables
 tasks.configureEach { t ->

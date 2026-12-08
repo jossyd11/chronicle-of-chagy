@@ -1,0 +1,47 @@
+// `virtual:chagy-ads`: the ads config for this build mode.
+// - default (web) build: `null`. No ad unit IDs, no App ID and no AdMob code in the bundle.
+// - `--mode android`: production IDs from src/config/ads.android.json (release APK).
+// - `--mode android-staging`: Google's sample test IDs from src/config/ads.test.json only
+//   (debug and staging APKs); the production file is not read at all.
+// CHAGY_ADMOB_TEST_DEVICES (comma-separated device IDs from logcat) registers test devices.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const ID = 'virtual:chagy-ads';
+const RESOLVED = '\0' + ID;
+
+export const ANDROID_MODES = { android: 'release', 'android-staging': 'staging' };
+
+/** @param {string} mode */
+export function adsConfigPlugin(mode) {
+  let root = process.cwd();
+  return {
+    name: 'chagy-ads-config',
+    configResolved(cfg) {
+      root = cfg.root;
+    },
+    resolveId(source) {
+      return source === ID ? RESOLVED : null;
+    },
+    load(id) {
+      if (id !== RESOLVED) return null;
+      const build = ANDROID_MODES[mode];
+      if (!build) return 'export default null;\n';
+      const file = build === 'release' ? 'ads.android.json' : 'ads.test.json';
+      const cfg = JSON.parse(readFileSync(resolve(root, 'src/config', file), 'utf8'));
+      const devices = (process.env.CHAGY_ADMOB_TEST_DEVICES ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => /^[A-Za-z0-9-]{8,64}$/.test(s));
+      return [
+        `export default {`,
+        `  build: ${JSON.stringify(build)},`,
+        `  units: ${JSON.stringify(cfg.units)},`,
+        `  testDevices: ${JSON.stringify(devices)},`,
+        `  switchUrl: 'https://jossyd11.github.io/chronicle-of-chagy/ads-switch.json',`,
+        `  loadProvider: () => import('/src/ui/ads/admobProvider.ts'),`,
+        `};`,
+      ].join('\n');
+    },
+  };
+}

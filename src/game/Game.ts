@@ -86,6 +86,7 @@ import { TouchControls } from '../ui/TouchControls';
 import { Input } from './input';
 import { Enemy, ENEMY_STATS, updateEnemy, type EnemyContext } from './enemies';
 import type { ShellHooks } from './platformShell';
+import type { AdHooks } from '../ui/ads/AdsController';
 import { ENEMY_NAMES, LOSE_TEXT, RADIO_LORE, REGION_BLURBS, STATION_NAMES, WHISPERS, WIN_TEXT, WIN_TEXT_SQUAD } from './lore';
 import {
   BACKLASH_DAMAGE, DASH_COOLDOWN, DASH_DEBT, DASH_SPEED, DASH_TIME, ECHO_DASH_DEBT,
@@ -549,6 +550,10 @@ export class Game {
 
   // ---- sim state ----
   phase: Phase = 'title';
+  /** One ad revive per run (ui/ads/AdsController.ts); reset when a run starts. */
+  private revivedThisRun = false;
+  /** The run on the end screen was a Daily Challenge (the social run is already closed by then). */
+  private endedDaily = false;
   private time = 0;
   private clock = 0;
   private last = performance.now();
@@ -878,6 +883,8 @@ export class Game {
     this.resetWorld();
     this.stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: this.time, powerups: 0, phases: 0, reflected: 0, shattered: 0, pizzas: 0, caches: 0, scrubs: 0, maruDown: false, rammed: 0, squirrelKills: 0 };
     this.applyRunSetup(this.social.beginRun(daily, this.time));
+    this.revivedThisRun = false;
+    window.dispatchEvent(new CustomEvent('chagy:run-start', { detail: { daily: !!this.social.daily } }));
     this.phase = 'playing';
     document.body.classList.add('playing');
     for (const id of ['title', 'pause', 'end']) $(id).hidden = true;
@@ -1115,6 +1122,8 @@ export class Game {
       this.best = this.stats.score;
       STORE.set('best', String(this.best));
     }
+    const wasDaily = !!this.social.daily;
+    this.endedDaily = wasDaily;
     this.social.endRun(e.cause, { runScore: this.stats.score, alliesFreed: this.freedCount, enemiesDefeated: this.stats.kills, contractsCompleted: this.missions.completedCount, region: this.region, simNow: this.time });
     const daily = this.social.endText(e.cause);
     const text = daily ?? (e.cause === 'retire' ? LOSE_TEXT.retire : e.win ? (this.freedCount > 0 ? WIN_TEXT_SQUAD : WIN_TEXT) : e.cause === 'robots' || e.cause === 'collapse' ? LOSE_TEXT[e.cause] : LOSE_TEXT.retire);
@@ -1150,6 +1159,7 @@ export class Game {
     $('end-stats').innerHTML = rows.map(([k, v]) => `<div>${k}<span>${v}</span></div>`).join('');
     $('end').hidden = false;
     if (e.win) this.audio.win(); else this.audio.lose();
+    window.dispatchEvent(new CustomEvent('chagy:run-end', { detail: { win: e.win, cause: e.cause, daily: wasDaily, revived: this.revivedThisRun } }));
   }
 
   // =====================================================================
@@ -5516,6 +5526,43 @@ export class Game {
   }
 
   /** Exposed for automated checks when the page is opened with ?debug. */
+  /** The hooks the ad placements need (ui/ads/AdsController.ts). */
+  adHooks(): AdHooks {
+    return {
+      phase: () => this.phase,
+      revive: (hpFraction, invulnSec) => this.reviveRun(hpFraction, invulnSec),
+      suspendAudio: () => this.audio.suspend(),
+      resumeAudio: () => this.audio.unlock(),
+    };
+  }
+
+  /**
+   * Back into the same run after a defeat by damage (a rewarded ad's revive): health at
+   * `hpFraction`, a short grace, everything else (score, Time Debt, the world) as it was.
+   * Never after a win, a retire or a Time Debt collapse, never in a Daily Challenge, once a run.
+   */
+  private reviveRun(hpFraction: number, invulnSec: number): boolean {
+    const e = this.ending;
+    if (this.phase !== 'ended' || !e || e.win || e.cause !== 'robots' || this.revivedThisRun || this.endedDaily || this.social.daily) return false;
+    this.revivedThisRun = true;
+    this.ending = null;
+    this.slowT = 0;
+    const p = this.p;
+    p.dead = false;
+    p.hp = Math.max(1, Math.round(PLAYER_MAX_HP * clamp(hpFraction, 0, 1)));
+    p.invuln = Math.max(p.invuln, invulnSec);
+    p.stun = 0;
+    p.vx = p.vz = p.kx = p.kz = 0;
+    this.chagy.resetMotion();
+    this.phase = 'playing';
+    document.body.classList.add('playing');
+    $('end').hidden = true;
+    this.setPlayUi(true);
+    this.hud.show(true);
+    this.input.reset();
+    return true;
+  }
+
   /** The few hooks the phone/app shell needs (game/platformShell.ts). */
   shellHooks(): ShellHooks {
     return {
