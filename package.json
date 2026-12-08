@@ -12,10 +12,15 @@
     "test": "vitest --run",
     "typecheck": "tsc --noEmit",
     "check:assets": "node scripts/check-assets.mjs",
-    "android:sync": "npm run build && cap sync android",
-    "android:release": "npm run android:sync && cd android && ./gradlew assembleRelease"
+    "android:sync": "npm run build:android-staging && cap sync android",
+    "android:release": "npm run build:android && cap sync android && cd android && ./gradlew assembleRelease",
+    "build:android": "tsc --noEmit && vite build --mode android",
+    "build:android-staging": "tsc --noEmit && vite build --mode android-staging",
+    "android:staging": "npm run build:android-staging && cap sync android && cd android && ./gradlew assembleStaging",
+    "android:debug": "npm run build:android-staging && cap sync android && cd android && ./gradlew assembleDebug"
   },
   "dependencies": {
+    "@capacitor-community/admob": "9.0.0",
     "@capacitor/android": "9.1.1",
     "@capacitor/app": "9.0.2",
     "@capacitor/core": "9.1.1",

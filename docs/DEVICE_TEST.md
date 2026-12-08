@@ -11,7 +11,7 @@ want to support and one **recent** phone. Install as described in `docs/DAPP_STO
 | Tester | |
 | Git commit (`git rev-parse --short HEAD`) | |
 | versionName / versionCode | |
-| APK | release, signed with: ☐ the dApp Store key ☐ a test key |
+| APK | ☐ staging (Google demo ads) ☐ release, on a registered AdMob test device only |
 | FPS readout build (`VITE_PERF_HUD=1`) | ☐ yes ☐ no |
 
 ## How to measure
@@ -24,7 +24,7 @@ want to support and one **recent** phone. Install as described in `docs/DAPP_STO
   screen (or the paused run) is back.
 - **Quality tier**: the GRAPHICS button on the title screen. A first launch on a phone should
   read **LOW**. Test on the tier it picked; if you have time, repeat on MEDIUM.
-- **Average FPS / worst frame**: install the FPS readout build (`VITE_PERF_HUD=1 npm run android:release`).
+- **Average FPS / worst frame**: install the FPS readout build (`VITE_PERF_HUD=1 npm run android:staging`).
   Play 2 minutes in the savanna and 2 minutes in the city with a fight on screen, and read the
   readout at the top (current FPS, frame time, worst frame). The 60 s rolling average is also logged.
 - **Memory**: Settings → Developer options → Memory (average over 3 hours, or "Memory used by apps"),
@@ -67,6 +67,19 @@ A device passes when every box is ticked.
       phone between the two landscape directions.
 - [ ] No touch control covers another, and none covers the hint text at the top of the screen.
 - [ ] With **flight mode on**, the app still opens and plays.
+
+### Ads (staging build; `"staging": true` in `ads-switch.json`, as shipped)
+- [ ] First launch in the EEA/UK (or with a VPN there): the consent form appears before any ad;
+      declining still lets you play, and AD PRIVACY reopens the choice.
+- [ ] No ad of any kind during a run, including the pause menu. No banner over the touch controls.
+- [ ] Die to enemies: "WATCH AN AD · REVIVE WITH HALF HEALTH" appears; watching to the end
+      revives at half health; closing early gives no revive. Not offered after a Time Debt
+      collapse, after a win, or in a Daily Challenge, and only once per run.
+- [ ] After the 4th finished run, AGAIN plays a test interstitial, then the new run starts; no
+      second one within 4 minutes.
+- [ ] After 3 finished runs, a test banner shows on the title and end screens and nothing on the
+      screen is hidden under it.
+- [ ] Flight mode: no ad, no error, no delay.
 
 ## Issues found
 

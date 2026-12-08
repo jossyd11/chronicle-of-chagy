@@ -2,7 +2,8 @@
 
 The Android app is a [Capacitor](https://capacitorjs.com/docs/android) shell around the same
 `dist` build that runs on the web. It carries the game inside the APK, so it starts offline and
-never depends on a web host. There are no ads and no ad SDK in this build.
+never depends on a web host. The Android app can show Google AdMob ads (see **Ads** below); the
+web build has no ads and no AdMob IDs or code.
 
 | Setting | Where | Value |
 |---|---|---|
@@ -66,7 +67,7 @@ read -rs -p 'Keystore password: ' CHAGY_KEYSTORE_PASSWORD; echo; export CHAGY_KE
 read -rs -p 'Key password: ' CHAGY_KEY_PASSWORD; echo; export CHAGY_KEY_PASSWORD
 
 npm ci
-npm run android:release     # web build -> cap sync android -> gradlew assembleRelease
+npm run android:release     # Vite mode "android" -> cap sync android -> gradlew assembleRelease
 ```
 
 Reading the passwords with `read -s` keeps them out of your shell history. The APK is written to
@@ -81,12 +82,13 @@ For quick device testing of a deployed version, the app can open a URL instead o
 files. This needs a connection on every launch, so use the bundled build for the store.
 
 ```bash
-npm run build
+npm run build:android-staging
 CHAGY_LIVE_URL=https://your-site.example npx cap sync android
-cd android && ./gradlew assembleRelease
+cd android && ./gradlew assembleStaging
 ```
 
-Run a plain `npx cap sync android` (without the variable) afterwards to go back to the bundled build.
+The live site is the web build, so **this mode shows no ads**. Run a plain `npx cap sync android`
+(without the variable) afterwards to go back to the bundled build.
 
 ## 3. Verify the signature
 
@@ -113,8 +115,11 @@ $ANDROID_HOME/build-tools/37.0.0/aapt2 dump badging android/app/build/outputs/ap
 
    ```bash
    adb devices                      # the phone should be listed as "device"
-   adb install -r android/app/build/outputs/apk/release/app-release.apk
+   adb install -r android/app/build/outputs/apk/staging/app-staging.apk
    ```
+
+   Test with the **staging** APK (Google's demo ads). Install the release APK only on a phone
+   registered as an AdMob test device (see **Ads** below).
 
    `-r` replaces an installed copy and keeps its saved progress. If it fails with
    `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, the installed copy was signed with another key: uninstall
@@ -134,6 +139,7 @@ Then run through `docs/DEVICE_TEST.md` and record the results.
 - Switching away pauses the run and silences the audio; the sound returns on the first tap.
 - If Android resets the GPU (WebGL context loss), the game pauses with "RESTORING GRAPHICS…" and
   carries on when the context returns, or offers a reload after 6 seconds.
+- Ads (when switched on) only appear on the menus and the end screen, never during play.
 - Graphics start on **low** on phones; the player's own choice (GRAPHICS / DATA SAVER) is saved
   and always wins.
 
@@ -142,13 +148,85 @@ Then run through `docs/DEVICE_TEST.md` and record the results.
 Build a measuring APK with the FPS readout switched on (never upload this one):
 
 ```bash
-VITE_PERF_HUD=1 npm run android:release
+VITE_PERF_HUD=1 npm run android:staging
 ```
 
 The readout at the top of the screen shows the current FPS, frame time and worst frame. Every
 60 seconds the game also logs the rolling average (`console.info`), which you can read in
 `chrome://inspect` on a computer if the APK was built with `webContentsDebuggingEnabled: true` in
 `capacitor.config.ts`. The web build shows the same readout with `?debug` in the URL.
+
+## Ads (Google AdMob)
+
+The v1 placements, all through `src/core/ads` (the policy, consent and reward rules, with tests):
+
+| Placement | Ad unit | When |
+|---|---|---|
+| Rewarded revive | rewarded | Opt-in button on the end screen after a defeat by damage: "WATCH AN AD · REVIVE WITH HALF HEALTH". Once per run. Granted only when AdMob reports the reward earned. Never in the Daily Challenge, never after a Time Debt collapse. |
+| Run-end interstitial | interstitial | When the player taps AGAIN on the end screen. Not in the first 3 runs on the device; at most 1 per 4 minutes and 3 per session. |
+| Menu banner | banner | Anchored adaptive banner on the title and end screens only (after the first 3 runs). Hidden for every moment of a run, so it never sits over the touch controls. |
+| Native, rewarded interstitial, app open | — | Disabled by flags (`V1_FORMATS` in `src/core/ads/adPolicy.ts`). App open is blocked in v1 even if its flag is turned on. |
+| Double shards | rewarded | Wired but hidden: there is no shard bank to double until the reward economy (phase E1) exists. |
+
+Before any ad request the app runs Google's consent flow (UMP); if consent is needed and not
+given, or anything fails, there are simply no ads. Ads are limited to teen content
+(`maxAdContentRating: Teen`) and the app is not tagged child-directed. When the consent message
+requires it, an **AD PRIVACY** button appears on the title and pause screens.
+
+### Which IDs each build uses
+
+| Build | Command | AdMob App ID (manifest) | Ad units |
+|---|---|---|---|
+| Web (Netlify, Pages) | `npm run build` | none | none: no IDs and no AdMob code in `dist` |
+| Android release | `npm run android:release` | production (`src/config/ads.android.json`) | production |
+| Android staging (release-like, `app.chronicleofchagy.staging`) | `npm run android:staging` | Google sample App ID | Google demo units only (`src/config/ads.test.json`) |
+| Android debug | `npm run android:debug` | Google sample App ID | Google demo units only |
+
+The Gradle build checks the bundled game files before packaging: a release build that contains
+Google's test units, or a debug/staging build that contains the production units, stops with an
+error. The demo units are copied from Google's
+[AdMob test ads page (Next-Gen SDK)](https://developers.google.com/admob/android/next-gen/test-ads),
+which the plugin uses.
+
+### Rules that protect the AdMob account
+
+- **Never run a release build on a phone that is not registered as a test device.** Develop and
+  test with `npm run android:staging` or `android:debug` (Google's demo ads only).
+- To check the production ad units on your own phone, register it first:
+  1. Install a staging build, open it, and find the line
+     `Use RequestConfiguration.Builder.setTestDeviceIds(...("<ID>"))` with
+     `adb logcat | grep -i "test device"`.
+  2. Add that phone in AdMob (Settings → Test devices), and also build the release with it:
+     `CHAGY_ADMOB_TEST_DEVICES=<ID>[,<ID2>] npm run android:release`. Registered phones get test ads
+     even with the production units.
+  3. Only then install that release APK on that phone.
+- Never tap live ads yourself, and never ask anyone to.
+
+### Remote kill switch
+
+`public/ads-switch.json` is published with the web site and read by the app at every launch:
+
+```json
+{ "v": 1, "android": { "release": false, "staging": true } }
+```
+
+- `release: false` (as shipped): store builds show **no ads**. This is the plan: get the first
+  dApp Store release approved with ads off, complete the policy check, then set `"release": true`
+  and deploy the web site. No new APK is needed. Setting it back to `false` turns ads off again
+  within one app launch.
+- The app reads it from `https://jossyd11.github.io/chronicle-of-chagy/ads-switch.json`
+  (`scripts/vite-ads-plugin.mjs`). If it cannot be read, the last answer seen on that phone is
+  used; on a phone that has never read it, release builds stay off and staging builds stay on.
+
+### AdMob account tasks (by hand)
+
+1. In AdMob, register the app as Android, not yet listed, with the exact package name.
+2. Privacy & messaging: create and publish the consent message (GDPR for the EEA, UK and
+   Switzerland, plus any regions you choose).
+3. Blocking controls: block sensitive categories, set the maximum ad content rating to **T**
+   (teen), and leave the app **not** child-directed.
+4. Payments profile and account verification.
+5. Expect limited ad serving until AdMob's app readiness review passes.
 
 ## Submitting
 

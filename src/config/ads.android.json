@@ -1,0 +1,11 @@
+{
+  "appId": "ca-app-pub-3657990807605676~9739655886",
+  "units": {
+    "banner": "ca-app-pub-3657990807605676/4502486123",
+    "interstitial": "ca-app-pub-3657990807605676/5720519821",
+    "native": "ca-app-pub-3657990807605676/6866080539",
+    "rewarded": "ca-app-pub-3657990807605676/2039974312",
+    "rewardedInterstitial": "ca-app-pub-3657990807605676/2982675845",
+    "appOpen": "ca-app-pub-3657990807605676/8222239283"
+  }
+}

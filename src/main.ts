@@ -9,6 +9,7 @@ import { FpsMeter } from './ui/FpsMeter';
 import { PlatformShell } from './game/platformShell';
 import { registerServiceWorker } from './game/serviceWorker';
 import { DocPages } from './ui/DocPages';
+import { AdsController } from './ui/ads/AdsController';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const loading = document.getElementById('loading')!;
@@ -75,6 +76,8 @@ async function boot(): Promise<void> {
     const shell = new PlatformShell(game.shellHooks(), canvas);
     // offline play: production web builds cache the shell and models (dist/sw.js)
     registerServiceWorker(shell.info);
+    // ads: the Android app only (build mode android / android-staging); nothing on the web
+    new AdsController(game.adHooks(), shell.info);
     const debug = new URLSearchParams(location.search).has('debug');
     if (debug) {
       (window as unknown as { __chagy: unknown }).__chagy = game.debugApi();
