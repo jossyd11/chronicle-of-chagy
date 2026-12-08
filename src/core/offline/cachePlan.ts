@@ -5,7 +5,8 @@
  *
  * - One cache per build, `chagy-<version>-<build>`. Installing a build precaches its app shell
  *   and models; activating it deletes every older `chagy-` cache.
- * - Navigations are answered from the cached shell, so the game opens offline. A new build
+ * - Navigations to the game's page are answered from the cached shell, so the game opens
+ *   offline; other pages are served as themselves (cached when precached). A new build
  *   installs in the background and takes over on the next launch (no skipWaiting), so a running
  *   game never switches files under itself.
  * - Precached files are cache-first; other same-origin GETs go to the network and fall back to
@@ -58,7 +59,9 @@ export interface RouteRequest {
 
 export function routeFor(r: RouteRequest): Route {
   if (r.method !== 'GET' || !r.sameOrigin || r.scopedPath === null) return 'passthrough';
-  if (r.mode === 'navigate') return 'shell';
+  // only the game's own page is answered with the cached game; other pages (About, Terms,
+  // Privacy, the /play/ ad host, the /game/ build in it) are served as themselves
+  if (r.mode === 'navigate' && (r.scopedPath === '' || r.scopedPath === 'index.html')) return 'shell';
   if (r.precached.has(r.scopedPath)) return 'cache-first';
   return 'network-then-cache';
 }

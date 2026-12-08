@@ -10,8 +10,8 @@ import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync 
 import { join, relative, resolve } from 'node:path';
 
 const CONFIG = 'playgama-bridge-config.json';
-// ads.txt is for our own domain's root; the portals publish their own
-const DROP = ['ads-switch.json', 'ads.txt'];
+// ads.txt and the /play/ ad host page are for our own domain only; the portals have their own
+const DROP = ['ads-switch.json', 'ads.txt', 'play'];
 
 function walk(dir, root = dir, out = []) {
   for (const name of readdirSync(dir).sort()) {
@@ -93,7 +93,7 @@ export function playgamaPackagePlugin() {
       this.emitFile({ type: 'asset', fileName: CONFIG, source: readFileSync(src) });
     },
     closeBundle() {
-      for (const f of DROP) rmSync(join(outDir, f), { force: true });
+      for (const f of DROP) rmSync(join(outDir, f), { force: true, recursive: true });
       const files = walk(outDir);
       if (!files.includes('index.html') || !files.includes(CONFIG) || !files.includes('playgama-bridge.js')) throw new Error('[playgama] the archive needs index.html, playgama-bridge.js and the config at its root');
       const out = resolve(root, 'chronicle-of-chagy-playgama.zip');

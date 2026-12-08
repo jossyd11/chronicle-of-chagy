@@ -28,6 +28,10 @@ describe('service worker cache plan', () => {
     const precached = new Set(['assets/a.js']);
     const r = (o: Partial<Parameters<typeof routeFor>[0]>) => routeFor({ method: 'GET', mode: 'no-cors', sameOrigin: true, scopedPath: 'x', precached, ...o });
     expect(r({ mode: 'navigate', scopedPath: '' })).toBe('shell');
+    expect(r({ mode: 'navigate', scopedPath: 'index.html' })).toBe('shell');
+    // other pages are never answered with the game
+    expect(r({ mode: 'navigate', scopedPath: 'assets/a.js' })).toBe('cache-first');
+    for (const p of ['about.html', 'play/', 'play/index.html', 'game/index.html', 'ads.txt']) expect(r({ mode: 'navigate', scopedPath: p })).toBe('network-then-cache');
     expect(r({ scopedPath: 'assets/a.js' })).toBe('cache-first');
     expect(r({ scopedPath: 'assets/other.png' })).toBe('network-then-cache');
     expect(r({ method: 'POST', scopedPath: 'assets/a.js' })).toBe('passthrough');

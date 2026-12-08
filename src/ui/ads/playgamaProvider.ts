@@ -18,13 +18,19 @@ const PLACEMENT_ID: Partial<Record<AdPlacement, string>> = {
 
 /** A full-screen ad that never reports back is given up on after this (ms). */
 const SHOW_TIMEOUT_MS = 120_000;
+/**
+ * An ad that has not opened after this long is given up on, so the player is never left waiting
+ * on a menu (ms). This is a load limit, not a frequency rule. If the ad opens later anyway, the
+ * platform's pause state pauses the run (src/game/playgama.ts).
+ */
+const OPEN_TIMEOUT_MS = 8000;
 
 export function createPlaygamaProvider(): AdProvider {
   const b = window.bridge;
   if (!b?.advertisement) return noAdsProvider;
   const ad = b.advertisement;
   const E = b.EVENT_NAME;
-  let pending: { format: 'rewarded' | 'interstitial'; earned: boolean; done: (r: AdResult) => void } | null = null;
+  let pending: { format: 'rewarded' | 'interstitial'; earned: boolean; opened: boolean; done: (r: AdResult) => void } | null = null;
   const settle = (r: AdResult): void => {
     const p = pending;
     pending = null;
@@ -33,12 +39,14 @@ export function createPlaygamaProvider(): AdProvider {
 
   ad.on(E.REWARDED_STATE_CHANGED, (state: unknown) => {
     if (pending?.format !== 'rewarded') return;
+    if (state === 'opened') pending.opened = true;
     if (state === 'rewarded') pending.earned = true;
     else if (state === 'closed') settle(pending.earned ? 'completed' : 'skipped');
     else if (state === 'failed') settle(pending.earned ? 'completed' : 'unavailable');
   });
   ad.on(E.INTERSTITIAL_STATE_CHANGED, (state: unknown) => {
     if (pending?.format !== 'interstitial') return;
+    if (state === 'opened') pending.opened = true;
     // `failed` is also how the Bridge skips a call that came too soon: the game just carries on
     if (state === 'closed') settle('completed');
     else if (state === 'failed') settle('unavailable');
@@ -70,8 +78,9 @@ export function createPlaygamaProvider(): AdProvider {
     async show(placement: AdPlacement): Promise<AdResult> {
       const format = PLACEMENT_FORMAT[placement];
       if ((format !== 'rewarded' && format !== 'interstitial') || !supported(format) || pending) return 'unavailable';
-      const done = new Promise<AdResult>((res) => { pending = { format, earned: false, done: res }; });
+      const done = new Promise<AdResult>((res) => { pending = { format, earned: false, opened: false, done: res }; });
       const timer = window.setTimeout(() => settle(pending?.earned ? 'completed' : 'error'), SHOW_TIMEOUT_MS);
+      const openTimer = window.setTimeout(() => { if (pending && !pending.opened) settle('unavailable'); }, OPEN_TIMEOUT_MS);
       try {
         if (format === 'rewarded') ad.showRewarded(PLACEMENT_ID[placement]);
         else ad.showInterstitial(PLACEMENT_ID[placement]);
@@ -81,6 +90,7 @@ export function createPlaygamaProvider(): AdProvider {
       }
       const r = await done;
       window.clearTimeout(timer);
+      window.clearTimeout(openTimer);
       return r;
     },
     async showBanner(): Promise<boolean> {
