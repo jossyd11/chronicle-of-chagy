@@ -45,7 +45,12 @@ export function staleCaches(names: readonly string[], current: string): string[]
   return names.filter((n) => n.startsWith(CACHE_PREFIX) && n !== current);
 }
 
-export type Route = 'shell' | 'cache-first' | 'network-then-cache' | 'passthrough';
+/**
+ * - `root`: the site's address itself. On Netlify it is rewritten to the /play/ ad page, so it is
+ *   always fetched; offline, the cached game opens instead (without ads).
+ * - `shell`: the game's own page (index.html), answered from the cache.
+ */
+export type Route = 'root' | 'shell' | 'cache-first' | 'network-then-cache' | 'passthrough';
 
 export interface RouteRequest {
   method: string;
@@ -61,7 +66,8 @@ export function routeFor(r: RouteRequest): Route {
   if (r.method !== 'GET' || !r.sameOrigin || r.scopedPath === null) return 'passthrough';
   // only the game's own page is answered with the cached game; other pages (About, Terms,
   // Privacy, the /play/ ad host, the /game/ build in it) are served as themselves
-  if (r.mode === 'navigate' && (r.scopedPath === '' || r.scopedPath === 'index.html')) return 'shell';
+  if (r.mode === 'navigate' && r.scopedPath === '') return 'root';
+  if (r.mode === 'navigate' && r.scopedPath === 'index.html') return 'shell';
   if (r.precached.has(r.scopedPath)) return 'cache-first';
   return 'network-then-cache';
 }
