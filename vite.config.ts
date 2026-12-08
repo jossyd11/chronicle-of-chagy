@@ -1,8 +1,11 @@
 import { defineConfig } from 'vitest/config';
 import pkg from './package.json' with { type: 'json' };
+import { serviceWorkerPlugin } from './scripts/vite-sw-plugin.mjs';
 
 export default defineConfig({
   base: './',
+  // production builds get dist/sw.js: offline shell and models, a versioned cache per build
+  plugins: [serviceWorkerPlugin({ version: pkg.version })],
   // the game version, for the daily challenge seed (its major part) and the run summary
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),

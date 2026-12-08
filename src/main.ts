@@ -7,6 +7,7 @@ import { DefaultLoadingManager } from 'three';
 import { Game } from './game/Game';
 import { FpsMeter } from './ui/FpsMeter';
 import { PlatformShell } from './game/platformShell';
+import { registerServiceWorker } from './game/serviceWorker';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const loading = document.getElementById('loading')!;
@@ -68,7 +69,9 @@ async function boot(): Promise<void> {
     });
     game.setReady();
     // back button, backgrounding, WebGL context loss and the platform flag
-    new PlatformShell(game.shellHooks(), canvas);
+    const shell = new PlatformShell(game.shellHooks(), canvas);
+    // offline play: production web builds cache the shell and models (dist/sw.js)
+    registerServiceWorker(shell.info);
     const debug = new URLSearchParams(location.search).has('debug');
     if (debug) {
       (window as unknown as { __chagy: unknown }).__chagy = game.debugApi();
