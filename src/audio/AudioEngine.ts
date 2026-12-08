@@ -41,6 +41,11 @@ export class AudioEngine {
   private duckUntil = 0;
   private waterAudio: WaterAudio | null = null;
 
+  /** Silences everything while the app is in the background; `unlock()` (from a gesture) resumes. */
+  suspend(): void {
+    if (this.ctx && this.ctx.state === 'running') void this.ctx.suspend();
+  }
+
   /** Must be called from a user gesture. Safe to call repeatedly. */
   unlock(): void {
     if (this.ctx) {

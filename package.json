@@ -11,18 +11,27 @@
     "preview": "vite preview",
     "test": "vitest --run",
     "typecheck": "tsc --noEmit",
-    "check:assets": "node scripts/check-assets.mjs"
+    "check:assets": "node scripts/check-assets.mjs",
+    "android:sync": "npm run build && cap sync android",
+    "android:release": "npm run android:sync && cd android && ./gradlew assembleRelease"
   },
   "dependencies": {
+    "@capacitor/android": "9.1.1",
+    "@capacitor/app": "9.0.2",
+    "@capacitor/core": "9.1.1",
     "@fontsource/orbitron": "5.3.0",
     "@fontsource/rajdhani": "5.3.0",
     "three": "0.187.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "9.1.1",
     "@types/three": "0.187.0",
     "fast-check": "4.11.0",
     "typescript": "5.9.3",
     "vite": "8.4.0",
     "vitest": "5.1.2"
+  },
+  "chagy": {
+    "androidVersionCode": 1
   }
 }

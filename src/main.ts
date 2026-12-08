@@ -5,6 +5,10 @@ import '@fontsource/rajdhani/latin-600.css';
 import './style.css';
 import { DefaultLoadingManager } from 'three';
 import { Game } from './game/Game';
+import { FpsMeter } from './ui/FpsMeter';
+import { PlatformShell } from './game/platformShell';
+import { registerServiceWorker } from './game/serviceWorker';
+import { DocPages } from './ui/DocPages';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const loading = document.getElementById('loading')!;
@@ -52,6 +56,8 @@ function trackProgress(): () => void {
 }
 
 async function boot(): Promise<void> {
+  // About / Terms / Privacy work from the first paint, even while the game loads
+  new DocPages();
   if (!webglAvailable()) {
     loading.classList.add('done');
     document.getElementById('nowebgl')!.hidden = false;
@@ -65,8 +71,18 @@ async function boot(): Promise<void> {
       await nextPaint();
     });
     game.setReady();
-    if (new URLSearchParams(location.search).has('debug')) {
+    // back button, backgrounding, WebGL context loss and the platform flag
+    const shell = new PlatformShell(game.shellHooks(), canvas);
+    // offline play: production web builds cache the shell and models (dist/sw.js)
+    registerServiceWorker(shell.info);
+    const debug = new URLSearchParams(location.search).has('debug');
+    if (debug) {
       (window as unknown as { __chagy: unknown }).__chagy = game.debugApi();
+    }
+    // the FPS and frame-time readout for device testing: ?debug, or a build with VITE_PERF_HUD=1
+    if (debug || import.meta.env.VITE_PERF_HUD === '1') {
+      const meter = new FpsMeter();
+      (window as unknown as { __chagyPerf: () => unknown }).__chagyPerf = () => meter.snapshot();
     }
   } catch (err) {
     stopProgress();

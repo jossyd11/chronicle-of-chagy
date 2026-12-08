@@ -15,6 +15,8 @@ export class GameRenderer {
   readonly camera = new THREE.PerspectiveCamera(50, 1, 0.5, 400);
   readonly haunt = new HauntPass();
   quality: Quality = 'high';
+  /** Extra pixel-ratio cap on top of the tier's (data saver); Infinity when off. */
+  maxPixelRatio = Infinity;
   /** Whether the late layer can read the scene's colour and depth this tier (`refractShared`). */
   sceneDepth = false;
   private composer!: EffectComposer;
@@ -37,7 +39,7 @@ export class GameRenderer {
     this.quality = q;
     const cfg = QUALITY_TIERS[q];
     this.renderer.shadowMap.enabled = cfg.shadowMapSize > 0;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, cfg.pixelRatioCap));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, cfg.pixelRatioCap, this.maxPixelRatio));
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
       if (Array.isArray(m)) m.forEach((x) => (x.needsUpdate = true));

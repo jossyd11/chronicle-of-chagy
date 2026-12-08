@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeStaticByMaterial } from './mergeStatic';
+import { mergeStaticByMaterial, mergeUnlitTrim } from './mergeStatic';
 
 /** Anything CHAGY can mount and drive: a buggy or a hoverbike share this surface. */
 export interface RidableMesh {
@@ -22,7 +22,12 @@ export interface RiderSeat {
 export class Buggy implements RidableMesh {
   readonly group = new THREE.Group();
   private readonly body = new THREE.Group();
-  private readonly pads: THREE.Mesh[] = [];
+  /** The four lift pads: one instanced draw, each instance pulses on its own. */
+  private readonly pads: THREE.InstancedMesh;
+  private readonly padPos: THREE.Vector3[] = [];
+  private readonly padM = new THREE.Matrix4();
+  private readonly padQ = new THREE.Quaternion();
+  private readonly padS = new THREE.Vector3();
   private readonly glow: THREE.MeshBasicMaterial;
   private readonly lamps: THREE.MeshBasicMaterial;
   private readonly wheel = new THREE.Group();
@@ -56,6 +61,8 @@ export class Buggy implements RidableMesh {
       return o;
     };
     const statics: THREE.Mesh[] = [];
+    // fixed-colour unlit trim (screen, lamps, piping): one vertex-coloured draw
+    const trim: THREE.Mesh[] = [];
 
     // tub: floor pan, side sills, front cowl and nose, rear engine deck
     statics.push(box(1.64, 0.1, 3.1, dark, 0, 0.5, 0));
@@ -68,14 +75,14 @@ export class Buggy implements RidableMesh {
     for (const sx of [-1, 1]) statics.push(box(0.08, 0.5, 0.4, dark, sx * 0.72, 0.95, -1.78)); // fins
     // dash with a glowing instrument strip, pedals and footrests in the footwell
     statics.push(box(1.3, 0.16, 0.38, dark, 0, 1.1, 0.72, -0.2));
-    statics.push(box(0.6, 0.05, 0.12, screen, 0, 1.19, 0.62, -0.2));
+    trim.push(box(0.6, 0.05, 0.12, screen, 0, 1.19, 0.62, -0.2));
     statics.push(box(0.1, 0.05, 0.2, dark, -0.18, 0.62, 0.58, -0.5));
     statics.push(box(0.1, 0.05, 0.2, dark, 0.04, 0.62, 0.58, -0.5));
     statics.push(box(0.5, 0.05, 0.3, dark, 0.35, 0.58, 0.55));
     // light strip and headlamps
     const strip = box(1.7, 0.06, 0.12, this.glow, 0, 0.9, 1.52);
     statics.push(strip);
-    for (const sx of [-1, 1]) statics.push(box(0.3, 0.12, 0.08, this.lamps, sx * 0.5, 0.62, 2.32));
+    for (const sx of [-1, 1]) trim.push(box(0.3, 0.12, 0.08, this.lamps, sx * 0.5, 0.62, 2.32));
 
     // driver's bucket seat at the origin: cushion, raked back, headrest and side bolsters
     const sy = this.seat.y;
@@ -86,13 +93,13 @@ export class Buggy implements RidableMesh {
       statics.push(box(0.1, 0.3, 0.5, leather, sx * 0.37, sy + 0.1, -0.02));
       statics.push(box(0.1, 0.5, 0.14, leather, sx * 0.37, sy + 0.36, -0.34, -0.16));
     }
-    statics.push(box(0.5, 0.02, 0.02, piping, 0, sy + 0.01, 0.31)); // seat piping
+    trim.push(box(0.5, 0.02, 0.02, piping, 0, sy + 0.01, 0.31)); // seat piping
     // rear bench for a passenger
     const py = this.passengerSeat.y;
     const pz = this.passengerSeat.z;
     statics.push(box(1.0, 0.14, 0.58, leather, 0, py - 0.07, pz));
     statics.push(box(1.0, 0.7, 0.14, leather, 0, py + 0.35, pz - 0.3, -0.1));
-    statics.push(box(0.5, 0.02, 0.02, piping, 0, py + 0.01, pz + 0.3));
+    trim.push(box(0.5, 0.02, 0.02, piping, 0, py + 0.01, pz + 0.3));
 
     // roll hoop behind the driver, tied into the sills, with a top bar
     for (const sx of [-1, 1]) {
@@ -103,17 +110,25 @@ export class Buggy implements RidableMesh {
     // A-pillars of a low windscreen
     for (const sx of [-1, 1]) statics.push(rod(0.035, 0.55, frame, sx * 0.72, 1.35, 0.9, 0, -0.5));
 
-    // pads: separate meshes, they pulse
+    // pads: they pulse, so they are instances of one mesh rather than merged statics
+    this.pads = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.42, 0.5, 0.18, 12), this.glow, 4);
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
-        const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.18, 12), this.glow);
-        pad.position.set(sx * 0.95, 0.28, sz * 1.15);
-        this.pads.push(pad);
-        this.body.add(pad);
+        const at = new THREE.Vector3(sx * 0.95, 0.28, sz * 1.15);
+        this.pads.setMatrixAt(this.padPos.length, this.padM.makeTranslation(at.x, at.y, at.z));
+        this.padPos.push(at);
         statics.push(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.12, 12), dark).translateX(sx * 0.95).translateY(0.42).translateZ(sz * 1.15));
       }
     }
+    // the steering column is static on the body: merged with the rest
+    statics.push(rod(0.03, 0.4, dark, 0, 1.02, 0.66, 0, -0.95));
+    this.body.add(this.pads);
     for (const m of mergeStaticByMaterial(statics, [hull, dark, leather, frame])) this.body.add(m);
+    const trimMesh = mergeUnlitTrim(trim);
+    if (trimMesh) this.body.add(trimMesh);
+    for (const m of trim) m.geometry.dispose();
+    screen.dispose();
+    piping.dispose();
 
     // windscreen: low and tinted, so the rider is seen over it
     const glass = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.36, 0.03), new THREE.MeshStandardMaterial({ color: 0x0b1118, metalness: 0.9, roughness: 0.1, transparent: true, opacity: 0.55 }));
@@ -122,22 +137,25 @@ export class Buggy implements RidableMesh {
     this.body.add(glass);
 
     // steering wheel: a ring on a raked column, turns with the vehicle's sideslip
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.028, 8, 20), dark);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 10).rotateX(Math.PI / 2), frame);
-    this.wheel.add(ring, hub);
+    // (ring, hub and spokes turn together, so they are merged by material: two draws, not five)
+    const wheelParts: THREE.Mesh[] = [
+      new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.028, 8, 20), dark),
+      new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 10).rotateX(Math.PI / 2), frame),
+    ];
     for (const a of [0, 2.1, 4.2]) {
       const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.17, 0.02), dark);
       spoke.position.set(Math.sin(a) * 0.09, Math.cos(a) * 0.09, 0);
       spoke.rotation.z = -a;
-      this.wheel.add(spoke);
+      wheelParts.push(spoke);
     }
+    for (const m of mergeStaticByMaterial(wheelParts)) this.wheel.add(m);
+    for (const m of wheelParts) m.geometry.dispose();
     const wheelPivot = new THREE.Group();
     wheelPivot.position.set(0, 1.22, 0.58);
     wheelPivot.rotation.set(-0.95, 0, 0);
     wheelPivot.add(this.wheel);
     this.wheel.rotation.y = Math.PI; // ring faces the driver
-    const column = rod(0.03, 0.4, dark, 0, 1.02, 0.66, 0, -0.95);
-    this.body.add(wheelPivot, column);
+    this.body.add(wheelPivot);
     this.group.add(this.body);
 
     // underglow so it floats visibly on the ground
@@ -167,7 +185,11 @@ export class Buggy implements RidableMesh {
     this.body.rotation.set(this.pitch, 0, this.roll);
     this.steer += (clampSteer(slip * 0.22) - this.steer) * 0.2;
     this.wheel.rotation.z = this.steer;
-    for (const [i, p] of this.pads.entries()) p.scale.setScalar(1 + 0.12 * Math.sin(time * 14 + i) * (occupied ? 1 : 0.3));
+    for (const [i, at] of this.padPos.entries()) {
+      this.padS.setScalar(1 + 0.12 * Math.sin(time * 14 + i) * (occupied ? 1 : 0.3));
+      this.pads.setMatrixAt(i, this.padM.compose(at, this.padQ, this.padS));
+    }
+    this.pads.instanceMatrix.needsUpdate = true;
     this.glow.color.setRGB(0.1, 0.89, 0.79).multiplyScalar(occupied ? 2.4 : 1.2);
   }
 
@@ -221,6 +243,8 @@ export class Hoverbike implements RidableMesh {
       return o;
     };
     const statics: THREE.Mesh[] = [];
+    // fixed-colour unlit trim (piping, lamps): one vertex-coloured draw
+    const trim: THREE.Mesh[] = [];
 
     // ---- chassis: a wider keel with side pods, so the bike has real mass under the rider ----
     statics.push(box(0.5, 0.16, 2.7, hull, 0, 0.3, 0));
@@ -228,7 +252,7 @@ export class Hoverbike implements RidableMesh {
       statics.push(box(0.14, 0.16, 1.4, hull, sx * 0.3, 0.3, 0.1));
       // footboards sit just outboard of the pods; the rider's boots rest on these
       statics.push(box(0.34, 0.04, 0.5, dark, sx * 0.46, 0.33, 0.42));
-      statics.push(box(0.34, 0.012, 0.012, piping, sx * 0.46, 0.356, 0.67));
+      trim.push(box(0.34, 0.012, 0.012, piping, sx * 0.46, 0.356, 0.67));
     }
     // tapered nose fairing swept forward and down like a bike's front cowl
     const nose = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.15, 6), hull);
@@ -238,7 +262,7 @@ export class Hoverbike implements RidableMesh {
     // windscreen and headlamps
     const screen = box(0.34, 0.2, 0.05, glass, 0, 0.92, 0.95, -0.55);
     statics.push(screen);
-    for (const sx of [-1, 1]) statics.push(box(0.12, 0.09, 0.05, lampMat, sx * 0.14, 0.4, 2.05));
+    for (const sx of [-1, 1]) trim.push(box(0.12, 0.09, 0.05, lampMat, sx * 0.14, 0.4, 2.05));
 
     // ---- the saddle: padded base, cushion, backrest and amber piping ----
     statics.push(box(0.5, 0.22, 0.95, dark, 0, 0.5, 0));
@@ -247,11 +271,11 @@ export class Hoverbike implements RidableMesh {
     statics.push(box(0.46, 0.08, 0.14, leather, 0, 0.74, 0.38));
     statics.push(box(0.5, 0.34, 0.1, leather, 0, 0.82, -0.52, -0.22)); // backrest, raked back
     for (const sx of [-1, 1]) {
-      statics.push(box(0.025, 0.02, 0.9, piping, sx * 0.235, 0.725, 0)); // side piping
-      statics.push(box(0.025, 0.3, 0.025, piping, sx * 0.25, 0.82, -0.52)); // backrest piping
+      trim.push(box(0.025, 0.02, 0.9, piping, sx * 0.235, 0.725, 0)); // side piping
+      trim.push(box(0.025, 0.3, 0.025, piping, sx * 0.25, 0.82, -0.52)); // backrest piping
       statics.push(box(0.05, 0.22, 0.3, dark, sx * 0.3, 0.55, -0.28)); // side pads gripping the thighs
     }
-    statics.push(box(0.48, 0.02, 0.02, piping, 0, 0.995, -0.585, -0.22)); // backrest top piping
+    trim.push(box(0.48, 0.02, 0.02, piping, 0, 0.995, -0.585, -0.22)); // backrest top piping
 
     // ---- steering: a stem rising from the nose to bars the rider can actually reach ----
     statics.push(box(0.08, 0.5, 0.08, dark, 0, 0.62, 0.68));
@@ -273,6 +297,11 @@ export class Hoverbike implements RidableMesh {
     thrusterMesh.position.set(0, 0.32, -1.65);
 
     for (const m of mergeStaticByMaterial(statics, [hull, dark, leather])) this.body.add(m);
+    const trimMesh = mergeUnlitTrim(trim);
+    if (trimMesh) this.body.add(trimMesh);
+    for (const m of trim) m.geometry.dispose();
+    piping.dispose();
+    lampMat.dispose();
     this.body.add(this.frontFan, thrusterMesh);
     this.group.add(this.body);
 

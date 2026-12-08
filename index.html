@@ -140,8 +140,10 @@
               <button id="btn-sound" class="ghost">SOUND: ON</button>
               <button id="btn-flash" class="ghost">LIGHTNING: FULL</button>
               <button id="btn-scenic" class="ghost">WATERFALL CAM: ON</button>
+              <button id="btn-datasaver" class="ghost">DATA SAVER: OFF</button>
               <button id="btn-fullscreen" class="ghost only-touch" hidden>FULLSCREEN</button>
             </div>
+            <nav class="doc-links" aria-label="About and policies"><a href="about.html" data-doc>ABOUT</a><a href="terms.html" data-doc>TERMS</a><a href="privacy.html" data-doc>PRIVACY</a></nav>
             <div class="ios-hint only-touch" id="ios-hint" hidden>
               On iPhone: tap Share, then <b>Add to Home Screen</b> to play fullscreen.
             </div>
@@ -185,8 +187,10 @@
           <button id="btn-sound2" class="ghost">SOUND: ON</button>
           <button id="btn-flash2" class="ghost">LIGHTNING: FULL</button>
           <button id="btn-scenic2" class="ghost">WATERFALL CAM: ON</button>
+          <button id="btn-datasaver2" class="ghost">DATA SAVER: OFF</button>
           <button id="btn-endrun" class="ghost">END RUN</button>
           <button id="btn-restart" class="ghost">RESTART RUN</button>
+          <nav class="doc-links" aria-label="About and policies"><a href="about.html" data-doc>ABOUT</a><a href="terms.html" data-doc>TERMS</a><a href="privacy.html" data-doc>PRIVACY</a></nav>
         </div>
       </section>
 
@@ -206,5 +210,10 @@
       <div id="nowebgl" hidden>This game needs WebGL. Try a recent desktop browser.</div>
     </div>
     <script type="module" src="/src/main.ts"></script>
-  </body>
+      <!-- About / Terms / Privacy, opened over the game so a paused run is kept (src/ui/DocPages.ts) -->
+    <div id="doc-overlay" data-overlay role="dialog" aria-modal="true" aria-label="Document" hidden>
+      <iframe id="doc-frame" title="Document"></iframe>
+      <button id="doc-close" class="primary" type="button">CLOSE</button>
+    </div>
+</body>
 </html>

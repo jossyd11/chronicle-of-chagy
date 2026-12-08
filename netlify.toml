@@ -17,6 +17,12 @@
   [headers.values]
     Cache-Control = "public, max-age=0, must-revalidate"
 
+# the service worker script must be re-checked on every launch, or updates would stall
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
 [[headers]]
   for = "/manifest.webmanifest"
   [headers.values]
