@@ -50,17 +50,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   const route = routeFor({ method: req.method, mode: req.mode, sameOrigin: url.origin === self.location.origin, scopedPath: scopedPath(req.url, self.registration.scope), precached: PRECACHED });
   if (route === 'passthrough') return;
-  if (route === 'root') {
-    // the site's address: fresh from the network (Netlify serves the ad page there); offline, the
-    // cached game
-    event.respondWith((async () => {
-      try { return await fetch(req); } catch {
-        const cache = await caches.open(CACHE);
-        return (await cache.match(new URL(SHELL, self.registration.scope).href)) || offline();
-      }
-    })());
-    return;
-  }
   if (route === 'shell') {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
