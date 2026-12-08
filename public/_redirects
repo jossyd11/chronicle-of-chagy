@@ -1,0 +1,3 @@
+# Netlify: the site address shows the game with Playgama ads (public/play/); the plain
+# game stays at /index.html. GitHub Pages and the Android app ignore this file.
+/   /play/   200!

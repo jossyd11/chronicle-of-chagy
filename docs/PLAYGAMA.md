@@ -54,9 +54,9 @@ cached by the service worker, and left out of the portal archive (portals publis
 ads.txt is only read at the **root of a domain**, so on GitHub Pages it would have to live in the
 `jossyd11.github.io` repository, not in this project's folder.
 
-### The /play/ page (Playgama Ad, standalone)
+### Ads on our own site (Playgama Ad, standalone)
 
-`https://yawazoneera.netlify.app/play/` shows the game with Playgama ads, set up as in Playgama's
+`https://yawazoneera.netlify.app/` (the same page as `/play/`) shows the game with Playgama ads, set up as in Playgama's
 [Deploy by yourself](https://wiki.playgama.com/playgama/guides/deploy-a-game-on-your-own-domain/deploy-by-yourself)
 guide:
 
@@ -69,7 +69,14 @@ guide:
   are not. Ads are the same as on the portals: the interstitial when AGAIN is tapped, the opt-in
   revive after a defeat by enemies. If an ad has not opened after 8 s the game carries on
   ("AD LOADING…" shows on AGAIN meanwhile).
-- The main page (`/`) has no ads. To make the ad version the main page, swap what `/` serves.
+- **The site's address shows it**: `public/_redirects` (`/  /play/  200!`) makes Netlify serve the
+  ad page at `https://yawazoneera.netlify.app/`. The plain game without ads stays at
+  `/index.html`. GitHub Pages has no rewrites, so it keeps the plain game; the Android app never
+  sees the file. To go back, delete `public/_redirects`.
+- Returning visitors: the offline cache fetches the site's address from the network first (so they
+  get the ad page) and opens the cached plain game only when offline. A visitor whose phone still
+  runs the previous cache version sees the plain game once more, until that version updates on the
+  next launch.
 - `gameId` is our own label for the game in Playgama's stats; change it in `public/play/index.html`
   if the partner console gives one.
 
