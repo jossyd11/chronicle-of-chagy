@@ -69,6 +69,23 @@ describe('Playgama ad provider', () => {
     expect(await b).toBe('unavailable');
   });
 
+  it('an ad that never opens is given up on, so the player is never stuck waiting', async () => {
+    vi.useFakeTimers();
+    const f = fakeBridge();
+    const p = await provider(f);
+    const a = p.show('run-end-interstitial');
+    f.interstitial('loading');
+    await vi.advanceTimersByTimeAsync(8100);
+    expect(await a).toBe('unavailable');
+    // an ad that does open is waited for, past the load limit
+    const b = p.show('rewarded-revive');
+    f.rewarded('loading', 'opened');
+    await vi.advanceTimersByTimeAsync(30_000);
+    f.rewarded('rewarded', 'closed');
+    expect(await b).toBe('completed');
+    vi.useRealTimers();
+  });
+
   it('unsupported formats are unavailable and never call the Bridge', async () => {
     const f = fakeBridge({ rewarded: false, interstitial: false, banner: false });
     const p = await provider(f);

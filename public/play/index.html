@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#05070d" />
+  <title>Chronicle of CHAGY · Play</title>
+  <link rel="icon" href="../icon.svg" type="image/svg+xml" />
+  <!--
+    Playgama Ad on our own domain ("standalone", docs/PLAYGAMA.md): the Playgama build of the game
+    (/game/, built by `npm run build`) runs in the iframe below with ?platform_id=standalone, and
+    Playgama's host scripts answer its Bridge calls and serve the ads. ads.txt at the site root
+    authorises playgama.com as a seller.
+  -->
+  <style>
+    html, body { margin: 0; height: 100%; background: #05070d; overflow: hidden; }
+    #game-iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+    noscript { position: fixed; inset: 0; display: grid; place-content: center; color: #d8f6f8; font: 16px system-ui, sans-serif; }
+  </style>
+</head>
+<body>
+  <iframe
+    id="game-iframe"
+    title="Chronicle of CHAGY"
+    src="../game/index.html?platform_id=standalone"
+    allow="autoplay; fullscreen; gamepad; gyroscope; accelerometer; clipboard-read; clipboard-write; encrypted-media; picture-in-picture; screen-wake-lock"
+  ></iframe>
+  <noscript>Chronicle of CHAGY needs JavaScript.</noscript>
+
+  <!-- Playgama SDK: the Ads SDK first, then wrap-host (the order matters) -->
+  <script src="https://playgama.com/ads/common.v0.2.js"></script>
+  <script src="https://playgama.com/platform-sdk/wrap-host.v1.js"></script>
+  <script>
+    (function () {
+      try {
+        window.PLAYGAMA_WRAP_HOST = window.PlaygamaWrapHost.init({
+          gameFrame: '#game-iframe',
+          clid: 'p_74e87966-9133-419d-a384-b32602b9c812',
+          gameId: 'chronicle-of-chagy',
+          // the game is served from this same site
+          allowedGameOrigin: location.origin,
+        });
+      } catch (err) {
+        // ads unavailable (blocked or failed to load): the game still plays, without ads
+        console.warn('[play] Playgama host not started; playing without ads', err);
+      }
+    })();
+  </script>
+</body>
+</html>

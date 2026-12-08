@@ -245,12 +245,17 @@ export class AdsController {
     const btn = e.currentTarget as HTMLElement;
     void (async () => {
       this.busy = true;
+      const label = btn.textContent;
+      btn.textContent = 'AD LOADING…';
+      btn.setAttribute('aria-busy', 'true');
       await this.provider.hideBanner();
       this.hooks.suspendAudio();
       const result = await this.provider.show('run-end-interstitial');
       this.hooks.resumeAudio();
       if (result === 'completed' || result === 'skipped') this.interstitialsShown.push(performance.now());
       this.busy = false;
+      btn.textContent = label;
+      btn.removeAttribute('aria-busy');
       this.passAgain = true;
       btn.click();
       this.passAgain = false;

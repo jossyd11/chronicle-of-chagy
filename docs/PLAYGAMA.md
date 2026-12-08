@@ -54,10 +54,24 @@ cached by the service worker, and left out of the portal archive (portals publis
 ads.txt is only read at the **root of a domain**, so on GitHub Pages it would have to live in the
 `jossyd11.github.io` repository, not in this project's folder.
 
-Showing Playgama ads on our own site also needs the "standalone" host page from
-[Deploy by yourself](https://wiki.playgama.com/playgama/guides/deploy-a-game-on-your-own-domain/deploy-by-yourself):
-the Playgama build in an iframe with `?platform_id=standalone`, plus Playgama's two host scripts
-and the `clid` and `gameId` from the Playgama partner console. Not built yet.
+### The /play/ page (Playgama Ad, standalone)
+
+`https://yawazoneera.netlify.app/play/` shows the game with Playgama ads, set up as in Playgama's
+[Deploy by yourself](https://wiki.playgama.com/playgama/guides/deploy-a-game-on-your-own-domain/deploy-by-yourself)
+guide:
+
+- `npm run build` now builds the site twice: the normal game at the root, and the Playgama build
+  into `dist/game/`. `public/play/index.html` holds `/game/index.html?platform_id=standalone` in a
+  full-screen iframe, loads Playgama's `common.v0.2.js` then `wrap-host.v1.js`, and starts the host
+  with `clid: p_74e87966-9133-419d-a384-b32602b9c812`, `gameId: chronicle-of-chagy` and the site's
+  own origin.
+- The game's Bridge runs in standalone mode: rewarded and interstitial ads are available, banners
+  are not. Ads are the same as on the portals: the interstitial when AGAIN is tapped, the opt-in
+  revive after a defeat by enemies. If an ad has not opened after 8 s the game carries on
+  ("AD LOADING…" shows on AGAIN meanwhile).
+- The main page (`/`) has no ads. To make the ad version the main page, swap what `/` serves.
+- `gameId` is our own label for the game in Playgama's stats; change it in `public/play/index.html`
+  if the partner console gives one.
 
 ## Known gaps to check in moderation
 
