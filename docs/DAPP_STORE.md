@@ -1,0 +1,160 @@
+# Android APK for the Solana dApp Store
+
+The Android app is a [Capacitor](https://capacitorjs.com/docs/android) shell around the same
+`dist` build that runs on the web. It carries the game inside the APK, so it starts offline and
+never depends on a web host. There are no ads and no ad SDK in this build.
+
+| Setting | Where | Value |
+|---|---|---|
+| Package name (applicationId) | `capacitor.config.ts`, `android/app/build.gradle` | `app.chronicleofchagy` (**placeholder: confirm before the first upload; it can never change afterwards**) |
+| versionName | `package.json` → `version` | `1.0.0` |
+| versionCode | `package.json` → `chagy.androidVersionCode` | `1` (raise by 1 for every upload) |
+| Min / target Android | `android/variables.gradle` | API 26 (Android 8) / API 37 |
+| CPU | `android/app/build.gradle` → `abiFilters` | `arm64-v8a` |
+| Orientation | `AndroidManifest.xml` | landscape, both ways (`sensorLandscape`) |
+| Signing | environment variables only | see below |
+
+## What you need
+
+- **Node 24** for the Capacitor CLI (`npx cap ...`). The web build itself still works on Node 22,
+  which is what Netlify uses.
+- **JDK 21**: `java -version`.
+- **Android SDK**, with platform `android-37.0` and build-tools `37.0.0`:
+  `sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"`.
+  Set `ANDROID_HOME` to the SDK folder. Android Studio installs all of this too.
+- `apksigner` and `adb` are in `$ANDROID_HOME/build-tools/37.0.0` and `$ANDROID_HOME/platform-tools`.
+
+## 1. Create the release keystore (once)
+
+> **Use a new key that is only for the dApp Store.** Solana Mobile does not accept an APK signed
+> with the same key as a Google Play app, so never reuse a Play signing or upload key here, and
+> never use this key for Play later.
+> ([Solana Mobile: Build and Sign an APK](https://docs.solanamobile.com/dapp-store/build-and-sign-an-apk))
+
+```bash
+keytool -genkeypair -v \
+  -keystore ~/keys/chronicle-of-chagy-dappstore.keystore \
+  -alias chronicle-of-chagy \
+  -keyalg RSA -keysize 4096 -validity 10000
+```
+
+`keytool` asks for a keystore password, a key password and your name and organisation.
+
+- Keep the keystore **outside this repository**. `.gitignore` already blocks `*.keystore`,
+  `*.jks` and `.env*`, but do not rely on that.
+- **Back it up** (the file and both passwords) somewhere safe and offline. Every update must be
+  signed with this same key; if it is lost, the app can never be updated again.
+- Record the certificate fingerprint for your records:
+  `keytool -list -v -keystore ~/keys/chronicle-of-chagy-dappstore.keystore -alias chronicle-of-chagy`
+
+## 2. Build the signed release APK
+
+The Gradle build reads the signing key only from these environment variables. A release build
+stops with the names of any that are missing; it never produces an unsigned or debug-signed APK.
+
+| Variable | Value |
+|---|---|
+| `CHAGY_KEYSTORE` | absolute path to the keystore file |
+| `CHAGY_KEYSTORE_PASSWORD` | keystore password |
+| `CHAGY_KEY_ALIAS` | `chronicle-of-chagy` (the alias above) |
+| `CHAGY_KEY_PASSWORD` | key password |
+
+```bash
+export CHAGY_KEYSTORE=~/keys/chronicle-of-chagy-dappstore.keystore
+export CHAGY_KEY_ALIAS=chronicle-of-chagy
+read -rs -p 'Keystore password: ' CHAGY_KEYSTORE_PASSWORD; echo; export CHAGY_KEYSTORE_PASSWORD
+read -rs -p 'Key password: ' CHAGY_KEY_PASSWORD; echo; export CHAGY_KEY_PASSWORD
+
+npm ci
+npm run android:release     # web build -> cap sync android -> gradlew assembleRelease
+```
+
+Reading the passwords with `read -s` keeps them out of your shell history. The APK is written to
+`android/app/build/outputs/apk/release/app-release.apk` (about 11 MB).
+
+For a new release: raise `chagy.androidVersionCode` in `package.json` by 1 (and `version` if you
+want a new version name), then build again.
+
+### Optional: load the live site instead of the bundled build
+
+For quick device testing of a deployed version, the app can open a URL instead of its bundled
+files. This needs a connection on every launch, so use the bundled build for the store.
+
+```bash
+npm run build
+CHAGY_LIVE_URL=https://your-site.example npx cap sync android
+cd android && ./gradlew assembleRelease
+```
+
+Run a plain `npx cap sync android` (without the variable) afterwards to go back to the bundled build.
+
+## 3. Verify the signature
+
+```bash
+$ANDROID_HOME/build-tools/37.0.0/apksigner verify --verbose --print-certs \
+  android/app/build/outputs/apk/release/app-release.apk
+```
+
+Expect `Verifies`, `Verified using v2 scheme ... true`, `Verified using v3 scheme ... true`, and a
+`Signer #1 certificate DN` showing your name, not `TEST ONLY`. The `SHA-256 digest` must match the
+fingerprint you recorded in step 1. Optionally, check the package details:
+
+```bash
+$ANDROID_HOME/build-tools/37.0.0/aapt2 dump badging android/app/build/outputs/apk/release/app-release.apk \
+  | grep -E "^package|minSdk|targetSdk"
+```
+
+## 4. Install on a phone
+
+1. On the phone: **Settings → About phone**, tap **Build number** 7 times, then
+   **Settings → System → Developer options → USB debugging** on.
+2. Connect it by USB and accept the "Allow USB debugging" prompt.
+3. Install:
+
+   ```bash
+   adb devices                      # the phone should be listed as "device"
+   adb install -r android/app/build/outputs/apk/release/app-release.apk
+   ```
+
+   `-r` replaces an installed copy and keeps its saved progress. If it fails with
+   `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, the installed copy was signed with another key: uninstall
+   it first (`adb uninstall app.chronicleofchagy`; this deletes its saved progress).
+4. Without a cable: copy the APK to the phone, open it in the Files app, and allow installs from
+   that app when asked.
+
+Then run through `docs/DEVICE_TEST.md` and record the results.
+
+## How the app behaves on a phone
+
+- Fullscreen landscape, with the status and navigation bars hidden (swipe from an edge to show
+  them briefly). The screen stays on while the game is open.
+- **Back button**: closes an open page (About, Terms, Privacy), pauses a run, and keeps a paused
+  run paused. On the title screen the first press shows "PRESS BACK AGAIN TO EXIT" and only a
+  second press within 2 seconds closes the app. It never exits silently.
+- Switching away pauses the run and silences the audio; the sound returns on the first tap.
+- If Android resets the GPU (WebGL context loss), the game pauses with "RESTORING GRAPHICS…" and
+  carries on when the context returns, or offers a reload after 6 seconds.
+- Graphics start on **low** on phones; the player's own choice (GRAPHICS / DATA SAVER) is saved
+  and always wins.
+
+### Reading performance on a test phone
+
+Build a measuring APK with the FPS readout switched on (never upload this one):
+
+```bash
+VITE_PERF_HUD=1 npm run android:release
+```
+
+The readout at the top of the screen shows the current FPS, frame time and worst frame. Every
+60 seconds the game also logs the rolling average (`console.info`), which you can read in
+`chrome://inspect` on a computer if the APK was built with `webContentsDebuggingEnabled: true` in
+`capacitor.config.ts`. The web build shows the same readout with `?debug` in the URL.
+
+## Submitting
+
+Follow [Solana Mobile: Submit a new app](https://docs.solanamobile.com/dapp-store/submit-new-app).
+It expects a release APK signed with your release key, with arm64-v8a support; debug builds are
+rejected. The store listing needs the About, Terms of Service and Privacy Policy pages, which ship
+with the game (`about.html`, `terms.html`, `privacy.html` in `dist`, linked from the title screen).
+
+_Content from the Solana Mobile documentation was rephrased for compliance with licensing restrictions._
