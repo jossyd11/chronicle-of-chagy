@@ -18,7 +18,9 @@
     "build:android-staging": "tsc --noEmit && vite build --mode android-staging",
     "android:staging": "npm run build:android-staging && cap sync android && cd android && ./gradlew assembleStaging",
     "android:debug": "npm run build:android-staging && cap sync android && cd android && ./gradlew assembleDebug",
-    "build:playgama": "tsc --noEmit && vite build --mode playgama"
+    "build:playgama": "tsc --noEmit && vite build --mode playgama",
+    "gen:blue-noise": "rolldown src/core/noise/blueNoise.ts -f esm -o scripts/.gen/blueNoise.mjs && node scripts/gen-blue-noise.mjs",
+    "lab": "node scripts/lab-check.cjs"
   },
   "dependencies": {
     "@capacitor-community/admob": "9.0.0",

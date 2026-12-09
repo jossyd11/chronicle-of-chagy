@@ -1,3 +1,4 @@
+import { RENDER_ORDER } from '../layers';
 import * as THREE from 'three';
 import { CellState, WIND, type FireField } from '../../core/fire';
 import { groundY } from '../../core/terrain';
@@ -141,7 +142,7 @@ export class FireParticles {
     });
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 5;
+    this.mesh.renderOrder = RENDER_ORDER.ADDITIVE + 1;
     this.mesh.visible = false;
     this.px = new Float32Array(cap); this.py = new Float32Array(cap); this.pz = new Float32Array(cap);
     this.vx = new Float32Array(cap); this.vy = new Float32Array(cap); this.vz = new Float32Array(cap);

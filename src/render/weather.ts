@@ -1,3 +1,4 @@
+import { RENDER_ORDER } from './layers';
 import * as THREE from 'three';
 
 const DROPS = 2600;
@@ -62,7 +63,7 @@ export class WeatherFx {
       });
       const mesh = new THREE.LineSegments(g, m);
       mesh.frustumCulled = false;
-      mesh.renderOrder = 6;
+      mesh.renderOrder = RENDER_ORDER.LATE;
       return { mesh, u };
     };
     const r = make(DROPS, false);
@@ -103,7 +104,7 @@ export class WeatherFx {
       fragmentShader: /* glsl */ `varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.15, d) * vA; gl_FragColor = vec4(vec3(0.92, 0.96, 1.0), a * 0.85); }`,
     }));
     this.snow.frustumCulled = false;
-    this.snow.renderOrder = 6;
+    this.snow.renderOrder = RENDER_ORDER.LATE;
     this.snow.visible = false;
   }
 

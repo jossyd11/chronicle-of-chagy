@@ -1,3 +1,4 @@
+import { RENDER_ORDER } from '../layers';
 import * as THREE from 'three';
 import { FALLS, arcAt, type WaterLayout } from '../../core/water';
 import { WATER_GLSL, type WaterUniforms } from './waterShared';
@@ -188,6 +189,6 @@ export function buildFalls(L: WaterLayout, detail: FallsDetail, shared: WaterUni
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'falls';
-  mesh.renderOrder = 3;
+  mesh.renderOrder = RENDER_ORDER.TRANSPARENT + 1;
   return mesh;
 }

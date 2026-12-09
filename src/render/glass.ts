@@ -1,3 +1,4 @@
+import { RENDER_ORDER } from './layers';
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import { Shatterable, type ShatterEvent } from '../core/shatter';
@@ -212,7 +213,7 @@ export class GlassSpire {
     bodyGeo.translate(0, SPIRE_HEIGHT / 2, 0);
     bodyGeo.computeVertexNormals();
     this.body = new THREE.Mesh(bodyGeo, makeGlassMaterial({ windows: false, transparent: true, opacity: 0.38, core: 0.0 }));
-    this.body.renderOrder = 2;
+    this.body.renderOrder = RENDER_ORDER.TRANSPARENT;
     const coreGeo = new THREE.CylinderGeometry(0.16, 0.3, SPIRE_HEIGHT * 0.9, 6, 1);
     coreGeo.translate(0, SPIRE_HEIGHT * 0.5, 0);
     this.core = new THREE.Mesh(
@@ -225,7 +226,7 @@ export class GlassSpire {
     this.shardMesh = new THREE.InstancedMesh(shardGeo, makeGlassMaterial({ windows: false, transparent: true, opacity: 0.55 }), shardCount);
     this.shardMesh.frustumCulled = false;
     this.shardMesh.visible = false;
-    this.shardMesh.renderOrder = 2;
+    this.shardMesh.renderOrder = RENDER_ORDER.TRANSPARENT;
     this.group.add(this.shardMesh);
 
     for (let i = 0; i < shardCount; i++) {

@@ -1,3 +1,4 @@
+import { RENDER_ORDER } from '../layers';
 import * as THREE from 'three';
 import { FALLS, PulseEmitter, type WaterLayout } from '../../core/water';
 import { Rng } from '../../core/rng';
@@ -98,7 +99,7 @@ export class WaterParticles {
     });
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.name = 'water-particles';
-    this.mesh.renderOrder = 4;
+    this.mesh.renderOrder = RENDER_ORDER.ADDITIVE;
     this.setCaps(max);
   }
 

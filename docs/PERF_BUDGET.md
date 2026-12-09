@@ -117,3 +117,4 @@ tiers). Until then the frame-rate claim for phones is unverified.
 | Date | Commit | Phase | high / medium / low calls | Triangles (high) | Initial JS gzip | Notes |
 |---|---|---|---|---|---|---|
 | 2026-12-09 | 3ada9d7 | P0 | 199 / 176 / 128 | 851k | 382,103 | baseline |
+| 2026-12-09 | (P1 branch) | P1 | 193 / 175 / 125 | 851k | 388,780 (+1.7%) | Lab chunk 3.5 kB gzip is lazy and not counted; random enemy spawns move the calls by a few |
