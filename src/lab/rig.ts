@@ -3,9 +3,14 @@ import * as THREE from 'three';
 /** Where the rig stands (open ground near the spawn) and how each view frames it. */
 export const RIG_AT = { x: 0, z: 100 };
 
+/** Metres from the player along -x at which the fade check stands its poles. */
+export const FADE_DISTANCES = [4, 14, 20, 24, 27, 29.5] as const;
+
 export interface Rig {
   group: THREE.Group;
   pole: THREE.Mesh;
+  /** Poles at increasing distance from the player along -x, for the shadow fade check. */
+  fadePoles: THREE.Mesh[];
   /** The additive glow and the opaque wall of the layer check. */
   glow: THREE.Mesh;
   wall: THREE.Mesh;
@@ -45,6 +50,8 @@ export function buildRig(groundY: number): Rig {
   strip.castShadow = false;
   const pole = add(new THREE.BoxGeometry(1.2, 3, 1.2), std({ color: 0x2a2a2a, roughness: 0.9 }), 0, 1.5, -5);
 
+  const fadePoles = FADE_DISTANCES.map((d) => { const m = add(new THREE.BoxGeometry(1.2, 3, 1.2), std({ color: 0x2a2a2a, roughness: 0.9 }), -d, 1.5, -5); m.visible = false; return m; });
+
   // layer check: an opaque wall 4 m in front of the layer camera, an additive glow 3 m behind it
   const wallMat = new THREE.MeshBasicMaterial({ color: 0x202020, side: THREE.DoubleSide });
   const wall = add(new THREE.PlaneGeometry(6, 4), wallMat, 0, 2.2, 12);
@@ -57,7 +64,7 @@ export function buildRig(groundY: number): Rig {
   glow.renderOrder = 40;
   group.rotation.y = 0;
   return {
-    group, pole, glow, wall,
+    group, pole, fadePoles, glow, wall,
     dispose() {
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();

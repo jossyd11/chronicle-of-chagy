@@ -466,12 +466,14 @@ export interface Forest {
    */
   uproot(x: number, z: number, radius: number, pick: (distance: number, placement: Placement) => boolean): Placement[];
   restore(): void;
+  /** Whether the canopies (not just the trunks) cast shadows; on for the high tier. */
+  setCanopyShadows(on: boolean): void;
   dispose(): void;
 }
 
 /** Builds one InstancedMesh per variant per part (trunk, foliage) — so a forest of any size
  *  costs `variants.length * 2` draw calls, not one per tree — and wires them to `wind`. */
-export function createForest(variants: TreeVariant[], placements: readonly Placement[], wind: TreeWind): Forest {
+export function createForest(variants: TreeVariant[], placements: readonly Placement[], wind: TreeWind, canopyShadows = false): Forest {
   const group = new THREE.Group();
   const materials: THREE.ShaderMaterial[] = [];
   const geometriesOwned: THREE.BufferGeometry[] = [];
@@ -504,7 +506,9 @@ export function createForest(variants: TreeVariant[], placements: readonly Place
     const trunkMesh = new THREE.InstancedMesh(v.trunk, trunkMat, list.length);
     const foliageMesh = new THREE.InstancedMesh(v.foliage, foliageMat, list.length);
     trunkMesh.castShadow = true;
-    foliageMesh.castShadow = false; // keep shadows coming from trunks only, per the art direction
+    // trunks cast on every tier with a shadow map; the canopy casts on high only (it is drawn again
+    // in each cascade, and the shadow does not sway with the wind)
+    foliageMesh.castShadow = canopyShadows;
     trunkMesh.receiveShadow = true;
 
     list.forEach((p, i) => {
@@ -569,6 +573,9 @@ export function createForest(variants: TreeVariant[], placements: readonly Place
     },
     restore(): void {
       for (const e of entries) if (e.gone) setGone(e, false);
+    },
+    setCanopyShadows(on: boolean): void {
+      for (const e of entries) e.foliage.castShadow = on;
     },
     dispose(): void {
       for (const mesh of meshes) group.remove(mesh);

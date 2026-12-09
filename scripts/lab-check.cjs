@@ -21,7 +21,7 @@ const args = process.argv.slice(2);
 const update = args.includes('--update');
 const only = (args.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
 const outFile = (args.find((a) => a.startsWith('--out=')) || '').slice(6);
-const want = (s) => !only.length || only.includes(s);
+const want = (s) => !only.length ? true : only.includes(s) || ((s === 'shadowFar' || s === 'shadowFade') && only.includes('shadow'));
 
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent(req.url.split('?')[0]);
@@ -82,6 +82,10 @@ const server = http.createServer((req, res) => {
     }
   }
   if (want('shadow')) for (const tier of ['high', 'medium', 'low']) for (let ti = 0; ti < 6; ti++) await shoot('shadow', tier, ti, 'clear', { golden: false });
+  if (want('shadowFar')) for (let ti = 0; ti < 6; ti++) await shoot('shadowFar', 'high', ti, 'clear', { golden: false });
+  if (want('shadowFade')) for (const ti of [0, 5]) await shoot('shadowFade', 'medium', ti, 'clear', { golden: false });
+  if (want('cloud')) for (const tier of ['high', 'medium', 'low']) for (const ti of [0, 5, 3]) await shoot('cloud', tier, ti, 'clear', { golden: false });
+  if (want('canopy')) for (const ti of [0, 5]) await shoot('canopy', 'high', ti, 'clear', { golden: false });
   if (want('layer')) for (const tier of ['high', 'medium', 'low']) for (const ti of [0, 3]) await shoot('layer', tier, ti, 'clear', { golden: false });
   if (want('rig')) for (let ti = 0; ti < 6; ti++) for (const w of WEATHERS) await shoot('rig', 'medium', ti, w);
   const audit = await page.evaluate(() => window.__lab.audit());
@@ -92,7 +96,11 @@ const server = http.createServer((req, res) => {
     const m = r.metrics;
     if (r.view === 'horizon' && m.horizonStep > LIMITS.horizonStep) fails.push(`${r.name}: horizon step ${m.horizonStep.toFixed(3)} > ${LIMITS.horizonStep}`);
     if (r.view === 'sky' && r.dither && m.bandRun > LIMITS.bandRun) fails.push(`${r.name}: band run ${m.bandRun.toFixed(1)} > ${LIMITS.bandRun}`);
-    if (r.view === 'shadow' && m.shadow && !m.shadow.skipped && !m.shadow.ok) fails.push(`${r.name}: shadow inside ${m.shadow.ratioAlong.toFixed(2)} (want < 0.96), lit-spot deviation ${m.shadow.ratioOpposite.toFixed(2)} (want < 0.06)`);
+    if ((r.view === 'shadow' || r.view === 'shadowFar') && m.shadow && !m.shadow.skipped && !m.shadow.ok) fails.push(`${r.name}: shadow inside ${m.shadow.ratioAlong.toFixed(2)} (want < 0.96), lit-spot deviation ${m.shadow.ratioOpposite.toFixed(2)} (want < 0.06)`);
+    if (r.view === 'canopy' && m.canopy && !m.canopy.ok) fails.push(`${r.name}: canopy shadow ratio ${m.canopy.ratio.toFixed(3)} (want < 0.97)`);
+    if (r.view === 'cloud' && m.cloud && !m.cloud.ok) fails.push(`${r.name}: cloud shadow ratio ${m.cloud.ratio.toFixed(3)} (day wants 0.6 to 0.985, night wants none)`);
+    if (r.view === 'shadow' && m.blob && !m.blob.ok) fails.push(`${r.name}: decal ratio ${m.blob.ratio.toFixed(2)} (${m.blob.expected ? 'want < 0.9' : 'want no decals'})`);
+    if (r.view === 'shadowFade' && m.fade && !m.fade.ok) fails.push(`${r.name}: shadow fade ratios ${m.fade.ratios.map((x) => x.toFixed(2)).join(' ')} at ${m.fade.distances.join(' ')} m`);
     if (r.view === 'layer' && !(m.layerLeak <= LIMITS.layerLeak)) fails.push(`${r.name}: layer leak ${m.layerLeak}`);
     if (r.golden !== null && r.golden > goldenLimit(r.weather)) fails.push(`${r.name}: golden diff ${r.golden.toFixed(4)} > ${goldenLimit(r.weather)}`);
   }

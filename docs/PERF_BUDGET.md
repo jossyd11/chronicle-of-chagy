@@ -102,7 +102,7 @@ tiers). Until then the frame-rate claim for phones is unverified.
 
 ## Decisions for the owner
 
-1. **Package name.** `app.chronicleofchagy` is in `capacitor.config.ts` and `android/app/build.gradle`
+1. **Package name: decided.** The owner confirmed `app.chronicleofchagy` on 2026-12-09.
    (and its `.staging` and `.debug` suffixes). `capacitor.config.ts` marks it a placeholder. It can
    never change after the first store upload. Needed before any store build.
 2. **Source-of-truth repo.** The plan says "today `jossyd11/chronicle-of-chagy`" and warns about two
@@ -118,3 +118,4 @@ tiers). Until then the frame-rate claim for phones is unverified.
 |---|---|---|---|---|---|---|
 | 2026-12-09 | 3ada9d7 | P0 | 199 / 176 / 128 | 851k | 382,103 | baseline |
 | 2026-12-09 | (P1 branch) | P1 | 193 / 175 / 125 | 851k | 388,780 (+1.7%) | Lab chunk 3.5 kB gzip is lazy and not counted; random enemy spawns move the calls by a few |
+| 2026-12-09 | (P2 branch) | P2 | 239 / 170 / 129 | 1.26M | 393,215 (+2.9%) | high exceeds 200 calls and 1.2M triangles in the stress scene (two shadow cascades draw the characters twice); medium and low are inside budget |

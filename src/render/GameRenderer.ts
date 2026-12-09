@@ -4,6 +4,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { FinishPass } from './finish';
 import { HauntPass } from './haunt';
+import { LightPoolRender } from './lightPoolRender';
+import { installShadowFade } from './shadowFade';
 import { LATE_LAYER, LateWaterPass, SceneWithoutLatePass } from './water/refraction';
 import { BLOOM, COMPOSER_SAMPLES, QUALITY_TIERS, type Quality } from './qualityConfig';
 
@@ -16,6 +18,8 @@ export class GameRenderer {
   readonly haunt = new HauntPass();
   /** The last pass: tone mapping, sRGB encode, blue-noise dither. */
   finish = new FinishPass();
+  /** The pool of dynamic lights (muzzle flash, lamp, headlight, rift): capped per tier. */
+  readonly lights = new LightPoolRender(this.scene);
   quality: Quality = 'high';
   /** Extra pixel-ratio cap on top of the tier's (data saver); Infinity when off. */
   maxPixelRatio = Infinity;
@@ -27,6 +31,7 @@ export class GameRenderer {
   private height = 1;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
+    installShadowFade(); // before any material compiles
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
@@ -41,6 +46,7 @@ export class GameRenderer {
     this.quality = q;
     const cfg = QUALITY_TIERS[q];
     this.renderer.shadowMap.enabled = cfg.shadowMapSize > 0;
+    this.lights.setCap(cfg.lights);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, cfg.pixelRatioCap, this.maxPixelRatio));
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
