@@ -6,6 +6,8 @@ import type { Fx } from '../render/fx';
 import type { AudioEngine } from '../audio/AudioEngine';
 import { clamp, damp } from '../core/math';
 import { WORLD_HALF } from '../core/map';
+import type { Navigator } from '../core/nav/navigator';
+import { NavSteer, type NavBudget } from '../core/nav/navSteer';
 
 /** How close the player must come before a patrol notices them, per kind. */
 export const AGGRO: Record<EnemyKind, number> = { scrapper: 20, drone: 28, brute: 22, maru: 40, trooper: 24, sentinel: 26, tracker: 30, colossus: 24 };
@@ -49,6 +51,10 @@ export interface EnemyContext {
   playerDistanceTo(x: number, z: number): number;
   /** True when a circle of radius r at (x, z) overlaps a building, pillar or rock. Lets walkers steer around them. */
   blocked?(x: number, z: number, r: number): boolean;
+  /** Navigation, once it is ready (null before then, and under `?safe` it is the grid only). */
+  nav?: Navigator | null;
+  /** Route requests left this frame, shared by every walker. */
+  navBudget?: NavBudget;
 }
 
 /** Ground kinds that steer around obstacles. Flyers and the boss ignore them. */
@@ -58,6 +64,8 @@ const LEAN: Record<EnemyKind, number> = { scrapper: 0.17, drone: 0.3, brute: 0.0
 const FLINCH: Record<EnemyKind, number> = { scrapper: 0.45, drone: 0.45, brute: 0.18, maru: 0.08, trooper: 0.4, sentinel: 0.3, tracker: 0.2, colossus: 0.1 };
 
 export class Enemy {
+  /** Routes a hunting walker round cliffs and buildings; created the first time it needs one. */
+  steer: NavSteer | null = null;
   readonly stats: EnemyStats;
   readonly model: EnemyModel;
   readonly group = new THREE.Group();
@@ -425,6 +433,22 @@ export function updateEnemy(e: Enemy, c: EnemyContext, dt: number): void {
         mvz = e.windup > 0 ? 0 : dz / d;
         if (d < 5.5 && e.phase < 3) { mvx = -mvx * 0.3; mvz = -mvz * 0.3; }
         break;
+    }
+    // route: a hunting walker whose straight line to its target is blocked follows a path round
+    // the obstacle. In the open the line is clear, nothing here applies, and it moves as it always did.
+    if (c.nav && c.navBudget && WALKERS.has(e.kind) && e.mode === 'hunt' && e.dashT <= 0 && d > 2.5) {
+      const len0 = Math.hypot(mvx, mvz);
+      if (len0 > 0.001 && mvx * dx + mvz * dz > 0) {
+        e.steer ??= new NavSteer({}, ((e.x * 7.31 + e.z * 3.17) % 1 + 1) % 1);
+        const aim = e.steer.aim(dt, c.nav, e.x, e.z, px, pz, c.navBudget);
+        if (aim.routed) {
+          const ax = aim.x - e.x;
+          const az = aim.z - e.z;
+          const al = Math.hypot(ax, az) || 1;
+          mvx = (ax / al) * len0;
+          mvz = (az / al) * len0;
+        }
+      } else e.steer?.clear();
     }
     // steer. Walkers probe ahead and slide round obstacles instead of grinding against them.
     if (c.blocked && WALKERS.has(e.kind) && e.dashT <= 0 && Math.hypot(mvx, mvz) > 0.001) {

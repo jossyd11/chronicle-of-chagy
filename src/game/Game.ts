@@ -2,6 +2,9 @@ import type { LabHooks } from '../lab/types';
 import { planBlobs, type BlobSource } from '../core/blobShadows';
 import { BlobShadows } from '../render/blobShadows';
 import { SAFE_MODE } from '../render/flags';
+import { NavService } from './navigation';
+import { NavSteer } from '../core/nav/navSteer';
+import { populateColliders } from '../core/nav/navWorld';
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Rng } from '../core/rng';
@@ -344,6 +347,9 @@ export class Game {
   // ---- world ----
   private readonly layout: Layout = generateLayout();
   private readonly grid = new ColliderGrid();
+  /** Pathfinding for hunting walkers and the squad: grid first, navigation mesh when it arrives. */
+  private readonly navSvc = new NavService(this.grid);
+  private debugNavOff = false;
   private readonly landmarks = new Landmarks(this.layout.landmarks);
   private readonly wreck = new Wreckage();
   private readonly decals = new Decals();
@@ -764,6 +770,7 @@ export class Game {
     this.stage.setShadowMapSize(cfg.shadowMapSize, q === 'high' ? 34 : 30);
     this.stage.setCascades(q === 'high' && !SAFE_MODE);
     this.stage.setDetailTier(q);
+    this.navSvc.setTier(q);
     this.skyEnv.setEnabled(q !== 'low' && !SAFE_MODE);
     this.skyEnv.setProfile(q);
     this.fx.setDensity(cfg.fxDensity * (this.dataSaver ? DATA_SAVER.fxDensityScale : 1));
@@ -1185,6 +1192,7 @@ export class Game {
     // a hidden tab renders nothing (requirement G6); browsers throttle rAF there, this makes it explicit
     if (document.hidden) return;
     this.clock += raw;
+    this.navSvc.tick(); // bakes the walk grid a few rows a frame, from the title screen on
 
     if (this.phase === 'playing') this.watchFrameRate(raw);
     if (this.phase === 'playing') {
@@ -2461,6 +2469,8 @@ export class Game {
     shake: (a) => { this.shakeAmt = Math.max(this.shakeAmt, a); },
     playerDistanceTo: (x, z) => (this.ctxAlly ? Math.hypot(this.ctxAllyPos.x - x, this.ctxAllyPos.z - z) : Math.hypot(this.p.x - x, this.p.z - z)),
     blocked: (x, z, r) => this.grid.blocked(x, z, r),
+    nav: null,
+    navBudget: undefined,
   };
 
   private spawnEnemy(kind: EnemyKind, x?: number, z?: number, mode: 'patrol' | 'hunt' = 'hunt'): Enemy {
@@ -2494,6 +2504,8 @@ export class Game {
 
   private updateEnemies(dt: number): void {
     this.ctx.time = this.time;
+    this.ctx.nav = this.debugNavOff ? null : this.navSvc.navigator;
+    this.ctx.navBudget = this.navSvc.budget;
     const live = this.enemies;
     const prev = this.enemyPrev;
     prev.length = 0;
@@ -3238,10 +3250,9 @@ export class Game {
     const L = this.layout;
     // every blocker carries its height above the ground it stands on, so shots pass over rocks
     // and roofs and come down onto them (movement still treats them as walls)
-    for (const c of L.circles) this.grid.addCircle(c, groundY(c.x, c.z));
-    for (const b of L.buildings) this.grid.addBox(b, groundY(b.x, b.z));
-    // the scattered GLB buildings are solid, at every quality tier, so the world plays the same everywhere
-    for (const l of L.landmarks) this.grid.addCircle({ x: l.x, z: l.z, r: l.r, h: l.height }, groundY(l.x, l.z));
+    // (the scattered GLB buildings are solid at every quality tier, so the world plays the same
+    // everywhere; core/nav/navWorld.ts is shared with the navigation bake)
+    populateColliders(this.grid, L, groundY);
     this.gr.scene.add(this.landmarks.group);
 
     const colors = [0xffb347, 0x19e3c9, 0xff4da6, 0xbfefff, 0xb18cff, 0x6dff9c];
@@ -3631,7 +3642,7 @@ export class Game {
           return { dx: o.x - x, dz: o.z - z };
         },
       };
-      motion.step(goal, neighbours, walker, dt);
+      motion.step(this.navGoal(member.rosterId, motion, goal, dt), neighbours, walker, dt);
       member.companion.setPosition({ x: motion.x, z: motion.z });
       // a sprint leaves a faint rift trail at the heels
       if (motion.speed > variant.moveSpeed * 1.25 && this.rng.chance(0.35)) this.fx.mote(motion.x, 0.2, motion.z, isPako ? 0xffc857 : 0xb24ae0, 0.12, 0.5);
@@ -3655,6 +3666,19 @@ export class Game {
       this.squadMotion.set(member.rosterId, m);
     }
     return m;
+  }
+
+  /** Per-ally route steering, so squad members and PAKO go round cliffs and buildings instead of grinding against them. */
+  private readonly allySteer = new Map<string, NavSteer>();
+
+  /** Where the ally should head this frame: its goal in the open, the next waypoint of a route when blocked. */
+  private navGoal(id: string, motion: AllyMotion, goal: MotionGoal, dt: number): MotionGoal {
+    const nav = this.navSvc.navigator;
+    if (!nav || goal.speed <= 0) return goal;
+    let steer = this.allySteer.get(id);
+    if (!steer) { steer = new NavSteer({ repathEvery: 1.2 }, this.allySteer.size * 0.37 % 1); this.allySteer.set(id, steer); }
+    const aim = steer.aim(dt, nav, motion.x, motion.z, goal.x, goal.z, this.navSvc.budget);
+    return aim.routed ? { ...goal, x: aim.x, z: aim.z, arrive: Math.min(goal.arrive, 1) } : goal;
   }
 
   /** Which way a member circles its target: alternating through the roster, so they spread. */
@@ -5673,6 +5697,11 @@ export class Game {
   debugApi(): Record<string, unknown> {
     return {
       game: this,
+      nav: () => ({ kind: this.navSvc.navigator?.kind ?? null }),
+      navEnable: (on: boolean) => { this.debugNavOff = !on; },
+      buildings: () => this.layout.buildings.map((b) => ({ x: b.x, z: b.z, hw: b.hw, hd: b.hd })),
+      enemyList: () => this.enemies.filter((e) => !e.dead).map((e) => ({ kind: e.kind, x: +e.x.toFixed(2), z: +e.z.toFixed(2) })),
+      clearEnemies: () => { for (const e of this.enemies) { e.hp = 0; e.dead = true; } },
       addDebt: (n: number) => this.addDebt(n),
       setDebt: (n: number) => { this.debt.value = n; },
       setTier: (n: number) => { this.tier = n; this.stats.kills = Math.max(this.stats.kills, TIER_KILLS[n] ?? 0); },
