@@ -15,6 +15,11 @@ data class KickLiveStatus(
     val durationMs: Long = 0,
     val width: Int = 0,
     val height: Int = 0,
+    val fps: Int = 0,
+    /** The encoder settings in use, e.g. "H.264 High 4.2 · CBR · 60 fps". */
+    val detail: String? = null,
+    /** The stream overlay is drawn into the video. */
+    val overlay: Boolean = false,
 ) {
     fun toJs(): JSObject =
         JSObject().apply {
@@ -26,6 +31,9 @@ data class KickLiveStatus(
             put("durationMs", durationMs)
             put("width", width)
             put("height", height)
+            put("fps", fps)
+            detail?.let { put("detail", it) }
+            put("overlay", overlay)
         }
 }
 
@@ -50,6 +58,15 @@ object KickLimits {
     const val KEYFRAME_SEC = 2
     const val AUDIO_KBPS = 160
     const val SAMPLE_RATE = 48_000
+    /** Stream overlay redraws per second: smooth enough for its fades, light on the game's main thread. */
+    const val OVERLAY_FPS = 8
+
+    /** Only the game's own overlay page, over HTTPS. */
+    fun isOverlayUrl(url: String): Boolean =
+        runCatching {
+            val u = java.net.URI(url)
+            u.scheme == "https" && !u.host.isNullOrBlank() && u.path == "/overlay.html" && u.rawQuery?.contains("key=") == true
+        }.getOrDefault(false)
 
     /** Fits a captured screen inside the requested size (long side to long side), even numbers. */
     fun fit(screenW: Int, screenH: Int, wantLong: Int, wantShort: Int): Pair<Int, Int> {

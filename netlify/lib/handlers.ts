@@ -8,7 +8,7 @@ import { EFFECT_LABEL, POLL_OPTIONS } from '../../src/core/kick/poll';
 import { KICK_REWARDS } from '../../src/core/kick/rewards';
 import { isIngestUrl, isStreamKey } from '../../src/core/stream/kickIngest';
 import { importRsaPublicKey, pkceChallenge, randomToken, seal, sha256Hex, unseal, verifyKickSignature } from './crypto';
-import { KICK_SCOPES, KickError, STREAMING_SCOPE, authorizeUrl, exchangeCode, fetchPublicKey, kickCall, refreshTokens, type KickApp, type KickChannel, type KickUser } from './kickApi';
+import { CHANNEL_WRITE_SCOPE, KICK_SCOPES, KickError, STREAMING_SCOPE, authorizeUrl, exchangeCode, fetchPublicKey, kickCall, refreshTokens, type KickApp, type KickChannel, type KickUser } from './kickApi';
 import type { KV } from './store';
 import { diagRoute } from './diag';
 
@@ -31,6 +31,9 @@ import { diagRoute } from './diag';
  *   POST /api/kick/overlay/reset  a new private overlay link
  *   GET  /api/kick/overlay        the overlay feed, by its private key
  *   GET  /api/kick/stream-key     the channel's RTMPS URL and key, fresh from Kick (GO LIVE)
+ *   GET  /api/kick/channel        the stream title and category on Kick
+ *   POST /api/kick/channel        set the stream title and category (GO LIVE)
+ *   GET  /api/kick/categories     search Kick's categories (?q=)
  *   POST /api/kick/app/session    the Android app trades its one-time sign-in code for a token
  *   GET  /api/leaderboard         the global streamers leaderboard (public)
  *
@@ -80,6 +83,25 @@ const RL = { chatMs: 4000, runMs: 15_000, presenceMs: 15_000, liveCheckMs: 120_0
 const HANDOFF_TTL_MS = 2 * 60_000;
 /** Where the Android app's sign-in returns (an intent filter in AndroidManifest.xml). */
 export const APP_RETURN = 'app.chronicleofchagy://kick/callback';
+/** The app builds that may receive a sign-in (store, staging and debug installs). */
+const APP_PACKAGES = ['app.chronicleofchagy', 'app.chronicleofchagy.staging', 'app.chronicleofchagy.debug'];
+
+/**
+ * Sends the phone's browser back into the app. Chrome often ignores a plain redirect to an app
+ * scheme, so this page tries an Android intent link (naming the exact app build) at once and also
+ * shows a button, which always works because it is a tap.
+ */
+function appReturn(query: string, pkg: string): Response {
+  const pk = APP_PACKAGES.includes(pkg) ? pkg : APP_PACKAGES[0];
+  const intent = `intent://kick/callback?${query}#Intent;scheme=app.chronicleofchagy;package=${pk};end`;
+  const plain = `${APP_RETURN}?${query}`;
+  const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Back to YAWA ZONE</title>
+<style>html,body{margin:0;height:100%;background:#05070d;color:#d8f6f2;font:18px/1.5 system-ui,sans-serif}main{min-height:100%;display:grid;place-content:center;gap:16px;padding:24px;text-align:center}h1{margin:0;font-size:22px;letter-spacing:.12em;color:#19e3c9}a{display:inline-block;padding:16px 26px;font-weight:800;letter-spacing:.14em;color:#05070d;background:#53fc18;text-decoration:none}p{margin:0;color:#7d9aa0;font-size:15px}</style></head>
+<body><main><h1>KICK CONNECTED</h1><a id="go" href="${esc(intent)}">RETURN TO YAWA ZONE</a><p>If the game does not open by itself, tap the button.</p><p><a style="background:none;color:#6ff7ff;padding:0;font-weight:600;letter-spacing:0" href="${esc(plain)}">Other link</a></p></main>
+<script>setTimeout(function(){location.href=document.getElementById('go').href},150)</script></body></html>`;
+  return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+}
 /** The Capacitor app's web origins; only they get CORS answers (Bearer token, no cookies). */
 const APP_ORIGINS = ['https://localhost', 'capacitor://localhost', 'http://localhost'];
 
@@ -224,20 +246,21 @@ async function login(req: Request, d: Deps): Promise<Response> {
   const client = q.get('client') === 'app' ? 'app' : 'web';
   if (!d.app) return client === 'app' ? redirect(`${APP_RETURN}?error=not_configured`) : redirect('/?kick=error&reason=not_configured');
   const streaming = q.get('streaming') === '1';
+  const pkg = q.get('pkg') ?? '';
   const state = randomToken(24);
   const verifier = randomToken(48);
-  await d.kv.set(`oauth/${state}`, { verifier, at: d.now(), streaming, client });
-  return redirect(authorizeUrl(d.app, state, await pkceChallenge(verifier), streaming ? [...KICK_SCOPES, STREAMING_SCOPE] : KICK_SCOPES));
+  await d.kv.set(`oauth/${state}`, { verifier, at: d.now(), streaming, client, pkg: APP_PACKAGES.includes(pkg) ? pkg : '' });
+  return redirect(authorizeUrl(d.app, state, await pkceChallenge(verifier), streaming ? [...KICK_SCOPES, STREAMING_SCOPE, CHANNEL_WRITE_SCOPE] : KICK_SCOPES));
 }
 
 async function callback(req: Request, d: Deps): Promise<Response> {
   const q = new URL(req.url).searchParams;
   const state = q.get('state');
   const validState = !!state && /^[A-Za-z0-9_-]{16,64}$/.test(state);
-  const pending = validState ? await d.kv.get<{ verifier: string; at: number; streaming?: boolean; client?: string }>(`oauth/${state}`) : null;
+  const pending = validState ? await d.kv.get<{ verifier: string; at: number; streaming?: boolean; client?: string; pkg?: string }>(`oauth/${state}`) : null;
   if (validState) await d.kv.delete(`oauth/${state}`);
   const toApp = pending?.client === 'app';
-  const fail = (reason: string): Response => (toApp ? redirect(`${APP_RETURN}?error=${encodeURIComponent(reason)}`) : redirect(`/?kick=error&reason=${encodeURIComponent(reason)}`));
+  const fail = (reason: string): Response => (toApp ? appReturn(`error=${encodeURIComponent(reason)}`, pending?.pkg ?? '') : redirect(`/?kick=error&reason=${encodeURIComponent(reason)}`));
   if (!d.app) return fail('not_configured');
   if (q.get('error')) return fail('denied');
   const code = q.get('code');
@@ -289,7 +312,7 @@ async function callback(req: Request, d: Deps): Promise<Response> {
     rl: {},
     rank: prev?.rank ?? null,
     // Kick reports the granted scopes; when it does not, assume what was asked for
-    scopes: ts.scopes.length ? ts.scopes : pending.streaming ? [...KICK_SCOPES, STREAMING_SCOPE] : [...KICK_SCOPES],
+    scopes: ts.scopes.length ? ts.scopes : pending.streaming ? [...KICK_SCOPES, STREAMING_SCOPE, CHANNEL_WRITE_SCOPE] : [...KICK_SCOPES],
     at: d.now(),
   };
   await d.kv.set(`st/${uid}`, st);
@@ -300,7 +323,7 @@ async function callback(req: Request, d: Deps): Promise<Response> {
     // the app gets a one-time code in its own address, never the session itself
     const handoff = randomToken(24);
     await d.kv.set(`ho/${await sha256Hex(handoff)}`, { sid, at: d.now() });
-    return redirect(`${APP_RETURN}?handoff=${handoff}`);
+    return appReturn(`handoff=${handoff}${pending.streaming ? '&streaming=1' : ''}`, pending.pkg ?? '');
   }
   return redirect(`/?kick=connected${pending.streaming ? '&streaming=1' : ''}`, sessionCookie(sid));
 }
@@ -314,6 +337,44 @@ async function appSession(req: Request, d: Deps): Promise<Response> {
   await d.kv.delete(key);
   if (!ho || d.now() - ho.at > HANDOFF_TTL_MS) return json(401, { error: 'expired' });
   return json(200, { token: ho.sid });
+}
+
+/** The stream title and category, as Kick has them now. */
+async function channelInfo(d: Deps, st: Streamer): Promise<Response> {
+  const ch = await kick<(KickChannel & { stream_title?: string; category?: { id?: number; name?: string } })[]>(st, d, 'GET', '/channels');
+  const c = ch?.[0];
+  return json(200, { title: typeof c?.stream_title === 'string' ? c.stream_title : '', category: c?.category?.id ? { id: c.category.id, name: cleanLabel(c.category.name, 60) } : null, canWrite: (st.scopes ?? []).includes(CHANNEL_WRITE_SCOPE) });
+}
+
+/** Sets the stream title (1-140 characters) and category before going live. */
+async function setChannel(req: Request, d: Deps, st: Streamer): Promise<Response> {
+  if (!(st.scopes ?? []).includes(CHANNEL_WRITE_SCOPE)) return json(403, { error: 'needs_streaming' });
+  const b = (await readJson(req)) as { title?: unknown; categoryId?: unknown };
+  const patch: Record<string, unknown> = {};
+  if (typeof b.title === 'string') {
+    const t = b.title.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 140);
+    if (!t) return json(400, { error: 'empty title' });
+    patch.stream_title = t;
+  }
+  if (b.categoryId !== undefined) {
+    if (typeof b.categoryId !== 'number' || !Number.isInteger(b.categoryId) || b.categoryId < 1) return json(400, { error: 'bad category' });
+    patch.category_id = b.categoryId;
+  }
+  if (!Object.keys(patch).length) return json(400, { error: 'nothing to change' });
+  await kick(st, d, 'PATCH', '/channels', patch);
+  return json(200, { ok: true });
+}
+
+/** Kick's categories matching a name, for the GO LIVE category picker. */
+async function categories(req: Request, d: Deps, st: Streamer): Promise<Response> {
+  const q = (new URL(req.url).searchParams.get('q') ?? '').trim().slice(0, 40);
+  if (q.length < 2) return json(200, { categories: [] });
+  type Cat = { id: number; name: string; thumbnail?: string };
+  // Categories V2 (Kick deprecated V1); V1's text search stays as the fallback while it exists
+  let list: Cat[] = q.length >= 3 ? ((await kick<Cat[]>(st, d, 'GET', `/v2/categories?name=${encodeURIComponent(q)}&limit=8`).catch(() => [])) ?? []) : [];
+  if (!list.length) list = (await kick<Cat[]>(st, d, 'GET', `/categories?q=${encodeURIComponent(q)}`).catch(() => [])) ?? [];
+  list = list.filter((c) => Number.isInteger(c?.id) && typeof c.name === 'string');
+  return json(200, { categories: list.slice(0, 8).map((c) => ({ id: c.id, name: cleanLabel(c.name, 60), thumbnail: typeof c.thumbnail === 'string' && c.thumbnail.startsWith('https://') ? c.thumbnail : '' })) });
 }
 
 /** The channel's ingest URL and stream key, read from Kick for this request only. */
@@ -582,6 +643,7 @@ const AUTHED_POST: Record<string, Authed> = {
   '/api/kick/rewards': rewards,
   '/api/kick/redemptions': redemptions,
   '/api/kick/overlay/reset': (_req, d, st) => overlayReset(d, st),
+  '/api/kick/channel': setChannel,
 };
 
 async function route(req: Request, d: Deps): Promise<Response> {
@@ -601,14 +663,15 @@ async function route(req: Request, d: Deps): Promise<Response> {
       return await logout(req, d);
     }
     if (m === 'POST' && path === '/api/kick/app/session') return await appSession(req, d);
-    const authedGet = m === 'GET' && (path === '/api/kick/events' || path === '/api/kick/stream-key');
+    const AUTHED_GET: Record<string, Authed> = { '/api/kick/events': events, '/api/kick/stream-key': (_q, dd, st) => streamKey(dd, st), '/api/kick/channel': (_q, dd, st) => channelInfo(dd, st), '/api/kick/categories': categories };
+    const authedGet = m === 'GET' ? AUTHED_GET[path] : undefined;
     const authedPost = m === 'POST' ? AUTHED_POST[path] : undefined;
     if (authedGet || authedPost) {
       if (!d.app) return json(503, { error: 'not configured' });
       if (m === 'POST' && !sameOrigin(req, d.site)) return json(403, { error: 'forbidden' });
       const s = await loadSession(req, d);
       if (!s) return json(401, { error: 'not connected' });
-      if (authedGet) return path === '/api/kick/events' ? await events(req, d, s.st) : await streamKey(d, s.st);
+      if (authedGet) return await authedGet(req, d, s.st);
       return await authedPost!(req, d, s.st);
     }
     return json(404, { error: 'not found' });

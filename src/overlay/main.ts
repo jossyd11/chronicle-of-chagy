@@ -10,6 +10,11 @@ import { demoFeed } from './demo';
  * It mirrors the streamer's game through the Kick Streamer Mode server, using the private key
  * in its link: run stats, the chat vote, alerts, the command strip, top Kicks supporters, the
  * streamer's global rank and a "play the game" card. Transparent everywhere else.
+ *
+ * ?layout=phone is the version the Android app draws into a phone stream. The phone's screen is
+ * captured with the game's own HUD and Kick panel (run stats, chat vote, feed), so this layout
+ * keeps only what the screen lacks: the big alerts and the play card, placed clear of the HUD
+ * corners, on a stage as wide as the stream (phones are wider than 16:9).
  */
 
 const W = 1920;
@@ -26,8 +31,12 @@ const CTA_SHOW_MS = 20_000;
 const q = new URLSearchParams(location.search);
 const key = q.get('key') ?? '';
 const mode: 'live' | 'sim' | 'demo' = q.has('demo') ? 'demo' : q.has('sim') ? 'sim' : 'live';
+const phone = q.get('layout') === 'phone';
+/** Parts the phone layout never shows (the captured game screen already has them). */
+const PHONE_OFF = new Set(['brand', 'rank', 'stats', 'poll', 'commands', 'supporters']);
 
 const stage = document.getElementById('stage')!;
+if (phone) document.documentElement.classList.add('ov-phone');
 stage.innerHTML = `
   <div class="ov-brand ov-part" data-part="brand">
     <div class="ov-logo"><span class="ov-glitch" data-text="YAWA ZONE">YAWA ZONE</span><em>GENESIS</em></div>
@@ -76,6 +85,15 @@ for (let i = 0; i < 3; i++) {
 }
 
 function fit(): void {
+  if (phone) {
+    // full width, as tall as the stream's shape: the corners stay where the stream's corners are
+    const s = innerWidth / W;
+    stage.style.height = `${Math.round(innerHeight / s)}px`;
+    stage.style.transform = `scale(${s})`;
+    stage.style.left = '0px';
+    stage.style.top = '0px';
+    return;
+  }
   const s = Math.min(innerWidth / W, innerHeight / H);
   stage.style.transform = `scale(${s})`;
   stage.style.left = `${(innerWidth - W * s) / 2}px`;
@@ -85,12 +103,15 @@ addEventListener('resize', fit);
 fit();
 
 function message(text: string | null): void {
+  // setup hints are for the OBS preview; a phone stream would show them to viewers
+  if (phone) text = null;
   const m = $('.ov-msg');
   m.hidden = !text;
   m.textContent = text ?? '';
 }
 
 function show(part: string, on: boolean): void {
+  if (phone && PHONE_OFF.has(part)) on = false;
   stage.querySelectorAll<HTMLElement>(`[data-part="${part}"]`).forEach((el) => el.classList.toggle('ov-hide', !on));
 }
 
@@ -251,7 +272,7 @@ let ctaAllowed = true;
 const start = Date.now();
 function updateCta(): void {
   const t = (Date.now() - start + CTA_EVERY_MS - 12_000) % CTA_EVERY_MS;
-  show('cta', ctaAllowed && !!siteText && t < CTA_SHOW_MS);
+  show('cta', ctaAllowed && !!siteText && t < CTA_SHOW_MS && !(phone && bigBusy));
 }
 window.setInterval(updateCta, 1000);
 

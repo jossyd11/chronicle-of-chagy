@@ -9,7 +9,7 @@ import { HttpBackend, NotConnected, type KickBackend, type KickMe } from './back
 import { KickHud } from './KickHud';
 import { StreamerPanel, type PanelSettings } from './StreamerPanel';
 import { SimBackend } from './simBackend';
-import { appAuth } from './appAuth';
+import { appAuth, takeAppSignIn } from './appAuth';
 import { streamContext, type StreamContext } from '../stream/device';
 import './kick.css';
 
@@ -91,13 +91,17 @@ export class StreamerController {
     window.addEventListener('chagy:run-start', () => this.onRunStart());
     window.addEventListener('chagy:run-end', (e) => void this.onRunEnd((e as CustomEvent<{ daily: boolean }>).detail));
     window.addEventListener('chagy:kick-sim-login', () => void this.refreshMe(true, true));
-    window.addEventListener('chagy:kick-app-login', (e) => void this.refreshMe(true, (e as CustomEvent<boolean>).detail));
+    window.addEventListener('chagy:kick-app-login', () => {
+      const done = takeAppSignIn();
+      if (done) void this.refreshMe(true, done.streaming);
+    });
     window.addEventListener('chagy:kick-app-error', (e) => {
       this.panel.showError((e as CustomEvent<string>).detail);
       this.panel.open();
     });
     const q = new URLSearchParams(location.search);
-    void this.refreshMe(q.get('kick') === 'connected', q.get('streaming') === '1');
+    const appIn = takeAppSignIn();
+    void this.refreshMe(q.get('kick') === 'connected' || !!appIn, q.get('streaming') === '1' || !!appIn?.streaming);
     this.handleReturnParams();
     window.setInterval(() => this.tick(), 250);
   }

@@ -129,3 +129,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 /* setup messages (visible in the OBS preview, never on a working overlay) */
 .ov-msg { position: absolute; left: 40px; bottom: 40px; max-width: 900px; padding: 12px 18px; font-family: var(--fb); font-weight: 600; font-size: 24px; color: var(--void); background: var(--amber); }
 .ov-msg[hidden] { display: none; }
+
+/* ---------- phone layout (?layout=phone): drawn into a phone stream by the Android app ---------- */
+.ov-phone .ov-feed { display: none; }
+.ov-phone .ov-big { top: 24%; }
+.ov-phone .ov-cta { left: 50%; bottom: auto; top: 24%; transform: translateX(-50%); text-align: center; border-left: 0; border-top: 3px solid var(--teal); background: linear-gradient(180deg, rgba(25, 227, 201, 0.22), rgba(5, 12, 18, 0.9) 60%); }
+.ov-phone .ov-cta.ov-hide { transform: translateX(-50%) translateY(10px); }

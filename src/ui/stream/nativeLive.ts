@@ -19,6 +19,11 @@ export interface NativeLiveStatus {
   durationMs: number;
   width: number;
   height: number;
+  fps?: number;
+  /** The encoder settings in use, e.g. "H.264 High 4.2 · CBR · 60 fps". */
+  detail?: string;
+  /** The YAWA ZONE overlay is drawn into the stream. */
+  overlay?: boolean;
 }
 
 export interface NativeLiveStart {
@@ -33,6 +38,8 @@ export interface NativeLiveStart {
   sampleRate: number;
   mic: boolean;
   gameAudio: boolean;
+  /** The streamer's private overlay page (overlay.html?key=…&layout=phone), drawn into the video only. */
+  overlayUrl?: string;
 }
 
 export interface KickLivePlugin {

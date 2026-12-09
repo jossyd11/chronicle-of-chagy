@@ -27,6 +27,7 @@ interface Call { method: string; url: string; body: string; auth: string | null 
 function fakeKick() {
   const calls: Call[] = [];
   let tokenN = 0;
+  const patched: unknown[] = [];
   let grant = 'user:read channel:read channel:rewards:read channel:rewards:write chat:write events:subscribe kicks:read';
   const rewards: { id: string; title: string }[] = [{ id: 'own', title: 'Song Request' }];
   const f = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -43,7 +44,15 @@ function fakeKick() {
     const path = url.replace('https://api.kick.com/public/v1', '');
     if (path === '/public-key') return j({ public_key: pem });
     if (path === '/users') return j([{ user_id: 77, name: 'ZoneQueen', profile_picture: 'https://files.kick.com/a.png' }]);
-    if (path === '/channels') return j([{ broadcaster_user_id: 77, slug: 'zonequeen', stream: { is_live: true, viewer_count: 12, ...(grant.includes('streamkey:read') ? { url: 'rtmps://fa723fc1b171.global-contribute.live-video.net:443/app/', key: 'sk_us-west-2_SECRETKEY42' } : {}) } }]);
+    if (path === '/channels' && method === 'PATCH') {
+      patched.push(JSON.parse(body));
+      return new Response(null, { status: 204 });
+    }
+    if (path === '/channels') return j([{ broadcaster_user_id: 77, slug: 'zonequeen', stream_title: 'old title', category: { id: 5, name: 'Just Chatting' }, stream: { is_live: true, viewer_count: 12, ...(grant.includes('streamkey:read') ? { url: 'rtmps://fa723fc1b171.global-contribute.live-video.net:443/app/', key: 'sk_us-west-2_SECRETKEY42' } : {}) } }]);
+    if (url.startsWith('https://api.kick.com/public/v2/categories?name=mobile')) return j([{ id: 9, name: 'Mobile Games', thumbnail: 'https://files.kick.com/m.jpg' }, { id: 10, name: 'Action <b>' }]);
+    if (url.startsWith('https://api.kick.com/public/v2/categories')) return j([]);
+    if (path.startsWith('/categories?q=ch')) return j([{ id: 5, name: 'Just Chatting' }]);
+    if (path.startsWith('/categories?q=')) return j([{ id: 9, name: 'Mobile Games', thumbnail: 'https://files.kick.com/m.jpg' }, { id: 10, name: 'Action <b>' }]);
     if (path.startsWith('/events/subscriptions') && method === 'GET') return j([{ id: 'old-sub' }]);
     if (path.startsWith('/events/subscriptions') && method === 'DELETE') return new Response(null, { status: 204 });
     if (path === '/events/subscriptions' && method === 'POST') return j(JSON.parse(body).events.map((e: { name: string }, i: number) => ({ name: e.name, version: 1, subscription_id: `sub${i}` })));
@@ -64,7 +73,7 @@ function fakeKick() {
     if (path.startsWith('/kicks/leaderboard')) return j({ week: [{ username: 'BigGifter', gifted_amount: 900, rank: 1, user_id: 5 }] });
     return new Response('{}', { status: 404 });
   }) as typeof fetch;
-  return { f, calls, rewards, setGrant: (g: string) => { grant = g; } };
+  return { f, calls, rewards, patched, setGrant: (g: string) => { grant = g; } };
 }
 
 function setup(now = Date.UTC(2026, 11, 2, 12)) {
@@ -332,13 +341,18 @@ describe('Kick Streamer Mode functions', () => {
   it('the Android app signs in with a one-time handoff and a Bearer token, with CORS for its origin only', async () => {
     const s = setup();
     s.k.setGrant('user:read channel:read channel:rewards:read channel:rewards:write chat:write events:subscribe kicks:read streamkey:read');
-    const login = await s.req('GET', '/api/kick/login?client=app&streaming=1');
-    const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
+    const login = await s.req('GET', '/api/kick/login?client=app&streaming=1&pkg=app.chronicleofchagy.staging');
+    const loginUrl = new URL(login.headers.get('location')!);
+    expect(loginUrl.searchParams.get('scope')).toContain('channel:write');
+    const state = loginUrl.searchParams.get('state')!;
     const cb = await s.req('GET', `/kick/callback?code=x&state=${state}`);
     expect(cb.headers.get('set-cookie')).toBeNull();
-    const back = cb.headers.get('location')!;
-    expect(back).toMatch(/^app\.chronicleofchagy:\/\/kick\/callback\?handoff=[\w-]{20,}$/);
-    const handoff = new URL(back.replace('app.chronicleofchagy://', 'https://x/')).searchParams.get('handoff')!;
+    // a page with an intent link to the exact app build, not a bare redirect Chrome may ignore
+    expect(cb.status).toBe(200);
+    const page = await cb.text();
+    const intent = /href="(intent:\/\/kick\/callback\?[^"]+)"/.exec(page)![1].replace(/&amp;/g, '&');
+    expect(intent).toMatch(/^intent:\/\/kick\/callback\?handoff=[\w-]{20,}&streaming=1#Intent;scheme=app\.chronicleofchagy;package=app\.chronicleofchagy\.staging;end$/);
+    const handoff = new URL(intent.replace('intent://', 'https://x/')).searchParams.get('handoff')!;
     const app = { origin: 'https://localhost' };
     const pre = await s.req('OPTIONS', '/api/kick/app/session', { headers: { ...app, 'access-control-request-method': 'POST' } });
     expect(pre.status).toBe(204);
@@ -354,12 +368,34 @@ describe('Kick Streamer Mode functions', () => {
     expect((await s.req('GET', '/api/kick/stream-key', { headers: auth })).status).toBe(200);
     expect((await s.req('POST', '/api/kick/run', { body: { score: 900, tier: 2, region: 'CITY', kills: 3, seconds: 60, chatEffects: 0 }, headers: auth })).status).toBe(200);
     // an expired handoff never signs in
-    const l2 = await s.req('GET', '/api/kick/login?client=app');
+    const l2 = await s.req('GET', '/api/kick/login?client=app&pkg=evil.package');
     const st2 = new URL(l2.headers.get('location')!).searchParams.get('state')!;
-    const h2 = new URL((await s.req('GET', `/kick/callback?code=x&state=${st2}`)).headers.get('location')!.replace('app.chronicleofchagy://', 'https://x/')).searchParams.get('handoff')!;
+    const p2 = await (await s.req('GET', `/kick/callback?code=x&state=${st2}`)).text();
+    // an unknown package falls back to the store app
+    expect(p2).toContain('package=app.chronicleofchagy;end');
+    const h2 = /handoff=([\w-]+)/.exec(p2)![1];
     s.clock.t += 3 * 60_000;
     expect((await s.req('POST', '/api/kick/app/session', { body: { handoff: h2 }, headers: app })).status).toBe(401);
     // the webhook never answers CORS
     expect((await s.req('OPTIONS', '/api/kick/webhook', { headers: app })).status).toBe(403);
+  });
+
+  it('GO LIVE sets the stream title and category on Kick (needs the channel:write scope)', async () => {
+    const s = setup();
+    const cookie = await connect(s);
+    expect((await s.req('POST', '/api/kick/channel', { body: { title: 'x' }, cookie })).status).toBe(403);
+    s.k.setGrant('user:read channel:read channel:rewards:read channel:rewards:write chat:write events:subscribe kicks:read streamkey:read channel:write');
+    const login = await s.req('GET', '/api/kick/login?streaming=1');
+    const st = new URL(login.headers.get('location')!).searchParams.get('state')!;
+    const c2 = (await s.req('GET', `/kick/callback?code=x&state=${st}`)).headers.get('set-cookie')!.split(';')[0];
+    expect(await (await s.req('GET', '/api/kick/channel', { cookie: c2 })).json()).toEqual({ title: 'old title', category: { id: 5, name: 'JUST CHATTING' }, canWrite: true });
+    const cats = await (await s.req('GET', '/api/kick/categories?q=mobile', { cookie: c2 })).json();
+    expect(cats.categories).toEqual([{ id: 9, name: 'MOBILE GAMES', thumbnail: 'https://files.kick.com/m.jpg' }, { id: 10, name: 'ACTION B', thumbnail: '' }]);
+    // V2 finds nothing: Kick's V1 text search answers instead
+    expect((await (await s.req('GET', '/api/kick/categories?q=ch', { cookie: c2 })).json()).categories).toEqual([{ id: 5, name: 'JUST CHATTING', thumbnail: '' }]);
+    expect((await s.req('POST', '/api/kick/channel', { body: { title: '  🎮 YAWA ZONE · chat runs my game  ', categoryId: 9 }, cookie: c2 })).status).toBe(200);
+    expect(s.k.patched.pop()).toEqual({ stream_title: '🎮 YAWA ZONE · chat runs my game', category_id: 9 });
+    expect((await s.req('POST', '/api/kick/channel', { body: { title: '   ' }, cookie: c2 })).status).toBe(400);
+    expect((await s.req('POST', '/api/kick/channel', { body: { categoryId: -2 }, cookie: c2 })).status).toBe(400);
   });
 });

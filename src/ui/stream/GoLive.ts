@@ -2,7 +2,7 @@ import { KICK_LIMITS, PRESETS, presetById, publishUri, streamHealth, type Health
 import { OBS_DEFAULT_PORT, sampleFromStatus } from '../../core/stream/obs';
 import { ANDROID_APP_URL, SITE_URL, STREAMER_GUIDE_URL } from '../../config/brand';
 import { persist } from '../../game/persist';
-import { NotConnected, type KickBackend, type KickMe } from '../kick/backend';
+import { NotConnected, type KickBackend, type KickCategory, type KickChannelInfo, type KickMe } from '../kick/backend';
 import { ObsClient, ObsError } from './ObsClient';
 import { setUpObsForKick } from './obsSetup';
 import { KickLive, type NativeLiveStatus } from './nativeLive';
@@ -28,10 +28,12 @@ interface Prefs {
   remember: boolean;
   mic: boolean;
   gameAudio: boolean;
+  /** Android app: draw the YAWA ZONE overlay into the stream. */
+  overlay: boolean;
 }
 
 function loadPrefs(): Prefs {
-  const d: Prefs = { preset: 'high', port: OBS_DEFAULT_PORT, password: '', remember: false, mic: true, gameAudio: true };
+  const d: Prefs = { preset: 'high', port: OBS_DEFAULT_PORT, password: '', remember: false, mic: true, gameAudio: true, overlay: true };
   try {
     const raw = JSON.parse(persist.getItem(PREF) ?? '{}') as Partial<Prefs>;
     return {
@@ -41,6 +43,7 @@ function loadPrefs(): Prefs {
       remember: raw.remember === true,
       mic: raw.mic !== false,
       gameAudio: raw.gameAudio !== false,
+      overlay: raw.overlay !== false,
     };
   } catch {
     return d;
@@ -82,6 +85,14 @@ export class GoLive {
   private line = '';
   private lineKind: 'info' | 'ok' | 'error' = 'info';
   private report: string[] = [];
+  /** The stream title and category on Kick; drafts survive re-renders while typing. */
+  private chan: KickChannelInfo | null = null;
+  private chanLoading = false;
+  private titleDraft = '';
+  private catDraft: { id: number; name: string } | null = null;
+  private catQuery = '';
+  private catResults: KickCategory[] = [];
+  private catTimer = 0;
 
   constructor(private readonly backend: KickBackend, private readonly ctx: StreamContext) {
     this.obs.onClose = (reason) => {
@@ -113,8 +124,43 @@ export class GoLive {
   }
 
   setMe(me: KickMe): void {
+    const wasStreaming = !!this.me.streaming;
     this.me = me;
+    if (!me.connected || !me.streaming) this.chan = null;
+    else if (!wasStreaming || !this.chan) void this.loadChannel();
     this.render();
+  }
+
+  private async loadChannel(): Promise<void> {
+    if (this.chanLoading) return;
+    this.chanLoading = true;
+    try {
+      const c = await this.backend.channel();
+      if (c) {
+        this.chan = c;
+        this.titleDraft = c.title;
+        this.catDraft = c.category;
+      }
+    } catch {
+      /* not connected any more: setMe follows */
+    } finally {
+      this.chanLoading = false;
+      this.render();
+    }
+  }
+
+  /** Sends a changed title or category to Kick right before going live. Never blocks going live. */
+  private async applyChannel(): Promise<void> {
+    const c = this.chan;
+    if (!c?.canWrite) return;
+    const title = this.titleDraft.trim();
+    const change: { title?: string; categoryId?: number } = {};
+    if (title && title !== c.title) change.title = title;
+    if (this.catDraft && this.catDraft.id !== c.category?.id) change.categoryId = this.catDraft.id;
+    if (!Object.keys(change).length) return;
+    const r = await this.backend.setChannel(change);
+    if (r === 'ok') this.chan = { ...c, title: title || c.title, category: this.catDraft ?? c.category };
+    else if (r === 'needs_streaming') this.chan = { ...c, canWrite: false };
   }
 
   private savePrefs(): void {
@@ -160,10 +206,11 @@ export class GoLive {
       allow.prepend(Object.assign(el('span', 'kick-logo', 'KICK'), {}));
       allow.addEventListener('click', () => this.backend.login(true));
       r.appendChild(allow);
-      r.appendChild(el('p', 'kick-note', this.ctx === 'app' ? 'Kick will ask you to allow "Read your stream URL and key". The key goes straight to this phone\'s streamer and is never stored by us.' : 'Kick will ask you to allow "Read your stream URL and key". The key goes straight into OBS on this computer and is never stored by us.'));
+      r.appendChild(el('p', 'kick-note', this.ctx === 'app' ? 'Kick will ask you to allow reading your stream URL and key, and updating your stream title and category. The key goes straight to this phone\'s streamer and is never stored by us.' : 'Kick will ask you to allow reading your stream URL and key, and updating your stream title and category. The key goes straight into OBS on this computer and is never stored by us.'));
       return;
     }
     r.appendChild(this.qualityRow());
+    r.appendChild(this.streamInfo());
     if (this.ctx === 'app') this.renderApp();
     else this.renderDesktop();
     if (this.line) r.appendChild(el('p', `kick-line kick-line-${this.lineKind}`, this.line));
@@ -172,7 +219,7 @@ export class GoLive {
       for (const t of this.report) ul.appendChild(el('li', '', t));
       r.appendChild(ul);
     }
-    r.appendChild(el('p', 'kick-note', `Kick limits: H.264, CBR, up to ${KICK_LIMITS.maxVideoKbps.toLocaleString()} kbps, 1080p, 60 fps, ${KICK_LIMITS.keyframeSec} s keyframes. Set your stream title and category on Kick before you go live.`));
+    r.appendChild(el('p', 'kick-note', `Kick limits: H.264, CBR, up to ${KICK_LIMITS.maxVideoKbps.toLocaleString()} kbps, 1080p, 60 fps, ${KICK_LIMITS.keyframeSec} s keyframes.`));
   }
 
   private qualityRow(): HTMLElement {
@@ -195,6 +242,69 @@ export class GoLive {
     label.appendChild(sel);
     row.appendChild(label);
     return row;
+  }
+
+  /** Stream title and category, applied to Kick when GO LIVE is pressed. */
+  private streamInfo(): HTMLElement {
+    const box = el('div', 'kick-info');
+    if (!this.chan) {
+      box.appendChild(el('p', 'kick-note', this.chanLoading ? 'Loading your stream title from Kick…' : 'Your stream title and category could not be read from Kick. You can still go live; set them on Kick.'));
+      return box;
+    }
+    if (!this.chan.canWrite) {
+      const row = el('div', 'kick-row');
+      row.appendChild(el('p', 'kick-note', `Title: ${this.chan.title || '(none)'} · Category: ${this.chan.category?.name ?? '(none)'}. To set them from the game, allow it once more:`));
+      const again = button('ALLOW TITLE & CATEGORY', 'ghost kick-accent');
+      again.addEventListener('click', () => this.backend.login(true));
+      row.appendChild(again);
+      box.appendChild(row);
+      return box;
+    }
+    const t = el('label', 'kick-field');
+    t.appendChild(el('span', '', 'STREAM TITLE'));
+    const ti = el('input', 'kick-input');
+    ti.maxLength = 140;
+    ti.value = this.titleDraft;
+    ti.placeholder = 'YAWA ZONE GENESIS · chat controls the zone';
+    ti.disabled = this.live;
+    ti.addEventListener('input', () => (this.titleDraft = ti.value));
+    t.appendChild(ti);
+    const c = el('label', 'kick-field');
+    c.appendChild(el('span', '', 'CATEGORY'));
+    const ci = el('input', 'kick-input');
+    ci.maxLength = 40;
+    ci.value = this.catQuery || this.catDraft?.name || '';
+    ci.placeholder = 'Search Kick categories';
+    ci.disabled = this.live;
+    ci.setAttribute('autocomplete', 'off');
+    const list = el('div', 'kick-cats');
+    const showResults = (): void => {
+      list.textContent = '';
+      for (const cat of this.catResults) {
+        const b = button(cat.name, `ghost kick-cat${cat.id === this.catDraft?.id ? ' kick-cat-on' : ''}`);
+        b.addEventListener('click', () => {
+          this.catDraft = { id: cat.id, name: cat.name };
+          this.catQuery = '';
+          this.catResults = [];
+          ci.value = cat.name;
+          showResults();
+        });
+        list.appendChild(b);
+      }
+    };
+    ci.addEventListener('input', () => {
+      this.catQuery = ci.value;
+      window.clearTimeout(this.catTimer);
+      this.catTimer = window.setTimeout(async () => {
+        const q = this.catQuery.trim();
+        this.catResults = q.length >= 2 ? await this.backend.categories(q) : [];
+        if (this.catQuery.trim() === q) showResults();
+      }, 300);
+    });
+    showResults();
+    c.append(ci);
+    box.append(t, c, list);
+    return box;
   }
 
   private renderDesktop(): void {
@@ -278,7 +388,7 @@ export class GoLive {
   private renderApp(): void {
     const r = this.root;
     const opts = el('div', 'kick-row');
-    const mk = (label: string, key: 'mic' | 'gameAudio'): HTMLElement => {
+    const mk = (label: string, key: 'mic' | 'gameAudio' | 'overlay'): HTMLElement => {
       const l = el('label', 'kick-check');
       const c = el('input');
       c.type = 'checkbox';
@@ -292,13 +402,14 @@ export class GoLive {
       return l;
     };
     opts.append(mk('Microphone', 'mic'), mk('Game sound', 'gameAudio'));
+    if (this.me.overlayUrl) opts.append(mk('YAWA ZONE overlay on stream', 'overlay'));
     r.appendChild(opts);
     const btn = this.live ? button('END STREAM', 'kick-stop') : button(this.busy ? 'STARTING…' : 'GO LIVE FROM THIS PHONE', 'primary kick-golive-btn');
     btn.disabled = this.busy;
     btn.addEventListener('click', () => void (this.live ? this.stopNative() : this.startNative()));
     r.appendChild(btn);
     r.appendChild(this.healthEl());
-    r.appendChild(el('p', 'kick-note', 'Android asks once to allow screen capture: choose "Entire screen". Turn on Do Not Disturb so notifications stay off your stream. Close the window and keep playing: the stream follows the game.'));
+    r.appendChild(el('p', 'kick-note', 'Hold the phone sideways. Android asks to allow screen capture: choose "Entire screen". Turn on Do Not Disturb so notifications stay off your stream. Close this window and keep playing: the stream follows the game. The overlay (alerts, play card) is drawn only into the stream, never on your screen.'));
   }
 
   /** Refreshes the health line without rebuilding the section (buttons stay put). */
@@ -311,7 +422,15 @@ export class GoLive {
     const h = el('div', 'kick-health');
     if (this.ctx === 'app' && this.native && this.live) {
       const n = this.native;
-      h.append(el('span', `kick-tag ${n.state === 'live' ? 'kick-tag-live' : 'kick-tag-on'}`, n.state === 'live' ? 'LIVE' : n.state.toUpperCase()), el('span', '', `${fmtTime(n.durationMs)} · ${n.sendKbps.toLocaleString()} kbps (target ${n.targetKbps.toLocaleString()}) · ${n.width}×${n.height}`));
+      const low = n.state === 'live' && n.targetKbps > 0 && n.targetKbps < this.preset().videoKbps * 0.75;
+      if (low || n.state === 'reconnecting') h.classList.add('kick-health-struggling');
+      h.append(
+        el('span', `kick-tag ${n.state === 'live' ? 'kick-tag-live' : 'kick-tag-on'}`, n.state === 'live' ? 'LIVE' : n.state.toUpperCase()),
+        el('span', '', `${fmtTime(n.durationMs)} · ${n.sendKbps.toLocaleString()} kbps (target ${n.targetKbps.toLocaleString()}) · ${n.width}×${n.height}${n.fps ? ` · ${n.fps} fps` : ''}`),
+      );
+      if (n.detail) h.appendChild(el('small', '', `${n.detail}${n.overlay ? ' · overlay on' : ''}`));
+      if (low) h.appendChild(el('small', '', 'Your upload is struggling, so the quality was lowered to keep the stream smooth. It climbs back when the connection recovers; Wi-Fi helps.'));
+      else if (n.state === 'reconnecting' && n.message) h.appendChild(el('small', '', n.message));
       return h;
     }
     if (this.ctx === 'desktop' && this.live && this.health) {
@@ -399,6 +518,7 @@ export class GoLive {
       // the key can change on Kick's side; refresh it right before going live
       const ing = await this.ingest();
       if (!ing) return;
+      await this.applyChannel();
       await this.obs.call('SetStreamServiceSettings', { streamServiceType: 'rtmp_custom', streamServiceSettings: { server: ing.url, key: ing.key, use_auth: false, bwtest: false } });
       await this.obs.call('StartStream');
       this.live = true;
@@ -471,8 +591,13 @@ export class GoLive {
         this.say(sup.reason ?? 'This phone cannot stream directly (Android 10 or newer is needed).', 'error');
         return;
       }
+      if (window.innerHeight > window.innerWidth) {
+        this.say('Turn your phone sideways first: the stream keeps the shape the screen has when it starts.', 'error');
+        return;
+      }
       const ing = await this.ingest();
       if (!ing) return;
+      await this.applyChannel();
       const p = this.preset();
       await KickLive.start({
         uri: publishUri(ing.url, ing.key),
@@ -485,6 +610,7 @@ export class GoLive {
         sampleRate: KICK_LIMITS.sampleRate,
         mic: this.prefs.mic,
         gameAudio: this.prefs.gameAudio,
+        overlayUrl: this.prefs.overlay && this.me.overlayUrl ? phoneOverlay(this.me.overlayUrl) : undefined,
       });
       this.live = true;
       this.say('Going live… Your stream appears on Kick in a few seconds.', 'ok');
@@ -504,6 +630,13 @@ export class GoLive {
       this.say('Stream ended. GG!', 'ok');
     }
   }
+}
+
+/** The overlay link in its phone layout: only what the game's own screen does not already show. */
+export function phoneOverlay(url: string): string {
+  const u = new URL(url);
+  u.searchParams.set('layout', 'phone');
+  return u.href;
 }
 
 /** For phone and tablet browsers: where to stream from instead, without breaking the game. */

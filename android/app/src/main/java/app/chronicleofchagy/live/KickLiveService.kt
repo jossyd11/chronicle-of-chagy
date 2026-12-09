@@ -11,22 +11,31 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.Point
 import android.graphics.Rect
+import android.hardware.display.DisplayManager
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
+import android.view.Display
+import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.chronicleofchagy.MainActivity
 import app.chronicleofchagy.R
+import com.haishinkit.codec.CodecOption
+import com.haishinkit.graphics.VideoGravity
 import com.haishinkit.media.MediaMixer
 import com.haishinkit.media.source.AudioRecordSource
 import com.haishinkit.media.source.MediaProjectionAudioSource
 import com.haishinkit.media.source.MediaProjectionSource
 import com.haishinkit.rtmp.RtmpStreamSessionFactory
+import com.haishinkit.screen.WebViewScreenObject
 import com.haishinkit.stream.StreamSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +68,10 @@ class KickLiveService : Service() {
     private var presetKbps = 0
     private var size = 0 to 0
     private var stopping = false
+    private var outFps = 0
+    private var detail: String? = null
+    private var overlayUrl: String? = null
+    private var overlay: WebViewScreenObject? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -85,12 +98,15 @@ class KickLiveService : Service() {
         val fps = intent.getIntExtra(EXTRA_FPS, 60).coerceIn(15, KickLimits.MAX_FPS)
         val wantW = intent.getIntExtra(EXTRA_WIDTH, 1920)
         val wantH = intent.getIntExtra(EXTRA_HEIGHT, 1080)
+        overlayUrl = intent.getStringExtra(EXTRA_OVERLAY)?.takeIf { KickLimits.isOverlayUrl(it) }
+        outFps = fps
+        detail = null
 
         // foreground first, with the right type: required before the projection is used (Android 14+)
         val types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or (if (mic && Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
         startForeground(NOTIFICATION_ID, notification(), types)
         stopping = false
-        KickLiveBus.post(KickLiveStatus(state = "starting", targetKbps = targetKbps))
+        KickLiveBus.post(KickLiveStatus(state = "starting", targetKbps = targetKbps, fps = fps))
 
         scope.launch {
             try {
@@ -114,19 +130,37 @@ class KickLiveService : Service() {
                     m.attachAudio(1, MediaProjectionAudioSource(applicationContext, projection))
                         .onFailure { Log.w(TAG, "game sound capture unavailable", it) }
                 }
-                val source = MediaProjectionSource(applicationContext, projection)
+                // The capture is the screen as it is now (the game runs sideways). Its size is
+                // measured here: the source only learns it once the mixer runs, and an unknown
+                // size would make a 2 × 2 pixel stream.
+                val (sw, sh) = displaySize()
+                val source = MediaProjectionSource(applicationContext, projection).apply {
+                    // the game holds one orientation; turning the picture on resize would put it on its side
+                    isRotatesWithContent = false
+                }
                 m.attachVideo(0, source).getOrElse { return@launch fail("Screen capture could not start.") }
-                val sw = source.videoSize.width
-                val sh = source.videoSize.height
-                m.screen.frame = Rect(0, 0, sw, sh)
                 size = KickLimits.fit(sw, sh, maxOf(wantW, wantH), minOf(wantW, wantH))
+                val plan = EncoderPlan.plan(size.first, size.second, fps)
+                outFps = plan.fps
+                detail = plan.label
+                // compose at the output size: the screen is scaled once, on the GPU, into the encoder
+                m.screen.frame = Rect(0, 0, size.first, size.second)
                 s.stream.videoSetting.apply {
+                    profileLevel = plan.profileLevel
                     width = size.first
                     height = size.second
-                    frameRate = fps
+                    frameRate = plan.fps
                     bitRate = targetKbps * 1000
                     IFrameInterval = KickLimits.KEYFRAME_SEC
+                    videoGravity = VideoGravity.RESIZE_ASPECT
+                    options = buildList {
+                        if (plan.cbr) add(CodecOption(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR))
+                        // real-time priority, and no B-frames (lowest latency, what RTMP ingest expects)
+                        add(CodecOption(MediaFormat.KEY_PRIORITY, 0))
+                        add(CodecOption(MediaFormat.KEY_MAX_B_FRAMES, 0))
+                    }
                 }
+                overlayUrl?.let { url -> addOverlay(m, url) }
                 m.startRunning()
                 connectWithRetry(s)
             } catch (t: Throwable) {
@@ -190,6 +224,35 @@ class KickLiveService : Service() {
         }
     }
 
+    /** The whole screen in pixels, as the capture's virtual display sees it. */
+    private fun displaySize(): Pair<Int, Int> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val b = (applicationContext.getSystemService(WINDOW_SERVICE) as WindowManager).currentWindowMetrics.bounds
+            if (b.width() > 0 && b.height() > 0) return b.width() to b.height()
+        }
+        val p = Point()
+        @Suppress("DEPRECATION")
+        (getSystemService(DISPLAY_SERVICE) as DisplayManager).getDisplay(Display.DEFAULT_DISPLAY)?.getRealSize(p)
+        return if (p.x > 0 && p.y > 0) p.x to p.y else 1920 to 1080
+    }
+
+    /**
+     * The YAWA ZONE stream overlay (alerts and the play card), drawn into the video only: viewers
+     * see it, the player's screen stays clean. A transparent web page, redrawn a few times a
+     * second, at the output size.
+     */
+    private fun addOverlay(m: MediaMixer, url: String) {
+        runCatching {
+            val o = WebViewScreenObject(applicationContext).apply {
+                frame = Rect(0, 0, size.first, size.second)
+                frameRate = KickLimits.OVERLAY_FPS
+                this.url = url
+            }
+            m.screen.addChild(o)
+            overlay = o
+        }.onFailure { Log.w(TAG, "stream overlay unavailable", it) }
+    }
+
     private fun post(state: String, message: String? = null, sendKbps: Int = 0, queued: Long = 0) {
         KickLiveBus.post(
             KickLiveStatus(
@@ -201,6 +264,9 @@ class KickLiveService : Service() {
                 durationMs = if (startedAt > 0) SystemClock.elapsedRealtime() - startedAt else 0,
                 width = size.first,
                 height = size.second,
+                fps = outFps,
+                detail = detail,
+                overlay = overlay != null,
             ),
         )
     }
@@ -215,8 +281,12 @@ class KickLiveService : Service() {
         monitor?.cancel()
         val s = session
         val m = mixer
+        val o = overlay
         session = null
         mixer = null
+        overlay = null
+        // the overlay's page lives on the main thread; stop() releases it there
+        runCatching { o?.stop() }
         cleanup.launch {
             runCatching { s?.close() }
             runCatching { m?.attachAudio(0, null) }
@@ -276,6 +346,7 @@ class KickLiveService : Service() {
         const val EXTRA_KBPS = "kbps"
         const val EXTRA_MIC = "mic"
         const val EXTRA_GAME_AUDIO = "gameAudio"
+        const val EXTRA_OVERLAY = "overlay"
 
         fun start(context: Context, projection: Intent, opts: Map<String, Any>) {
             val i = Intent(context, KickLiveService::class.java).apply {
@@ -287,6 +358,7 @@ class KickLiveService : Service() {
                 putExtra(EXTRA_KBPS, opts["kbps"] as Int)
                 putExtra(EXTRA_MIC, opts["mic"] as Boolean)
                 putExtra(EXTRA_GAME_AUDIO, opts["gameAudio"] as Boolean)
+                (opts["overlay"] as? String)?.let { putExtra(EXTRA_OVERLAY, it) }
             }
             ContextCompat.startForegroundService(context, i)
         }

@@ -91,7 +91,8 @@ class KickLivePlugin : Plugin() {
                 "kbps" to (call.getInt("videoKbps") ?: 6000),
                 "mic" to (call.getBoolean("mic") ?: true),
                 "gameAudio" to (call.getBoolean("gameAudio") ?: true),
-            ),
+                "overlay" to call.getString("overlayUrl")?.takeIf { KickLimits.isOverlayUrl(it) },
+            ).filterValues { it != null }.mapValues { it.value!! },
         )
         call.resolve()
     }
