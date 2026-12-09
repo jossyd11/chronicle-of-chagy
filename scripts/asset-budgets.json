@@ -1,0 +1,69 @@
+{
+  "lodMaxRatio": 0.75,
+  "default": {
+    "name": "other",
+    "maxTris": 20000,
+    "maxDrawCalls": 6,
+    "maxTexture": 1024,
+    "maxKB": 1500
+  },
+  "classes": [
+    {
+      "match": "^(chagy|pako|squirrel)\\.glb$",
+      "name": "character",
+      "maxTris": 70000,
+      "maxDrawCalls": 12,
+      "maxTexture": 2048,
+      "maxKB": 4200
+    },
+    {
+      "match": "^enemy_.*_lod0\\.glb$",
+      "name": "enemy0",
+      "maxTris": 12000,
+      "maxDrawCalls": 4,
+      "maxTexture": 1024,
+      "maxKB": 700
+    },
+    {
+      "match": "^enemy_.*_lod1\\.glb$",
+      "name": "enemy1",
+      "maxTris": 6000,
+      "maxDrawCalls": 4,
+      "maxTexture": 512,
+      "maxKB": 450
+    },
+    {
+      "match": "^bld_.*_lod0\\.glb$",
+      "name": "building0",
+      "maxTris": 12000,
+      "maxDrawCalls": 4,
+      "maxTexture": 1024,
+      "maxKB": 1100
+    },
+    {
+      "match": "^bld_.*_lod1\\.glb$",
+      "name": "building1",
+      "maxTris": 7000,
+      "maxDrawCalls": 4,
+      "maxTexture": 512,
+      "maxKB": 500
+    },
+    {
+      "match": "^veh_.*_lod0\\.glb$",
+      "name": "vehicle0",
+      "maxTris": 12000,
+      "maxDrawCalls": 6,
+      "maxTexture": 1024,
+      "maxKB": 900
+    },
+    {
+      "match": "^veh_.*_lod1\\.glb$",
+      "name": "vehicle1",
+      "maxTris": 6000,
+      "maxDrawCalls": 6,
+      "maxTexture": 512,
+      "maxKB": 500
+    }
+  ],
+  "lodWarnRatio": 0.5
+}

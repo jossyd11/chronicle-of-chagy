@@ -32,6 +32,10 @@ and record the decision here.
 | fast-check | 4.11.0 | MIT |
 | typescript | 5.9.3 | Apache-2.0 |
 | @capacitor/cli, @netlify/functions, @types/three | see `package.json` | MIT |
+| @gltf-transform/core, @gltf-transform/extensions | 4.5.1 | MIT (asset budget script) |
+| meshoptimizer | 1.3.0 | MIT (decoder for the asset budget script) |
+| @gltf-transform/cli | 4.5.1, run with `npx` by `scripts/build-assets.mjs`, not in `package.json` | MIT |
+| rolldown | via vite | MIT (bundles the blue-noise generator, `npm run gen:blue-noise`) |
 
 Playwright is used for the headless perf probes (`scripts/perf-*.cjs`) but is **not** a project
 dependency; install it outside the repo when needed.
@@ -40,7 +44,6 @@ dependency; install it outside the repo when needed.
 
 | Library | Phase | Notes |
 |---|---|---|
-| gltf-transform or gltfpack (meshoptimizer) | P3 | build-time only |
 | Recast or navcat | P4 | navmesh at build time, runtime lazy-loaded; check WASM size |
 | EffekseerForWebGL | P6 | lazy-loaded, tier-gated |
 | Jolt Physics | P6 spike | cosmetic only, go or no-go |

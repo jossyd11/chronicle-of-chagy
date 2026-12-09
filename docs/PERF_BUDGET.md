@@ -26,7 +26,7 @@ NODE_PATH=<dir>/node_modules node scripts/perf-stress.cjs [high medium low]    #
 NODE_PATH=<dir>/node_modules node scripts/perf-breakdown.cjs medium 0 60 0.5  # what the calls are made of
 ```
 
-`perf-stress.cjs` spawns 8 enemies, a 4-member squad, 3 time rifts, a peak storm and a grass fire,
+`perf-stress.cjs` loads a fresh page for each tier (from P3 on; earlier rows ran the tiers one after another in one page, so enemies and rifts piled up and the later tiers read a little high) and spawns 8 enemies, a 4-member squad, 3 time rifts, a peak storm and a grass fire,
 then samples 5 places at 3 times of day per tier (15 samples). Each sample waits 6 frames for the
 sky environment to settle and takes the **median of 8 frames**. The report keeps the worst median
 (`calls`) and the worst single frame (`spike`).
@@ -119,3 +119,4 @@ tiers). Until then the frame-rate claim for phones is unverified.
 | 2026-12-09 | 3ada9d7 | P0 | 199 / 176 / 128 | 851k | 382,103 | baseline |
 | 2026-12-09 | (P1 branch) | P1 | 193 / 175 / 125 | 851k | 388,780 (+1.7%) | Lab chunk 3.5 kB gzip is lazy and not counted; random enemy spawns move the calls by a few |
 | 2026-12-09 | (P2 branch) | P2 | 239 / 170 / 129 | 1.26M | 393,215 (+2.9%) | high exceeds 200 calls and 1.2M triangles in the stress scene (two shadow cascades draw the characters twice); medium and low are inside budget |
+| 2026-12-09 | (P3 branch) | P3 | 242 / 178 / 131 | 1.29M (high), 644k (medium), 330k (low) | 394,942 (+3.4%) | fresh page per tier; terrain detail array (placeholders), no new draw calls; high still over 200 calls and 1.2M triangles |

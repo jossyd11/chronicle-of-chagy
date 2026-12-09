@@ -20,6 +20,7 @@ const WEATHERS = ['clear', 'rain', 'dust', 'storm'];
 const args = process.argv.slice(2);
 const update = args.includes('--update');
 const only = (args.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
+const safeMode = args.includes('--safe');
 const outFile = (args.find((a) => a.startsWith('--out=')) || '').slice(6);
 const want = (s) => !only.length ? true : only.includes(s) || ((s === 'shadowFar' || s === 'shadowFade') && only.includes('shadow'));
 
@@ -38,12 +39,25 @@ const server = http.createServer((req, res) => {
   const consoleMsgs = new Set();
   page.on('pageerror', (e) => consoleMsgs.add('PAGEERROR: ' + e));
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('GL Driver') && !m.text().includes('Failed to load resource')) consoleMsgs.add(m.type() + ': ' + m.text().slice(0, 200)); });
-  await page.goto(`http://127.0.0.1:${server.address().port}/index.html?lab`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`http://127.0.0.1:${server.address().port}/index.html?lab${safeMode ? '&safe' : ''}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__lab && !document.getElementById('btn-start').disabled, null, { timeout: 90000 });
   await page.click('#btn-start');
   await page.waitForTimeout(2500);
   fs.mkdirSync(GOLD, { recursive: true });
 
+  if (safeMode) {
+    // `?safe` must switch every optional system off, on every tier, and the frame must still render
+    const bad = [];
+    for (const tier of ['high', 'medium', 'low']) {
+      await page.evaluate((tier) => window.__lab.capture({ time: 0.9, weather: 'clear', tier, view: 'rig' }), tier);
+      const st = await page.evaluate(() => window.__lab.safeState());
+      if (st.detail !== 0 || st.environment || st.cascades || st.cloud !== 0) bad.push(`${tier}: ${JSON.stringify(st)}`);
+      console.log('safe', tier, JSON.stringify(st));
+    }
+    console.log(JSON.stringify({ fails: bad, console: [...consoleMsgs] }));
+    await browser.close(); server.close();
+    process.exit(bad.length || consoleMsgs.size ? 1 : 0);
+  }
   const results = [];
   const shoot = async (view, tier, ti, weather, extra = {}) => {
     const [time, tname] = TIMES[ti];
@@ -85,6 +99,7 @@ const server = http.createServer((req, res) => {
   if (want('shadowFar')) for (let ti = 0; ti < 6; ti++) await shoot('shadowFar', 'high', ti, 'clear', { golden: false });
   if (want('shadowFade')) for (const ti of [0, 5]) await shoot('shadowFade', 'medium', ti, 'clear', { golden: false });
   if (want('cloud')) for (const tier of ['high', 'medium', 'low']) for (const ti of [0, 5, 3]) await shoot('cloud', tier, ti, 'clear', { golden: false });
+  if (want('terrain')) for (const tier of ['high', 'medium', 'low']) for (const ti of [0, 5]) await shoot('terrain', tier, ti, 'clear', { golden: tier === 'medium' });
   if (want('canopy')) for (const ti of [0, 5]) await shoot('canopy', 'high', ti, 'clear', { golden: false });
   if (want('layer')) for (const tier of ['high', 'medium', 'low']) for (const ti of [0, 3]) await shoot('layer', tier, ti, 'clear', { golden: false });
   if (want('rig')) for (let ti = 0; ti < 6; ti++) for (const w of WEATHERS) await shoot('rig', 'medium', ti, w);
@@ -97,6 +112,7 @@ const server = http.createServer((req, res) => {
     if (r.view === 'horizon' && m.horizonStep > LIMITS.horizonStep) fails.push(`${r.name}: horizon step ${m.horizonStep.toFixed(3)} > ${LIMITS.horizonStep}`);
     if (r.view === 'sky' && r.dither && m.bandRun > LIMITS.bandRun) fails.push(`${r.name}: band run ${m.bandRun.toFixed(1)} > ${LIMITS.bandRun}`);
     if ((r.view === 'shadow' || r.view === 'shadowFar') && m.shadow && !m.shadow.skipped && !m.shadow.ok) fails.push(`${r.name}: shadow inside ${m.shadow.ratioAlong.toFixed(2)} (want < 0.96), lit-spot deviation ${m.shadow.ratioOpposite.toFixed(2)} (want < 0.06)`);
+    if (r.view === 'terrain' && m.terrain && !m.terrain.ok) fails.push(`${r.name}: terrain detail colour ratio ${m.terrain.ratio.toFixed(3)} (want 0.92 to 1.08), contrast ${m.terrain.contrast.toFixed(3)} (want > 1.03)`);
     if (r.view === 'canopy' && m.canopy && !m.canopy.ok) fails.push(`${r.name}: canopy shadow ratio ${m.canopy.ratio.toFixed(3)} (want < 0.97)`);
     if (r.view === 'cloud' && m.cloud && !m.cloud.ok) fails.push(`${r.name}: cloud shadow ratio ${m.cloud.ratio.toFixed(3)} (day wants 0.6 to 0.985, night wants none)`);
     if (r.view === 'shadow' && m.blob && !m.blob.ok) fails.push(`${r.name}: decal ratio ${m.blob.ratio.toFixed(2)} (${m.blob.expected ? 'want < 0.9' : 'want no decals'})`);

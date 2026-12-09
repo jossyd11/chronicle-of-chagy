@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { cloudNoiseBytes } from '../core/noise/cloudNoise';
+import { SAFE_MODE } from './flags';
 
 /**
  * Cloud shadows: one scrolling noise texture sampled by the ground, terrain and grass shaders,
@@ -53,5 +54,5 @@ export function updateClouds(time: number, sun: number, rain: number, reducedMot
   const u = cloudUniforms.uCloud.value;
   u.x = time * CLOUD.drift[0] * k * u.z;
   u.y = time * CLOUD.drift[1] * k * u.z;
-  u.w = CLOUD.amount * Math.max(0, Math.min(1, sun)) * (1 - 0.7 * Math.max(0, Math.min(1, rain)));
+  u.w = SAFE_MODE ? 0 : CLOUD.amount * Math.max(0, Math.min(1, sun)) * (1 - 0.7 * Math.max(0, Math.min(1, rain)));
 }
