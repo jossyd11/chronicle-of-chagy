@@ -5,6 +5,20 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# Kick Streamer Mode: one function serves /api/kick/*, /kick/callback and /api/leaderboard
+# (paths in netlify/functions/kick.ts). Needs KICK_CLIENT_ID and KICK_CLIENT_SECRET.
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# the stream overlay is opened by OBS with a private key in its address: never cache or index it
+[[headers]]
+  for = "/overlay.html"
+  [headers.values]
+    Cache-Control = "no-store"
+    X-Robots-Tag = "noindex"
+    Referrer-Policy = "no-referrer"
+
 [[headers]]
   for = "/assets/*"
   [headers.values]

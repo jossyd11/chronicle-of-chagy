@@ -87,6 +87,7 @@ import { Input } from './input';
 import { Enemy, ENEMY_STATS, updateEnemy, type EnemyContext } from './enemies';
 import type { ShellHooks } from './platformShell';
 import type { AdHooks } from '../ui/ads/AdsController';
+import type { StreamHooks } from '../core/kick/kickTypes';
 import { ENEMY_NAMES, LOSE_TEXT, RADIO_LORE, REGION_BLURBS, STATION_NAMES, WHISPERS, WIN_TEXT, WIN_TEXT_SQUAD } from './lore';
 import {
   BACKLASH_DAMAGE, DASH_COOLDOWN, DASH_DEBT, DASH_SPEED, DASH_TIME, ECHO_DASH_DEBT,
@@ -5535,6 +5536,45 @@ export class Game {
       revive: (hpFraction, invulnSec) => this.reviveRun(hpFraction, invulnSec),
       suspendAudio: () => this.audio.suspend(),
       resumeAudio: () => this.audio.unlock(),
+    };
+  }
+
+  /**
+   * The hooks Kick Streamer Mode needs (ui/kick/StreamerController.ts). Every effect acts only
+   * mid-run, never in a Daily Challenge, and reports false when it could not happen.
+   */
+  streamHooks(): StreamHooks {
+    const midRun = (): boolean => this.phase === 'playing' && !this.ending && !this.p.dead && !this.social.daily;
+    return {
+      phase: () => this.phase,
+      daily: () => !!this.social.daily,
+      state: () => ({
+        score: this.stats.score,
+        tier: this.tier,
+        region: REGION_NAMES[this.region],
+        kills: this.stats.kills,
+        hp: this.p.hp,
+        seconds: Math.max(0, Math.floor(this.time - this.stats.started)),
+      }),
+      heal: (amount) => {
+        const p = this.p;
+        if (!midRun() || p.hp >= PLAYER_MAX_HP) return false;
+        p.hp = Math.min(PLAYER_MAX_HP, p.hp + Math.max(1, Math.round(amount)));
+        this.fx.ring(p.x, p.z, 0x6dff9c, 3, 0.6);
+        this.audio.pickup();
+        return true;
+      },
+      swarm: (size) => {
+        if (!midRun() || this.enemies.length >= maxAlive(this.tier) + 4) return false;
+        const before = this.enemies.length;
+        this.spawnPatrol(composeGroup(this.rng, this.tier, this.region, clamp(Math.round(size), 1, 6)));
+        return this.enemies.length > before;
+      },
+      supply: () => {
+        if (!midRun() || this.orbCount() >= 4) return false;
+        this.earnPower('SUPPLY DROP');
+        return true;
+      },
     };
   }
 

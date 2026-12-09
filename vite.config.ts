@@ -27,6 +27,9 @@ export default defineConfig(({ mode }) => ({
     target: 'es2022',
     chunkSizeWarningLimit: 1200,
     rollupOptions: {
+      // the web build also ships the Kick stream overlay for OBS (overlay.html); the Playgama
+      // and Android builds do not
+      input: mode === 'playgama' || mode in ANDROID_MODES ? undefined : { main: 'index.html', overlay: 'overlay.html' },
       output: {
         // three.js in its own chunk: both chunks stay under the size limit, and a game update
         // does not make returning players download the engine again

@@ -6,6 +6,7 @@ import { PlatformShell } from './game/platformShell';
 import { registerServiceWorker } from './game/serviceWorker';
 import { DocPages } from './ui/DocPages';
 import { AdsController } from './ui/ads/AdsController';
+import { HOST } from './game/hostPlatform';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const loading = document.getElementById('loading')!;
@@ -86,6 +87,12 @@ export async function boot(hooks: BootHooks = {}): Promise<void> {
     registerServiceWorker(shell.info);
     // ads: the Android app (AdMob) and the Playgama build (Bridge); none in the plain web build
     new AdsController(game.adHooks(), shell.info);
+    // Kick Streamer Mode: the web build on our own site only (its server is the Netlify site)
+    if (import.meta.env.MODE !== 'playgama' && !import.meta.env.MODE.startsWith('android') && !shell.info.native) {
+      void import('./ui/kick/StreamerController')
+        .then((m) => m.startStreamerMode(game.streamHooks(), HOST.externalLinks))
+        .catch((err) => console.info('[kick] Streamer Mode not started', err));
+    }
     const debug = new URLSearchParams(location.search).has('debug');
     if (debug) {
       (window as unknown as { __chagy: unknown }).__chagy = game.debugApi();
