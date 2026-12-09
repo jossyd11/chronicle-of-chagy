@@ -1,18 +1,19 @@
-# Assets and pre-existing work (disclosure)
+# Assets: provenance and licences
 
-The Kiroween rules require disclosure of anything not built during the submission period (Oct 30 to Dec 4, 2026).
+Where every model, text and third-party piece in the game comes from, and the licence or permission
+it is used under. Record new assets here in the same change that adds them.
 
-## Pre-existing (created before the submission period)
+## Brought into the project
 | Item | What it is | How it is used |
 |---|---|---|
 | CHAGY 3D model | Generated in Meshy AI | Player character and Echo Shadow |
 | Story bible "YAWA ZONE: The Chronicle of CHAGY" (Draft 1) | Written lore, 6 chapters | Lore steering doc, UI text |
 | Xand3dmachine (fork of Sandflow-ai/sand3d) | 3D effect code | Weapon materialization VFX (if integrated). **Check its licence is compatible before including.** |
 | CHAGY character and brand | Mascot of @chasingjiggy | Protagonist |
-| Squirrel 3D model (`src/assets/squirrel.glb`), rigged with Mixamo animation clips | Fetched from IPFS via Pinata gateway (`bafybeiedrjbihqfzu67o5yf4ouyv7kbxngnuj7n2hy2b6vzqjudz7yufkq`). Rights to use confirmed by the project owner. Optimized during the submission period with `@gltf-transform/cli` (dedupe, prune, textures resized from 4096px to 1024px and re-encoded as WebP): 42.24 MB &rarr; 2.6 MB, geometry/skeleton/all 20 animation clips unchanged. Unoptimized original kept locally at `src/assets/source/squirrel.original.glb` (git-ignored, not committed). **Phase B pass:** `gltf-transform optimize --compress meshopt --texture-size 1024 --simplify false` took it from 2.6 MB to 914 KB (15,160 triangles, 24 joints, 20 clips, all unchanged). Loaded with `MeshoptDecoder` (`src/render/loadAlly.ts`). Pre-meshopt copy kept at `src/assets/source/squirrel.pre-meshopt.glb` (git-ignored). | Hedonistic Squirrel companion model, all variants (Section 4.1 / Addendum A.2) |
+| Squirrel 3D model (`src/assets/squirrel.glb`), rigged with Mixamo animation clips | Fetched from IPFS via Pinata gateway (`bafybeiedrjbihqfzu67o5yf4ouyv7kbxngnuj7n2hy2b6vzqjudz7yufkq`). Rights to use confirmed by the project owner. Optimized in this project with `@gltf-transform/cli` (dedupe, prune, textures resized from 4096px to 1024px and re-encoded as WebP): 42.24 MB &rarr; 2.6 MB, geometry/skeleton/all 20 animation clips unchanged. Unoptimized original kept locally at `src/assets/source/squirrel.original.glb` (git-ignored, not committed). **Phase B pass:** `gltf-transform optimize --compress meshopt --texture-size 1024 --simplify false` took it from 2.6 MB to 914 KB (15,160 triangles, 24 joints, 20 clips, all unchanged). Loaded with `MeshoptDecoder` (`src/render/loadAlly.ts`). Pre-meshopt copy kept at `src/assets/source/squirrel.pre-meshopt.glb` (git-ignored). | Hedonistic Squirrel companion model, all variants (Section 4.1 / Addendum A.2) |
 | PAKO 3D model (`src/assets/pako.glb`) | Supplied by the project owner (Google Drive, December 2026), rigged on a Mixamo skeleton with 11 baked clips. Original source and rights: TODO (owner to confirm). Optimised with `@gltf-transform/cli@4.5.1 optimize --compress meshopt --texture-compress webp --texture-size 1024 --simplify false`: 37.8 MB &rarr; 1.26 MB, 10,418 triangles, 80 joints, all 11 clips unchanged. Hips travel is stripped at load so clips play in place (`PakoActor.ts`). Unoptimised original kept locally at `src/assets/source/pako.original.glb` (git-ignored). | PAKO ally (Phase F4) |
 
-## Created during the submission period
+## Created in this project
 | Item | Source/tool | Licence |
 |---|---|---|
 | Game code (`src/`) | Built with Kiro | MIT |

@@ -2,7 +2,8 @@
 
 > *Time is not a tool. It is a debt.*
 
-A 3D browser action game built with **Kiro** for **Kiroween 2026** (category: Costume Contest).
+The first game of the **YAWA ZONE** universe: a 3D open-world action game you can play free in the browser,
+on Android, on game portals, and live with your chat on Kick (YAWA ZONE GENESIS Streamer Mode).
 
 CHAGY, a self-proclaimed mad scientist, tampered with time. A robot apocalypse is at the door, every weapon he
 materializes from thin air adds to his **temporal debt**, and when he fights well, time lends him an **Echo Shadow**
@@ -195,13 +196,12 @@ src/audio    procedural WebAudio (no sample files)
 src/ui       HUD
 tests        property-based tests (fast-check) and unit tests
 .kiro        steering, spec, hooks
-docs         story bible, build plan, submission pack, asset disclosure
+docs         story bible, build plan, feature guides, asset provenance
 ```
 
-## Built with Kiro
-Steering docs, the spec and agent hooks live in [`/.kiro`](.kiro/). The ten correctness properties are in
+## Development notes
+Steering docs, specs and agent hooks live in [`/.kiro`](.kiro/). The ten correctness properties are in
 [`.kiro/specs/chronicle-core/design.md`](.kiro/specs/chronicle-core/design.md) and are tested in `tests/core.property.test.ts`.
-See [`docs/SUBMISSION.md`](docs/SUBMISSION.md) for the write-up template.
 
 ## Play it
 Live URL: https://yawazoneera.netlify.app/

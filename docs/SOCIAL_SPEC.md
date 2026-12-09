@@ -165,7 +165,7 @@ export interface ShareCodeV1 { v: 1; d: string; s: number; a: number; f: Faction
 | S1-T7 | `DailyPanel.ts` and `EndShare.ts` UI with countdown and strings dictionary | Panel and end screen work on desktop and a phone-sized viewport |
 | S1-T8 | `shareCard.ts` and `captureFrame.ts`: PNG generation, Web Share with fallback | Card renders in under 1.5 s on medium with no frame hitch |
 | S1-T9 | `DeepLinkBanner.ts`, parse on load, escape all text | A valid link shows the banner; a bad link is ignored |
-| S1-T10 | Static `og.png`, meta tags, feature flag, README and `SUBMISSION.md` notes, final QA | Build green, zero console errors, flag defaults on after verification |
+| S1-T10 | Static `og.png`, meta tags, feature flag, README notes, final QA | Build green, zero console errors, flag defaults on after verification |
 
 ### 3.5 Tests (Vitest + fast-check, in `src/core`)
 

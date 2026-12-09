@@ -214,9 +214,9 @@ export interface RescueSnapshot {
 | Link Strike | Animated lightning line (jittered polyline) with additive glow |
 | Mini-boss | Re-skin of the existing brute robot |
 
-### 7.3 Disclosure (required by the Kiroween rules)
+### 7.3 Asset provenance
 Update `docs/ASSETS.md` in the same commit that adds the model:
-- Squirrel model: generated before the submission period (note the tool and date), used as the companion character.
+- Squirrel model: where it came from (note the tool and date) and that it is used as the companion character.
 - Any new audio, fonts or textures: source and licence recorded the moment they are added.
 
 ## 8. Presentation: Cinematics, HUD, Audio
@@ -347,7 +347,6 @@ Credit-saving habits: use spec mode for tasks 2, 5 and 6; use plain chat for vis
 - `docs/story-bible.md`: add the Squirrel arc and the new character.
 - `README.md`: mention the companion, the rescue sequence and hacking.
 - `docs/ASSETS.md`: add the Squirrel model and any new assets.
-- `docs/SUBMISSION.md`: add a section on how spec-driven development handled the mid-build expansion. That story is a strong demonstration of Kiro's workflow.
 
 ## 15. Definition of Done
 A first-time player can: find the cage, break three nodes, free the Squirrel, hear him joke about it, and then watch him zap, hack and fight beside CHAGY through to the finale, all at a steady frame rate, with every new asset disclosed and every new rule covered by a test.

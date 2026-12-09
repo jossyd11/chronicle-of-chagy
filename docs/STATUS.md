@@ -182,5 +182,5 @@ Also available: tier, `flow.best`, `debt.peak`, `debt.backlashes`, echo kills an
 2. Decide the display name of the region currently called "Limp City" (`name` in `src/core/regions/regionData.ts`; the id is `limp-city`).
 3. Decide whether to keep CHAGY's gait animation: the lore no longer says he limps, but `src/render/chagy.ts` still animates an uneven stride.
 4. Review and merge PR #2 (combat controls, captive cages) and this branch's PR; neither is merged.
-5. Deploy, then test in an incognito window and on a real phone; record the demo video; fill the TODO (owner) items in `docs/SUBMISSION.md`.
+5. Deploy, then test in an incognito window and on a real phone; record a gameplay trailer for the store listings and the site.
 6. Play it once on a real GPU and judge feel: balance numbers are first guesses.
