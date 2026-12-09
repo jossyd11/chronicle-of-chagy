@@ -1,0 +1,98 @@
+name: Android release (Solana dApp Store)
+
+# Builds the signed store APK (package app.chronicleofchagy) from main, by hand only:
+# Actions → "Android release (Solana dApp Store)" → Run workflow. The APK is attached to the run
+# as an artifact; upload it in the Solana dApp Publisher Portal (docs/DAPP_STORE.md).
+#
+# The release key lives only in these repository secrets (Settings → Secrets and variables →
+# Actions), never in the repo:
+#   CHAGY_KEYSTORE_B64        the keystore file, base64 (base64 -w0 your.keystore)
+#   CHAGY_KEYSTORE_PASSWORD   keystore password
+#   CHAGY_KEY_ALIAS           key alias
+#   CHAGY_KEY_PASSWORD        key password
+# and this repository variable (not secret), which stops a build signed with any other key:
+#   CHAGY_CERT_SHA256         the release certificate's SHA-256, 64 hex characters
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-37.0 build-tools;37.0.0 platform-tools'
+
+      - name: Check the signing setup
+        env:
+          KS: ${{ secrets.CHAGY_KEYSTORE_B64 }}
+          KSP: ${{ secrets.CHAGY_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.CHAGY_KEY_ALIAS }}
+          KP: ${{ secrets.CHAGY_KEY_PASSWORD }}
+          FP: ${{ vars.CHAGY_CERT_SHA256 }}
+        run: |
+          missing=""
+          [ -n "$KS" ] || missing="$missing CHAGY_KEYSTORE_B64"
+          [ -n "$KSP" ] || missing="$missing CHAGY_KEYSTORE_PASSWORD"
+          [ -n "$KA" ] || missing="$missing CHAGY_KEY_ALIAS"
+          [ -n "$KP" ] || missing="$missing CHAGY_KEY_PASSWORD"
+          echo "$FP" | grep -Eiq '^[0-9a-f:]{64,95}$' || missing="$missing CHAGY_CERT_SHA256(variable)"
+          if [ -n "$missing" ]; then echo "::error::Missing:$missing (see docs/DAPP_STORE.md)"; exit 1; fi
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/release.keystore"
+
+      - run: npm ci
+
+      - name: Build the signed release APK
+        env:
+          CHAGY_KEYSTORE: ${{ runner.temp }}/release.keystore
+          CHAGY_KEYSTORE_PASSWORD: ${{ secrets.CHAGY_KEYSTORE_PASSWORD }}
+          CHAGY_KEY_ALIAS: ${{ secrets.CHAGY_KEY_ALIAS }}
+          CHAGY_KEY_PASSWORD: ${{ secrets.CHAGY_KEY_PASSWORD }}
+        run: npm run android:release
+
+      - name: Verify the APK and its signer
+        env:
+          FP: ${{ vars.CHAGY_CERT_SHA256 }}
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          BT="$ANDROID_HOME/build-tools/37.0.0"
+          node scripts/verify-apk.mjs "$APK"
+          "$BT/aapt2" dump badging "$APK" | grep -E "^package|minSdk|targetSdk|native-code"
+          "$BT/aapt2" dump badging "$APK" | grep -q "^package: name='app.chronicleofchagy'" || { echo "::error::wrong package name"; exit 1; }
+          CERTS=$("$BT/apksigner" verify --verbose --print-certs "$APK")
+          echo "$CERTS" | grep -E "Verifies|v2 scheme|v3 scheme|certificate DN|SHA-256 digest"
+          echo "$CERTS" | grep -Eiq "DN: .*(TEST ONLY|Android Debug)" && { echo "::error::signed with a test or debug key"; exit 1; }
+          GOT=$(echo "$CERTS" | grep -m1 "certificate SHA-256 digest" | awk '{print $NF}')
+          WANT=$(echo "$FP" | tr -d ':' | tr 'A-F' 'a-f')
+          [ "$GOT" = "$WANT" ] || { echo "::error::signer SHA-256 $GOT is not the release key $WANT"; exit 1; }
+          V=$(node -p "require('./package.json').version"); C=$(node -p "require('./package.json').chagy.androidVersionCode")
+          mkdir -p out && cp "$APK" "out/YAWA-ZONE-$V-$C.apk"
+          (cd out && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Remove the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dapp-store-release-apk
+          path: out/
+          retention-days: 30
