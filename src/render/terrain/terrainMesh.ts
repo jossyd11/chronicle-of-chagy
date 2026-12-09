@@ -1,4 +1,5 @@
 import { CLOUD_GLSL, cloudUniforms } from '../clouds';
+import { DETAIL_GLSL, DetailArray } from './detailArray';
 import * as THREE from 'three';
 import type { Heightfield, TerrainPatch } from '../../core/terrain';
 import { fbm, ridged } from '../../core/terrain/noise';
@@ -44,24 +45,27 @@ export class TerrainMeshes {
   readonly group = new THREE.Group();
   readonly material: THREE.MeshStandardMaterial;
   private readonly shader: { uniforms: Record<string, THREE.IUniform> } = { uniforms: {} };
+  /** Soil, sand, rock and snow detail (render/terrain/detailArray.ts). */
+  readonly detail = new DetailArray();
   /** Where the Mesa's water is, for the wet-rock bake. */
   private readonly water: WaterLayout | null;
 
   constructor(private readonly hf: Heightfield, opts: TerrainMeshOptions, earth: { value: THREE.Color }) {
     this.water = hf.patches.some((p) => p.id === 'mesa') ? waterLayout(hf) : null;
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0, flatShading: false });
-    this.shader.uniforms = { uEarth: earth, uTime: { value: 0 }, uNight: { value: 0 }, ...cloudUniforms, ...(opts.burn ?? {}) };
+    this.shader.uniforms = { uEarth: earth, uTime: { value: 0 }, uNight: { value: 0 }, ...cloudUniforms, ...this.detail.uniforms, ...(opts.burn ?? {}) };
     const burn = opts.burn !== undefined;
     this.material.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.shader.uniforms);
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 aInfo;\nattribute float aWet;\nvarying vec3 vInfo;\nvarying vec3 vWorld;\nvarying float vWet;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo;\nvWet = aWet;\nvWorld = (modelMatrix * vec4(position, 1.0)).xyz;');
+        .replace('#include <common>', '#include <common>\nattribute vec3 aInfo;\nattribute float aWet;\nvarying vec3 vInfo;\nvarying vec3 vWorld;\nvarying float vWet;\nvarying vec3 vWN;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo;\nvWN = normal;\nvWet = aWet;\nvWorld = (modelMatrix * vec4(position, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
           varying vec3 vInfo; varying vec3 vWorld; varying float vWet;
           uniform vec3 uEarth; uniform float uTime, uNight;
           ${CLOUD_GLSL}
+          ${DETAIL_GLSL}
           ${REGION_GLSL}
           ${burn ? BURN_GROUND_GLSL : ''}
           float th(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
@@ -81,6 +85,7 @@ export class TerrainMeshes {
         .replace('#include <color_fragment>', `#include <color_fragment>
           float steep = vInfo.x;
           diffuseColor.rgb *= cloudShade(vWorld.xz);
+          if (uDetailAmt > 0.001) diffuseColor.rgb *= terrainDetail(vWorld, steep, vInfo.z, regionW2(vWorld.xz).x);
           float strata = sin(vWorld.y * 3.1 + tn(vWorld.xz * 0.15) * 6.0) * 0.5 + 0.5;
           float grain = tn3(vWorld * 2.7);
           diffuseColor.rgb *= mix(1.0, 0.62 + 0.62 * strata, steep * 0.9) * (0.86 + 0.28 * grain);
@@ -215,6 +220,7 @@ export class TerrainMeshes {
   }
 
   dispose(): void {
+    this.detail.dispose();
     for (const m of this.group.children) (m as THREE.Mesh).geometry.dispose();
     this.material.dispose();
   }

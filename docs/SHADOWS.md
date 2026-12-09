@@ -57,3 +57,15 @@ Medium and low stay inside the 200 and 1.2M budgets, and medium's spike dropped 
 - **Alpha-tested canopy proxies.** The canopy casts through its real mesh (three.js draws it unswayed into the shadow map). A proxy would cost fewer triangles; skipped because the canopy is a small share of the high-tier cost.
 - **A true "sun's share only" cloud darkening.** Needs a patch of the light loop in every lit material.
 - **Real-time frame cost.** All numbers above are software-GL counts, not frame times. Phone frame times are P7.
+
+## Decisions taken as defaults (follow-up to P2)
+
+The open items from P2 were settled with the defaults named in this document. Nothing here changes code.
+
+| Item | Default taken | Why |
+|---|---|---|
+| High tier over 200 calls and 1.2M triangles | Keep both cascades for now. Re-decide in P7 on phone frame times. | The plan's budgets cover medium and low. A high-tier phone that cannot hold the frame already drops itself to medium (`watchFrameRate`). Counts in software GL do not say whether a real GPU minds. If P7 shows it does, the first two cuts are: lower-detail meshes in the shadow pass, then one cascade. |
+| Screen-space AO | Cut | It is on the cut list, and high has no budget left. |
+| Baked sky probes on medium | Not built; medium rebuilds the one environment map rarely | Needs a material change to mix two environment maps. |
+| Alpha-tested canopy proxies | Not built; the canopy casts through its mesh | Small share of the high-tier cost. |
+| Cloud darkening only the sun's share | Not built; the colour is darkened | Needs a patch of the light loop in every lit material. |

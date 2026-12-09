@@ -1,6 +1,7 @@
 import type { LabHooks } from '../lab/types';
 import { planBlobs, type BlobSource } from '../core/blobShadows';
 import { BlobShadows } from '../render/blobShadows';
+import { SAFE_MODE } from '../render/flags';
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Rng } from '../core/rng';
@@ -761,8 +762,9 @@ export class Game {
     this.riftLight.userData.noGround = true;
     // a wider shadow box where the map is big enough to keep it sharp
     this.stage.setShadowMapSize(cfg.shadowMapSize, q === 'high' ? 34 : 30);
-    this.stage.setCascades(q === 'high');
-    this.skyEnv.setEnabled(q !== 'low');
+    this.stage.setCascades(q === 'high' && !SAFE_MODE);
+    this.stage.setDetailTier(q);
+    this.skyEnv.setEnabled(q !== 'low' && !SAFE_MODE);
     this.skyEnv.setProfile(q);
     this.fx.setDensity(cfg.fxDensity * (this.dataSaver ? DATA_SAVER.fxDensityScale : 1));
     this.stage.grass.setDensity(cfg.grassBlades / GRASS_BASE_COUNT);

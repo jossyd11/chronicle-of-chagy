@@ -402,6 +402,7 @@ export class Stage {
     // the mountains and the Mesa: lit, shadowed terrain patches from the shared heightfield
     this.terrainMeshes = new TerrainMeshes(this.terrain, { step: treeQuality === 'low' ? 1 : 0.5, shadows: true, burn: this.fire.uniforms }, this.groundMat.uniforms.uEarth as { value: THREE.Color });
     this.group.add(this.terrainMeshes.group);
+    this.terrainMeshes.detail.start(); // placeholders fill on the first idle moment
     const catchMat = new THREE.ShadowMaterial({ opacity: 0.45 });
     // it follows the player at ground level: over the dug pool it would hide the water (and the
     // basin terrain already receives its own shadows), so it leaves the same hole as the ground
@@ -594,6 +595,11 @@ export class Stage {
     );
     this.treePlacements = [...scattered.filter((t) => offTerrain(t.x, t.z, 2.5)), ...baobabAnchors];
     return createForest(this.treeVariants, this.treePlacements, this.treeWind, q === 'high');
+  }
+
+  /** Terrain detail textures: strength by tier (render/terrain/detailArray.ts). */
+  setDetailTier(tier: 'high' | 'medium' | 'low'): void {
+    this.terrainMeshes.detail.setTier(tier);
   }
 
   /** Where the trees stand (for the low tier's blob shadows under them). */

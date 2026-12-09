@@ -22,7 +22,7 @@ export interface LabHooks {
 }
 
 export type LabWeather = 'clear' | 'rain' | 'dust' | 'storm';
-export type LabView = 'rig' | 'horizon' | 'sky' | 'shadow' | 'shadowFar' | 'shadowFade' | 'cloud' | 'canopy' | 'layer';
+export type LabView = 'rig' | 'horizon' | 'sky' | 'shadow' | 'shadowFar' | 'shadowFade' | 'cloud' | 'canopy' | 'terrain' | 'layer';
 
 export interface LabConfig {
   time: number;
@@ -40,6 +40,8 @@ export interface LabMetrics {
   bandRun?: number;
   shadow?: { expectedDir: [number, number]; expectedLen: number; /** luma inside the expected shadow over the same spot without the pole (want below 0.96, and clearly below every lit spot) */ ratioAlong: number; /** largest deviation from 1 at points that must be lit: opposite, beside, beyond the tip (want below 0.06) */ ratioOpposite: number; ok: boolean; skipped?: string };
   layerLeak?: number;
+  /** Cliff with terrain detail on vs off: colour must hold (ratio near 1) and texture must rise (contrast above 1). */
+  terrain?: { ratio: number; contrast: number; ok: boolean };
   /** Ground luma near the nearest tree with its canopy casting over without (high only: under 0.97). */
   canopy?: { ratio: number; ok: boolean; skipped?: string };
   /** Mean luma of the ground with cloud shadows over without them (1 means none are drawn). */

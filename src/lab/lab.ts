@@ -91,6 +91,11 @@ export class Lab {
       this.cam.pos.copy(this.rigPoint(this.fadeR[0] * 14.75, 45, -5 + this.fadeR[1] * 14.75));
       this.cam.look.copy(this.rigPoint(this.fadeR[0] * 14.75, 0, -5 + this.fadeR[1] * 14.75));
       up.set(dir[0], 0, dir[1]);
+    } else if (view === 'terrain') {
+      // the Mesa's eastern wall from the open ground beside it
+      const gy = this.groundAt(-56, -4);
+      this.cam.pos.set(-56, gy + 5, -4);
+      this.cam.look.set(-70, gy + 5.5, -4);
     } else if (view === 'canopy') {
       const t = this.nearestTree();
       this.cam.pos.set(t.x, this.groundAt(t.x, t.z) + 28, t.z);
@@ -166,6 +171,7 @@ export class Lab {
     else if (cfg.view === 'sky') metrics.bandRun = bandRun(img, 40, 20, img.width - 40, Math.floor(img.height * 0.62));
     else if (cfg.view === 'shadow') { metrics.shadow = this.shadowCheck(img, cfg); metrics.blob = this.blobCheck(img, cfg); }
     else if (cfg.view === 'shadowFar') metrics.shadow = this.shadowCheck(img, cfg);
+    else if (cfg.view === 'terrain') metrics.terrain = this.terrainCheck(img);
     else if (cfg.view === 'canopy') metrics.canopy = this.canopyCheck(cfg);
     else if (cfg.view === 'cloud') metrics.cloud = this.cloudCheck(img, cfg)
     else if (cfg.view === 'shadowFade') metrics.fade = this.fadeCheck(img, cfg);
@@ -206,6 +212,39 @@ export class Lab {
     const off = [ratio([-dir[0], -dir[1]], 0.5), ratio(perp, 0.5), ratio([-perp[0], -perp[1]], 0.5), ratio(dir, 1.4)];
     const dev = Math.max(...off.map((r) => Math.abs(r - 1)));
     return { expectedDir: dir, expectedLen: len, ratioAlong: inside, ratioOpposite: dev, ok: inside < 0.97 && inside < Math.min(...off) - 0.03 && dev < 0.06 };
+  }
+
+  /** Terrain detail on and off in the same frame: it must add texture without shifting the colour. */
+  private terrainCheck(img: Img): NonNullable<LabMetrics['terrain']> {
+    const stats = (im: Img): { mean: number; grad: number } => {
+      let s = 0, g = 0, n = 0;
+      for (let y = 1; y < im.height - 1; y += 2) {
+        for (let x = 1; x < im.width - 1; x += 2) {
+          const l = lumaAt(im, x, y);
+          s += l; g += Math.abs(l - lumaAt(im, x + 1, y)) + Math.abs(l - lumaAt(im, x, y + 1)); n++;
+        }
+      }
+      return { mean: s / n, grad: g / n };
+    };
+    const detail = this.h.stage.terrainMeshes.detail.uniforms.uDetailAmt;
+    const amt = detail.value;
+    const on = stats(img);
+    detail.value = 0;
+    const off = stats(this.read());
+    detail.value = amt;
+    const ratio = on.mean / Math.max(1e-3, off.mean);
+    const contrast = on.grad / Math.max(1e-4, off.grad);
+    return { ratio, contrast, ok: amt > 0 && ratio > 0.92 && ratio < 1.08 && contrast > 1.03 };
+  }
+
+  /** What `?safe` switched off: the sky environment, cascades, terrain detail, cloud shadows. */
+  safeState(): { detail: number; environment: boolean; cascades: boolean; cloud: number } {
+    return {
+      detail: this.h.stage.terrainMeshes.detail.uniforms.uDetailAmt.value,
+      environment: !!this.h.gr.scene.environment,
+      cascades: !!this.h.gr.scene.getObjectByName('sun-cascades'),
+      cloud: cloudUniforms.uCloud.value.w,
+    };
   }
 
   private groundAt(x: number, z: number): number {

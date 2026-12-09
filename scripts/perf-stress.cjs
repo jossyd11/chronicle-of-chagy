@@ -26,18 +26,24 @@ const query = process.env.PROBE_QUERY || '?debug';
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
   const browser = await chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
   const messages = new Set();
-  page.on('pageerror', (e) => messages.add('PAGEERROR: ' + String(e)));
-  page.on('response', (r) => { if (r.status() >= 400 && !r.url().includes('/api/')) messages.add(`HTTP ${r.status()}: ${r.url()}`); });
-  page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GL Driver Message')) messages.add(`${m.type().toUpperCase()}: ${m.text().slice(0, 200)}`); });
-  await page.goto(`http://127.0.0.1:${port}/index.html${query}`, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__chagy && !document.getElementById('btn-start').disabled, null, { timeout: 60000 });
-  await page.click('#btn-start');
-  await page.waitForTimeout(2500);
+  let page;
+  const open = async () => {
+    if (page) await page.close();
+    page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+    page.on('pageerror', (e) => messages.add('PAGEERROR: ' + String(e)));
+    page.on('response', (r) => { if (r.status() >= 400 && !r.url().includes('/api/')) messages.add(`HTTP ${r.status()}: ${r.url()}`); });
+    page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GL Driver Message')) messages.add(`${m.type().toUpperCase()}: ${m.text().slice(0, 200)}`); });
+    await page.goto(`http://127.0.0.1:${port}/index.html${query}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.__chagy && !document.getElementById('btn-start').disabled, null, { timeout: 60000 });
+    await page.click('#btn-start');
+    await page.waitForTimeout(2500);
 
+
+  };
   const out = {};
   for (const tier of tiers) {
+    await open(); // a fresh page per tier: spawned enemies and rifts must not pile up from one tier to the next
     await page.evaluate((t) => { const g = window.__chagy.game; g.fpsChecks = 99; g.applyQuality(t); }, tier);
     await page.evaluate(async () => {
       const c = window.__chagy, g = c.game;
