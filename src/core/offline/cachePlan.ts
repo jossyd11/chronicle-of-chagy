@@ -83,7 +83,7 @@ export function scopedPath(url: string, scope: string): string | null {
 /** Shown when the game has never been cached and there is no connection. */
 export const OFFLINE_HTML =
   '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-  '<title>Chronicle of Chagy · offline</title><style>html,body{height:100%;margin:0;background:#05070d;color:#d8f6f8;font:16px/1.5 system-ui,sans-serif}' +
+  '<title>YAWA ZONE · offline</title><style>html,body{height:100%;margin:0;background:#05070d;color:#d8f6f8;font:16px/1.5 system-ui,sans-serif}' +
   'main{height:100%;display:grid;place-content:center;gap:12px;text-align:center;padding:24px}h1{font-size:20px;letter-spacing:.2em;margin:0}' +
   'button{justify-self:center;padding:10px 22px;font:inherit;color:#05070d;background:#6ff7ff;border:0;cursor:pointer}</style></head>' +
   '<body><main><h1>CHRONICLE OF CHAGY</h1><p>You are offline, and the game has not been saved to this device yet.<br>Connect once to play; after that it opens offline.</p>' +
