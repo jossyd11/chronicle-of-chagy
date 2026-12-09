@@ -1,0 +1,16 @@
+{
+  "name": "Rare Slipstream Fin",
+  "description": "A relic from the CHAGY Time Market. Rolled with MagicBlock VRF. Chronicle of CHAGY, YAWA ZONE.",
+  "image": "https://chronicle-of-chagy.netlify.app/relics/slipstream-rare.svg",
+  "external_url": "https://chronicle-of-chagy.netlify.app/market.html",
+  "attributes": [
+    {
+      "trait_type": "Kind",
+      "value": "Slipstream Fin"
+    },
+    {
+      "trait_type": "Rarity",
+      "value": "Rare"
+    }
+  ]
+}

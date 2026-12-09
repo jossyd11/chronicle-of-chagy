@@ -23,7 +23,8 @@ export function cacheName(version: string, build: string): string {
 /** Files of a build to precache: the shell (HTML, scripts, styles, fonts, icons, manifest) and the GLB models. */
 const PRECACHE_EXT = /\.(html|js|css|glb|woff2?|webmanifest|png|svg)$/i;
 /** Never precached: the worker itself, source maps, the static-host 404 page and the social card image. */
-const PRECACHE_SKIP = /(^|\/)(sw\.js|404\.html|og\.png)$|\.map$/i;
+// the Time Market (page, its chunks and relic art) is online only: the game's download stays small
+const PRECACHE_SKIP = /(^|\/)(sw\.js|404\.html|og\.png|market\.html)$|(^|\/)relics\/|(^|\/)assets\/market-|\.map$/i;
 
 export function shouldPrecache(path: string): boolean {
   const p = path.replace(/^\.?\//, '');

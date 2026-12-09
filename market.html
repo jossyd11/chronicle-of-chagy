@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#05070d" />
+    <meta name="description" content="CHAGY Time Market: rip Time Caches, call live prices and trade relics you own. Solana devnet, powered by MagicBlock." />
+    <title>CHAGY Time Market</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <header>
+      <a href="./">← PLAY THE GAME</a>
+      <div class="wallet">
+        <span id="address"></span> <b id="balance">…</b>
+        <button id="airdrop">GET DEVNET SOL</button>
+        <button id="connect">USE MY WALLET</button>
+      </div>
+    </header>
+    <main>
+      <h1>TIME MARKET</h1>
+      <p class="lead">Time is a debt. Here you trade it. Solana devnet, test money only.</p>
+      <p id="notice" class="notice">Practice mode: the onchain program is not deployed yet. Prices are real; rolls and calls are not recorded.</p>
+
+      <section>
+        <h2>TIME CACHES</h2>
+        <p>One cache, one relic, rolled by MagicBlock VRF and minted to your wallet.</p>
+        <div id="cache-stage" class="stage" aria-live="polite"><div class="cache"></div></div>
+        <div class="row"><button id="cache-open" class="primary"></button><button id="cache-reward"></button></div>
+        <ul id="odds" aria-label="Odds"></ul>
+      </section>
+
+      <section>
+        <h2>MARKET CALLS</h2>
+        <p id="call-mode"></p>
+        <div class="row"><select id="feed" aria-label="Price feed"></select><span id="feed-status">Connecting…</span></div>
+        <div id="price">—</div>
+        <canvas id="spark" width="720" height="120"></canvas>
+        <div class="row"><button id="call-up" class="up">▲ HIGHER IN 30s</button><button id="call-down" class="down">▼ LOWER IN 30s</button></div>
+        <div id="timer"></div>
+        <div id="call-result" aria-live="polite"></div>
+        <dl>
+          <div><dt>STREAK</dt><dd id="rec-streak"></dd></div>
+          <div><dt>BEST</dt><dd id="rec-best"></dd></div>
+          <div><dt>WON / LOST</dt><dd id="rec-wl"></dd></div>
+          <div><dt>WINS TO REWARD</dt><dd id="rec-next"></dd></div>
+        </dl>
+        <div id="leader-panel"><h3>TOP HUNTERS</h3><ol id="leaders"></ol></div>
+      </section>
+
+      <section class="wide">
+        <h2>RELIC EXCHANGE</h2>
+        <h3>YOUR COLLECTION</h3>
+        <div id="collection" class="grid"></div>
+        <h3>FOR SALE</h3>
+        <div id="listings" class="grid"></div>
+      </section>
+    </main>
+    <div id="toast" role="status"></div>
+    <script type="module" src="/src/market/main.ts"></script>
+  </body>
+</html>

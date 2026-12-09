@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => ({
     ...(mode === 'playgama'
       ? [playgamaBridge({ mode: 'local' }), playgamaPackagePlugin()]
       : // the Android app never carries the web-only Playgama ad page (/play/) or ads.txt
-        [serviceWorkerPlugin({ version: pkg.version, drop: mode in ANDROID_MODES ? ['play', 'ads.txt', 'streamers'] : [] })]),
+        [serviceWorkerPlugin({ version: pkg.version, drop: mode in ANDROID_MODES ? ['play', 'ads.txt', 'streamers', 'relics'] : [] })]),
     adsConfigPlugin(mode),
   ],
   // the game version, for the daily challenge seed (its major part) and the run summary
@@ -29,7 +29,7 @@ export default defineConfig(({ mode }) => ({
     rollupOptions: {
       // the web build also ships the Kick stream overlay for OBS (overlay.html); the Playgama
       // and Android builds do not
-      input: mode === 'playgama' || mode in ANDROID_MODES ? undefined : { main: 'index.html', overlay: 'overlay.html' },
+      input: mode === 'playgama' || mode in ANDROID_MODES ? undefined : { main: 'index.html', overlay: 'overlay.html', market: 'market.html' },
       output: {
         // three.js in its own chunk: both chunks stay under the size limit, and a game update
         // does not make returning players download the engine again
