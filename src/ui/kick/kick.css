@@ -19,6 +19,11 @@ button.kick-menu-btn:hover, button.kick-menu-btn:focus-visible { border-color: v
 .kick-card::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(111, 247, 255, 0.025) 0 1px, transparent 1px 3px); }
 .kick-head { grid-area: head; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 12px; border-bottom: 1px solid rgba(25, 227, 201, 0.18); }
 .kick-kicker { font-family: var(--font-display); font-size: 11px; letter-spacing: 0.3em; color: var(--kick); }
+.kick-head-actions { display: flex; align-items: center; gap: 14px; }
+a.kick-guide { font-family: var(--font-display); font-size: 10px; letter-spacing: 0.22em; color: var(--kick); text-decoration: none; border-bottom: 1px solid var(--kick-dim); padding-bottom: 2px; }
+a.kick-guide:hover { color: #fff; border-color: var(--kick); }
+.kick-note a { color: var(--kick); }
+.doc-links a.kick-guide-link { color: var(--kick); }
 .kick-head h2 { margin: 6px 0 0; font-family: var(--font-display); font-weight: 900; font-size: clamp(20px, 3vw, 30px); letter-spacing: 0.16em; color: var(--ink); text-shadow: 0 0 22px rgba(25, 227, 201, 0.6), 2px 0 var(--maru), -2px 0 var(--echo); }
 .kick-head h2 em { font-style: normal; color: var(--teal); }
 .kick-card h3 { margin: 16px 0 8px; font-family: var(--font-display); font-size: 10px; font-weight: 700; letter-spacing: 0.32em; color: var(--echo); opacity: 0.85; }

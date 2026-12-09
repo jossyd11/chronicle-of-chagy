@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Kick Streamer Guide · YAWA ZONE GENESIS</title>
+  <meta name="description" content="A beginner-first guide to streaming YAWA ZONE GENESIS on Kick: OBS setup, connecting your channel, the stream overlay, chat commands, channel point rewards and the global streamers leaderboard." />
+  <link rel="icon" href="../icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="guide.css" />
+  <script>
+    if (window !== window.top) document.documentElement.classList.add('embedded');
+    if (/[?&]nolinks\b/.test(location.search)) document.addEventListener('DOMContentLoaded', function () {
+      document.querySelectorAll('a[href^="http"]').forEach(function (a) { var s = document.createElement('span'); s.textContent = a.textContent; a.replaceWith(s); });
+    });
+  </script>
+</head>
+<body>
+<main>
+
+  <header class="hero">
+    <p class="kicker"><span class="logo">KICK</span>STREAMER GUIDE</p>
+    <h1>Stream YAWA ZONE <em>GENESIS</em> on Kick</h1>
+    <p class="lead">Let your chat vote, send robot swarms, heal you and drop power-ups, while a YAWA ZONE
+    overlay shows it all on stream and every run counts on the global streamers leaderboard.</p>
+    <p class="meta">About 20 minutes the first time · free · no coding · written for first-time streamers</p>
+    <p><a class="cta" href="../">OPEN THE GAME</a><a class="cta alt" href="../overlay.html?demo" target="_blank" rel="noopener">PREVIEW THE OVERLAY</a></p>
+  </header>
+
+  <nav aria-label="Contents">
+    <ol class="toc">
+      <li><a href="#quick">The 5-minute version</a></li>
+      <li><a href="#need">1. What you need</a></li>
+      <li><a href="#obs">2. Kick and OBS basics</a></li>
+      <li><a href="#capture">3. Put the game on stream</a></li>
+      <li><a href="#connect">4. Connect your Kick channel</a></li>
+      <li><a href="#overlay">5. Add the YAWA ZONE overlay</a></li>
+      <li><a href="#rewards">6. Channel point rewards</a></li>
+      <li><a href="#test">7. Test before you go live</a></li>
+      <li><a href="#live">8. Going live: your routine</a></li>
+      <li><a href="#chat">9. What your chat can do</a></li>
+      <li><a href="#controls">10. Your controls</a></li>
+      <li><a href="#leaderboard">11. The streamers leaderboard</a></li>
+      <li><a href="#tips">12. Tips for a great stream</a></li>
+      <li><a href="#help">13. Troubleshooting</a></li>
+      <li><a href="#safety">14. Safety and privacy</a></li>
+      <li><a href="#words">15. Streaming words, explained</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="quick">The 5-minute version</h2>
+  <p>Already stream with OBS? This is all you need. Everyone else: skip to <a href="#need">step 1</a>.</p>
+  <ol class="quick">
+    <li>Open the game, press <strong>KICK STREAMERS</strong>, then <strong>CONNECT YOUR CHANNEL</strong> and approve on Kick.</li>
+    <li>Press <strong>COPY OVERLAY LINK</strong>. In OBS add a <strong>Browser</strong> source, paste the link, set 1920 × 1080, and put it above your game capture.</li>
+    <li>Optional: press <strong>ADD GAME REWARDS</strong> for three channel point rewards.</li>
+    <li>Go live, start a run, and tell chat: <code>!heal</code> <code>!swarm</code> <code>!power</code>, and <code>!1</code> <code>!2</code> <code>!3</code> when a vote is on screen.</li>
+    <li>Finish runs to climb the weekly <strong>global streamers leaderboard</strong>.</li>
+  </ol>
+
+  <h2 id="need"><span class="n">1</span>What you need</h2>
+  <ul>
+    <li><strong>A Kick account.</strong> Free at <a href="https://kick.com" target="_blank" rel="noopener">kick.com</a>. Confirm your email so you can stream.</li>
+    <li><strong>A computer</strong> (Windows, macOS or Linux). The game runs in the browser, so there is nothing to install for it.</li>
+    <li><strong>OBS Studio</strong>, the free streaming app from <a href="https://obsproject.com" target="_blank" rel="noopener">obsproject.com</a>. It sends your screen to Kick and shows the overlay.</li>
+    <li><strong>Chrome, Edge or Firefox</strong>, with hardware acceleration switched on (it is on by default).</li>
+    <li><strong>Internet upload of 5 Mbps or more.</strong> Check it at any speed-test site; upload is the number that matters for streaming.</li>
+    <li><strong>A way to test chat:</strong> a friend, or a second Kick account on your phone.</li>
+  </ul>
+  <div class="note"><p>You can play with Streamer Mode on a phone or tablet too: chat commands and alerts
+  work in the game. The OBS overlay needs a streaming app with browser sources, so a computer gives
+  the full experience.</p></div>
+
+  <h2 id="obs"><span class="n">2</span>Kick and OBS basics</h2>
+  <p>If you have streamed before, jump to <a href="#capture">step 3</a>.</p>
+
+  <h3>2.1 Let OBS pick good settings</h3>
+  <ol class="steps">
+    <li>Install and open OBS Studio.</li>
+    <li>When it offers the <strong>Auto-Configuration Wizard</strong> (or later: <em>Tools → Auto-Configuration Wizard</em>), choose <strong>Optimize for streaming</strong>, resolution <strong>1920 × 1080</strong>, <strong>60 FPS</strong>.</li>
+    <li>Finish the wizard. It tests your computer and internet and sets sensible values.</li>
+  </ol>
+
+  <h3>2.2 Connect OBS to Kick (your stream key)</h3>
+  <ol class="steps">
+    <li>On Kick, open your <strong>Creator Dashboard</strong> (click your avatar), then <strong>Settings → Stream URL &amp; Key</strong>. Kick's menu names can change a little over time.</li>
+    <li>In OBS open <em>Settings → Stream</em>. If <strong>Kick</strong> is in the Service list, pick it; otherwise pick <strong>Custom</strong>.</li>
+    <li>Paste the <strong>Stream URL</strong> into <em>Server</em> and the <strong>Stream Key</strong> into <em>Stream Key</em>, then press <strong>Apply</strong>.</li>
+  </ol>
+  <div class="warn"><p>Your stream key lets anyone stream to your channel. Never show it on stream,
+  never paste it in chat, and reset it on Kick if it leaks. YAWA ZONE GENESIS never asks for it.</p></div>
+
+  <h3>2.3 Video quality that won't stutter</h3>
+  <div class="table"><table>
+    <thead><tr><th>Your upload speed</th><th>OBS output (Settings → Video)</th><th>Video bitrate (Settings → Output)</th></tr></thead>
+    <tbody>
+      <tr><td>10 Mbps or more</td><td>1920 × 1080, 60 FPS</td><td>6000 kbps</td></tr>
+      <tr><td>6 to 10 Mbps</td><td>1280 × 720, 60 FPS</td><td>4500 kbps</td></tr>
+      <tr><td>Under 6 Mbps</td><td>1280 × 720, 30 FPS</td><td>3000 kbps</td></tr>
+    </tbody>
+  </table></div>
+  <p>Keep the OBS <strong>canvas</strong> (Base resolution) at 1920 × 1080 in every case: the overlay is
+  designed for it, and OBS scales the output for you. Under <em>Output → Encoder</em>, choose a
+  hardware encoder if you have one (NVIDIA NVENC, AMD or Intel Quick Sync). It leaves more power for the game.</p>
+
+  <h2 id="capture"><span class="n">3</span>Put the game on stream</h2>
+  <ol class="steps">
+    <li>Open <a href="../">the game</a> in its <strong>own browser window</strong> with no other tabs. Your other tabs stay private and the game runs faster.</li>
+    <li>On the title screen set <strong>GRAPHICS</strong> to <strong>MEDIUM</strong> while streaming (try HIGH on a strong PC). Streaming and the game share your computer.</li>
+    <li>Make the game fill the screen: press <kbd>F11</kbd> (on a Mac: <em>View → Enter Full Screen</em>).</li>
+    <li>In OBS, under <strong>Scenes</strong> press <strong>+</strong> and name the scene <em>YAWA ZONE</em>.</li>
+    <li>Under <strong>Sources</strong> press <strong>+</strong>:
+      <ul>
+        <li><strong>Windows:</strong> <em>Window Capture</em> → pick your browser window → set <em>Capture Method</em> to <em>Windows 10 (1903 and up)</em>.</li>
+        <li><strong>macOS:</strong> <em>macOS Screen Capture</em> → method <em>Window Capture</em> → pick the browser window.</li>
+        <li><strong>Linux:</strong> <em>Window Capture (PipeWire or Xcomposite)</em> → pick the browser window.</li>
+      </ul>
+    </li>
+    <li>Right-click the new source → <em>Transform → Fit to screen</em>.</li>
+    <li><strong>Game sound:</strong> on Windows add <em>Application Audio Capture</em> and pick your browser; otherwise <em>Desktop Audio</em> in the Audio Mixer carries it. Add your microphone with <em>Audio Input Capture</em>.</li>
+  </ol>
+  <div class="tip"><p>Black window in OBS? See <a href="#help">Troubleshooting</a>. It is almost always the capture method or browser hardware acceleration.</p></div>
+
+  <h2 id="connect"><span class="n">4</span>Connect your Kick channel</h2>
+  <figure><img src="menu.jpg" width="761" height="238" alt="The game's title menu with the KICK STREAMERS button and a line showing streamers in the zone now" loading="lazy" />
+  <figcaption>The <strong>KICK STREAMERS</strong> button sits in the title menu (and in the pause menu during a run).</figcaption></figure>
+  <ol class="steps">
+    <li>On the title screen press <strong>KICK STREAMERS</strong>.</li>
+    <li>Press <strong>CONNECT YOUR CHANNEL</strong>. Kick opens and lists what the game may do.</li>
+    <li>Approve. You land back in the game with your name and <em>LIVE ON KICK</em> or <em>OFFLINE</em> at the top of the window.</li>
+    <li>With <em>POST TO CHAT</em> on, your chat gets: “YAWA ZONE GENESIS Streamer Mode is ON…”.</li>
+  </ol>
+  <figure><img src="connect.jpg" width="1440" height="810" alt="The Streamer Mode window before connecting: a short explanation, the CONNECT YOUR CHANNEL button and the global streamers leaderboard" loading="lazy" />
+  <figcaption>Before connecting you can already browse the global streamers leaderboard.</figcaption></figure>
+  <div class="note"><p>What you allow: reading your name, picture and live status; receiving your
+  channel's chat commands, follows, subs, gifts, Kicks and reward redemptions; posting the game's own
+  short messages in your chat; managing the game's three channel point rewards; reading your weekly
+  Kicks supporters. <strong>Never</strong> your stream key, email, or moderation tools.</p></div>
+
+  <h2 id="overlay"><span class="n">5</span>Add the YAWA ZONE overlay</h2>
+  <figure><img src="overlay.jpg" width="1920" height="1080" alt="The YAWA ZONE overlay: brand plate with LIVE and global rank at top left, score card at top right, a big KICKS alert at the top centre, chat vote panel on the right, top supporters at bottom right, a play card at bottom left and the command strip along the bottom" loading="lazy" />
+  <figcaption>The overlay sits on top of your game. Everything outside the cards is see-through.</figcaption></figure>
+  <ol class="steps">
+    <li>In the Streamer Mode window press <strong>COPY OVERLAY LINK</strong>.</li>
+    <li>In OBS under <strong>Sources</strong> press <strong>+ → Browser</strong>, name it <em>YAWA ZONE overlay</em>.</li>
+    <li>Paste the link into <strong>URL</strong>. Set <strong>Width 1920</strong> and <strong>Height 1080</strong>. Leave the other options as they are, and press OK.</li>
+    <li>In the Sources list, drag the overlay <strong>above</strong> your game capture so it is drawn on top.</li>
+    <li>Start a run in the game: the score card, command strip and alerts appear within a couple of seconds.</li>
+  </ol>
+  <h3>What is where</h3>
+  <div class="table"><table>
+    <thead><tr><th>Part</th><th>Where</th><th>Shows</th></tr></thead>
+    <tbody>
+      <tr><td>Brand plate</td><td>Top left</td><td>YAWA ZONE GENESIS, your name, LIVE, your global rank this week</td></tr>
+      <tr><td>Run stats</td><td>Top right</td><td>Score, tier, region, run time, health</td></tr>
+      <tr><td>Big alerts</td><td>Top centre</td><td>Follows, subs, gifted subs, Kicks, rewards, new weekly bests</td></tr>
+      <tr><td>Effect feed</td><td>Left</td><td>Who triggered what, vote results, refunds</td></tr>
+      <tr><td>Chat vote</td><td>Right</td><td>The three options, live bars and the countdown</td></tr>
+      <tr><td>Command strip</td><td>Bottom centre</td><td><code>!heal</code> <code>!swarm</code> <code>!power</code>, READY or seconds left</td></tr>
+      <tr><td>Top supporters</td><td>Bottom right</td><td>Your top Kicks gifters this week</td></tr>
+      <tr><td>Play card</td><td>Bottom left</td><td>“Play free in your browser” and the game's address, 20 s every 2 minutes</td></tr>
+    </tbody>
+  </table></div>
+  <p>Hide any part with the chips under <strong>OBS OVERLAY</strong> in the Streamer Mode window
+  (ALERTS, CHAT VOTE, RUN STATS, COMMANDS, TOP SUPPORTERS, GLOBAL RANK, PLAY CARD). Changes reach OBS in a second or two.</p>
+  <div class="tip"><p>Want to arrange your scene before connecting? Use the demo link
+  <code>overlay.html?demo</code> in the Browser source, then swap in your private link.</p></div>
+  <div class="warn"><p>Your overlay link is private: anyone with it can see your overlay. If it leaks, press
+  <strong>NEW LINK</strong>; the old link stops working, so paste the new one into OBS.</p></div>
+
+  <h2 id="rewards"><span class="n">6</span>Channel point rewards (optional)</h2>
+  <p>Press <strong>ADD GAME REWARDS</strong> and three rewards appear on your channel:</p>
+  <div class="table"><table>
+    <thead><tr><th>Reward</th><th>Cost</th><th>In the game</th></tr></thead>
+    <tbody>
+      <tr><td>YZG: Heal the streamer</td><td>300</td><td>Repairs 35 health</td></tr>
+      <tr><td>YZG: Supply drop</td><td>400</td><td>A power-up orb lands next to you</td></tr>
+      <tr><td>YZG: Send a robot swarm</td><td>500</td><td>A robot patrol heads your way</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><strong>Fair to viewers:</strong> a redemption is only accepted when the effect really plays.
+    If it can't (no run in progress, you're already at full health, chat effects stopped), the
+    viewer's points are <strong>refunded automatically</strong> and the overlay says so.</li>
+    <li>You may change the <strong>cost</strong> on Kick. Keep the <strong>titles</strong> as they are: the game recognises the rewards by name.</li>
+    <li><strong>REMOVE GAME REWARDS</strong> takes them off your channel. Your own rewards are never touched.</li>
+  </ul>
+
+  <h2 id="test"><span class="n">7</span>Test before you go live</h2>
+  <p>Ten minutes of testing saves an awkward stream. Tick these off (this page remembers them on this device):</p>
+  <ul class="check" id="checklist">
+    <li><label><input type="checkbox" data-id="game" /><span>The game shows in the OBS preview, filling the screen.</span></label></li>
+    <li><label><input type="checkbox" data-id="audio" /><span>Game sound and your mic both move the OBS audio meters, and the game is quieter than your voice.</span></label></li>
+    <li><label><input type="checkbox" data-id="connect" /><span>The Streamer Mode window shows your Kick name.</span></label></li>
+    <li><label><input type="checkbox" data-id="overlay" /><span>Starting a run makes the score card and command strip appear on the overlay.</span></label></li>
+    <li><label><input type="checkbox" data-id="cmd" /><span>A friend or second account types <code>!heal</code> during a run (take a hit first): an alert shows in the game and on the overlay.</span></label></li>
+    <li><label><input type="checkbox" data-id="vote" /><span>After about 45 seconds of play a chat vote appears, and <code>!2</code> from chat moves a bar.</span></label></li>
+    <li><label><input type="checkbox" data-id="stop" /><span>You found <strong>STOP ALL CHAT EFFECTS</strong> (pause with <kbd>Esc</kbd> → KICK STREAMERS).</span></label></li>
+    <li><label><input type="checkbox" data-id="result" /><span>A finished run (15 s or longer) posts your score in chat and puts you on the leaderboard.</span></label></li>
+  </ul>
+  <p class="progress" id="progress"></p>
+  <div class="note"><p>Kick normally delivers chat commands even when you're offline, so you can test
+  without going live. If nothing arrives offline, do a short “testing, be right back” stream.</p></div>
+
+  <h2 id="live"><span class="n">8</span>Going live: your routine</h2>
+  <h3>Before you press Start Streaming</h3>
+  <p>A clear title and a pinned message tell viewers they can play along. Copy these and adjust them:</p>
+  <div class="copy"><pre id="c-title">🎮 YAWA ZONE GENESIS · CHAT CONTROLS MY RUN · !heal !swarm !power</pre><button type="button" data-copy="c-title">COPY TITLE</button></div>
+  <div class="copy"><pre id="c-pin">You control this run! Type !heal to repair me, !swarm to send robots, !power for a supply drop. When a vote is on screen, type !1 !2 or !3. Channel point rewards and subs hit the game too.</pre><button type="button" data-copy="c-pin">COPY CHAT MESSAGE</button></div>
+  <div class="copy"><pre id="c-about">I play YAWA ZONE GENESIS with Kick Streamer Mode: my chat votes, heals me, sends robot swarms and drops power-ups live. Every run counts on the global streamers leaderboard. Play it free in your browser: https://yawazoneera.netlify.app</pre><button type="button" data-copy="c-about">COPY CHANNEL TEXT</button></div>
+  <h3>The routine</h3>
+  <ol class="steps">
+    <li>Open the game first and check that the Streamer Mode badge in a run says <em>KICK · CHAT ON</em>.</li>
+    <li>In OBS press <strong>Start Streaming</strong>. Within about two minutes the game marks you <strong>LIVE</strong> on the leaderboard.</li>
+    <li>Pin the chat message. Start a run and say the commands out loud for new viewers.</li>
+    <li>Read the votes and alerts aloud and thank people by name: it is the fun part for chat.</li>
+    <li>End with a finished run, so the result is posted and counts on the leaderboard, then <strong>Stop Streaming</strong>. You don't need to disconnect Kick between streams.</li>
+  </ol>
+
+  <h2 id="chat"><span class="n">9</span>What your chat can do</h2>
+  <figure><img src="in-run.jpg" width="900" height="506" alt="A run in progress with the Kick badge, a chat vote with three options and a supply drop alert under the health bar" loading="lazy" />
+  <figcaption>In the game you see the same vote and alerts as your viewers, under your health bar.</figcaption></figure>
+  <h3>Chat commands (during a run)</h3>
+  <div class="table"><table>
+    <thead><tr><th>Type in chat</th><th>What happens</th></tr></thead>
+    <tbody>
+      <tr><td><code>!heal</code> (or <code>!repair</code>)</td><td>You repair 35 health (nothing if you're at full health)</td></tr>
+      <tr><td><code>!swarm</code> (or <code>!robots</code>)</td><td>A patrol of 4 robots heads for you</td></tr>
+      <tr><td><code>!power</code> (or <code>!drop</code>, <code>!supply</code>)</td><td>A power-up orb lands next to you</td></tr>
+      <tr><td><code>!1</code> <code>!2</code> <code>!3</code> (or <code>!vote 2</code>)</td><td>A vote while one is on screen; viewers can change their vote until it closes</td></tr>
+    </tbody>
+  </table></div>
+  <p>Each command has a short cooldown for everyone, and each viewer has their own cooldown, so one
+  person can't flood your run. The command strip on the overlay shows when each is <strong>READY</strong>.</p>
+  <div class="table"><table>
+    <thead><tr><th>Intensity</th><th>!heal / !swarm / !power cooldown</th><th>Per viewer</th><th>A vote every</th></tr></thead>
+    <tbody>
+      <tr><td>LOW</td><td>45 / 60 / 50 s</td><td>2 min</td><td>3 min</td></tr>
+      <tr><td>NORMAL</td><td>25 / 35 / 30 s</td><td>1 min</td><td>2 min</td></tr>
+      <tr><td>HIGH</td><td>12 / 18 / 15 s</td><td>30 s</td><td>75 s</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Chat votes</h3>
+  <p>45 seconds into each run, then at the interval above, chat gets 30 seconds to choose
+  <strong>!1 REPAIR SURGE</strong>, <strong>!2 ROBOT SWARM</strong> (the big one: 6 robots) or
+  <strong>!3 SUPPLY DROP</strong>. The most votes wins; a tie goes to the lower number. Votes count
+  seconds of play, so pausing pauses the vote.</p>
+  <h3>Alerts that hit the game</h3>
+  <div class="table"><table>
+    <thead><tr><th>On Kick</th><th>On the overlay</th><th>In the game</th></tr></thead>
+    <tbody>
+      <tr><td>Follow</td><td>NEW FOLLOWER</td><td>A shout-out only</td></tr>
+      <tr><td>Sub or resub</td><td>NEW SUBSCRIBER / RESUB</td><td>A supply drop</td></tr>
+      <tr><td>Gifted subs</td><td>N GIFTED SUBS</td><td>Up to 3 supply drops</td></tr>
+      <tr><td>Kicks</td><td>N KICKS</td><td>A supply drop; 100 Kicks or more also sends an <strong>elite swarm</strong></td></tr>
+      <tr><td>Channel point reward</td><td>CHANNEL REWARD</td><td>The reward's effect (or a refund)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Gifts that arrive between runs wait up to two minutes for your next run, and play 1.5 seconds apart so nothing piles up.</p>
+
+  <h2 id="controls"><span class="n">10</span>Your controls</h2>
+  <figure><img src="panel.jpg" width="1440" height="810" alt="The connected Streamer Mode window: chat control switches, the red STOP ALL CHAT EFFECTS button, channel point rewards, overlay link and chips, and the leaderboard" loading="lazy" />
+  <figcaption>The Streamer Mode window once connected.</figcaption></figure>
+  <div class="table"><table>
+    <thead><tr><th>Switch</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td>CHAT EFFECTS</td><td>Off = alerts only; chat commands, rewards and gifts no longer change the run</td></tr>
+      <tr><td>CHAT VOTES</td><td>Turns the timed votes on or off</td></tr>
+      <tr><td>INTENSITY</td><td>LOW, NORMAL or HIGH: cooldowns and how often votes come (table above)</td></tr>
+      <tr><td>POST TO CHAT</td><td>Whether the game posts its short messages (start, votes, run results) in your chat</td></tr>
+      <tr><td>STOP ALL CHAT EFFECTS</td><td>An instant pause for everything chat can do. Press again to resume. The overlay shows CHAT EFFECTS PAUSED</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><strong>Mid-run:</strong> press <kbd>Esc</kbd> (or the pause button on touch) and choose <strong>KICK STREAMERS</strong>.</li>
+    <li><strong>Daily Challenge:</strong> chat effects are always off, so daily scores stay fair. Alerts still play.</li>
+    <li>Your settings are remembered on this device.</li>
+  </ul>
+
+  <h2 id="leaderboard"><span class="n">11</span>The global streamers leaderboard</h2>
+  <ul>
+    <li>Every finished run of 15 seconds or more counts. Your <strong>best score of the week</strong> sets your place.</li>
+    <li>Weeks reset every <strong>Monday at 00:00 UTC</strong>.</li>
+    <li><strong>LIVE</strong> means on air on Kick; <strong>IN GAME</strong> means playing right now. <strong>NOW</strong> shows the current run's score.</li>
+    <li><strong>LIVE NOW</strong> lists only streamers in the game at this moment; the title screen also shows who's in the zone, so players find your stream.</li>
+    <li>A new weekly best plays a big alert on your overlay, and your rank appears on the brand plate.</li>
+    <li>Click a name to open that streamer's Kick channel, a good way to find raid partners.</li>
+  </ul>
+  <div class="note"><p>Scores come from each streamer's own game. Play fair: tampering gets entries removed
+  and channels disconnected (see the <a href="../terms.html">Terms</a>).</p></div>
+
+  <h2 id="tips"><span class="n">12</span>Tips for a great stream</h2>
+  <ul>
+    <li><strong>Start on LOW</strong> for your first streams, then raise intensity as chat grows.</li>
+    <li><strong>Narrate the vote.</strong> “Chat, you can save me or send the swarm. Your call.” Votes are best when you're in trouble.</li>
+    <li><strong>Thank people by name</strong> when their swarm or heal lands. The alert gives you the name.</li>
+    <li><strong>Make challenges:</strong> “No heals this run”, or “every gifted sub means I fight the swarm without dashing”.</li>
+    <li><strong>Play the leaderboard:</strong> chase the #1 streamer of the week on stream, and call out the rank changes.</li>
+    <li><strong>Theme nights:</strong> a HIGH intensity chaos night, or a LOW intensity speed-run night.</li>
+    <li><strong>Raid other YAWA ZONE streamers</strong> from the LIVE NOW list at the end of your stream.</li>
+    <li><strong>Keep a schedule</strong> in your channel's About section, so viewers come back for the next run.</li>
+    <li><strong>Use STOP ALL</strong> without guilt when you need a breather or chat gets rowdy.</li>
+  </ul>
+
+  <h2 id="help"><span class="n">13</span>Troubleshooting</h2>
+  <details><summary>I don't see the KICK STREAMERS button</summary><div>
+    <p>Use the game at <strong>yawazoneera.netlify.app</strong>. Streamer Mode is not in the Android app, on game portals or on the /play/ page. Reload the page; if it still doesn't show, try again in a minute.</p></div></details>
+  <details><summary>Kick sign-in failed or sent me back with an error</summary><div>
+    <p>Press CONNECT again and finish within 10 minutes. If you pressed Cancel on Kick, nothing was connected. Allow pop-ups and cookies for the game's site. Private or incognito windows can block the sign-in cookie.</p></div></details>
+  <details><summary>Chat types !heal but nothing happens</summary><div>
+    <ul>
+      <li>Effects only play <strong>during a run</strong>, not on menus or while paused.</li>
+      <li><code>!heal</code> does nothing at full health; take a hit first.</li>
+      <li>The command may be cooling down: the overlay strip shows the seconds left. Each viewer also has a cooldown.</li>
+      <li>Check CHAT EFFECTS is ON and STOP ALL isn't active, and that you're not in a Daily Challenge.</li>
+      <li>Wait 1 to 2 seconds: commands travel from Kick to the game.</li>
+    </ul></div></details>
+  <details><summary>The overlay is empty or shows an orange message</summary><div>
+    <ul>
+      <li>“Add your private overlay link”: the Browser source URL is missing its key. Paste the link from COPY OVERLAY LINK.</li>
+      <li>“This overlay link was replaced”: you pressed NEW LINK or disconnected. Copy the new link into OBS.</li>
+      <li>Nothing at all: start a run (run stats show only in a run), keep the game open, check Width 1920 and Height 1080, and that the overlay is above the game in Sources.</li>
+      <li>Still stuck: right-click the Browser source → <em>Refresh</em>.</li>
+    </ul></div></details>
+  <details><summary>The game shows as a black window in OBS</summary><div>
+    <p>On Windows, set Window Capture's method to <em>Windows 10 (1903 and up)</em>. If it stays black, try <em>Display Capture</em>, or turn off the browser's hardware acceleration (this makes the game slower, so prefer the capture method fix). On a laptop with two graphics chips, run OBS and the browser on the same one (Windows <em>Settings → Display → Graphics</em>).</p></div></details>
+  <details><summary>The game or stream stutters</summary><div>
+    <p>Lower the game's GRAPHICS to MEDIUM or LOW, close other tabs and apps, use a hardware encoder in OBS, and pick a lower output resolution from the table in <a href="#obs">step 2</a>. On slow internet, lower the bitrate.</p></div></details>
+  <details><summary>ADD GAME REWARDS didn't work</summary><div>
+    <p>Your channel needs channel points available on Kick. A channel can have up to 50 rewards, so remove an old one if you're at the limit. Try again after a minute.</p></div></details>
+  <details><summary>The game doesn't post in my chat</summary><div>
+    <p>Check POST TO CHAT is ON. The game posts at most one message every few seconds, so close-together moments share one message.</p></div></details>
+  <details><summary>The leaderboard doesn't show me</summary><div>
+    <p>Finish a run of at least 15 seconds while connected; Daily Challenge runs don't count. The board refreshes every few seconds. LIVE appears within about two minutes of going live.</p></div></details>
+  <details><summary>I want to stop using Streamer Mode</summary><div>
+    <p>Press DISCONNECT in the Streamer Mode window. That stops all events and deletes your sign-in and overlay data. You can also remove the app in your Kick account settings. Remove the game's rewards first if you added them.</p></div></details>
+
+  <h2 id="safety"><span class="n">14</span>Safety and privacy</h2>
+  <ul>
+    <li>The game <strong>never</strong> asks for your stream key, email or moderation rights.</li>
+    <li>Viewer names are filtered before they appear on screen; ordinary chat messages are never stored.</li>
+    <li>Your sign-in tokens are stored encrypted; your browser only holds a random sign-in cookie.</li>
+    <li>On the public leaderboard: your Kick name, picture, channel link, weekly best and live status.</li>
+    <li>Full details in the <a href="../privacy.html">Privacy Policy</a> and <a href="../terms.html">Terms</a>.</li>
+  </ul>
+
+  <h2 id="words"><span class="n">15</span>Streaming words, explained</h2>
+  <dl class="glossary">
+    <dt>OBS Studio</dt><dd>Free app that captures your screen, mixes sound and sends the stream to Kick.</dd>
+    <dt>Scene</dt><dd>One layout in OBS, made of sources. You can have several and switch between them.</dd>
+    <dt>Source</dt><dd>One layer in a scene: the game window, your camera, the overlay. Higher in the list = drawn on top.</dd>
+    <dt>Browser source</dt><dd>A source that shows a web page. The YAWA ZONE overlay is one.</dd>
+    <dt>Canvas</dt><dd>The size of your OBS scene. Use 1920 × 1080 for the overlay.</dd>
+    <dt>Stream key</dt><dd>The secret that lets OBS stream to your channel. Keep it secret.</dd>
+    <dt>Bitrate</dt><dd>How much data your stream uses per second. Higher looks better but needs faster upload.</dd>
+    <dt>Encoder</dt><dd>What turns your screen into video. Hardware encoders (NVENC, AMD, Quick Sync) use the graphics chip.</dd>
+    <dt>Channel points</dt><dd>Points viewers earn by watching and spend on your channel's rewards.</dd>
+    <dt>Kicks</dt><dd>Kick's paid gifts that viewers send to streamers.</dd>
+    <dt>Raid</dt><dd>Sending your viewers to another live streamer at the end of your stream.</dd>
+    <dt>Overlay</dt><dd>Graphics drawn over your gameplay: alerts, stats, votes.</dd>
+  </dl>
+
+  <p style="margin-top:36px"><a class="cta" href="../">OPEN THE GAME</a><a class="cta alt" href="../overlay.html?demo" target="_blank" rel="noopener">PREVIEW THE OVERLAY</a></p>
+
+  <nav class="foot"><a class="back" href="../">← Back to the game</a><a href="../about.html">About</a><a href="../terms.html">Terms of Service</a><a href="../privacy.html">Privacy Policy</a></nav>
+</main>
+<script>
+  (function () {
+    // copy buttons
+    document.querySelectorAll('[data-copy]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var text = document.getElementById(b.getAttribute('data-copy')).textContent;
+        var label = b.textContent;
+        var done = function () { b.textContent = 'COPIED'; b.classList.add('done'); setTimeout(function () { b.textContent = label; b.classList.remove('done'); }, 1800); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { window.prompt('Copy this:', text); });
+        else window.prompt('Copy this:', text);
+      });
+    });
+    // the test checklist, remembered on this device
+    var KEY = 'yzg.streamers.checklist';
+    var saved = {};
+    try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { saved = {}; }
+    var boxes = document.querySelectorAll('#checklist input');
+    var progress = document.getElementById('progress');
+    var update = function () {
+      var n = 0; boxes.forEach(function (x) { if (x.checked) n++; });
+      progress.textContent = n === boxes.length ? 'All checks done. You are ready to go live.' : n + ' of ' + boxes.length + ' checks done';
+    };
+    boxes.forEach(function (x) {
+      x.checked = !!saved[x.getAttribute('data-id')];
+      x.addEventListener('change', function () {
+        saved[x.getAttribute('data-id')] = x.checked;
+        try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) { /* private mode */ }
+        update();
+      });
+    });
+    update();
+  })();
+</script>
+</body>
+</html>

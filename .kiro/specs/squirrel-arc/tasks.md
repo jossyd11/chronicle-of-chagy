@@ -35,7 +35,7 @@ a stretch. Addendum B (savanna trees) is tracked separately, outside this spec.
       - Done when: intro plays and can be skipped without breaking state
 - [ ] 9. Win-screen variant + doc updates
       - Variant win line ("Time was owed. Together, they paid it.")
-      - Update `docs/story-bible.md`, `README.md`, `docs/ASSETS.md`, `docs/SUBMISSION.md`
+      - Update `docs/story-bible.md`, `README.md`, `docs/ASSETS.md`
       - Done when: win text shows the partnership line; docs reflect the new arc
 
 ### P0 continued — the Paradox Legion twist (Addendum A)

@@ -3,7 +3,7 @@ inclusion: always
 ---
 # Product: Chronicle of CHAGY
 
-A 3D browser action game for Kiroween 2026 (Costume Contest). Top-down arena combat, five waves, boss MARU on wave 5.
+The first game of the **YAWA ZONE** universe: a 3D open-world time-debt action game. Regions, threat tiers, the boss MARU, the Squirrel arc and a seeded Daily Challenge. Ships on the web, Android, game portals (Playgama) and as YAWA ZONE GENESIS, the Kick Streamer Mode.
 
 ## Core fantasy
 CHAGY fights and navigates skilfully, and time rewards him. Power-ups are earned by skill (Flow streaks, Phase dodges, brutes, wave clears, boss phases) and each one changes how you play.
@@ -23,7 +23,8 @@ Time Dilation, Overclock, Aegis, Slipstream, Chrono Nova. Definitions, durations
 - Reaching 100 triggers a **Temporal Backlash**: debt resets to 45, 20 damage, 1.1 s stun, enemies knocked back. It is never a free pass.
 - Risk and reward: higher stages deal more damage and score more, and take more damage. See `src/core/combat.ts`.
 
+## Brand
+Treat the product as a growing game brand: YAWA ZONE is the universe, Chronicle of CHAGY its first game, YAWA ZONE GENESIS its Kick streaming product. Keep names, tone and visuals consistent across every surface (game, site, overlay, store listings).
+
 ## Never cut
-Power-up variety, Time Debt visuals, polish of title/lose/win screens, the demo video.
-## Cut first if time is short
-Visor laser, brute, weapon variants, boss phases.
+Power-up variety, Time Debt visuals, polish of title/lose/win screens.

@@ -7,6 +7,9 @@ posted to chat, and every run counts on the global streamers leaderboard.
 Web build on our Netlify site only. It is not in the Playgama build, the `/play/` page, the Android
 app or GitHub Pages (the button only appears when `/api/kick/status` answers).
 
+Streamer guide for beginners: `public/streamers/` (live at `/streamers/`), linked from the Streamer
+Mode window and the title screen. Its screenshots come from `verify-shots/audit/guide_shots.cjs`.
+
 ## What streamers get
 
 - **Chat commands:** `!heal` (repair 35 HP), `!swarm` (a robot patrol heads for the streamer),

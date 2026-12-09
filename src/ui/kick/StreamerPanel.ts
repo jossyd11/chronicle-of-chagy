@@ -64,7 +64,7 @@ export class StreamerPanel {
       <div class="kick-card">
         <header class="kick-head">
           <div><div class="kick-kicker"><span class="kick-logo">KICK</span> STREAMER MODE</div><h2>YAWA ZONE <em>GENESIS</em></h2></div>
-          <button type="button" class="ghost kick-close" aria-label="Close">CLOSE</button>
+          <div class="kick-head-actions"><a class="kick-guide" href="streamers/" target="_blank" rel="noopener">STREAMER GUIDE</a><button type="button" class="ghost kick-close" aria-label="Close">CLOSE</button></div>
         </header>
         <p class="kick-error" hidden></p>
         <section class="kick-account"></section>
@@ -177,6 +177,16 @@ export class StreamerPanel {
     document.querySelector('#title .menu .row')?.appendChild(make('btn-kick'));
     const pauseLinks = document.querySelector('#pause .doc-links');
     pauseLinks?.parentElement?.insertBefore(make('btn-kick2'), pauseLinks);
+    const docs = document.querySelector('#title .doc-links');
+    if (docs) {
+      const a = document.createElement('a');
+      a.href = 'streamers/';
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.className = 'kick-guide-link';
+      a.textContent = 'STREAMER GUIDE';
+      docs.appendChild(a);
+    }
     const ticker = document.createElement('div');
     ticker.id = 'kick-ticker';
     ticker.hidden = true;
@@ -295,7 +305,16 @@ export class StreamerPanel {
       const fine = document.createElement('p');
       fine.className = 'kick-note';
       fine.textContent = 'We never ask for your stream key. You can disconnect any time.';
-      acc.append(p, b, fine);
+      const guide = document.createElement('p');
+      guide.className = 'kick-note';
+      guide.append('New to streaming? ');
+      const a = document.createElement('a');
+      a.href = 'streamers/';
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = 'Follow the step-by-step streamer guide';
+      guide.append(a, ' (OBS setup, overlay, chat commands, tips).');
+      acc.append(p, b, fine, guide);
     } else {
       const who = document.createElement('div');
       who.className = 'kick-who';

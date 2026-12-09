@@ -283,5 +283,5 @@ if (mode === 'demo') {
   message('Simulator: open the game with ?kicksim in another tab of this browser.');
   window.setTimeout(() => message(null), 6000);
 } else if (!/^[A-Za-z0-9_-]{20,64}$/.test(key)) {
-  message('Add your private overlay link: in the game, open KICK STREAMERS and press COPY OVERLAY LINK.');
+  message(`Add your private overlay link: in the game, open KICK STREAMERS and press COPY OVERLAY LINK. Setup help: ${location.host}/streamers/`);
 } else void pollLive();
