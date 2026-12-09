@@ -74,6 +74,16 @@ android {
             matchingFallbacks = ['release']
             manifestPlaceholders = [admobAppId: adsTest.appId]
         }
+        // the debug build installs beside staging and the store app
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
+        }
+    }
+    // test builds show crash reports on screen (src/diag); release never carries them
+    sourceSets {
+        debug.java.srcDirs += 'src/diag/java'
+        staging.java.srcDirs += 'src/diag/java'
     }
 }
 
