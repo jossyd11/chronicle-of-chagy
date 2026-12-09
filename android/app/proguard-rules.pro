@@ -27,3 +27,10 @@
 
 # test builds: the crash reporter is started by name from the manifest
 -keep class app.chronicleofchagy.diag.** { *; }
+
+# Room creates its generated database classes by reflection (Class.newInstance), and R8's full
+# mode drops constructors it cannot see used. Without this, WorkManager's WorkDatabase_Impl (pulled
+# in by AdMob) loses its constructor and the app dies at start-up on every phone:
+#   "Unable to get provider androidx.startup.InitializationProvider:
+#    Failed to create an instance of androidx.work.impl.WorkDatabase" (Samsung S21, Android 13).
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
