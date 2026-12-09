@@ -24,3 +24,6 @@
 # release builds stream exactly like debug builds (codecs, RTMP messages and screen objects).
 -keep class com.haishinkit.** { *; }
 -dontwarn com.haishinkit.**
+
+# test builds: the crash reporter is started by name from the manifest
+-keep class app.chronicleofchagy.diag.** { *; }
