@@ -139,6 +139,8 @@ export class MissionDirector {
   private cooldown = 6;
   private cycle = 0;
   completedCount = 0;
+  /** The reward rule of the contract last claimed (read by the economy; not part of what `claim` returns). */
+  lastRuleId = '';
 
   /** Contract rotation. A daily run sets its seeded order; normal runs use the default. */
   private order: readonly MissionKind[] = DEFAULT_MISSION_ORDER;
@@ -270,6 +272,7 @@ export class MissionDirector {
   claim(): { scoreAward: number; debtRelief: number } | null {
     const m = this.current;
     if (!m || !m.complete) return null;
+    this.lastRuleId = m.template?.rewardRuleId ?? `reward.${m.def.kind}`;
     this.current = null;
     this.cooldown = 6;
     this.completedCount++;

@@ -6,6 +6,7 @@ import type { GamePhase, PlatformInfo } from '../../core/platform/platform';
 import { ADS_BUILD, type AdMobSession, type AdsBuildConfig, type PlaygamaAdsConfig } from './adsBuild';
 import { noAdsProvider } from './noAdsProvider';
 import { persist } from '../../game/persist';
+import { notifyAdBonus, setAdBonusApi, type BonusKind } from './adBonus';
 
 /**
  * Puts the v1 ad placements around the game, through the `AdProvider` interface and the
@@ -22,6 +23,8 @@ export interface AdHooks {
   revive(hpFraction: number, invulnSec: number): boolean;
   suspendAudio(): void;
   resumeAudio(): void;
+  /** The run-end screen has a shard bonus or the daily chest that a rewarded ad could pay (the economy). */
+  bonusOffered(): boolean;
 }
 
 interface RunEnd {
@@ -61,6 +64,7 @@ export class AdsController {
     // AdMob only exists inside the native Android shell
     if (ADS_BUILD.kind === 'admob' && !platform.native) return;
     window.addEventListener('chagy:run-start', () => this.onRunStart());
+    setAdBonusApi({ available: (k) => this.bonusAvailable(k), watch: (k) => this.watchBonus(k) });
     window.addEventListener('chagy:run-end', (e) => this.onRunEnd((e as CustomEvent<RunEnd>).detail));
     document.addEventListener('visibilitychange', () => void this.refreshBanner());
     document.getElementById('btn-again')?.addEventListener('click', (e) => this.onAgain(e), true);
@@ -145,8 +149,7 @@ export class AdsController {
       win: l?.win ?? false,
       cause: l?.cause ?? null,
       revivedThisRun: l?.revived ?? false,
-      // the run-end bonus to double arrives with the economy (the reward economy, phase E1)
-      bonusOffered: false,
+      bonusOffered: this.hooks.bonusOffered(),
       now: performance.now(),
       interstitialsShown: this.interstitialsShown,
     };
@@ -176,13 +179,14 @@ export class AdsController {
       writeValue(RUNS_KEY, String(this.runs));
     }
     // a run end is a natural break: top up anything not loaded (no loop, AD10)
-    if (this.allowed('rewarded-revive') && !this.provider.isReady('rewarded')) this.provider.load('rewarded');
+    if ((this.allowed('rewarded-revive') || this.allowed('rewarded-bonus')) && !this.provider.isReady('rewarded')) this.provider.load('rewarded');
     if (this.allowed('run-end-interstitial') && !this.provider.isReady('interstitial')) this.provider.load('interstitial');
     this.refreshOffers();
     void this.refreshBanner();
   }
 
   private refreshOffers(): void {
+    notifyAdBonus();
     const want = this.allowed('rewarded-revive') && this.provider.isReady('rewarded');
     if (!want) {
       if (!this.busy) this.removeRevive();
@@ -225,6 +229,29 @@ export class AdsController {
     this.notify(result === 'skipped' ? 'NO REVIVE · THE AD WAS CLOSED BEFORE THE END' : 'NO AD AVAILABLE RIGHT NOW');
     this.removeRevive();
     void this.refreshBanner();
+  }
+
+  /** A rewarded ad for a shard bonus could play now: the same placement, caps and Daily rules as the revive. */
+  private bonusAvailable(_kind: BonusKind): boolean {
+    return !this.busy && this.allowed('rewarded-bonus') && this.provider.isReady('rewarded');
+  }
+
+  /** Play the rewarded ad for a bonus. True only when it completed (a skipped or failed ad pays nothing). */
+  private async watchBonus(_kind: BonusKind): Promise<boolean> {
+    if (!this.bonusAvailable(_kind)) return false;
+    this.busy = true;
+    await this.provider.hideBanner();
+    this.hooks.suspendAudio();
+    const result = await this.provider.show('rewarded-bonus');
+    this.hooks.resumeAudio();
+    this.busy = false;
+    const reward = rewardFor('rewarded-bonus', result, this.last?.daily ?? true);
+    if (!this.provider.isReady('rewarded')) this.provider.load('rewarded');
+    notifyAdBonus();
+    void this.refreshBanner();
+    if (reward?.kind === 'double-bonus') return true;
+    this.notify(result === 'skipped' ? 'NO BONUS · THE AD WAS CLOSED BEFORE THE END' : 'NO AD AVAILABLE RIGHT NOW');
+    return false;
   }
 
   /** AGAIN on the end screen: the capped interstitial plays first, then the new run starts. */
