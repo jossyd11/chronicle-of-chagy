@@ -7,12 +7,20 @@ export const KICK_ID = 'https://id.kick.com';
 export const KICK_API = 'https://api.kick.com/public/v1';
 
 export const KICK_SCOPES = ['user:read', 'channel:read', 'channel:rewards:read', 'channel:rewards:write', 'chat:write', 'events:subscribe', 'kicks:read'];
+/**
+ * Asked for only when the streamer turns on GO LIVE (one-click OBS setup, the Android
+ * streamer): lets the game read the channel's RTMPS URL and stream key so nobody copies it by
+ * hand. The key is passed straight to the streamer's own OBS or phone and never stored.
+ */
+export const STREAMING_SCOPE = 'streamkey:read';
 
 export interface TokenSet {
   access: string;
   refresh: string;
   /** ms since epoch */
   expiresAt: number;
+  /** Scopes Kick granted (space-separated in the response), or [] when Kick does not say. */
+  scopes: string[];
 }
 
 export class KickError extends Error {
@@ -29,12 +37,12 @@ export interface KickApp {
   redirectUri: string;
 }
 
-export function authorizeUrl(app: KickApp, state: string, challenge: string): string {
+export function authorizeUrl(app: KickApp, state: string, challenge: string, scopes: readonly string[] = KICK_SCOPES): string {
   const q = new URLSearchParams({
     response_type: 'code',
     client_id: app.clientId,
     redirect_uri: app.redirectUri,
-    scope: KICK_SCOPES.join(' '),
+    scope: scopes.join(' '),
     code_challenge: challenge,
     code_challenge_method: 'S256',
     state,
@@ -49,10 +57,11 @@ async function tokenRequest(f: Fetch, body: Record<string, string>, now: number)
     body: new URLSearchParams(body),
   });
   if (!res.ok) throw new KickError(res.status, `token request failed (${res.status})`);
-  const j = (await res.json()) as { access_token?: string; refresh_token?: string; expires_in?: number | string };
+  const j = (await res.json()) as { access_token?: string; refresh_token?: string; expires_in?: number | string; scope?: string };
   if (!j.access_token) throw new KickError(502, 'token response without access_token');
   const ttl = Number(j.expires_in) > 0 ? Number(j.expires_in) : 3600;
-  return { access: j.access_token, refresh: j.refresh_token ?? '', expiresAt: now + ttl * 1000 };
+  const scopes = typeof j.scope === 'string' ? j.scope.split(/[\s,]+/).filter(Boolean) : [];
+  return { access: j.access_token, refresh: j.refresh_token ?? '', expiresAt: now + ttl * 1000, scopes };
 }
 
 export function exchangeCode(f: Fetch, app: KickApp, code: string, verifier: string, now: number): Promise<TokenSet> {
@@ -85,7 +94,8 @@ export interface KickUser {
 export interface KickChannel {
   broadcaster_user_id: number;
   slug: string;
-  stream?: { is_live?: boolean; viewer_count?: number };
+  /** `url` and `key` are only present with the streamkey:read scope. */
+  stream?: { is_live?: boolean; viewer_count?: number; url?: string; key?: string };
 }
 
 /** Fetches Kick's current webhook public key (PEM). Never hardcoded: Kick may rotate it. */

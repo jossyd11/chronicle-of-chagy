@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# HaishinKit (Kick streaming from the phone, live/KickLiveService.kt): keep the library whole so
+# release builds stream exactly like debug builds (codecs, RTMP messages and screen objects).
+-keep class com.haishinkit.** { *; }
+-dontwarn com.haishinkit.**

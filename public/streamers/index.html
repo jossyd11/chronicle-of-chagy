@@ -33,6 +33,8 @@
       <li><a href="#obs">2. Kick and OBS basics</a></li>
       <li><a href="#capture">3. Put the game on stream</a></li>
       <li><a href="#connect">4. Connect your Kick channel</a></li>
+      <li><a href="#golive">4b. GO LIVE: one-click OBS setup</a></li>
+      <li><a href="#app">4c. Stream from your phone</a></li>
       <li><a href="#overlay">5. Add the YAWA ZONE overlay</a></li>
       <li><a href="#rewards">6. Channel point rewards</a></li>
       <li><a href="#test">7. Test before you go live</a></li>
@@ -51,6 +53,7 @@
   <p>Already stream with OBS? This is all you need. Everyone else: skip to <a href="#need">step 1</a>.</p>
   <ol class="quick">
     <li>Open the game, press <strong>KICK STREAMERS</strong>, then <strong>CONNECT YOUR CHANNEL</strong> and approve on Kick.</li>
+    <li>Under <strong>GO LIVE ON KICK</strong> press <strong>ALLOW GO LIVE</strong>, connect OBS and press <strong>SET UP OBS FOR ME</strong>: your stream key, Kick-ready quality, the game capture and the overlay are all set for you. Then <strong>GO LIVE</strong>.</li>
     <li>Press <strong>COPY OVERLAY LINK</strong>. In OBS add a <strong>Browser</strong> source, paste the link, set 1920 × 1080, and put it above your game capture.</li>
     <li>Optional: press <strong>ADD GAME REWARDS</strong> for three channel point rewards.</li>
     <li>Go live, start a run, and tell chat: <code>!heal</code> <code>!swarm</code> <code>!power</code>, and <code>!1</code> <code>!2</code> <code>!3</code> when a vote is on screen.</li>
@@ -81,6 +84,9 @@
   </ol>
 
   <h3>2.2 Connect OBS to Kick (your stream key)</h3>
+  <div class="tip"><p>Easier: skip this and let the game do it. <a href="#golive">GO LIVE</a> fetches your
+  stream address and key from Kick and puts them into OBS for you, with Kick-ready settings.</p></div>
+  <p>Doing it by hand instead:</p>
   <ol class="steps">
     <li>On Kick, open your <strong>Creator Dashboard</strong> (click your avatar), then <strong>Settings → Stream URL &amp; Key</strong>. Kick's menu names can change a little over time.</li>
     <li>In OBS open <em>Settings → Stream</em>. If <strong>Kick</strong> is in the Service list, pick it; otherwise pick <strong>Custom</strong>.</li>
@@ -89,7 +95,19 @@
   <div class="warn"><p>Your stream key lets anyone stream to your channel. Never show it on stream,
   never paste it in chat, and reset it on Kick if it leaks. YAWA ZONE GENESIS never asks for it.</p></div>
 
-  <h3>2.3 Video quality that won't stutter</h3>
+  <h3>2.3 Kick's streaming requirements</h3>
+  <div class="table"><table>
+    <thead><tr><th>Setting</th><th>Kick accepts</th></tr></thead>
+    <tbody>
+      <tr><td>Video</td><td>H.264, constant bitrate (CBR), up to <strong>8,000 kbps</strong></td></tr>
+      <tr><td>Resolution and frame rate</td><td>Up to <strong>1920 × 1080</strong> at <strong>60 fps</strong></td></tr>
+      <tr><td>Keyframe interval</td><td>2 seconds</td></tr>
+      <tr><td>Audio</td><td>AAC, stereo, 48 kHz (160 kbps works well)</td></tr>
+    </tbody>
+  </table></div>
+  <p>GO LIVE applies all of these for you and never goes above Kick's limits.</p>
+
+  <h3>2.4 Video quality that won't stutter</h3>
   <div class="table"><table>
     <thead><tr><th>Your upload speed</th><th>OBS output (Settings → Video)</th><th>Video bitrate (Settings → Output)</th></tr></thead>
     <tbody>
@@ -134,7 +152,52 @@
   <div class="note"><p>What you allow: reading your name, picture and live status; receiving your
   channel's chat commands, follows, subs, gifts, Kicks and reward redemptions; posting the game's own
   short messages in your chat; managing the game's three channel point rewards; reading your weekly
-  Kicks supporters. <strong>Never</strong> your stream key, email, or moderation tools.</p></div>
+  Kicks supporters. <strong>Never</strong> your email or moderation tools. Your stream key only if
+  you turn on GO LIVE (next step).</p></div>
+
+  <h2 id="golive"><span class="n">4b</span>GO LIVE: one-click OBS setup</h2>
+  <p>No copying stream keys, no settings hunt. The game sets OBS up for Kick in a separate
+  <em>YAWA ZONE GENESIS</em> profile, so your other OBS settings stay exactly as they were.</p>
+  <figure><img src="golive.jpg" width="1440" height="900" alt="The GO LIVE ON KICK section while live: OBS connected, the setup report, END STREAM and live stream health" loading="lazy" />
+  <figcaption>Connected to OBS, set up in one click, and live with stream health.</figcaption></figure>
+  <ol class="steps">
+    <li>In the Streamer Mode window, under <strong>GO LIVE ON KICK</strong>, press <strong>ALLOW GO LIVE</strong>. Kick asks you to allow <em>“Read your stream URL and key”</em>. Approve.</li>
+    <li>Open <strong>OBS Studio 28 or newer</strong>. Choose <em>Tools → WebSocket Server Settings</em>, tick <strong>Enable WebSocket server</strong>, then <strong>Show Connect Info</strong> and copy the <em>Server Password</em>.</li>
+    <li>Back in the game, paste the password and press <strong>CONNECT OBS</strong>. If your browser asks whether this site may access apps on this device, choose <strong>Allow</strong>: that is how it reaches OBS on your computer.</li>
+    <li>Pick a <strong>QUALITY</strong> your upload speed can carry (each option says what it needs).</li>
+    <li>Press <strong>SET UP OBS FOR ME</strong>. In a few seconds OBS has your Kick address and key, the quality settings, and a <em>YAWA ZONE GENESIS</em> scene with this game window and your overlay on top. The window shows a short report of what was done.</li>
+    <li>Check the preview in OBS, set your stream <strong>title and category on Kick</strong>, then press <strong>GO LIVE</strong>. The game shows your stream health live: bitrate, dropped frames, and advice if your connection struggles. <strong>END STREAM</strong> stops it.</li>
+  </ol>
+  <div class="table"><table>
+    <thead><tr><th>Quality</th><th>Video</th><th>Needs upload</th></tr></thead>
+    <tbody>
+      <tr><td>MAX</td><td>1080p, 60 fps, 8,000 kbps</td><td>12+ Mbps</td></tr>
+      <tr><td>HIGH (default)</td><td>1080p, 60 fps, 6,000 kbps</td><td>9+ Mbps</td></tr>
+      <tr><td>BALANCED</td><td>720p, 60 fps, 4,500 kbps</td><td>7+ Mbps</td></tr>
+      <tr><td>LIGHT</td><td>720p, 30 fps, 3,000 kbps</td><td>5+ Mbps</td></tr>
+      <tr><td>SAVER</td><td>480p, 30 fps, 1,500 kbps</td><td>3+ Mbps</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><p>If the game could not find its own window, OBS's <em>YAWA ZONE · game</em> source
+  needs one click: double-click it and pick your browser window. A hardware encoder you already use
+  (NVIDIA, AMD, Intel, Apple) is kept; otherwise OBS's x264 is used.</p></div>
+  <div class="warn"><p>Your stream key goes straight from Kick into OBS on this computer; we never store it.
+  Still, anyone who sees OBS's stream settings can see it, so keep that window off your stream.</p></div>
+
+  <h2 id="app"><span class="n">4c</span>Stream from your phone</h2>
+  <p><strong>With the YAWA ZONE Android app</strong> you go live straight from the game, no other apps:</p>
+  <ol class="steps">
+    <li>In the app, open <strong>KICK STREAMERS</strong> and connect your channel (your phone's browser opens for Kick sign-in, then brings you back).</li>
+    <li>Press <strong>ALLOW GO LIVE</strong>, pick a quality, choose <em>Microphone</em> and <em>Game sound</em>.</li>
+    <li>Press <strong>GO LIVE FROM THIS PHONE</strong>. Android asks once to allow screen capture: choose <strong>Entire screen</strong>.</li>
+    <li>Close the window and play. A notification shows you're live and has an <strong>END STREAM</strong> button. The app lowers the bitrate by itself when your connection weakens and raises it again when it recovers.</li>
+  </ol>
+  <div class="tip"><p>Turn on <strong>Do Not Disturb</strong> before going live: the whole screen is streamed,
+  notifications included. Streaming from the phone needs Android 10 or newer.</p></div>
+  <div class="note"><p><strong>Phone or tablet browser?</strong> Streaming from a mobile browser means handing the
+  screen to another app, which pauses or reloads the game mid-run. For a smooth stream use the web
+  version on a computer (with OBS) or the Android app. You can still connect Kick in a phone browser
+  for chat votes, alerts and the leaderboard.</p></div>
 
   <h2 id="overlay"><span class="n">5</span>Add the YAWA ZONE overlay</h2>
   <figure><img src="overlay.jpg" width="1920" height="1080" alt="The YAWA ZONE overlay: brand plate with LIVE and global rank at top left, score card at top right, a big KICKS alert at the top centre, chat vote panel on the right, top supporters at bottom right, a play card at bottom left and the command strip along the bottom" loading="lazy" />
@@ -325,6 +388,18 @@
     <p>On Windows, set Window Capture's method to <em>Windows 10 (1903 and up)</em>. If it stays black, try <em>Display Capture</em>, or turn off the browser's hardware acceleration (this makes the game slower, so prefer the capture method fix). On a laptop with two graphics chips, run OBS and the browser on the same one (Windows <em>Settings → Display → Graphics</em>).</p></div></details>
   <details><summary>The game or stream stutters</summary><div>
     <p>Lower the game's GRAPHICS to MEDIUM or LOW, close other tabs and apps, use a hardware encoder in OBS, and pick a lower output resolution from the table in <a href="#obs">step 2</a>. On slow internet, lower the bitrate.</p></div></details>
+  <details><summary>CONNECT OBS fails</summary><div>
+    <ul>
+      <li>Open OBS first, and use OBS Studio 28 or newer (<em>Help → About</em>).</li>
+      <li>In OBS: <em>Tools → WebSocket Server Settings</em> → tick <strong>Enable WebSocket server</strong>. The port is usually 4455.</li>
+      <li>“Wrong password”: copy it again from <em>Show Connect Info</em>.</li>
+      <li>If your browser asked to allow access to apps on this device and you said no, allow it in the site settings (the icon left of the address bar) and try again.</li>
+      <li>Firewall or antivirus apps can block it; allow OBS on 127.0.0.1.</li>
+    </ul></div></details>
+  <details><summary>SET UP OBS says Kick did not return a stream key</summary><div>
+    <p>Confirm your email on Kick (needed to stream), press <strong>ALLOW GO LIVE</strong> again and approve, then retry.</p></div></details>
+  <details><summary>The phone stream won't start</summary><div>
+    <p>Android 10 or newer is needed. When Android asks about screen capture, choose <em>Entire screen</em>. If the stream keeps reconnecting, pick a lower quality or move closer to your Wi-Fi.</p></div></details>
   <details><summary>ADD GAME REWARDS didn't work</summary><div>
     <p>Your channel needs channel points available on Kick. A channel can have up to 50 rewards, so remove an old one if you're at the limit. Try again after a minute.</p></div></details>
   <details><summary>The game doesn't post in my chat</summary><div>
@@ -336,9 +411,10 @@
 
   <h2 id="safety"><span class="n">14</span>Safety and privacy</h2>
   <ul>
-    <li>The game <strong>never</strong> asks for your stream key, email or moderation rights.</li>
+    <li>The game <strong>never</strong> asks for your email or moderation rights. It reads your stream key only if you turn on GO LIVE, hands it straight to your own OBS or phone, and never stores it.</li>
     <li>Viewer names are filtered before they appear on screen; ordinary chat messages are never stored.</li>
     <li>Your sign-in tokens are stored encrypted; your browser only holds a random sign-in cookie.</li>
+    <li>The game talks to OBS only on your own computer; your OBS password stays in your browser.</li>
     <li>On the public leaderboard: your Kick name, picture, channel link, weekly best and live status.</li>
     <li>Full details in the <a href="../privacy.html">Privacy Policy</a> and <a href="../terms.html">Terms</a>.</li>
   </ul>

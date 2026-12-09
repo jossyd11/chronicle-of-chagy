@@ -6,15 +6,17 @@ import { KICK_EVENT_TYPES, normalizeKickEvent } from '../../src/core/kick/normal
 import { sanitizeOverlayState, type OverlayFeed, type OverlayState } from '../../src/core/kick/overlayState';
 import { EFFECT_LABEL, POLL_OPTIONS } from '../../src/core/kick/poll';
 import { KICK_REWARDS } from '../../src/core/kick/rewards';
+import { isIngestUrl, isStreamKey } from '../../src/core/stream/kickIngest';
 import { importRsaPublicKey, pkceChallenge, randomToken, seal, sha256Hex, unseal, verifyKickSignature } from './crypto';
-import { KickError, authorizeUrl, exchangeCode, fetchPublicKey, kickCall, refreshTokens, type KickApp, type KickChannel, type KickUser } from './kickApi';
+import { KICK_SCOPES, KickError, STREAMING_SCOPE, authorizeUrl, exchangeCode, fetchPublicKey, kickCall, refreshTokens, type KickApp, type KickChannel, type KickUser } from './kickApi';
 import type { KV } from './store';
 
 /**
  * Every route of Kick Streamer Mode (YAWA ZONE GENESIS), served by netlify/functions/kick.ts:
  *
  *   GET  /api/kick/status         is the feature configured, does storage work
- *   GET  /api/kick/login          starts Kick sign-in (OAuth 2.1 + PKCE)
+ *   GET  /api/kick/login          starts Kick sign-in (OAuth 2.1 + PKCE); ?streaming=1 also asks
+ *                                 for the stream key scope; ?client=app signs in the Android app
  *   GET  /kick/callback           finishes sign-in, subscribes to the channel's events
  *   GET  /api/kick/me             the signed-in streamer (or { connected: false })
  *   POST /api/kick/logout         disconnects: unsubscribes, forgets tokens
@@ -27,10 +29,14 @@ import type { KV } from './store';
  *   POST /api/kick/redemptions    accept (played) or reject (refund) redemptions
  *   POST /api/kick/overlay/reset  a new private overlay link
  *   GET  /api/kick/overlay        the overlay feed, by its private key
+ *   GET  /api/kick/stream-key     the channel's RTMPS URL and key, fresh from Kick (GO LIVE)
+ *   POST /api/kick/app/session    the Android app trades its one-time sign-in code for a token
  *   GET  /api/leaderboard         the global streamers leaderboard (public)
  *
  * Tokens are stored encrypted (AES-GCM, key derived from the client secret); the browser only
- * ever holds a random session id in an HttpOnly cookie, and it is stored only as its hash.
+ * ever holds a random session id in an HttpOnly cookie (the Android app: as a Bearer token), and
+ * it is stored only as its hash. The stream key is never stored or logged: /api/kick/stream-key
+ * reads it from Kick on each request and hands it to the streamer's own OBS or phone.
  */
 
 export interface Deps {
@@ -56,8 +62,10 @@ interface Streamer {
   liveAt: number;
   overlayKey: string;
   overlayHash: string;
-  rl: { chat?: number; run?: number; presence?: number };
+  rl: { chat?: number; run?: number; presence?: number; streamKey?: number };
   rank: { rank: number; best: number; of: number; week: string } | null;
+  /** Scopes the streamer granted; streamkey:read only after they turn on GO LIVE. */
+  scopes: string[];
   at: number;
 }
 
@@ -67,7 +75,12 @@ const OAUTH_TTL_MS = 10 * 60_000;
 const EVENT_TTL_MS = 2 * 60_000;
 const WEBHOOK_SKEW_MS = 10 * 60_000;
 const MAX_BODY = 16_384;
-const RL = { chatMs: 4000, runMs: 15_000, presenceMs: 15_000, liveCheckMs: 120_000, supportersMs: 60_000 };
+const RL = { chatMs: 4000, runMs: 15_000, presenceMs: 15_000, liveCheckMs: 120_000, supportersMs: 60_000, streamKeyMs: 3000 };
+const HANDOFF_TTL_MS = 2 * 60_000;
+/** Where the Android app's sign-in returns (an intent filter in AndroidManifest.xml). */
+export const APP_RETURN = 'app.chronicleofchagy://kick/callback';
+/** The Capacitor app's web origins; only they get CORS answers (Bearer token, no cookies). */
+const APP_ORIGINS = ['https://localhost', 'capacitor://localhost', 'http://localhost'];
 
 // ---------- small helpers ----------
 
@@ -98,6 +111,8 @@ function readCookie(req: Request): string | null {
 
 /** POSTs must come from our own pages (the session cookie is SameSite=Lax as well). */
 function sameOrigin(req: Request, site: string): boolean {
+  // a Bearer token is not sent by browsers on their own, so cross-site forgery does not apply
+  if (bearer(req) && !readCookie(req)) return true;
   if (req.headers.get('sec-fetch-site') === 'cross-site') return false;
   const origin = req.headers.get('origin');
   return !origin || origin === site || origin === new URL(req.url).origin;
@@ -118,8 +133,13 @@ const evPrefix = (uid: number): string => `ev/${uid}/`;
 
 // ---------- sessions and tokens ----------
 
+function bearer(req: Request): string | null {
+  const m = /^Bearer ([A-Za-z0-9_-]{20,100})$/.exec(req.headers.get('authorization') ?? '');
+  return m ? m[1] : null;
+}
+
 async function loadSession(req: Request, d: Deps): Promise<{ st: Streamer; sidHash: string } | null> {
-  const sid = readCookie(req);
+  const sid = bearer(req) ?? readCookie(req);
   if (!sid) return null;
   const sidHash = await sha256Hex(sid);
   const s = await d.kv.get<{ uid: number; at: number }>(`sess/${sidHash}`);
@@ -198,24 +218,29 @@ async function status(d: Deps): Promise<Response> {
   return json(200, { ok: true, configured: !!d.app, storage });
 }
 
-async function login(d: Deps): Promise<Response> {
-  if (!d.app) return redirect('/?kick=error&reason=not_configured');
+async function login(req: Request, d: Deps): Promise<Response> {
+  const q = new URL(req.url).searchParams;
+  const client = q.get('client') === 'app' ? 'app' : 'web';
+  if (!d.app) return client === 'app' ? redirect(`${APP_RETURN}?error=not_configured`) : redirect('/?kick=error&reason=not_configured');
+  const streaming = q.get('streaming') === '1';
   const state = randomToken(24);
   const verifier = randomToken(48);
-  await d.kv.set(`oauth/${state}`, { verifier, at: d.now() });
-  return redirect(authorizeUrl(d.app, state, await pkceChallenge(verifier)));
+  await d.kv.set(`oauth/${state}`, { verifier, at: d.now(), streaming, client });
+  return redirect(authorizeUrl(d.app, state, await pkceChallenge(verifier), streaming ? [...KICK_SCOPES, STREAMING_SCOPE] : KICK_SCOPES));
 }
 
 async function callback(req: Request, d: Deps): Promise<Response> {
-  const fail = (reason: string): Response => redirect(`/?kick=error&reason=${encodeURIComponent(reason)}`);
-  if (!d.app) return fail('not_configured');
   const q = new URL(req.url).searchParams;
+  const state = q.get('state');
+  const validState = !!state && /^[A-Za-z0-9_-]{16,64}$/.test(state);
+  const pending = validState ? await d.kv.get<{ verifier: string; at: number; streaming?: boolean; client?: string }>(`oauth/${state}`) : null;
+  if (validState) await d.kv.delete(`oauth/${state}`);
+  const toApp = pending?.client === 'app';
+  const fail = (reason: string): Response => (toApp ? redirect(`${APP_RETURN}?error=${encodeURIComponent(reason)}`) : redirect(`/?kick=error&reason=${encodeURIComponent(reason)}`));
+  if (!d.app) return fail('not_configured');
   if (q.get('error')) return fail('denied');
   const code = q.get('code');
-  const state = q.get('state');
-  if (!code || !state || !/^[A-Za-z0-9_-]{16,64}$/.test(state)) return fail('bad_request');
-  const pending = await d.kv.get<{ verifier: string; at: number }>(`oauth/${state}`);
-  await d.kv.delete(`oauth/${state}`);
+  if (!code || !validState) return fail('bad_request');
   if (!pending || d.now() - pending.at > OAUTH_TTL_MS) return fail('expired');
 
   const app = d.app;
@@ -262,13 +287,45 @@ async function callback(req: Request, d: Deps): Promise<Response> {
     overlayHash,
     rl: {},
     rank: prev?.rank ?? null,
+    // Kick reports the granted scopes; when it does not, assume what was asked for
+    scopes: ts.scopes.length ? ts.scopes : pending.streaming ? [...KICK_SCOPES, STREAMING_SCOPE] : [...KICK_SCOPES],
     at: d.now(),
   };
   await d.kv.set(`st/${uid}`, st);
   await d.kv.set(`ok/${overlayHash}`, { uid });
   const sid = randomToken(32);
   await d.kv.set(`sess/${await sha256Hex(sid)}`, { uid, at: d.now() });
-  return redirect('/?kick=connected', sessionCookie(sid));
+  if (toApp) {
+    // the app gets a one-time code in its own address, never the session itself
+    const handoff = randomToken(24);
+    await d.kv.set(`ho/${await sha256Hex(handoff)}`, { sid, at: d.now() });
+    return redirect(`${APP_RETURN}?handoff=${handoff}`);
+  }
+  return redirect(`/?kick=connected${pending.streaming ? '&streaming=1' : ''}`, sessionCookie(sid));
+}
+
+async function appSession(req: Request, d: Deps): Promise<Response> {
+  const b = (await readJson(req)) as { handoff?: unknown };
+  const h = typeof b.handoff === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(b.handoff) ? b.handoff : null;
+  if (!h) return json(400, { error: 'bad handoff' });
+  const key = `ho/${await sha256Hex(h)}`;
+  const ho = await d.kv.get<{ sid: string; at: number }>(key);
+  await d.kv.delete(key);
+  if (!ho || d.now() - ho.at > HANDOFF_TTL_MS) return json(401, { error: 'expired' });
+  return json(200, { token: ho.sid });
+}
+
+/** The channel's ingest URL and stream key, read from Kick for this request only. */
+async function streamKey(d: Deps, st: Streamer): Promise<Response> {
+  if (!(st.scopes ?? []).includes(STREAMING_SCOPE)) return json(403, { error: 'needs_streaming' });
+  const now = d.now();
+  if (st.rl.streamKey && now - st.rl.streamKey < RL.streamKeyMs) return json(429, { error: 'too soon' });
+  st.rl.streamKey = now;
+  await d.kv.set(`st/${st.uid}`, st);
+  const ch = await kick<KickChannel[]>(st, d, 'GET', '/channels');
+  const s = ch?.[0]?.stream;
+  if (!isIngestUrl(s?.url) || !isStreamKey(s?.key)) return json(502, { error: 'kick did not return a stream key' });
+  return json(200, { url: s!.url, key: s!.key }, { 'Cache-Control': 'no-store, private', Pragma: 'no-cache' });
 }
 
 async function overlayUrl(st: Streamer, d: Deps): Promise<string | null> {
@@ -285,6 +342,7 @@ async function me(req: Request, d: Deps): Promise<Response> {
     user: { id: st.uid, name: st.name, slug: st.slug, avatar: st.avatar },
     live: st.live,
     rewardsInstalled: Object.keys(st.rewards).length > 0,
+    streaming: (st.scopes ?? []).includes(STREAMING_SCOPE),
     overlayUrl: await overlayUrl(st, d),
     rank: st.rank && st.rank.week === weekId(d.now()) ? st.rank : null,
   });
@@ -525,13 +583,13 @@ const AUTHED_POST: Record<string, Authed> = {
   '/api/kick/overlay/reset': (_req, d, st) => overlayReset(d, st),
 };
 
-export async function handle(req: Request, d: Deps): Promise<Response> {
+async function route(req: Request, d: Deps): Promise<Response> {
   const path = new URL(req.url).pathname.replace(/\/+$/, '');
   const m = req.method;
   try {
     if (m === 'GET' && path === '/api/kick/status') return await status(d);
     if (m === 'GET' && path === '/api/leaderboard') return await leaderboard(req, d);
-    if (m === 'GET' && path === '/api/kick/login') return await login(d);
+    if (m === 'GET' && path === '/api/kick/login') return await login(req, d);
     if (m === 'GET' && path === '/kick/callback') return await callback(req, d);
     if (m === 'GET' && path === '/api/kick/me') return await me(req, d);
     if (m === 'GET' && path === '/api/kick/overlay') return d.app ? await overlayFeed(req, d) : json(404, { error: 'not configured' });
@@ -540,14 +598,16 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
       if (!sameOrigin(req, d.site)) return json(403, { error: 'forbidden' });
       return await logout(req, d);
     }
-    const authedGet = m === 'GET' && path === '/api/kick/events';
+    if (m === 'POST' && path === '/api/kick/app/session') return await appSession(req, d);
+    const authedGet = m === 'GET' && (path === '/api/kick/events' || path === '/api/kick/stream-key');
     const authedPost = m === 'POST' ? AUTHED_POST[path] : undefined;
     if (authedGet || authedPost) {
       if (!d.app) return json(503, { error: 'not configured' });
       if (m === 'POST' && !sameOrigin(req, d.site)) return json(403, { error: 'forbidden' });
       const s = await loadSession(req, d);
       if (!s) return json(401, { error: 'not connected' });
-      return authedGet ? await events(req, d, s.st) : await authedPost!(req, d, s.st);
+      if (authedGet) return path === '/api/kick/events' ? await events(req, d, s.st) : await streamKey(d, s.st);
+      return await authedPost!(req, d, s.st);
     }
     return json(404, { error: 'not found' });
   } catch (err) {
@@ -560,4 +620,24 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
     if (path === '/kick/callback') return redirect('/?kick=error&reason=server');
     return json(500, { error: 'server error' });
   }
+}
+
+/**
+ * The entry: routes, plus CORS for the Android app's own origin on the API (Bearer token only,
+ * no cookies). Browsers on any other origin get no CORS headers, so they cannot read answers.
+ */
+export async function handle(req: Request, d: Deps): Promise<Response> {
+  const origin = req.headers.get('origin');
+  const path = new URL(req.url).pathname;
+  const cors = !!origin && APP_ORIGINS.includes(origin) && (path.startsWith('/api/kick/') || path === '/api/leaderboard') && path !== '/api/kick/webhook';
+  if (req.method === 'OPTIONS') {
+    if (!cors) return new Response(null, { status: 403 });
+    return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': origin!, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '600', Vary: 'Origin' } });
+  }
+  const res = await route(req, d);
+  if (!cors) return res;
+  const h = new Headers(res.headers);
+  h.set('Access-Control-Allow-Origin', origin!);
+  h.append('Vary', 'Origin');
+  return new Response(res.body, { status: res.status, headers: h });
 }

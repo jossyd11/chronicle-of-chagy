@@ -87,10 +87,13 @@ export async function boot(hooks: BootHooks = {}): Promise<void> {
     registerServiceWorker(shell.info);
     // ads: the Android app (AdMob) and the Playgama build (Bridge); none in the plain web build
     new AdsController(game.adHooks(), shell.info);
-    // Kick Streamer Mode: the web build on our own site only (its server is the Netlify site)
-    if (import.meta.env.MODE !== 'playgama' && !import.meta.env.MODE.startsWith('android') && !shell.info.native) {
+    // Kick Streamer Mode: the web build on our own site, and the Android app (which streams
+    // directly); never in the Playgama build. Its server is the Netlify site.
+    const androidApp = import.meta.env.MODE.startsWith('android') && shell.info.native;
+    const ourWeb = import.meta.env.MODE !== 'playgama' && !import.meta.env.MODE.startsWith('android') && !shell.info.native;
+    if (ourWeb || androidApp) {
       void import('./ui/kick/StreamerController')
-        .then((m) => m.startStreamerMode(game.streamHooks(), HOST.externalLinks))
+        .then((m) => m.startStreamerMode(game.streamHooks(), HOST.externalLinks, androidApp))
         .catch((err) => console.info('[kick] Streamer Mode not started', err));
     }
     const debug = new URLSearchParams(location.search).has('debug');

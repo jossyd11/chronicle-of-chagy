@@ -6,6 +6,7 @@ import androidx.activity.EdgeToEdge;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import app.chronicleofchagy.live.KickLivePlugin;
 import com.getcapacitor.BridgeActivity;
 
 /**
@@ -18,6 +19,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // the app's own plugin: go live on Kick from the phone (live/KickLivePlugin.kt)
+        registerPlugin(KickLivePlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
