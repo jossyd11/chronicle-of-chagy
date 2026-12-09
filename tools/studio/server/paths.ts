@@ -12,6 +12,8 @@ export const RENDERS = path.join(DATA, 'renders');
 export const EXPORTS = path.join(DATA, 'exports');
 export const UPLOADS = path.join(DATA, 'uploads');
 export const CONTEXT = path.join(STUDIO_ROOT, 'context');
+/** The owner-approved logo files, committed to the repo (data/ is git-ignored). */
+export const APPROVED_LOGO = path.join(STUDIO_ROOT, 'brand', 'logo');
 
 for (const d of [DATA, CAPTURES, RENDERS, EXPORTS, UPLOADS]) fs.mkdirSync(d, { recursive: true });
 

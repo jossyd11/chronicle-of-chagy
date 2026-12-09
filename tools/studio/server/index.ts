@@ -24,7 +24,7 @@ import { db, type User } from './db.ts';
 import { enqueue, getJob, listJobs, recoverJobs } from './jobs.ts';
 import { renderCustom, renderKit, preflightFiles } from './kits.ts';
 import { llmStatus } from './llm/index.ts';
-import { CAPTURES, CONTEXT, DATA, EXPORTS, GAME_BUILD, RENDERS, STUDIO_ROOT, UPLOADS, safeId, writeJson } from './paths.ts';
+import { APPROVED_LOGO, CAPTURES, CONTEXT, DATA, EXPORTS, GAME_BUILD, RENDERS, STUDIO_ROOT, UPLOADS, safeId, writeJson } from './paths.ts';
 
 // .env (git-ignored) without a dependency
 const envFile = path.join(STUDIO_ROOT, '.env');
@@ -280,7 +280,7 @@ function resolveDataFile(rel: string): string {
   if (!p.startsWith(DATA + path.sep)) throw Object.assign(new Error('Bad path'), { status: 400 });
   return p;
 }
-const statics: [string, string][] = [['/files/captures', CAPTURES], ['/files/renders', RENDERS], ['/files/exports', EXPORTS], ['/files/brand', path.join(DATA, 'brand')], ['/files/uploads', UPLOADS]];
+const statics: [string, string][] = [['/files/captures', CAPTURES], ['/files/renders', RENDERS], ['/files/exports', EXPORTS], ['/files/brand', path.join(DATA, 'brand')], ['/files/approved-logo', APPROVED_LOGO], ['/files/uploads', UPLOADS]];
 for (const [url, dir] of statics) app.use(url, express.static(dir, { dotfiles: 'deny', index: false }));
 // the capture build, for the live shot preview (iframe: /game/index.html?capture=1&nosw)
 app.use('/game', express.static(GAME_BUILD, { index: 'index.html' }));

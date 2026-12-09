@@ -1,0 +1,46 @@
+{
+  "font": "Orbitron",
+  "captureId": "logo-pose-chagy-1600x1600-mxfnknv5",
+  "frame": 22,
+  "game": {
+    "commit": "d94433ad15b3557799730acc21a79679b9ccb2ab-dirty",
+    "builtAt": "2026-12-09T02:53:53.273Z"
+  },
+  "legibility": [
+    {
+      "size": 32,
+      "ink": 0.133,
+      "components": 1,
+      "ok": true
+    },
+    {
+      "size": 512,
+      "ink": 0.137,
+      "components": 1,
+      "ok": true
+    }
+  ],
+  "files": [
+    "pose-cutout",
+    "mark-silhouette",
+    "mark-silhouette-dark",
+    "mark-silhouette-white",
+    "mark-32",
+    "mark-64",
+    "mark-512",
+    "mark-icon-512",
+    "lockup-horizontal-dark",
+    "lockup-horizontal-light",
+    "lockup-horizontal-transparent",
+    "lockup-horizontal-onecolor-white",
+    "lockup-horizontal-onecolor-dark",
+    "lockup-stacked-dark",
+    "lockup-stacked-light",
+    "lockup-stacked-transparent",
+    "lockup-stacked-onecolor-white",
+    "lockup-stacked-onecolor-dark",
+    "stinger",
+    "usage-sheet"
+  ],
+  "builtAt": "2026-12-09T05:00:41.820Z"
+}

@@ -14,7 +14,7 @@ import sharp from 'sharp';
 import potrace from 'potrace';
 import type { Brand } from '../core/types.ts';
 import { loadCapture } from '../capture/director.ts';
-import { CAPTURES, DATA, writeJson } from '../server/paths.ts';
+import { APPROVED_LOGO, CAPTURES, DATA, writeJson } from '../server/paths.ts';
 import { cutout } from './graphics.ts';
 import { ffmpeg } from './ffmpeg.ts';
 import { dataUri, esc, renderHtml } from './templates.ts';
@@ -212,7 +212,10 @@ export async function buildSecondaryMark(brand: Brand, captureId: string, who: '
 /** The chosen lockup and mark for end cards and kits, if the logo exists. */
 export function currentLogo(brand: Brand): { lockup: string | null; mark: string | null; markIcon: string | null } {
   const font = brand.fonts.wordmark ?? brand.fonts.wordmarkOptions[0];
-  const dir = path.join(LOGO_DIR, font.replace(/\W+/g, '-').toLowerCase());
+  // an approved logo comes from the committed folder, so every checkout uses the same files;
+  // otherwise the latest local build of the chosen (or first) font
+  const committed = path.join(APPROVED_LOGO, 'primary');
+  const dir = brand.logo.approved && fs.existsSync(path.join(committed, 'logo.json')) ? committed : path.join(LOGO_DIR, font.replace(/\W+/g, '-').toLowerCase());
   const f = (n: string): string | null => (fs.existsSync(path.join(dir, n)) ? path.join(dir, n) : null);
   return { lockup: f('lockup-stacked-transparent.png'), mark: f('mark-512.png'), markIcon: f('mark-icon-512.png') };
 }
