@@ -82,9 +82,17 @@ android {
         }
     }
     // test builds show crash reports on screen (src/diag); release never carries them
+    // (Kotlin needs its own source folders listed: AGP's built-in Kotlin does not compile
+    // .kt files from extra java folders, and a missing Application class kills the app at start)
     sourceSets {
-        debug.java.srcDirs += 'src/diag/java'
-        staging.java.srcDirs += 'src/diag/java'
+        debug {
+            java.srcDirs += 'src/diag/java'
+            kotlin.srcDirs += 'src/diag/java'
+        }
+        staging {
+            java.srcDirs += 'src/diag/java'
+            kotlin.srcDirs += 'src/diag/java'
+        }
     }
 }
 

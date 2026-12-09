@@ -31,5 +31,5 @@ export default async (req: Request): Promise<Response> => {
 };
 
 export const config: Config = {
-  path: ['/api/kick/*', '/kick/callback', '/api/leaderboard'],
+  path: ['/api/kick/*', '/kick/callback', '/api/leaderboard', '/api/diag/*'],
 };
