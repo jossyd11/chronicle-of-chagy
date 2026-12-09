@@ -63,7 +63,24 @@ const STRIDE: Record<EnemyKind, number> = { scrapper: 10, drone: 3, brute: 5.2, 
 const LEAN: Record<EnemyKind, number> = { scrapper: 0.17, drone: 0.3, brute: 0.08, maru: 0.1, trooper: 0.1, sentinel: 0.2, tracker: 0.05, colossus: 0.1 };
 const FLINCH: Record<EnemyKind, number> = { scrapper: 0.45, drone: 0.45, brute: 0.18, maru: 0.08, trooper: 0.4, sentinel: 0.3, tracker: 0.2, colossus: 0.1 };
 
+/**
+ * What a mission may tell an enemy (src/game/missions). None of it changes how hard anything hits:
+ * it only decides where the enemy goes and what it notices.
+ */
+export interface EnemyScript {
+  /** Walk to this point (by route, at this fraction of its speed) instead of the AI's own movement. */
+  goal?: { x: number; z: number; speed: number } | null;
+  /** A guard: ignores the aggro radius, so it sees only what its mission says it sees. */
+  deaf?: boolean;
+  /** Head for this point instead of CHAGY (until CHAGY comes within a few metres). */
+  target?: { x: number; z: number } | null;
+}
+
 export class Enemy {
+  /** Set by a mission: where it goes and what it notices. */
+  script: EnemyScript | null = null;
+  /** Which mission spawned it ('holdLine', 'escort', 'tracker', 'guard', ...), else null. */
+  tag: string | null = null;
   /** Routes a hunting walker round cliffs and buildings; created the first time it needs one. */
   steer: NavSteer | null = null;
   readonly stats: EnemyStats;
@@ -185,8 +202,8 @@ export function updateEnemy(e: Enemy, c: EnemyContext, dt: number): void {
   } else {
     e.group.scale.setScalar(1);
     e.cd -= dt;
-    if (e.mode === 'patrol' && d < AGGRO[e.kind]) e.mode = 'hunt';
-    else if (e.mode === 'hunt' && d > LEASH && e.kind !== 'maru') e.mode = 'patrol';
+    if (e.mode === 'patrol' && d < AGGRO[e.kind] && !e.script?.deaf) e.mode = 'hunt';
+    else if (e.mode === 'hunt' && d > LEASH && e.kind !== 'maru' && !e.script) e.mode = 'patrol';
     switch ((e.mode === 'patrol' ? 'patrol' : e.kind) as EnemyKind | 'patrol') {
       case 'patrol': {
         e.wanderT -= dt;
@@ -434,9 +451,28 @@ export function updateEnemy(e: Enemy, c: EnemyContext, dt: number): void {
         if (d < 5.5 && e.phase < 3) { mvx = -mvx * 0.3; mvz = -mvz * 0.3; }
         break;
     }
+    // a mission's orders: walk to its point by route (a guard on its loop, a tracker running for cover)
+    const go = e.script?.goal;
+    if (go && e.windup <= 0 && e.dashT <= 0) {
+      const gd = Math.hypot(go.x - e.x, go.z - e.z);
+      if (gd > 0.6) {
+        let ax = go.x - e.x;
+        let az = go.z - e.z;
+        if (c.nav && c.navBudget && WALKERS.has(e.kind)) {
+          e.steer ??= new NavSteer({}, ((e.x * 5.17 + e.z * 2.71) % 1 + 1) % 1);
+          const aim = e.steer.aim(dt, c.nav, e.x, e.z, go.x, go.z, c.navBudget);
+          ax = aim.x - e.x;
+          az = aim.z - e.z;
+        }
+        const al = Math.hypot(ax, az) || 1;
+        mvx = ax / al;
+        mvz = az / al;
+        speedMul = go.speed;
+      } else { mvx = 0; mvz = 0; }
+    }
     // route: a hunting walker whose straight line to its target is blocked follows a path round
     // the obstacle. In the open the line is clear, nothing here applies, and it moves as it always did.
-    if (c.nav && c.navBudget && WALKERS.has(e.kind) && e.mode === 'hunt' && e.dashT <= 0 && d > 2.5) {
+    if (c.nav && c.navBudget && WALKERS.has(e.kind) && e.mode === 'hunt' && e.dashT <= 0 && d > 2.5 && !go) {
       const len0 = Math.hypot(mvx, mvz);
       if (len0 > 0.001 && mvx * dx + mvz * dz > 0) {
         e.steer ??= new NavSteer({}, ((e.x * 7.31 + e.z * 3.17) % 1 + 1) % 1);

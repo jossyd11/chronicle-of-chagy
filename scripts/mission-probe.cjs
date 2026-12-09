@@ -1,0 +1,92 @@
+// Mission smoke probe: plays each navigation contract end to end in headless Chromium, with a bot that does the minimum a
+// player would (kills what spawns, follows the convoy, walks to beacons), and reports whether each one starts, progresses
+// and finishes, plus console messages. Usage: npm run build && NODE_PATH=<playwright dir> node scripts/mission-probe.cjs [kinds...]
+const http = require('http'), fs = require('fs'), path = require('path');
+const { chromium } = require('playwright');
+const ROOT = path.resolve(__dirname, '..', 'dist');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const server = http.createServer((req, res) => {
+  const url = decodeURIComponent(req.url.split('?')[0]);
+  const file = path.join(ROOT, url === '/' ? 'index.html' : url);
+  if (!file.startsWith(ROOT) || !fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+  fs.createReadStream(file).pipe(res);
+});
+const kinds = process.argv.slice(2).length ? process.argv.slice(2) : ['holdLine', 'trackerHunt', 'patrolBreaker', 'escort'];
+// where each contract is offered (savanna for the open ones, campus for the line and the patrol)
+const AT = { patrolFail: [0, 96], holdLine: [0, 96], trackerHunt: [50, 10], patrolBreaker: [0, 96], escort: [50, 10] };
+
+(async () => {
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const browser = await chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const report = [];
+  const msgs = new Set();
+  for (const kind of kinds) {
+    const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+    page.on('pageerror', (e) => msgs.add(kind + ' PAGEERROR ' + e));
+    page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('GL Driver') && !m.text().includes('Failed to load resource')) msgs.add(kind + ' ' + m.type() + ' ' + m.text().slice(0, 200)); });
+    await page.goto(`http://127.0.0.1:${server.address().port}/index.html?debug`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.__chagy && !document.getElementById('btn-start').disabled, null, { timeout: 90000 });
+    await page.click('#btn-start');
+    await page.waitForTimeout(1200);
+    const r = await page.evaluate(async ([kind, at]) => {
+      const c = window.__chagy, g = c.game, fr = () => new Promise((r) => requestAnimationFrame(r));
+      g.fpsChecks = 99; g.applyQuality('low');
+      for (let i = 0; i < 300 && !c.nav().kind; i++) await fr();
+      g.p.hp = 99999;
+      c.clearEnemies();
+      c.setTier(3);
+      c.teleport(at[0], at[1]);
+      for (let i = 0; i < 10; i++) await fr();
+      const started = c.mission(kind === 'patrolFail' ? 'patrolBreaker' : kind);
+      const log = { kind, started, notes: [] };
+      for (let i = 0; i < 6; i++) await fr();
+      let st = c.missionState();
+      log.running = !!(st && st.running);
+      if (!log.running) { log.notes.push('did not start: ' + JSON.stringify(st)); return log; }
+      const tagged = () => g.enemies.filter((e) => !e.dead && e.tag);
+      let frames = 0, last = st;
+      const score0 = g.stats.score;
+      const limit = kind === 'escort' ? 2600 : 1500;
+      while (frames < limit) {
+        await fr(); frames++;
+        g.p.hp = 99999;
+        st = c.missionState();
+        if (st) last = st;
+        if (!st || st.complete || st.failed) break;
+        const d = c.missionDebug();
+        if (kind === 'holdLine') {
+          if (d && d.state === 'fighting') { for (const e of tagged()) { e.hp = 0; e.dead = true; } }
+        } else if (kind === 'escort') {
+          if (d) { c.teleport(d.pose.x - Math.sin(d.pose.heading) * 3, d.pose.z - Math.cos(d.pose.heading) * 3); for (const e of tagged()) { e.hp = 0; e.dead = true; } }
+        } else if (kind === 'trackerHunt') {
+          if (frames === 40 && d) { log.trackerBefore = { x: d.x, z: d.z }; c.teleport(d.x + 12, d.z); }
+          if (frames === 120 && d) { log.trackerAfter = { x: d.x, z: d.z, goal: d.goal }; const e = tagged()[0]; if (e) { e.hp = 0; e.dead = true; } }
+        } else if (kind === 'patrolFail') {
+          // the clumsy bot: stands in front of a guard until it is seen, three times
+          const guard = g.enemies.find((gd) => !gd.dead && gd.tag === 'guard');
+          if (guard) c.teleport(guard.x + Math.sin(guard.facing) * 5, guard.z + Math.cos(guard.facing) * 5);
+          if (d) log.alarms = d.alarms;
+        } else if (kind === 'patrolBreaker') {
+          if (d) {
+            for (const gd of g.enemies) if (gd.tag === 'guard' && frames > 60) { /* the bot is a stealthy one: takes the guards out first */ gd.hp = 0; gd.dead = true; }
+            const next = d.beacons.find((b) => !b.off);
+            if (next && frames > 70) c.teleport(next.x + 1, next.z);
+          }
+        }
+      }
+      for (let i = 0; i < 4; i++) await fr(); // let the claim happen
+      st = c.missionState();
+      log.frames = frames;
+      log.last = last && { progress: last.progress, goal: last.goal, complete: last.complete, failed: last.failed, line: last.line };
+      log.scoreGain = g.stats.score - score0;
+      log.cleanedUp = g.enemies.filter((e) => !e.dead && e.tag).length === 0;
+      log.outcome = last && last.failed ? 'FAILED (as expected for a clumsy run)' : st === null || st.complete ? (log.scoreGain > 0 ? 'COMPLETED AND PAID' : 'ended, no score') : st.failed ? 'FAILED' : 'TIMED OUT';
+      return log;
+    }, [kind, AT[kind]]);
+    report.push(r);
+    await page.close();
+  }
+  console.log(JSON.stringify({ report, console: [...msgs] }, null, 1));
+  await browser.close(); server.close();
+})().catch((e) => { console.error(e); process.exit(1); });

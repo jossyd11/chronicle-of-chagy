@@ -33,7 +33,7 @@ The `rig` water strip is a flat reflective plane, a stand-in, not the Mesa water
 | Banding with dither on | mean run at most 1.6 px, and at least 1.5 times shorter than with the dither off |
 | Shadow | darker inside the expected shadow than at every lit spot by 3 points, inside under 0.97, lit spots within 0.06 of 1 |
 | Layer leak | at most 0.003, and the control must show the glow |
-| Golden diff | 0.035 (0.12 for rain and storm, whose streaks and lightning are random). The run-to-run noise floor measured here is 0.012 to 0.015 mean and 0.027 max, with rare single-shot outliers up to 0.10 when a full run carries state from earlier shots, so a failing shot is retaken once before it counts |
+| Golden diff | 0.035 (0.12 for rain and storm, whose streaks and lightning are random; 0.06 for the terrain cliff, whose grass sways and whose cloud shadows drift with game time). The run-to-run noise floor measured here is 0.012 to 0.015 mean and 0.027 max, with rare single-shot outliers up to 0.10 when a full run carries state from earlier shots, so a failing shot is retaken once before it counts |
 | Additive materials writing depth | 0 |
 | `renderOrder` outside the table | 0 |
 

@@ -12,8 +12,8 @@ const GOLD = path.resolve(__dirname, '..', 'docs', 'media', 'lab', 'golden');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 /** Pass thresholds. Display-space luma is 0..1. */
-const LIMITS = { horizonStep: +(process.env.HORIZON_MAX || 0.07), bandRun: 1.6, golden: 0.035, goldenRandomWeather: 0.12, layerLeak: 0.003 };
-const goldenLimit = (weather) => (weather === 'rain' || weather === 'storm' ? LIMITS.goldenRandomWeather : LIMITS.golden); // rain streaks and lightning are random
+const LIMITS = { horizonStep: +(process.env.HORIZON_MAX || 0.07), bandRun: 1.6, golden: 0.035, goldenRandomWeather: 0.12, goldenTerrain: 0.06, layerLeak: 0.003 };
+const goldenLimit = (weather, view) => (weather === 'rain' || weather === 'storm' ? LIMITS.goldenRandomWeather : view === 'terrain' ? LIMITS.goldenTerrain : LIMITS.golden); // rain streaks and lightning are random
 const TIMES = [[0, 'golden'], [0.12, 'sunset'], [0.22, 'dusk'], [0.5, 'midnight'], [0.78, 'dawn'], [0.9, 'day']];
 const WEATHERS = ['clear', 'rain', 'dust', 'storm'];
 
@@ -72,7 +72,7 @@ const server = http.createServer((req, res) => {
         const g = 'data:image/jpeg;base64,' + fs.readFileSync(file).toString('base64');
         golden = await page.evaluate((g) => window.__lab.compareWith(g), g);
         // the world keeps moving (wind, clouds of dust, a late lightning flash): one retry before calling it a change
-        if (golden > goldenLimit(weather)) {
+        if (golden > goldenLimit(weather, view)) {
           r = await page.evaluate(async ([cfg, dither, grainOff]) => { window.__lab.setDither(dither); window.__lab.setGrainOff(grainOff); return window.__lab.capture(cfg); }, [{ time, weather, tier, view }, extra.dither !== false, !!extra.grainOff]);
           golden = Math.min(golden, await page.evaluate((g) => window.__lab.compareWith(g), g));
         }
@@ -118,7 +118,7 @@ const server = http.createServer((req, res) => {
     if (r.view === 'shadow' && m.blob && !m.blob.ok) fails.push(`${r.name}: decal ratio ${m.blob.ratio.toFixed(2)} (${m.blob.expected ? 'want < 0.9' : 'want no decals'})`);
     if (r.view === 'shadowFade' && m.fade && !m.fade.ok) fails.push(`${r.name}: shadow fade ratios ${m.fade.ratios.map((x) => x.toFixed(2)).join(' ')} at ${m.fade.distances.join(' ')} m`);
     if (r.view === 'layer' && !(m.layerLeak <= LIMITS.layerLeak)) fails.push(`${r.name}: layer leak ${m.layerLeak}`);
-    if (r.golden !== null && r.golden > goldenLimit(r.weather)) fails.push(`${r.name}: golden diff ${r.golden.toFixed(4)} > ${goldenLimit(r.weather)}`);
+    if (r.golden !== null && r.golden > goldenLimit(r.weather, r.view)) fails.push(`${r.name}: golden diff ${r.golden.toFixed(4)} > ${goldenLimit(r.weather, r.view)}`);
   }
   for (const t of TIMES.map((x) => x[1])) { const off = results.find((r) => r.view === 'sky' && r.time === t && !r.dither); const on = results.find((r) => r.view === 'sky' && r.time === t && r.dither && r.name.endsWith('-nograin')); if (off && on && !(on.metrics.bandRun * 1.5 <= off.metrics.bandRun)) fails.push(`sky ${t}: dither did not shorten the bands (${off.metrics.bandRun.toFixed(2)} -> ${on.metrics.bandRun.toFixed(2)})`); }
   if (audit.offTable.length) fails.push(`renderOrder values outside docs/LAYERS.md: ${[...new Set(audit.offTable)].join(', ')}`);
