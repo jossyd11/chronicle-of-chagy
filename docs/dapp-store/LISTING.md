@@ -8,7 +8,7 @@ screenshots taken on a phone (real GPU) look sharper and can replace them, keepi
 | Field | Value |
 | --- | --- |
 | Package name | `app.chronicleofchagy` (must match the APK; can never change) |
-| App name | `Chronicle of Chagy` (the name under the icon on the phone; 18 characters) |
+| App name | `YAWA ZONE` (also the name under the icon on the phone; 9 characters) |
 | Short description | `Time-bending action. Your Kick chat joins the run.` (50) |
 | Category | Games |
 | Website | https://yawazoneera.netlify.app |

@@ -16,7 +16,7 @@ want to support and one **recent** phone. Install as described in `docs/DAPP_STO
 
 ## How to measure
 
-- **Cold start**: force-stop the app (Settings → Apps → Chronicle of Chagy → Force stop), then
+- **Cold start**: force-stop the app (Settings → Apps → YAWA ZONE → Force stop), then
   tap the icon. Time from the tap until the title screen's **ENTER** button is enabled (it reads
   LOADING… until then). Use a stopwatch, or a screen recording. Note the first launch after install
   separately: it is slower.

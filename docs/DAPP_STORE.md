@@ -7,7 +7,8 @@ web build has no ads and no AdMob IDs or code.
 
 | Setting | Where | Value |
 |---|---|---|
-| Package name (applicationId) | `capacitor.config.ts`, `android/app/build.gradle` | `app.chronicleofchagy` (**placeholder: confirm before the first upload; it can never change afterwards**) |
+| Package name (applicationId) | `capacitor.config.ts`, `android/app/build.gradle` | `app.chronicleofchagy` (confirmed; it can never change after the first upload) |
+| App name (store and launcher) | `capacitor.config.ts`, `res/values/strings.xml` | `YAWA ZONE` |
 | versionName | `package.json` → `version` | `1.0.0` |
 | versionCode | `package.json` → `chagy.androidVersionCode` | `1` (raise by 1 for every upload) |
 | Min / target Android | `android/variables.gradle` | API 26 (Android 8) / API 37 |

@@ -16,7 +16,7 @@ const live = process.env.CHAGY_LIVE_URL?.trim();
 const config: CapacitorConfig = {
   // Package name confirmed by the owner on 2026-12-09. It can never change after the first store upload.
   appId: 'app.chronicleofchagy',
-  appName: 'Chronicle of Chagy',
+  appName: 'YAWA ZONE',
   webDir: 'dist',
   android: {
     // the game never needs mixed content or WebView debugging in a release build
