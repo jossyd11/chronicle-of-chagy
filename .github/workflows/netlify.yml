@@ -50,9 +50,9 @@ jobs:
         if: steps.secrets.outputs.ok == 'true'
       - name: Publish dist/ to production
         if: steps.secrets.outputs.ok == 'true' && github.ref_name == 'main'
-        run: npx --yes netlify-cli@27.23.0 deploy --prod --dir=dist --no-build --message "main ${GITHUB_SHA::7}"
+        run: npx --yes netlify-cli@27.23.0 deploy --prod --dir=dist --functions=netlify/functions --no-build --message "main ${GITHUB_SHA::7}"
       - name: Publish dist/ as a branch deploy
         if: steps.secrets.outputs.ok == 'true' && github.ref_name != 'main'
         run: |
           alias=$(echo "$GITHUB_REF_NAME" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' '-')
-          npx --yes netlify-cli@27.23.0 deploy --alias "$alias" --dir=dist --no-build --message "$GITHUB_REF_NAME ${GITHUB_SHA::7}"
+          npx --yes netlify-cli@27.23.0 deploy --alias "$alias" --dir=dist --functions=netlify/functions --no-build --message "$GITHUB_REF_NAME ${GITHUB_SHA::7}"
