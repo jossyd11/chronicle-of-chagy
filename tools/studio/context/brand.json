@@ -18,14 +18,21 @@
     "display": "Orbitron",
     "body": "Rajdhani",
     "wordmark": "Orbitron",
-    "wordmarkOptions": ["Orbitron", "Russo One", "Audiowide"]
+    "wordmarkOptions": [
+      "Orbitron",
+      "Russo One",
+      "Audiowide"
+    ]
   },
   "logo": {
-    "poseCaptureId": null,
-    "poseFrame": null,
+    "poseCaptureId": "logo-pose-chagy-1600x1600-mxfnknv5",
+    "poseFrame": 22,
     "clearSpace": 0.25,
-    "minSizePx": { "mark": 16, "lockup": 120 },
-    "approved": false
+    "minSizePx": {
+      "mark": 16,
+      "lockup": 120
+    },
+    "approved": true
   },
   "cast": [
     {
@@ -40,7 +47,10 @@
       "name": "PAKO",
       "billing": "supporting",
       "status": "available",
-      "plannedActions": ["planned-pako-abilities", "planned-legion-sync"],
+      "plannedActions": [
+        "planned-pako-abilities",
+        "planned-legion-sync"
+      ],
       "notes": "Ex-mercenary from the Pizzarophuges universe. Thaws from stasis, fights in the squad behind his Stasis Shield, rides vehicles. Owner confirmed model rights (Dec 2026)."
     },
     {
@@ -51,8 +61,17 @@
       "notes": "Warm orange-gold fur, violet cybernetic glow. Witty, impulsive, snack-obsessed. Keep 'hedonistic' playful: snacks and comfort, never alcohol, drugs or adult themes."
     }
   ],
-  "coverage": { "chagyEveryAsset": true, "supportingMinShare": 0.33 },
-  "hashtags": ["#ChronicleOfCHAGY", "#CHAGY", "#indiegame", "#gamedev", "#SolanaMobile"],
+  "coverage": {
+    "chagyEveryAsset": true,
+    "supportingMinShare": 0.33
+  },
+  "hashtags": [
+    "#ChronicleOfCHAGY",
+    "#CHAGY",
+    "#indiegame",
+    "#gamedev",
+    "#SolanaMobile"
+  ],
   "links": {
     "website": "https://chronicle-of-chagy.netlify.app",
     "play": "https://chronicle-of-chagy.netlify.app",
