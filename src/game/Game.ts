@@ -2,6 +2,9 @@ import type { LabHooks } from '../lab/types';
 import { planBlobs, type BlobSource } from '../core/blobShadows';
 import { BlobShadows } from '../render/blobShadows';
 import { SAFE_MODE } from '../render/flags';
+import { NavService } from './navigation';
+import { NavSteer } from '../core/nav/navSteer';
+import { populateColliders } from '../core/nav/navWorld';
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Rng } from '../core/rng';
@@ -23,7 +26,9 @@ import { GRADES, type Grade } from '../core/grade';
 import { ICE_TRACTION, MAX_SPEED, crash, newVehicle, stepVehicle, type VehicleState } from '../core/vehicle';
 import { newPed, stepPed, type Alert, type Ped } from '../core/crowd';
 import { TIER_KILLS, ThreatDirector, campSize, composeGroup, maxAlive, tierFor } from '../core/threat';
-import { MissionDirector, missionLine } from '../core/missions';
+import { EXTENDED_MISSION_ORDER, MissionDirector, missionLine } from '../core/missions';
+import { MissionRuntime } from './missions/MissionRuntime';
+import type { MissionWorld } from './missions/world';
 import { Weather } from '../core/weather';
 import { GameRenderer } from '../render/GameRenderer';
 import { Landmarks } from '../render/landmarks';
@@ -301,6 +306,9 @@ const STORE = {
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
+/** `ctxAlly` value while an enemy is heading for a contract's point rather than for CHAGY or an ally. */
+const MISSION_TARGET = '__mission';
+
 export class Game {
   /**
    * Loads what the title screen needs, then builds the world. Only CHAGY's model is required:
@@ -344,6 +352,14 @@ export class Game {
   // ---- world ----
   private readonly layout: Layout = generateLayout();
   private readonly grid = new ColliderGrid();
+  /** Pathfinding for hunting walkers and the squad: grid first, navigation mesh when it arrives. */
+  private readonly navSvc = new NavService(this.grid);
+  private debugNavOff = false;
+  /** The world-side half of the navigation contracts (hold the line, escort, tracker hunt, patrol breaker). */
+  private readonly missionRt = new MissionRuntime();
+  private missionWorldObj: MissionWorld | null = null;
+  private missionRegion: Region = 'savanna';
+  private missionNavCap = false;
   private readonly landmarks = new Landmarks(this.layout.landmarks);
   private readonly wreck = new Wreckage();
   private readonly decals = new Decals();
@@ -764,6 +780,7 @@ export class Game {
     this.stage.setShadowMapSize(cfg.shadowMapSize, q === 'high' ? 34 : 30);
     this.stage.setCascades(q === 'high' && !SAFE_MODE);
     this.stage.setDetailTier(q);
+    this.navSvc.setTier(q);
     this.skyEnv.setEnabled(q !== 'low' && !SAFE_MODE);
     this.skyEnv.setProfile(q);
     this.fx.setDensity(cfg.fxDensity * (this.dataSaver ? DATA_SAVER.fxDensityScale : 1));
@@ -1028,6 +1045,7 @@ export class Game {
     this.thunderQueue = [];
     this.decals.clear();
     this.director2.reset();
+    this.missionRt.clear(this.missionWorld());
     this.missions.reset();
     this.alerts = [];
     this.strikes = [];
@@ -1107,6 +1125,8 @@ export class Game {
     if (r.stormSeed !== null) this.storm = new StormController(r.stormSeed);
     this.spawnDirector = Game.cageDirector(r.cageSeed, r.cagesTotal, r.cagesActive);
     this.missions.setOrder(r.contractOrder);
+    // a normal run weaves the navigation contracts into the rotation; the Daily Challenge keeps its seeded order of the original three
+    if (r.contractOrder.length === 0) { this.missions.setOrder(EXTENDED_MISSION_ORDER); this.missions.setSeed(this.rng.uint32()); }
     this.air.gravityScale = r.mods.gravity;
     this.stage.grass.heatScale = r.mods.fireHeat;
     this.p.hp = Math.max(1, Math.round(PLAYER_MAX_HP * r.mods.startHealth));
@@ -1185,6 +1205,7 @@ export class Game {
     // a hidden tab renders nothing (requirement G6); browsers throttle rAF there, this makes it explicit
     if (document.hidden) return;
     this.clock += raw;
+    this.navSvc.tick(); // bakes the walk grid a few rows a frame, from the title screen on
 
     if (this.phase === 'playing') this.watchFrameRate(raw);
     if (this.phase === 'playing') {
@@ -2447,6 +2468,7 @@ export class Game {
     // (bullets are not, they go through hurtPlayer directly and still hit)
     damagePlayer: (damage, debt, fx, fz, knock) => {
       // a taunted robot's slams and lunges land on PAKO
+      if (this.ctxAlly === MISSION_TARGET) return; // a point on the ground feels nothing
       if (this.ctxAlly) { this.hurtAlly(this.ctxAlly, damage, fx, fz); return; }
       if (this.air.clearsGround && !this.p.dead) { this.onAirDodge(); return; }
       // a slam or lunge cannot reach up or down a cliff face
@@ -2461,9 +2483,11 @@ export class Game {
     shake: (a) => { this.shakeAmt = Math.max(this.shakeAmt, a); },
     playerDistanceTo: (x, z) => (this.ctxAlly ? Math.hypot(this.ctxAllyPos.x - x, this.ctxAllyPos.z - z) : Math.hypot(this.p.x - x, this.p.z - z)),
     blocked: (x, z, r) => this.grid.blocked(x, z, r),
+    nav: null,
+    navBudget: undefined,
   };
 
-  private spawnEnemy(kind: EnemyKind, x?: number, z?: number, mode: 'patrol' | 'hunt' = 'hunt'): Enemy {
+  private spawnEnemy(kind: EnemyKind, x?: number, z?: number, mode: 'patrol' | 'hunt' = 'hunt', hpMul = 1): Enemy {
     let sx = x;
     let sz = z;
     const p = this.p;
@@ -2479,7 +2503,7 @@ export class Game {
     }
     const pos = { x: clamp(sx ?? 0, -WORLD_HALF + 2, WORLD_HALF - 2), z: clamp(sz ?? 0, -WORLD_HALF + 2, WORLD_HALF - 2) };
     if (kind !== 'drone') this.grid.resolve(pos, ENEMY_RADIUS[kind]);
-    const hpScale = 1 + 0.08 * this.tier;
+    const hpScale = (1 + 0.08 * this.tier) * hpMul;
     const e = new Enemy(kind, pos.x, pos.z, hpScale, this.rng, this.social.mods.bossHp);
     e.mode = mode;
     this.enemies.push(e);
@@ -2494,6 +2518,8 @@ export class Game {
 
   private updateEnemies(dt: number): void {
     this.ctx.time = this.time;
+    this.ctx.nav = this.debugNavOff ? null : this.navSvc.navigator;
+    this.ctx.navBudget = this.navSvc.budget;
     const live = this.enemies;
     const prev = this.enemyPrev;
     prev.length = 0;
@@ -2512,6 +2538,14 @@ export class Game {
           this.ctx.player = this.ctxAllyPos;
           e.mode = 'hunt';
         } else if (t) this.taunted.delete(e);
+        else if (e.script?.target && Math.hypot(e.x - this.p.x, e.z - this.p.z) > 8) {
+          // a contract's enemy heads for its point (the line, the convoy) until CHAGY is close
+          this.ctxAlly = MISSION_TARGET;
+          this.ctxAllyPos.x = e.script.target.x;
+          this.ctxAllyPos.z = e.script.target.z;
+          this.ctx.player = this.ctxAllyPos;
+          e.mode = 'hunt';
+        }
         try {
           updateEnemy(e, this.ctx, insideAny(e.x, e.z, this.riftZones) ? dt * 0.6 : dt);
         } finally {
@@ -2640,6 +2674,7 @@ export class Game {
     if (big) this.stage.grass.addBurn(e.x, e.z, e.kind === 'maru' ? 3 : 1.8, 1);
     this.director2.onKill();
     this.missions.onKill(e.kind);
+    this.missionRt.onKill(e);
     this.bumpTier();
     this.alerts.push({ x: e.x, z: e.z, r: 14 });
     this.decals.add('scorch', e.x, e.z, this.rng.next() * 3, big ? 3 : 1.4);
@@ -3238,10 +3273,9 @@ export class Game {
     const L = this.layout;
     // every blocker carries its height above the ground it stands on, so shots pass over rocks
     // and roofs and come down onto them (movement still treats them as walls)
-    for (const c of L.circles) this.grid.addCircle(c, groundY(c.x, c.z));
-    for (const b of L.buildings) this.grid.addBox(b, groundY(b.x, b.z));
-    // the scattered GLB buildings are solid, at every quality tier, so the world plays the same everywhere
-    for (const l of L.landmarks) this.grid.addCircle({ x: l.x, z: l.z, r: l.r, h: l.height }, groundY(l.x, l.z));
+    // (the scattered GLB buildings are solid at every quality tier, so the world plays the same
+    // everywhere; core/nav/navWorld.ts is shared with the navigation bake)
+    populateColliders(this.grid, L, groundY);
     this.gr.scene.add(this.landmarks.group);
 
     const colors = [0xffb347, 0x19e3c9, 0xff4da6, 0xbfefff, 0xb18cff, 0x6dff9c];
@@ -3631,7 +3665,7 @@ export class Game {
           return { dx: o.x - x, dz: o.z - z };
         },
       };
-      motion.step(goal, neighbours, walker, dt);
+      motion.step(this.navGoal(member.rosterId, motion, goal, dt), neighbours, walker, dt);
       member.companion.setPosition({ x: motion.x, z: motion.z });
       // a sprint leaves a faint rift trail at the heels
       if (motion.speed > variant.moveSpeed * 1.25 && this.rng.chance(0.35)) this.fx.mote(motion.x, 0.2, motion.z, isPako ? 0xffc857 : 0xb24ae0, 0.12, 0.5);
@@ -3655,6 +3689,19 @@ export class Game {
       this.squadMotion.set(member.rosterId, m);
     }
     return m;
+  }
+
+  /** Per-ally route steering, so squad members and PAKO go round cliffs and buildings instead of grinding against them. */
+  private readonly allySteer = new Map<string, NavSteer>();
+
+  /** Where the ally should head this frame: its goal in the open, the next waypoint of a route when blocked. */
+  private navGoal(id: string, motion: AllyMotion, goal: MotionGoal, dt: number): MotionGoal {
+    const nav = this.navSvc.navigator;
+    if (!nav || goal.speed <= 0) return goal;
+    let steer = this.allySteer.get(id);
+    if (!steer) { steer = new NavSteer({ repathEvery: 1.2 }, this.allySteer.size * 0.37 % 1); this.allySteer.set(id, steer); }
+    const aim = steer.aim(dt, nav, motion.x, motion.z, goal.x, goal.z, this.navSvc.budget);
+    return aim.routed ? { ...goal, x: aim.x, z: aim.z, arrive: Math.min(goal.arrive, 1) } : goal;
   }
 
   /** Which way a member circles its target: alternating through the roster, so they spread. */
@@ -4301,10 +4348,45 @@ export class Game {
     });
   }
 
+  /** What a navigation contract sees of the game (src/game/missions/world.ts). Built once; values are read live. */
+  private missionWorld(): MissionWorld {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the getters below belong to the returned object, so they reach the game through this alias
+    const game = this;
+    return (this.missionWorldObj ??= {
+      get player() { return game.p; },
+      get nav() { return game.navSvc.navigator; },
+      get tier() { return game.tier; },
+      get region() { return game.missionRegion; },
+      get time() { return game.time; },
+      get rng() { return game.rng; },
+      enemies: () => this.enemies,
+      spawn: (kind, x, z, mode, hpMul) => this.spawnEnemy(kind, x, z, mode, hpMul),
+      compose: (count) => composeGroup(this.rng, this.tier, this.missionRegion, count),
+      groundY: (x, z) => groundY(x, z),
+      sight: (ax, az, bx, bz) => {
+        const ay = groundY(ax, az) + 1.5;
+        const by = groundY(bx, bz) + 1.2;
+        if (!lineOfSight(getTerrain(), ax, ay, az, bx, by, bz)) return false;
+        const d = Math.max(1, Math.hypot(bx - ax, bz - az));
+        return this.grid.rayHit3d(ax, ay, az, (bx - ax) / d, (bz - az) / d, (by - ay) / d, d - 0.5) === null;
+      },
+      fx: { ring: (x, z, c, r, d) => this.fx.ring(x, z, c, r, d), beam: (ax, az, bx, bz, c, wd, d, y, ay, by) => this.fx.beam(ax, az, bx, bz, c, wd, d, y, ay, by) },
+      light: (req) => this.gr.lights.request(req),
+      toast: (t, ms) => this.hud.toast(t, ms),
+      banner: (t, sub, ms) => this.hud.showBanner(t, sub, true, ms ?? 2400),
+      scene: this.gr.scene,
+    });
+  }
+
   private updateMissions(dt: number, region: Region): void {
     const p = this.p;
     if (this.ending || p.dead) return;
+    this.missionRegion = region;
+    // the navigation contracts need a route finder; the grid navigator is enough, the navigation mesh only makes it faster
+    const navReady = this.navSvc.navigator !== null;
+    if (navReady !== this.missionNavCap) { this.missionNavCap = navReady; this.missions.setCapabilities({ navmesh: navReady, vfx: false, cosmeticPhysics: false }); }
     this.missions.update(dt, this.tier, region, p.x, p.z, this.camps.length);
+    this.missionRt.sync(this.missions, dt, this.missionWorld());
     const m = this.missions.current;
     if (m?.def.kind === 'survive' && m.anchor) {
       this.missions.tickSurvive(dt, Math.hypot(p.x - m.anchor.x, p.z - m.anchor.z));
@@ -5673,6 +5755,19 @@ export class Game {
   debugApi(): Record<string, unknown> {
     return {
       game: this,
+      nav: () => ({ kind: this.navSvc.navigator?.kind ?? null }),
+      mission: (kind: string) => {
+        this.missionRt.clear(this.missionWorld());
+        this.missions.start(kind as never, this.tier, this.missionRegion, this.p.x, this.p.z, this.camps.length);
+        const m = this.missions.current;
+        return m ? { kind: m.def.kind, degraded: m.degraded, spec: m.spec } : null;
+      },
+      missionDebug: () => this.missionRt.debug(),
+      missionState: () => { const m = this.missions.current; return m ? { kind: m.def.kind, progress: m.progress, goal: m.goal, complete: m.complete, failed: m.failed, running: this.missionRt.active, line: missionLine(m) } : null; },
+      navEnable: (on: boolean) => { this.debugNavOff = !on; },
+      buildings: () => this.layout.buildings.map((b) => ({ x: b.x, z: b.z, hw: b.hw, hd: b.hd })),
+      enemyList: () => this.enemies.filter((e) => !e.dead).map((e) => ({ kind: e.kind, x: +e.x.toFixed(2), z: +e.z.toFixed(2) })),
+      clearEnemies: () => { for (const e of this.enemies) { e.hp = 0; e.dead = true; } },
       addDebt: (n: number) => this.addDebt(n),
       setDebt: (n: number) => { this.debt.value = n; },
       setTier: (n: number) => { this.tier = n; this.stats.kills = Math.max(this.stats.kills, TIER_KILLS[n] ?? 0); },

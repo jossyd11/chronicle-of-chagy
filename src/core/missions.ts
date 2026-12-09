@@ -1,8 +1,11 @@
-import type { Rng } from './rng';
+import { Rng } from './rng';
 import type { EnemyKind } from './waves';
 import type { Region } from './map';
+import { pickTemplate } from './mission/pick';
+import { TEMPLATES } from './mission/templates';
+import { NO_CAPABILITIES, type Capabilities, type MissionKind, type MissionTemplate } from './mission/types';
 
-export type MissionKind = 'hunt' | 'defend' | 'survive';
+export type { MissionKind } from './mission/types';
 
 export interface MissionDef {
   id: string;
@@ -19,7 +22,7 @@ export interface MissionDef {
 /** One enemy kind to hunt per mission, cycling so every kind gets a turn. */
 const HUNT_KINDS: EnemyKind[] = ['scrapper', 'drone', 'brute'];
 
-export const MISSION_DEFS: Record<MissionKind, MissionDef> = {
+export const MISSION_DEFS: Record<'hunt' | 'defend' | 'survive' | 'escort' | 'holdLine' | 'patrolBreaker' | 'trackerHunt', MissionDef> = {
   hunt: {
     id: 'hunt', kind: 'hunt', title: 'CONTRACT: CULL',
     hint: (goal) => `Kill ${goal} marked hostiles`,
@@ -41,7 +44,46 @@ export const MISSION_DEFS: Record<MissionKind, MissionDef> = {
     scoreAward: 500,
     debtRelief: 10,
   },
+  // The navigation contracts (docs/MASTER_PLAN.md pillar C). None relieves Time Debt: they pay score
+  // and the economy's reward rule (`MissionTemplate.rewardRuleId`), nothing else.
+  holdLine: {
+    id: 'holdLine', kind: 'holdLine', title: 'CONTRACT: HOLD THE LINE',
+    hint: (goal) => `Hold the marked point through ${goal} waves`,
+    goal: (tier) => 3 + (tier >= 3 ? 1 : 0),
+    scoreAward: 700,
+    debtRelief: 0,
+  },
+  escort: {
+    id: 'escort', kind: 'escort', title: 'CONTRACT: ESCORT THE CONVOY',
+    hint: () => 'Walk the convoy to its destination',
+    goal: (tier) => 100 + Math.min(tier, 4) * 12,
+    scoreAward: 800,
+    debtRelief: 0,
+  },
+  trackerHunt: {
+    id: 'trackerHunt', kind: 'trackerHunt', title: 'CONTRACT: RUN DOWN THE TRACKER',
+    hint: () => 'Corner the marked tracker before it gets away',
+    goal: () => 1,
+    scoreAward: 750,
+    debtRelief: 0,
+  },
+  patrolBreaker: {
+    id: 'patrolBreaker', kind: 'patrolBreaker', title: 'CONTRACT: BREAK THE PATROL',
+    hint: (goal) => `Switch off ${goal} beacons without being seen`,
+    goal: (tier) => 3 + (tier >= 3 ? 1 : 0),
+    scoreAward: 650,
+    debtRelief: 0,
+  },
 };
+
+/** Numbers a navigation contract needs, derived from the run's seed so the same seed always rolls the same contract. */
+export interface MissionSpec {
+  seed: number;
+  waves?: number;
+  perWave?: number;
+  routeLength?: number;
+  beacons?: number;
+}
 
 export interface MissionState {
   def: MissionDef;
@@ -55,12 +97,22 @@ export interface MissionState {
   anchor: { x: number; z: number } | null;
   complete: boolean;
   failed: boolean;
+  /** The template this contract came from (null only for states built by hand in tests). */
+  template: MissionTemplate | null;
+  /** True when a navigation contract could not run here and this simpler one stands in for it. */
+  degraded: boolean;
+  /** Seeded parameters for the navigation contracts. */
+  spec: MissionSpec | null;
 }
 
 /** Text the HUD shows for one mission in progress. */
 export function missionLine(m: MissionState): string {
   if (m.def.kind === 'hunt') return `${m.def.title} · ${m.huntKind?.toUpperCase()} ${Math.min(m.progress, m.goal)}/${m.goal}`;
   if (m.def.kind === 'survive') return `${m.def.title} · ${Math.min(m.progress, m.goal)}/${m.goal}S`;
+  if (m.def.kind === 'holdLine') return `${m.def.title} · WAVE ${Math.min(m.progress + 1, m.goal)}/${m.goal}`;
+  if (m.def.kind === 'escort') return `${m.def.title} · ${Math.min(Math.floor(m.progress), m.goal)}/${m.goal}M`;
+  if (m.def.kind === 'patrolBreaker') return `${m.def.title} · BEACONS ${Math.min(m.progress, m.goal)}/${m.goal}`;
+  if (m.def.kind === 'trackerHunt') return `${m.def.title} · ${m.complete ? 'DOWN' : 'HUNTING'}`;
   return `${m.def.title} · ${m.progress >= m.goal ? 'CLEAR' : 'ENGAGED'}`;
 }
 
@@ -73,6 +125,15 @@ export function missionLine(m: MissionState): string {
 /** The contract rotation every normal run uses. */
 export const DEFAULT_MISSION_ORDER: readonly MissionKind[] = ['hunt', 'defend', 'survive'];
 
+/**
+ * The rotation a normal run uses once navigation is available: the original three woven with the
+ * navigation contracts. The Daily Challenge never uses it (it keeps its seeded order of the
+ * original three, so its scoring cannot change).
+ */
+export const EXTENDED_MISSION_ORDER: readonly MissionKind[] = ['hunt', 'holdLine', 'defend', 'trackerHunt', 'survive', 'escort', 'patrolBreaker'];
+
+const KNOWN_KINDS: ReadonlySet<string> = new Set(TEMPLATES.map((t) => t.kind));
+
 export class MissionDirector {
   current: MissionState | null = null;
   private cooldown = 6;
@@ -81,12 +142,49 @@ export class MissionDirector {
 
   /** Contract rotation. A daily run sets its seeded order; normal runs use the default. */
   private order: readonly MissionKind[] = DEFAULT_MISSION_ORDER;
+  private caps: Capabilities = NO_CAPABILITIES;
+  private seed = 0x9e3779b9;
 
   constructor(private readonly rng: Rng) {}
 
+  /** What the game can do now. Contracts that need a missing system roll as their simpler fallback. */
+  setCapabilities(caps: Capabilities): void {
+    this.caps = caps;
+  }
+
+  /** The run's seed: the navigation contracts' parameters come from it, not from the shared random stream. */
+  setSeed(seed: number): void {
+    this.seed = seed >>> 0;
+  }
+
+  /**
+   * Roll a contract of this kind now (a debug tool and a test hook; the rotation is `update`'s job).
+   * It resolves like any roll: a kind that cannot run here becomes its fallback.
+   */
+  start(kind: MissionKind, tier: number, region: Region, px: number, pz: number, campCount: number): void {
+    this.current = null;
+    const keepOrder = this.order;
+    const keepCycle = this.cycle;
+    this.order = [kind];
+    this.cycle = 0;
+    this.current = this.rollMission(tier, region, px, pz, campCount);
+    this.order = keepOrder;
+    this.cycle = keepCycle + 1;
+  }
+
+  /** The current contract could not be finished (the convoy was lost, the line broke): drop it. */
+  fail(): void {
+    if (this.current && !this.current.complete) this.current.failed = true;
+  }
+
+  /** The current contract was completed by game-side logic (a navigation contract). */
+  complete(): void {
+    if (this.current && !this.current.failed) { this.current.complete = true; this.current.progress = this.current.goal; }
+  }
+
   /** Sets the rotation (e.g. a daily challenge's seeded order). Unknown or empty input keeps the default. */
   setOrder(order: readonly string[]): void {
-    const valid = order.filter((k): k is MissionKind => k === 'hunt' || k === 'defend' || k === 'survive');
+    const valid = order.filter((k): k is MissionKind => KNOWN_KINDS.has(k));
     this.order = valid.length > 0 ? valid : DEFAULT_MISSION_ORDER;
   }
 
@@ -99,6 +197,7 @@ export class MissionDirector {
 
   /** Call once per frame. `campCount` lets `defend` missions pick a valid camp index. */
   update(dt: number, tier: number, region: Region, px: number, pz: number, campCount: number): void {
+    if (this.current?.failed) { this.current = null; this.cooldown = 10; return; }
     if (this.current) return;
     this.cooldown -= dt;
     if (this.cooldown > 0) return;
@@ -111,18 +210,30 @@ export class MissionDirector {
     // defend needs at least one camp to exist; otherwise skip to the next kind in rotation
     let kind = order[this.cycle % order.length];
     if (kind === 'defend' && campCount === 0) kind = 'hunt';
-    this.cycle++;
-    const def = MISSION_DEFS[kind];
+    const cycle = this.cycle++;
+    // a contract that does not fit here (region, tier, or a system that is missing) becomes its simpler fallback
+    const pick = pickTemplate(kind, region, tier, this.caps);
+    kind = pick.kind;
+    const def = MISSION_DEFS[kind as keyof typeof MISSION_DEFS];
     const goal = def.goal(tier);
+    const base = { template: pick.template, degraded: pick.degraded, spec: null as MissionSpec | null };
     if (kind === 'hunt') {
       const huntKind = HUNT_KINDS[Math.min(tier, 2)] ?? 'scrapper';
-      return { def, huntKind, progress: 0, goal, campIndex: null, anchor: null, complete: false, failed: false };
+      return { def, huntKind, progress: 0, goal, campIndex: null, anchor: null, complete: false, failed: false, ...base };
     }
     if (kind === 'defend') {
-      return { def, huntKind: null, progress: 0, goal, campIndex: Math.floor(this.rng.next() * campCount), anchor: null, complete: false, failed: false };
+      return { def, huntKind: null, progress: 0, goal, campIndex: Math.floor(this.rng.next() * campCount), anchor: null, complete: false, failed: false, ...base };
     }
-    void region;
-    return { def, huntKind: null, progress: 0, goal, campIndex: null, anchor: { x: px, z: pz }, complete: false, failed: false };
+    if (kind === 'survive') {
+      return { def, huntKind: null, progress: 0, goal, campIndex: null, anchor: { x: px, z: pz }, complete: false, failed: false, ...base };
+    }
+    // navigation contracts: parameters from the run's seed and this contract's place in the rotation
+    const r = new Rng((this.seed ^ Math.imul(cycle + 1, 0x9e3779b1)) >>> 0);
+    const spec: MissionSpec = { seed: r.uint32() };
+    if (kind === 'holdLine') { spec.waves = goal; spec.perWave = 3 + Math.min(tier, 3) + (r.next() < 0.5 ? 0 : 1); }
+    if (kind === 'escort') spec.routeLength = goal;
+    if (kind === 'patrolBreaker') spec.beacons = goal;
+    return { def, huntKind: null, progress: 0, goal, campIndex: null, anchor: { x: px, z: pz }, complete: false, failed: false, ...base, spec };
   }
 
   /** A hostile died. Advances a matching `hunt` mission. */

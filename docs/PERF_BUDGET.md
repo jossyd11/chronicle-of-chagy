@@ -120,3 +120,4 @@ tiers). Until then the frame-rate claim for phones is unverified.
 | 2026-12-09 | (P1 branch) | P1 | 193 / 175 / 125 | 851k | 388,780 (+1.7%) | Lab chunk 3.5 kB gzip is lazy and not counted; random enemy spawns move the calls by a few |
 | 2026-12-09 | (P2 branch) | P2 | 239 / 170 / 129 | 1.26M | 393,215 (+2.9%) | high exceeds 200 calls and 1.2M triangles in the stress scene (two shadow cascades draw the characters twice); medium and low are inside budget |
 | 2026-12-09 | (P3 branch) | P3 | 242 / 178 / 131 | 1.29M (high), 644k (medium), 330k (low) | 394,942 (+3.4%) | fresh page per tier; terrain detail array (placeholders), no new draw calls; high still over 200 calls and 1.2M triangles |
+| 2026-12-09 | (P4 branch) | P4 | 240 / 179 / 125 | 1.23M (high), 624k (medium), 322k (low) | 404,777 (+5.9%) | navigation and missions; lazy navmesh chunk 7.8 KB gzip + 119 KB gzip JSON, no WASM; no new draw calls except the convoy while an escort runs |

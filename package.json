@@ -21,7 +21,8 @@
     "build:playgama": "tsc --noEmit && vite build --mode playgama",
     "gen:blue-noise": "rolldown src/core/noise/blueNoise.ts -f esm -o scripts/.gen/blueNoise.mjs && node scripts/gen-blue-noise.mjs",
     "lab": "node scripts/lab-check.cjs",
-    "check:budget": "node scripts/asset-budget.mjs"
+    "check:budget": "node scripts/asset-budget.mjs",
+    "bake:nav": "node scripts/bake-navmesh.mjs"
   },
   "dependencies": {
     "@capacitor-community/admob": "9.0.0",
@@ -32,6 +33,7 @@
     "@fontsource/rajdhani": "5.3.0",
     "@netlify/blobs": "^11.1.12",
     "@playgama/bridge": "2.5.1",
+    "navcat": "0.4.1",
     "three": "0.187.0"
   },
   "devDependencies": {
