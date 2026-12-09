@@ -4,6 +4,7 @@ import type { Navigator } from '../../core/nav/navigator';
 import type { Rng } from '../../core/rng';
 import type { EnemyKind } from '../../core/waves';
 import type { Enemy } from '../enemies';
+import type { VfxPlayer } from '../../render/vfx/VfxPlayer';
 
 /**
  * What a navigation contract may ask of the game. The runtimes in this folder see only this, so they
@@ -30,6 +31,8 @@ export interface MissionWorld {
     beam(ax: number, az: number, bx: number, bz: number, color: number, width: number, dur: number, y?: number, ay?: number, by?: number): void;
   };
   light(req: LightRequest): void;
+  /** Cosmetic effects (render/vfx): built-in cues everywhere, authored Effekseer effects where the tier allows. */
+  vfx: VfxPlayer;
   toast(text: string, ms?: number): void;
   banner(title: string, sub: string, ms?: number): void;
   /** Add and remove scene objects (the convoy). */

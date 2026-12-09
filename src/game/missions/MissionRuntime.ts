@@ -1,8 +1,12 @@
 import type { MissionDirector, MissionState } from '../../core/missions';
 import type { Enemy } from '../enemies';
+import { BossHuntRun } from './bossHuntRun';
+import { DemolitionRun } from './demolitionRun';
 import { EscortRun } from './escortRun';
 import { HoldLineRun } from './holdLineRun';
 import { PatrolRun } from './patrolRun';
+import { RiftDefenseRun } from './riftDefenseRun';
+import { SalvageRun } from './salvageRun';
 import { TrackerRun } from './trackerRun';
 import type { KindRun, MissionWorld } from './world';
 
@@ -46,6 +50,10 @@ export class MissionRuntime {
       case 'escort': return EscortRun.start(w, spec);
       case 'trackerHunt': return TrackerRun.start(w, spec);
       case 'patrolBreaker': return PatrolRun.start(w, spec);
+      case 'riftDefense': return RiftDefenseRun.start(w, spec);
+      case 'salvage': return SalvageRun.start(w, spec);
+      case 'demolition': return DemolitionRun.start(w, spec);
+      case 'bossHunt': return BossHuntRun.start(w, spec);
       default: return null;
     }
   }

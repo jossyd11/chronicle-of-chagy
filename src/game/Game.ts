@@ -50,6 +50,9 @@ import { WeatherFx } from '../render/weather';
 import { Gunship } from '../render/gunship';
 import { Minimap } from '../ui/Minimap';
 import { Fx } from '../render/fx';
+import type { VfxId } from '../core/vfx/catalog';
+import { VfxHub } from '../render/vfx/VfxPlayer';
+import { loadEffekseer } from '../render/vfx/loader';
 import { Character, RIDE_STRIKE_TIME, loadChagy } from '../render/chagy';
 import { SquirrelActor, loadSquirrel } from '../render/SquirrelActor';
 import { loadAllyAsset, loadAllyAssetWithin, type AllyAsset } from '../render/loadAlly';
@@ -346,6 +349,14 @@ export class Game {
   private readonly skyEnv: SkyEnv;
   private readonly stage: Stage;
   private readonly fx = new Fx();
+  /** Effects behind one interface: built-in cues everywhere, authored Effekseer effects on high and medium (render/vfx). */
+  private readonly vfx = new VfxHub({
+    fx: this.fx,
+    light: (req) => this.gr.lights.request(req),
+    onBackend: (pass) => this.gr.setVfxPass(pass),
+    loadBackend: (instances) => loadEffekseer(this.gr.renderer, this.gr.camera, instances),
+    groundY: (x, z) => groundY(x, z),
+  }, SAFE_MODE);
   private readonly input = new Input();
   private readonly touch = new TouchControls(this.input);
   private readonly hud = new Hud();
@@ -377,6 +388,7 @@ export class Game {
   private missionWorldObj: MissionWorld | null = null;
   private missionRegion: Region = 'savanna';
   private missionNavCap = false;
+  private missionVfxCap = false;
   private readonly landmarks = new Landmarks(this.layout.landmarks);
   private readonly wreck = new Wreckage();
   private readonly decals = new Decals();
@@ -802,6 +814,7 @@ export class Game {
     this.navSvc.setTier(q);
     this.skyEnv.setEnabled(q !== 'low' && !SAFE_MODE);
     this.skyEnv.setProfile(q);
+    this.vfx.setTier(q);
     this.fx.setDensity(cfg.fxDensity * (this.dataSaver ? DATA_SAVER.fxDensityScale : 1));
     this.stage.grass.setDensity(cfg.grassBlades / GRASS_BASE_COUNT);
     this.stage.fire.setCaps(cfg.fire);
@@ -1096,6 +1109,7 @@ export class Game {
     this.dilateFx = 0;
     this.dashCdMax = DASH_COOLDOWN;
     this.fx.clear();
+    this.vfx.clear();
     this.removeHeld();
     this.arsenal.dematerialize();
     this.debt.reset();
@@ -1229,6 +1243,7 @@ export class Game {
     this.navSvc.tick(); // bakes the walk grid a few rows a frame, from the title screen on
 
     if (this.phase === 'playing') this.watchFrameRate(raw);
+    let worldScale = 1;
     if (this.phase === 'playing') {
       let scale = 1;
       if (this.slowT > 0) { this.slowT -= raw; scale = this.ending ? 0.3 : lerp(0.25, 1, clamp(1 - this.slowT / 1.0, 0, 1)); }
@@ -1237,6 +1252,7 @@ export class Game {
       this.moments.reducedMotion = this.reducedMotion;
       this.moments.update(raw);
       scale *= this.moments.timeScale();
+      worldScale = scale;
       this.step(raw * scale, raw);
     } else if (this.phase === 'title') {
       this.attract(raw);
@@ -1247,6 +1263,7 @@ export class Game {
 
     if (this.phase !== 'paused') {
       this.fx.update(raw);
+      this.vfx.update(raw, worldScale);
       this.visorBeams.track(this.eyeWorld(this.eyeTmp));
       this.visorBeams.update(raw);
       this.visorLens.update(raw, this.visorBeams.lit);
@@ -4480,6 +4497,7 @@ export class Game {
       },
       fx: { ring: (x, z, c, r, d) => this.fx.ring(x, z, c, r, d), beam: (ax, az, bx, bz, c, wd, d, y, ay, by) => this.fx.beam(ax, az, bx, bz, c, wd, d, y, ay, by) },
       light: (req) => this.gr.lights.request(req),
+      vfx: this.vfx,
       toast: (t, ms) => this.hud.toast(t, ms),
       banner: (t, sub, ms) => this.hud.showBanner(t, sub, true, ms ?? 2400),
       scene: this.gr.scene,
@@ -4492,7 +4510,13 @@ export class Game {
     this.missionRegion = region;
     // the navigation contracts need a route finder; the grid navigator is enough, the navigation mesh only makes it faster
     const navReady = this.navSvc.navigator !== null;
-    if (navReady !== this.missionNavCap) { this.missionNavCap = navReady; this.missions.setCapabilities({ navmesh: navReady, vfx: false, cosmeticPhysics: false }); }
+    // effects: the built-in cues always exist, but the effect contracts are offered only where the player can draw them well (not low, not ?safe)
+    const vfxReady = !SAFE_MODE && this.gr.quality !== 'low';
+    if (navReady !== this.missionNavCap || vfxReady !== this.missionVfxCap) {
+      this.missionNavCap = navReady;
+      this.missionVfxCap = vfxReady;
+      this.missions.setCapabilities({ navmesh: navReady, vfx: vfxReady, cosmeticPhysics: false });
+    }
     this.missions.update(dt, this.tier, region, p.x, p.z, this.camps.length);
     this.missionRt.sync(this.missions, dt, this.missionWorld());
     const m = this.missions.current;
@@ -5886,6 +5910,18 @@ export class Game {
         return m ? { kind: m.def.kind, degraded: m.degraded, spec: m.spec } : null;
       },
       missionDebug: () => this.missionRt.debug(),
+      vfx: {
+        state: () => ({ ...this.vfx.state, counts: { ...this.vfx.counts }, stats: this.vfx.raw?.stats() ?? null }),
+        start: () => this.vfx.start(),
+        play: (id: VfxId, x: number, z: number) => this.vfx.play(id, x, z),
+        /** Load an effect by URL into the backend and play it at a point (probes only; nothing authored ships yet). */
+        playUrl: async (url: string, x: number, z: number) => {
+          if (!(await this.vfx.start())) return false;
+          const b = this.vfx.raw!;
+          if (!(await b.load(url, url))) return false;
+          return b.play(url, x, groundY(x, z) + 0.2, z, 1);
+        },
+      },
       missionState: () => { const m = this.missions.current; return m ? { kind: m.def.kind, progress: m.progress, goal: m.goal, complete: m.complete, failed: m.failed, running: this.missionRt.active, line: missionLine(m) } : null; },
       navEnable: (on: boolean) => { this.debugNavOff = !on; },
       buildings: () => this.layout.buildings.map((b) => ({ x: b.x, z: b.z, hw: b.hw, hd: b.hd })),

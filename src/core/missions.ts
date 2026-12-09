@@ -22,7 +22,7 @@ export interface MissionDef {
 /** One enemy kind to hunt per mission, cycling so every kind gets a turn. */
 const HUNT_KINDS: EnemyKind[] = ['scrapper', 'drone', 'brute'];
 
-export const MISSION_DEFS: Record<'hunt' | 'defend' | 'survive' | 'escort' | 'holdLine' | 'patrolBreaker' | 'trackerHunt', MissionDef> = {
+export const MISSION_DEFS: Record<'hunt' | 'defend' | 'survive' | 'escort' | 'holdLine' | 'patrolBreaker' | 'trackerHunt' | 'riftDefense' | 'salvage' | 'demolition' | 'bossHunt', MissionDef> = {
   hunt: {
     id: 'hunt', kind: 'hunt', title: 'CONTRACT: CULL',
     hint: (goal) => `Kill ${goal} marked hostiles`,
@@ -74,6 +74,35 @@ export const MISSION_DEFS: Record<'hunt' | 'defend' | 'survive' | 'escort' | 'ho
     scoreAward: 650,
     debtRelief: 0,
   },
+  // The effect contracts (P6): they read in light and effects, and, like the navigation ones, never relieve Time Debt.
+  riftDefense: {
+    id: 'riftDefense', kind: 'riftDefense', title: 'CONTRACT: RIFT DEFENSE',
+    hint: () => 'Stay by the stabilizer and keep the pulses off it',
+    goal: () => 100,
+    scoreAward: 850,
+    debtRelief: 0,
+  },
+  salvage: {
+    id: 'salvage', kind: 'salvage', title: 'CONTRACT: SALVAGE RUN',
+    hint: (goal) => `Gather ${goal} crates before the clock runs out`,
+    goal: (tier) => 4 + (tier >= 3 ? 1 : 0),
+    scoreAward: 700,
+    debtRelief: 0,
+  },
+  demolition: {
+    id: 'demolition', kind: 'demolition', title: 'CONTRACT: DEMOLITION',
+    hint: (goal) => `Bring down ${goal} marked siege rigs`,
+    goal: () => 3,
+    scoreAward: 900,
+    debtRelief: 0,
+  },
+  bossHunt: {
+    id: 'bossHunt', kind: 'bossHunt', title: 'CONTRACT: BOSS HUNT',
+    hint: () => 'Take down the marked colossus. Watch the ground for its slam',
+    goal: () => 1,
+    scoreAward: 1100,
+    debtRelief: 0,
+  },
 };
 
 /** Numbers a navigation contract needs, derived from the run's seed so the same seed always rolls the same contract. */
@@ -83,6 +112,10 @@ export interface MissionSpec {
   perWave?: number;
   routeLength?: number;
   beacons?: number;
+  /** Rift Defense: seconds of standing close that fill the charge, and enemies per pulse. */
+  duration?: number;
+  /** Salvage Run: crates. Demolition: rigs. */
+  items?: number;
 }
 
 export interface MissionState {
@@ -113,6 +146,10 @@ export function missionLine(m: MissionState): string {
   if (m.def.kind === 'escort') return `${m.def.title} · ${Math.min(Math.floor(m.progress), m.goal)}/${m.goal}M`;
   if (m.def.kind === 'patrolBreaker') return `${m.def.title} · BEACONS ${Math.min(m.progress, m.goal)}/${m.goal}`;
   if (m.def.kind === 'trackerHunt') return `${m.def.title} · ${m.complete ? 'DOWN' : 'HUNTING'}`;
+  if (m.def.kind === 'riftDefense') return `${m.def.title} · CHARGE ${Math.min(Math.floor(m.progress), m.goal)}%`;
+  if (m.def.kind === 'salvage') return `${m.def.title} · CRATES ${Math.min(m.progress, m.goal)}/${m.goal}`;
+  if (m.def.kind === 'demolition') return `${m.def.title} · RIGS ${Math.min(m.progress, m.goal)}/${m.goal}`;
+  if (m.def.kind === 'bossHunt') return `${m.def.title} · ${m.complete ? 'DOWN' : 'HUNTING'}`;
   return `${m.def.title} · ${m.progress >= m.goal ? 'CLEAR' : 'ENGAGED'}`;
 }
 
@@ -130,7 +167,7 @@ export const DEFAULT_MISSION_ORDER: readonly MissionKind[] = ['hunt', 'defend', 
  * navigation contracts. The Daily Challenge never uses it (it keeps its seeded order of the
  * original three, so its scoring cannot change).
  */
-export const EXTENDED_MISSION_ORDER: readonly MissionKind[] = ['hunt', 'holdLine', 'defend', 'trackerHunt', 'survive', 'escort', 'patrolBreaker'];
+export const EXTENDED_MISSION_ORDER: readonly MissionKind[] = ['hunt', 'holdLine', 'defend', 'riftDefense', 'trackerHunt', 'survive', 'salvage', 'escort', 'patrolBreaker', 'demolition', 'bossHunt'];
 
 const KNOWN_KINDS: ReadonlySet<string> = new Set(TEMPLATES.map((t) => t.kind));
 
@@ -235,6 +272,8 @@ export class MissionDirector {
     if (kind === 'holdLine') { spec.waves = goal; spec.perWave = 3 + Math.min(tier, 3) + (r.next() < 0.5 ? 0 : 1); }
     if (kind === 'escort') spec.routeLength = goal;
     if (kind === 'patrolBreaker') spec.beacons = goal;
+    if (kind === 'riftDefense') { spec.duration = 38 + Math.min(tier, 3) * 4; spec.perWave = 3 + Math.min(tier, 3); }
+    if (kind === 'salvage' || kind === 'demolition') spec.items = goal;
     return { def, huntKind: null, progress: 0, goal, campIndex: null, anchor: { x: px, z: pz }, complete: false, failed: false, ...base, spec };
   }
 

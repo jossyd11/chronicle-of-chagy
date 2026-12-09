@@ -30,6 +30,23 @@ export const TEMPLATES: readonly MissionTemplate[] = [
     id: 'patrol-breaker', kind: 'patrolBreaker', regions: ['industrial', 'campus', 'city'], difficulty: 2,
     objectives: [{ kind: 'disableBeacons', target: 3 }], rewardRuleId: 'reward.patrolBreaker', lightingCue: 'beacon', needs: ['navmesh'], fallback: 'survive',
   },
+  // The effect contracts (P6). Each needs the effects player (not on low, not under ?safe) and falls back to a simpler kind.
+  {
+    id: 'rift-defense', kind: 'riftDefense', regions: ALL, difficulty: 2,
+    objectives: [{ kind: 'chargeStabilizer', target: 100 }], rewardRuleId: 'reward.riftDefense', lightingCue: 'ring', needs: ['vfx'], fallback: 'defend',
+  },
+  {
+    id: 'salvage-run', kind: 'salvage', regions: ALL, difficulty: 2,
+    objectives: [{ kind: 'collectCrates', target: 4 }], rewardRuleId: 'reward.salvage', lightingCue: 'beacon', needs: ['vfx'], fallback: 'hunt',
+  },
+  {
+    id: 'demolition', kind: 'demolition', regions: ['industrial', 'city', 'campus', 'desert', 'savanna'], difficulty: 3,
+    objectives: [{ kind: 'breakRigs', target: 3 }], rewardRuleId: 'reward.demolition', lightingCue: 'ring', needs: ['vfx'], fallback: 'hunt',
+  },
+  {
+    id: 'boss-hunt', kind: 'bossHunt', regions: ALL, difficulty: 4,
+    objectives: [{ kind: 'killMarked', target: 1, params: { kind: 'colossus' } }], rewardRuleId: 'reward.bossHunt', lightingCue: 'ring', needs: ['vfx'], fallback: 'hunt',
+  },
 ];
 
 export function templatesOf(kind: string): MissionTemplate[] {
