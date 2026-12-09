@@ -1,0 +1,119 @@
+# Performance budget and P0 baseline
+
+Recorded in P0 of `docs/MASTER_PLAN.md` on commit `3ada9d7` (main), 2026-12-09.
+Re-measure after every phase and append a row to the history table.
+
+## Budgets (every phase)
+
+| Budget | Limit | Where it comes from |
+|---|---|---|
+| Draw calls, steady state, medium and low | 200 or fewer | quality bar, master plan section 8 |
+| Triangles, busiest scene | under 1.2 million | quality bar |
+| Initial JS growth from the P0 baseline | at most 15% (gzip) | master plan rule 4 |
+| Console errors in a playthrough | 0 | master plan rule 4 |
+| Combat, Time Debt, Daily Challenge scoring | unchanged | master plan rule 2 |
+
+## How to measure
+
+Headless Chromium on software GL. Draw calls and triangles are exact. FPS from this setup is
+**not** a performance claim.
+
+```
+npm run build
+# playwright is not a project dependency; install it somewhere outside the repo
+NODE_PATH=<dir>/node_modules node scripts/perf-probe.cjs high medium low      # spawn point, quick
+NODE_PATH=<dir>/node_modules node scripts/perf-stress.cjs [high medium low]    # busy scene, worst case
+NODE_PATH=<dir>/node_modules node scripts/perf-breakdown.cjs medium 0 60 0.5  # what the calls are made of
+```
+
+`perf-stress.cjs` spawns 8 enemies, a 4-member squad, 3 time rifts, a peak storm and a grass fire,
+then samples 5 places at 3 times of day per tier (15 samples). Each sample waits 6 frames for the
+sky environment to settle and takes the **median of 8 frames**. The report keeps the worst median
+(`calls`) and the worst single frame (`spike`).
+
+Why median and spike are separate: when the time of day changes by a noticeable amount,
+`SkyEnv` (`src/render/light/skyEnv.ts`) rebuilds its PMREM environment. The rebuild runs about
+40 to 100 extra fullscreen-quad passes in that one frame and shows up as a draw-call spike
+(up to 222 here). It is a few times per in-game day, not a steady cost.
+
+## P0 baseline
+
+### Draw calls and triangles (busy scene, worst of 15 samples)
+
+| Tier | Draw calls (median) | Single-frame spike | Triangles | Budget |
+|---|---|---|---|---|
+| high | 199 | 222 | 851k | 200 / 1.2M |
+| medium | 176 | 221 | 681k | 200 / 1.2M |
+| low | 128 | 133 | 431k | 200 / 1.2M |
+
+### Spawn point, quiet (`perf-probe.cjs`)
+
+| Tier | Draw calls | Triangles |
+|---|---|---|
+| high | 163 | 611k |
+| medium | 161 | 484k |
+| low | 121 | 287k |
+
+The master plan quotes 229 / 227 / 177 draw calls. Those numbers are older than the current
+code (vehicle merging and other work brought them down; `docs/STATUS.md` records 188 after
+Phase D). **medium and low already meet the 200 budget; no render change was needed in P0.**
+High has about 1 call of headroom in the worst sample, so every later phase that adds draws on
+high must offset them.
+
+### Initial JavaScript (gzip, files the entry page loads)
+
+| File | gzip bytes |
+|---|---|
+| `main` | 1,088 |
+| `app` | 198,190 |
+| `three` | 182,411 |
+| `latin-600` (font loader) | 414 |
+| **Initial total** | **382,103** |
+
+Limit for later phases: 382,103 x 1.15 = **439,418 bytes gzip**. Lazy chunks (not counted):
+`StreamerController` 20,373, `overlay` 3,837, `esm` (Capacitor) 3,323, `poll` 498, `web` 429.
+
+Note: `.kiro/steering/tech.md` says "initial JS under 250 kB gzip" and `quality-bar.md` says
+"under 1.5 MB". The build is at 382 kB, so tech.md is already exceeded. Decision needed (below).
+
+### Assets and WASM
+
+| Item | Size |
+|---|---|
+| GLB files in `dist/assets` | 10.99 MB total (largest: `chagy` 3.82 MB, `pako` 1.26 MB, `squirrel` 0.91 MB) |
+| WASM files | none |
+| Playgama zip | 9.4 MB zipped (13.1 MB unpacked) |
+| `ca-app-pub` strings in `dist/` (web and Playgama bundles) | none found |
+
+### Tests and build
+
+560 tests in 57 files pass. `npm run build` passes (web, Playgama).
+
+### Console
+
+Zero errors from the game. The only error in the headless run is `404 /api/kick/status`, a Netlify
+function that the static probe server does not serve. Software GL also prints "GPU stall due to
+ReadPixels" driver warnings; they come from the headless GL driver, not the game.
+
+## Real-device numbers
+
+Not yet recorded: no phone has been tested. Fill in `docs/DEVICE_TEST.md` (P7 does this for all
+tiers). Until then the frame-rate claim for phones is unverified.
+
+## Decisions for the owner
+
+1. **Package name.** `app.chronicleofchagy` is in `capacitor.config.ts` and `android/app/build.gradle`
+   (and its `.staging` and `.debug` suffixes). `capacitor.config.ts` marks it a placeholder. It can
+   never change after the first store upload. Needed before any store build.
+2. **Source-of-truth repo.** The plan says "today `jossyd11/chronicle-of-chagy`" and warns about two
+   repos drifting. Only this repo is visible to me. Please confirm it is the one to release from.
+3. **Initial JS limit.** tech.md (250 kB) and quality-bar.md (1.5 MB) disagree and the build is
+   382 kB. P0 adopts "baseline plus 15%" (439 kB) as the working limit. Confirm, or change tech.md.
+4. **`@playgama/bridge` is LGPL-3.0-or-later.** It is bundled into the web and Playgama builds.
+   Check this with Playgama's terms and your legal advice (see `docs/THIRD_PARTY.md`).
+
+## History
+
+| Date | Commit | Phase | high / medium / low calls | Triangles (high) | Initial JS gzip | Notes |
+|---|---|---|---|---|---|---|
+| 2026-12-09 | 3ada9d7 | P0 | 199 / 176 / 128 | 851k | 382,103 | baseline |

@@ -26,6 +26,7 @@ const tiers = process.argv.slice(2).length ? process.argv.slice(2) : ['high', 'l
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const messages = [];
   page.on('pageerror', (e) => messages.push('PAGEERROR: ' + String(e)));
+  page.on('response', (r) => { if (r.status() >= 400) messages.push(`HTTP ${r.status()}: ${r.url()}`); });
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') messages.push(`${m.type().toUpperCase()}: ${m.text().slice(0, 240)}`); });
   await page.goto(`http://127.0.0.1:${port}/index.html?debug`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__chagy && !document.getElementById('btn-start').disabled, null, { timeout: 60000 });

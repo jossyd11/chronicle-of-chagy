@@ -184,3 +184,7 @@ Also available: tier, `flow.best`, `debt.peak`, `debt.backlashes`, echo kills an
 4. Review and merge PR #2 (combat controls, captive cages) and this branch's PR; neither is merged.
 5. Deploy, then test in an incognito window and on a real phone; record a gameplay trailer for the store listings and the site.
 6. Play it once on a real GPU and judge feel: balance numbers are first guesses.
+
+
+## Master plan
+See `docs/MASTER_PLAN.md`. P0 baseline (2026-12-09): `docs/PERF_BUDGET.md`. Phase log is kept in the History table there.
