@@ -1,0 +1,4 @@
+{
+  "$comment": "Terms that must never appear in tools/studio or in anything it generates. Checked by scripts/check-banned-terms.mjs in CI.",
+  "terms": ["kiroween"]
+}

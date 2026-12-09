@@ -108,6 +108,12 @@ export async function boot(hooks: BootHooks = {}): Promise<void> {
     if (debug) {
       (window as unknown as { __chagy: unknown }).__chagy = game.debugApi();
     }
+    // CHAGY Studio capture bridge (tools/studio). The env check is replaced at build time, so a
+    // build without VITE_CAPTURE=1 (every production build) drops this branch and its chunk.
+    if (import.meta.env.VITE_CAPTURE === '1' && new URLSearchParams(location.search).get('capture') === '1') {
+      const { installCaptureBridge } = await import('./dev/captureBridge');
+      installCaptureBridge(game);
+    }
     // the FPS and frame-time readout for device testing: ?debug, or a build with VITE_PERF_HUD=1
     if (debug || import.meta.env.VITE_PERF_HUD === '1') {
       const meter = new FpsMeter();

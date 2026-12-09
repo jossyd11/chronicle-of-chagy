@@ -1,0 +1,22 @@
+{
+  "id": "creator-outreach",
+  "name": "Creator outreach",
+  "items": [
+    {
+      "id": "creator-outreach-1",
+      "text": "Shortlist 10 creators (mobile action, indie, Solana Mobile).",
+      "source": "https://github.com/EdoStra/Marketing-for-Founders#influencer-marketing"
+    },
+    {
+      "id": "creator-outreach-2",
+      "text": "Send the press kit and a play link; disclose any paid relationship.",
+      "source": "https://github.com/goabstract/Marketing-for-Engineers#influencers"
+    },
+    {
+      "id": "creator-outreach-3",
+      "text": "Never script claims; let creators show real play.",
+      "source": null
+    }
+  ],
+  "note": "Topics adapted from Marketing-for-Engineers and Marketing-for-Founders; follow the links for the source lists. No text copied."
+}

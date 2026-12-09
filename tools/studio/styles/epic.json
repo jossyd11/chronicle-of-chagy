@@ -1,0 +1,32 @@
+{
+  "id": "epic",
+  "name": "Epic",
+  "description": "Longer holds, slow-motion finishers, filmic grade, slide-in titles. Trailers and YouTube.",
+  "adSafe": false,
+  "intensity": {
+    "impact": 0.5,
+    "glow": 0.6,
+    "speedRamp": 0.9,
+    "shake": 0.25,
+    "grain": 0.3
+  },
+  "grade": {
+    "contrast": 1.08,
+    "saturation": 1.05,
+    "brightness": -0.02,
+    "gamma": 0.98,
+    "warmth": 0.04,
+    "vignette": 0.45
+  },
+  "pacing": {
+    "minCutSec": 1.2,
+    "maxCutSec": 3.0,
+    "preset": "epic"
+  },
+  "text": {
+    "entry": "slide",
+    "captionStyle": "bold"
+  },
+  "sfx": true,
+  "maxImpactFlashes": 1
+}

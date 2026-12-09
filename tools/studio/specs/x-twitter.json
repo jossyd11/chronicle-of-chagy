@@ -1,0 +1,61 @@
+{
+  "id": "x-twitter",
+  "name": "X (Twitter) profile",
+  "status": "unverified",
+  "sourceUrl": "https://help.x.com/en/managing-your-account/common-issues-when-uploading-profile-photo",
+  "verifiedOn": null,
+  "assets": [
+    {
+      "kind": "pfp",
+      "name": "Profile photo",
+      "width": 400,
+      "height": 400,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "pfp",
+      "opaque": true,
+      "safeArea": {
+        "top": 0.12,
+        "right": 0.12,
+        "bottom": 0.12,
+        "left": 0.12,
+        "shape": "circle"
+      },
+      "maxBytes": 2000000
+    },
+    {
+      "kind": "header",
+      "name": "Header",
+      "width": 1500,
+      "height": 500,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "banner",
+      "safeArea": {
+        "top": 0.18,
+        "right": 0.06,
+        "bottom": 0.18,
+        "left": 0.06,
+        "shape": "rect"
+      }
+    },
+    {
+      "kind": "post-image",
+      "name": "Post image 16:9",
+      "width": 1600,
+      "height": 900,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "card"
+    }
+  ]
+}

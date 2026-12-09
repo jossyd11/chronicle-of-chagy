@@ -1,0 +1,99 @@
+{
+  "id": "echo-shadow-dash",
+  "name": "Echo Shadow replays the dash",
+  "kind": "gameplay",
+  "tags": [
+    "echo",
+    "signature",
+    "hook"
+  ],
+  "cast": [
+    {
+      "id": "chagy",
+      "role": "hero"
+    }
+  ],
+  "location": {
+    "x": 0,
+    "z": 94
+  },
+  "seed": 161,
+  "timeOfDay": 0.22,
+  "hud": false,
+  "warmupSec": 0.5,
+  "durationSec": 4,
+  "setup": [
+    {
+      "do": "power",
+      "id": "echo"
+    },
+    {
+      "do": "weapon",
+      "id": "pistol"
+    },
+    {
+      "do": "spawn",
+      "kind": "scrapper",
+      "dx": 0,
+      "dz": -11
+    }
+  ],
+  "actions": [
+    {
+      "at": 0.3,
+      "do": "key",
+      "code": "KeyD",
+      "hold": 1.0
+    },
+    {
+      "at": 1.4,
+      "do": "tap",
+      "code": "Space"
+    },
+    {
+      "at": 2.0,
+      "do": "fire",
+      "hold": 1.6
+    }
+  ],
+  "camera": {
+    "mode": "path",
+    "keys": [
+      {
+        "t": 0,
+        "pos": [
+          1.6,
+          2.2,
+          5.0
+        ],
+        "look": [
+          0,
+          1.0,
+          -5
+        ]
+      },
+      {
+        "t": 6,
+        "pos": [
+          0.96,
+          2.0240000000000005,
+          4.5
+        ],
+        "look": [
+          0,
+          1.0,
+          -5
+        ]
+      }
+    ]
+  },
+  "beats": [
+    {
+      "t": 1.9,
+      "label": "echo strike",
+      "hero": true
+    }
+  ],
+  "verifiedOn": null,
+  "gameCommit": null
+}

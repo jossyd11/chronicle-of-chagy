@@ -1,0 +1,1582 @@
+{
+  "game": "Chronicle of CHAGY",
+  "commit": "d94433ad15b3557799730acc21a79679b9ccb2ab",
+  "extractedAt": "2026-12-08T22:40:49.474Z",
+  "facts": [
+    {
+      "id": "region-campus",
+      "kind": "region",
+      "name": "BIOCHEMICAL CAMPUS",
+      "aliases": [
+        "BIOCHEMICAL CAMPUS",
+        "Biochemical Campus"
+      ],
+      "status": "available",
+      "source": {
+        "file": "src/core/map.ts",
+        "line": 12
+      }
+    },
+    {
+      "id": "region-savanna",
+      "kind": "region",
+      "name": "THE GOLDEN SAVANNA",
+      "aliases": [
+        "GOLDEN SAVANNA",
+        "Golden Savanna"
+      ],
+      "status": "available",
+      "source": {
+        "file": "src/core/map.ts",
+        "line": 13
+      }
+    },
+    {
+      "id": "region-city",
+      "kind": "region",
+      "name": "YAWA ZONE",
+      "aliases": [
+        "YAWA ZONE",
+        "Yawa Zone"
+      ],
+      "status": "available",
+      "source": {
+        "file": "src/core/map.ts",
+        "line": 14
+      }
+    },
+    {
+      "id": "region-coast",
+      "kind": "region",
+      "name": "THE FRACTURED COAST",
+      "aliases": [
+        "FRACTURED COAST",
+        "Fractured Coast"
+      ],
+      "status": "available",
+      "source": {
+        "file": "src/core/map.ts",
+        "line": 15
+      }
+    },
+    {
+      "id": "region-dome",
+      "kind": "region",
+      "name": "MEND DOME DISTRICT",
+      "aliases": [
+        "MEND DOME DISTRICT",
+        "Mend Dome District"
+      ],
+      "status": "available",
+      "source": {
+        "file": "src/core/map.ts",
+        "line": 16
+      }
+    },
+    {
+      "id": "region-desert",
+      "kind": "region",
+      "name": "THE ASHEN DUNES",
+      "aliases": [
+        "ASHEN DUNES",
+        "Ashen Dunes"
+      ],
+      "status": "available",
+      "source": {
+        "file": "src/core/map.ts",
+        "line": 17
+      }
+    },
+    {
+      "id": "region-industrial",
+      "kind": "region",
+      "name": "THE RUSTWORKS",
+      "aliases": [
+        "RUSTWORKS",
+        "Rustworks"
+      ],
+      "status": "available",
+      "source": {
+        "file": "src/core/map.ts",
+        "line": 18
+      }
+    },
+    {
+      "id": "region-winter",
+      "kind": "region",
+      "name": "PURE WINTER",
+      "aliases": [
+        "PURE WINTER",
+        "Pure Winter"
+      ],
+      "status": "available",
+      "source": {
+        "file": "src/core/map.ts",
+        "line": 19
+      }
+    },
+    {
+      "id": "loc-dome",
+      "kind": "location",
+      "name": "dome",
+      "value": "0,-22",
+      "status": "available",
+      "detail": "world position x 0, z -22",
+      "source": {
+        "file": "src/core/map.ts",
+        "line": 28
+      }
+    },
+    {
+      "id": "loc-campus",
+      "kind": "location",
+      "name": "campus",
+      "value": "0,100",
+      "status": "available",
+      "detail": "world position x 0, z 100",
+      "source": {
+        "file": "src/core/map.ts",
+        "line": 29
+      }
+    },
+    {
+      "id": "loc-start",
+      "kind": "location",
+      "name": "start",
+      "value": "0,96",
+      "status": "available",
+      "detail": "world position x 0, z 96",
+      "source": {
+        "file": "src/core/map.ts",
+        "line": 30
+      }
+    },
+    {
+      "id": "loc-lair",
+      "kind": "location",
+      "name": "lair",
+      "value": "112,-62",
+      "status": "available",
+      "detail": "world position x 112, z -62",
+      "source": {
+        "file": "src/core/map.ts",
+        "line": 34
+      }
+    },
+    {
+      "id": "loc-desert",
+      "kind": "location",
+      "name": "desert",
+      "value": "-96,96",
+      "status": "available",
+      "detail": "world position x -96, z 96",
+      "source": {
+        "file": "src/core/map.ts",
+        "line": 36
+      }
+    },
+    {
+      "id": "loc-winter",
+      "kind": "location",
+      "name": "winter",
+      "value": "72,78",
+      "status": "available",
+      "detail": "world position x 72, z 78",
+      "source": {
+        "file": "src/core/map.ts",
+        "line": 39
+      }
+    },
+    {
+      "id": "weapon-pistol",
+      "kind": "weapon",
+      "name": "CHRONO PISTOL",
+      "aliases": [
+        "Chrono Pistol"
+      ],
+      "status": "available",
+      "detail": "key 1",
+      "source": {
+        "file": "src/core/weapons.ts",
+        "line": 31
+      }
+    },
+    {
+      "id": "weapon-scatter",
+      "kind": "weapon",
+      "name": "SCATTER COIL",
+      "aliases": [
+        "Scatter Coil"
+      ],
+      "status": "available",
+      "detail": "key 2",
+      "source": {
+        "file": "src/core/weapons.ts",
+        "line": 36
+      }
+    },
+    {
+      "id": "weapon-lance",
+      "kind": "weapon",
+      "name": "TEMPORAL LANCE",
+      "aliases": [
+        "Temporal Lance"
+      ],
+      "status": "available",
+      "detail": "key 3",
+      "source": {
+        "file": "src/core/weapons.ts",
+        "line": 41
+      }
+    },
+    {
+      "id": "weapon-laser",
+      "kind": "weapon",
+      "name": "VISOR LASER",
+      "aliases": [
+        "Visor Laser"
+      ],
+      "status": "available",
+      "detail": "key 4",
+      "source": {
+        "file": "src/core/weapons.ts",
+        "line": 46
+      }
+    },
+    {
+      "id": "weapon-hammer",
+      "kind": "weapon",
+      "name": "FRACTURE HAMMER",
+      "aliases": [
+        "Fracture Hammer"
+      ],
+      "status": "available",
+      "detail": "key 5",
+      "source": {
+        "file": "src/core/weapons.ts",
+        "line": 53
+      }
+    },
+    {
+      "id": "weapon-seeker",
+      "kind": "weapon",
+      "name": "RIFT SEEKER",
+      "aliases": [
+        "Rift Seeker"
+      ],
+      "status": "available",
+      "detail": "key 6",
+      "source": {
+        "file": "src/core/weapons.ts",
+        "line": 59
+      }
+    },
+    {
+      "id": "weapon-sniper",
+      "kind": "weapon",
+      "name": "HORIZON RAIL",
+      "aliases": [
+        "Horizon Rail"
+      ],
+      "status": "available",
+      "detail": "key 7",
+      "source": {
+        "file": "src/core/weapons.ts",
+        "line": 66
+      }
+    },
+    {
+      "id": "count-weapons",
+      "kind": "number",
+      "name": "weapons",
+      "value": 7,
+      "detail": "7 materialized weapons",
+      "status": "available",
+      "source": {
+        "file": "src/core/weapons.ts",
+        "line": 29
+      }
+    },
+    {
+      "id": "powerup-echo",
+      "kind": "powerup",
+      "name": "ECHO SHADOW",
+      "aliases": [
+        "Echo Shadow"
+      ],
+      "value": 24,
+      "detail": "lasts 24 s",
+      "status": "available",
+      "source": {
+        "file": "src/core/powerups.ts",
+        "line": 20
+      }
+    },
+    {
+      "id": "powerup-dilation",
+      "kind": "powerup",
+      "name": "TIME DILATION",
+      "aliases": [
+        "Time Dilation"
+      ],
+      "value": 7,
+      "detail": "lasts 7 s",
+      "status": "available",
+      "source": {
+        "file": "src/core/powerups.ts",
+        "line": 24
+      }
+    },
+    {
+      "id": "powerup-overclock",
+      "kind": "powerup",
+      "name": "OVERCLOCK",
+      "aliases": [
+        "Overclock"
+      ],
+      "value": 12,
+      "detail": "lasts 12 s",
+      "status": "available",
+      "source": {
+        "file": "src/core/powerups.ts",
+        "line": 28
+      }
+    },
+    {
+      "id": "powerup-aegis",
+      "kind": "powerup",
+      "name": "AEGIS",
+      "aliases": [
+        "Aegis"
+      ],
+      "value": 15,
+      "detail": "lasts 15 s",
+      "status": "available",
+      "source": {
+        "file": "src/core/powerups.ts",
+        "line": 32
+      }
+    },
+    {
+      "id": "powerup-slipstream",
+      "kind": "powerup",
+      "name": "SLIPSTREAM",
+      "aliases": [
+        "Slipstream"
+      ],
+      "value": 12,
+      "detail": "lasts 12 s",
+      "status": "available",
+      "source": {
+        "file": "src/core/powerups.ts",
+        "line": 36
+      }
+    },
+    {
+      "id": "powerup-nova",
+      "kind": "powerup",
+      "name": "CHRONO NOVA",
+      "aliases": [
+        "Chrono Nova"
+      ],
+      "detail": "instant",
+      "status": "available",
+      "source": {
+        "file": "src/core/powerups.ts",
+        "line": 40
+      }
+    },
+    {
+      "id": "count-powerups",
+      "kind": "number",
+      "name": "power-ups",
+      "value": 6,
+      "status": "available",
+      "source": {
+        "file": "src/core/powerups.ts",
+        "line": 3
+      }
+    },
+    {
+      "id": "enemy-scrapper",
+      "kind": "enemy",
+      "name": "scrapper",
+      "aliases": [
+        "SCRAPPER",
+        "scrappers"
+      ],
+      "status": "available",
+      "detail": "one of MARU's machines",
+      "source": {
+        "file": "src/core/waves.ts",
+        "line": 1
+      }
+    },
+    {
+      "id": "enemy-drone",
+      "kind": "enemy",
+      "name": "drone",
+      "aliases": [
+        "DRONE",
+        "drones"
+      ],
+      "status": "available",
+      "detail": "one of MARU's machines",
+      "source": {
+        "file": "src/core/waves.ts",
+        "line": 1
+      }
+    },
+    {
+      "id": "enemy-brute",
+      "kind": "enemy",
+      "name": "brute",
+      "aliases": [
+        "BRUTE",
+        "brutes"
+      ],
+      "status": "available",
+      "detail": "one of MARU's machines",
+      "source": {
+        "file": "src/core/waves.ts",
+        "line": 1
+      }
+    },
+    {
+      "id": "enemy-maru",
+      "kind": "character",
+      "name": "MARU",
+      "aliases": [
+        "MARU",
+        "marus"
+      ],
+      "status": "available",
+      "detail": "boss",
+      "source": {
+        "file": "src/core/waves.ts",
+        "line": 1
+      }
+    },
+    {
+      "id": "enemy-trooper",
+      "kind": "enemy",
+      "name": "trooper",
+      "aliases": [
+        "TROOPER",
+        "troopers"
+      ],
+      "status": "available",
+      "detail": "one of MARU's machines",
+      "source": {
+        "file": "src/core/waves.ts",
+        "line": 1
+      }
+    },
+    {
+      "id": "enemy-sentinel",
+      "kind": "enemy",
+      "name": "sentinel",
+      "aliases": [
+        "SENTINEL",
+        "sentinels"
+      ],
+      "status": "available",
+      "detail": "one of MARU's machines",
+      "source": {
+        "file": "src/core/waves.ts",
+        "line": 1
+      }
+    },
+    {
+      "id": "enemy-tracker",
+      "kind": "enemy",
+      "name": "tracker",
+      "aliases": [
+        "TRACKER",
+        "trackers"
+      ],
+      "status": "available",
+      "detail": "one of MARU's machines",
+      "source": {
+        "file": "src/core/waves.ts",
+        "line": 1
+      }
+    },
+    {
+      "id": "enemy-colossus",
+      "kind": "enemy",
+      "name": "colossus",
+      "aliases": [
+        "COLOSSUS",
+        "colossuss"
+      ],
+      "status": "available",
+      "detail": "one of MARU's machines",
+      "source": {
+        "file": "src/core/waves.ts",
+        "line": 1
+      }
+    },
+    {
+      "id": "variant-prime",
+      "kind": "character",
+      "name": "Prime",
+      "aliases": [
+        "Prime"
+      ],
+      "status": "available",
+      "detail": "Hedonistic Squirrel copy from the paradox",
+      "source": {
+        "file": "src/core/allies/allyDefinitions.ts",
+        "line": 16
+      }
+    },
+    {
+      "id": "variant-rookie",
+      "kind": "character",
+      "name": "Rookie",
+      "aliases": [
+        "Rookie (Day 1)"
+      ],
+      "status": "available",
+      "detail": "Hedonistic Squirrel copy from the paradox",
+      "source": {
+        "file": "src/core/allies/allyDefinitions.ts",
+        "line": 22
+      }
+    },
+    {
+      "id": "variant-hacker",
+      "kind": "character",
+      "name": "Hacker",
+      "aliases": [
+        "Hacker (Day 40)"
+      ],
+      "status": "available",
+      "detail": "Hedonistic Squirrel copy from the paradox",
+      "source": {
+        "file": "src/core/allies/allyDefinitions.ts",
+        "line": 28
+      }
+    },
+    {
+      "id": "variant-brawler",
+      "kind": "character",
+      "name": "Brawler",
+      "aliases": [
+        "Brawler (Day 90)"
+      ],
+      "status": "available",
+      "detail": "Hedonistic Squirrel copy from the paradox",
+      "source": {
+        "file": "src/core/allies/allyDefinitions.ts",
+        "line": 34
+      }
+    },
+    {
+      "id": "variant-overclocked",
+      "kind": "character",
+      "name": "Overclocked",
+      "aliases": [
+        "Overclocked (Day 150)"
+      ],
+      "status": "available",
+      "detail": "Hedonistic Squirrel copy from the paradox",
+      "source": {
+        "file": "src/core/allies/allyDefinitions.ts",
+        "line": 40
+      }
+    },
+    {
+      "id": "control-w-a-s-d",
+      "kind": "control",
+      "name": "Move",
+      "detail": "W A S D: Move",
+      "status": "available",
+      "source": {
+        "file": "README.md",
+        "line": 14
+      }
+    },
+    {
+      "id": "control-1-to-7",
+      "kind": "control",
+      "name": "Materialize a weapon",
+      "detail": "1 to 7: Materialize a weapon (costs debt). Weapons 4 to 7 unlock as you clear tiers",
+      "status": "available",
+      "source": {
+        "file": "README.md",
+        "line": 17
+      }
+    },
+    {
+      "id": "control-space",
+      "kind": "control",
+      "name": "Dash",
+      "detail": "Space: Dash (invulnerable for a moment, costs debt)",
+      "status": "available",
+      "source": {
+        "file": "README.md",
+        "line": 19
+      }
+    },
+    {
+      "id": "control-f",
+      "kind": "control",
+      "name": "Melee swing",
+      "detail": "F: Melee swing (free)",
+      "status": "available",
+      "source": {
+        "file": "README.md",
+        "line": 20
+      }
+    },
+    {
+      "id": "control-x",
+      "kind": "control",
+      "name": "Quick punch",
+      "detail": "X: Quick punch (free, faster and shorter than the swing)",
+      "status": "available",
+      "source": {
+        "file": "README.md",
+        "line": 21
+      }
+    },
+    {
+      "id": "control-c",
+      "kind": "control",
+      "name": "Tap to jump, hold to levitate",
+      "detail": "C: Tap to jump, hold to levitate. The levitation meter drains while you hover and recharges on the ground",
+      "status": "available",
+      "source": {
+        "file": "README.md",
+        "line": 22
+      }
+    },
+    {
+      "id": "control-z",
+      "kind": "control",
+      "name": "Boost-hop: a short leap, invulnerable while airborne",
+      "detail": "Z: Boost-hop: a short leap, invulnerable while airborne (costs a little debt)",
+      "status": "available",
+      "source": {
+        "file": "README.md",
+        "line": 23
+      }
+    },
+    {
+      "id": "control-v-hold-release",
+      "kind": "control",
+      "name": "Charge the visor beam, then fire it",
+      "detail": "V (hold, release): Charge the visor beam, then fire it. A tap fires a weak shot, a full charge hits hard",
+      "status": "available",
+      "source": {
+        "file": "README.md",
+        "line": 24
+      }
+    },
+    {
+      "id": "control-g-hold",
+      "kind": "control",
+      "name": "Unbind a Rift Cage",
+      "detail": "G (hold): Unbind a Rift Cage",
+      "status": "available",
+      "source": {
+        "file": "README.md",
+        "line": 25
+      }
+    },
+    {
+      "id": "control-e",
+      "kind": "control",
+      "name": "Enter or leave a buggy or hoverbike",
+      "detail": "E: Enter or leave a buggy or hoverbike",
+      "status": "available",
+      "source": {
+        "file": "README.md",
+        "line": 26
+      }
+    },
+    {
+      "id": "control-f-on-a-vehicle",
+      "kind": "control",
+      "name": "Swing from the saddle at whatever is on the side you are aiming",
+      "detail": "F (on a vehicle): Swing from the saddle at whatever is on the side you are aiming. It hits harder the faster you are going",
+      "status": "available",
+      "source": {
+        "file": "README.md",
+        "line": 27
+      }
+    },
+    {
+      "id": "control-b",
+      "kind": "control",
+      "name": "Swap the camera between the left and right shoulder, on foot or riding",
+      "detail": "B: Swap the camera between the left and right shoulder, on foot or riding",
+      "status": "available",
+      "source": {
+        "file": "README.md",
+        "line": 28
+      }
+    },
+    {
+      "id": "control-r-q",
+      "kind": "control",
+      "name": "Time-scrub broken glass / radio",
+      "detail": "R / Q: Time-scrub broken glass / radio (while driving)",
+      "status": "available",
+      "source": {
+        "file": "README.md",
+        "line": 30
+      }
+    },
+    {
+      "id": "control-esc-p",
+      "kind": "control",
+      "name": "Pause",
+      "detail": "Esc / P: Pause",
+      "status": "available",
+      "source": {
+        "file": "README.md",
+        "line": 31
+      }
+    },
+    {
+      "id": "control-dash-melee-punch-hop",
+      "kind": "control",
+      "name": "The matching actions above",
+      "detail": "DASH, MELEE, PUNCH, HOP: The matching actions above",
+      "status": "available",
+      "source": {
+        "file": "README.md",
+        "line": 43
+      }
+    },
+    {
+      "id": "control-jump-tap-to-jump-hold-to-levitate",
+      "kind": "control",
+      "name": "Fills as the levitation meter recharges",
+      "detail": "JUMP (tap to jump, hold to levitate): Fills as the levitation meter recharges",
+      "status": "available",
+      "source": {
+        "file": "README.md",
+        "line": 44
+      }
+    },
+    {
+      "id": "control-visor-hold",
+      "kind": "control",
+      "name": "Charge the visor beam, release to fire",
+      "detail": "VISOR (hold): Charge the visor beam, release to fire",
+      "status": "available",
+      "source": {
+        "file": "README.md",
+        "line": 45
+      }
+    },
+    {
+      "id": "control-unbind-hold-appears-near-a-cage",
+      "kind": "control",
+      "name": "Unbind a Rift Cage",
+      "detail": "UNBIND (hold, appears near a cage): Unbind a Rift Cage",
+      "status": "available",
+      "source": {
+        "file": "README.md",
+        "line": 46
+      }
+    },
+    {
+      "id": "char-chagy",
+      "kind": "character",
+      "name": "CHAGY",
+      "status": "available",
+      "source": {
+        "file": "src/render/chagy.ts",
+        "line": 147
+      },
+      "detail": "the player: a self-proclaimed mad scientist with a glowing visor",
+      "aliases": [
+        "Chagy"
+      ]
+    },
+    {
+      "id": "char-squirrel",
+      "kind": "character",
+      "name": "Hedonistic Squirrel",
+      "status": "available",
+      "source": {
+        "file": "src/render/SquirrelActor.ts",
+        "line": 85
+      },
+      "aliases": [
+        "the Squirrel",
+        "Squirrel",
+        "squirrels"
+      ],
+      "detail": "cyborg companion freed from Rift Cages; fights beside CHAGY"
+    },
+    {
+      "id": "char-pako",
+      "kind": "character",
+      "name": "PAKO",
+      "status": "available",
+      "source": {
+        "file": "src/render/ally/PakoActor.ts",
+        "line": 79
+      },
+      "aliases": [
+        "Pako"
+      ],
+      "detail": "ex-mercenary frozen in stasis; thaws and fights in the squad behind his Stasis Shield"
+    },
+    {
+      "id": "feat-echo-shadow",
+      "kind": "feature",
+      "name": "Echo Shadow",
+      "status": "available",
+      "source": {
+        "file": "src/core/echoEvents.ts",
+        "line": 15
+      },
+      "value": 0.5,
+      "detail": "CHAGY's shadow replays his moves 0.5 s late as a power-up",
+      "aliases": [
+        "echo",
+        "Echo Strike",
+        "shadow"
+      ]
+    },
+    {
+      "id": "feat-time-debt",
+      "kind": "feature",
+      "name": "Time Debt",
+      "status": "available",
+      "source": {
+        "file": "src/core/timeDebt.ts",
+        "line": 1
+      },
+      "detail": "debt 0 to 100 in four stages: STABLE, FLICKER, FRACTURE, COLLAPSE; at 100 a Temporal Backlash",
+      "aliases": [
+        "debt",
+        "Temporal Backlash",
+        "STABLE",
+        "FLICKER",
+        "FRACTURE",
+        "COLLAPSE"
+      ],
+      "value": 100
+    },
+    {
+      "id": "feat-materialize",
+      "kind": "ability",
+      "name": "weapon materialization",
+      "status": "available",
+      "source": {
+        "file": "src/render/materialize.ts",
+        "line": 1
+      },
+      "detail": "weapons materialize from thin air",
+      "aliases": [
+        "materialize",
+        "materializing"
+      ]
+    },
+    {
+      "id": "feat-visor-beam",
+      "kind": "ability",
+      "name": "visor beam",
+      "status": "available",
+      "source": {
+        "file": "src/render/visorBeam.ts",
+        "line": 1
+      },
+      "aliases": [
+        "visor",
+        "visor laser"
+      ]
+    },
+    {
+      "id": "feat-levitate",
+      "kind": "ability",
+      "name": "jump and levitate",
+      "status": "available",
+      "source": {
+        "file": "src/core/movement/airMovement.ts",
+        "line": 1
+      },
+      "aliases": [
+        "levitate",
+        "levitation",
+        "jump",
+        "ground-pound",
+        "ground pound"
+      ]
+    },
+    {
+      "id": "feat-dash",
+      "kind": "ability",
+      "name": "dash",
+      "status": "available",
+      "source": {
+        "file": "src/game/Game.ts",
+        "line": 1589
+      },
+      "aliases": [
+        "dashes",
+        "dodge",
+        "Phase dodge"
+      ]
+    },
+    {
+      "id": "feat-punch",
+      "kind": "ability",
+      "name": "punch",
+      "status": "available",
+      "source": {
+        "file": "src/game/Game.ts",
+        "line": 1629
+      },
+      "aliases": [
+        "melee",
+        "swing",
+        "boost-hop",
+        "hop"
+      ]
+    },
+    {
+      "id": "feat-flow",
+      "kind": "feature",
+      "name": "Flow",
+      "status": "available",
+      "source": {
+        "file": "src/core/flow.ts",
+        "line": 1
+      },
+      "aliases": [
+        "Flow streak",
+        "streaks"
+      ]
+    },
+    {
+      "id": "feat-boss-maru",
+      "kind": "event",
+      "name": "MARU boss fight",
+      "status": "available",
+      "source": {
+        "file": "src/game/Game.ts",
+        "line": 582
+      },
+      "aliases": [
+        "boss",
+        "MARU"
+      ]
+    },
+    {
+      "id": "feat-storm",
+      "kind": "weather",
+      "name": "storms",
+      "status": "available",
+      "source": {
+        "file": "src/core/storm.ts",
+        "line": 1
+      },
+      "aliases": [
+        "storm",
+        "thunder"
+      ]
+    },
+    {
+      "id": "feat-lightning",
+      "kind": "weather",
+      "name": "lightning",
+      "status": "available",
+      "source": {
+        "file": "src/core/storm.ts",
+        "line": 15
+      }
+    },
+    {
+      "id": "feat-tornado",
+      "kind": "weather",
+      "name": "tornado",
+      "status": "available",
+      "source": {
+        "file": "src/core/storm.ts",
+        "line": 13
+      },
+      "aliases": [
+        "tornadoes",
+        "uprooted trees",
+        "uproots trees"
+      ]
+    },
+    {
+      "id": "feat-rain",
+      "kind": "weather",
+      "name": "rain and dust",
+      "status": "available",
+      "source": {
+        "file": "src/core/weather.ts",
+        "line": 1
+      },
+      "aliases": [
+        "rain",
+        "dust",
+        "snow",
+        "blizzard"
+      ]
+    },
+    {
+      "id": "feat-fire",
+      "kind": "event",
+      "name": "grass fire",
+      "status": "available",
+      "source": {
+        "file": "src/core/fire/fireField.ts",
+        "line": 1
+      },
+      "aliases": [
+        "fire",
+        "wildfire",
+        "burning grass"
+      ]
+    },
+    {
+      "id": "feat-daynight",
+      "kind": "feature",
+      "name": "day and night cycle",
+      "status": "available",
+      "source": {
+        "file": "src/core/daynight.ts",
+        "line": 5
+      },
+      "aliases": [
+        "day/night",
+        "night",
+        "dusk",
+        "dawn"
+      ]
+    },
+    {
+      "id": "feat-waterfall",
+      "kind": "location",
+      "name": "waterfall",
+      "status": "available",
+      "source": {
+        "file": "src/core/water/falls.ts",
+        "line": 1
+      },
+      "aliases": [
+        "falls",
+        "plunge pool",
+        "pool",
+        "stream"
+      ]
+    },
+    {
+      "id": "feat-rift",
+      "kind": "feature",
+      "name": "Rift portals",
+      "status": "available",
+      "source": {
+        "file": "src/render/rift.ts",
+        "line": 1
+      },
+      "aliases": [
+        "Rift",
+        "rifts",
+        "portal"
+      ]
+    },
+    {
+      "id": "feat-rift-cage",
+      "kind": "feature",
+      "name": "Rift Cages",
+      "status": "available",
+      "source": {
+        "file": "src/core/rift/riftCage.ts",
+        "line": 1
+      },
+      "aliases": [
+        "Rift Cage",
+        "cage",
+        "cages",
+        "unbinding",
+        "Unbinding"
+      ]
+    },
+    {
+      "id": "feat-squad",
+      "kind": "feature",
+      "name": "squad of allies",
+      "status": "available",
+      "source": {
+        "file": "src/core/squad/squadManager.ts",
+        "line": 1
+      },
+      "aliases": [
+        "squad",
+        "allies",
+        "ally"
+      ]
+    },
+    {
+      "id": "feat-stasis-shield",
+      "kind": "ability",
+      "name": "Stasis Shield",
+      "status": "available",
+      "source": {
+        "file": "src/core/allies/stasisShield.ts",
+        "line": 1
+      }
+    },
+    {
+      "id": "feat-pako-thaw",
+      "kind": "event",
+      "name": "PAKO's thaw",
+      "status": "available",
+      "source": {
+        "file": "src/core/allies/pakoThaw.ts",
+        "line": 31
+      },
+      "aliases": [
+        "thaw",
+        "thaws",
+        "stasis bubble"
+      ]
+    },
+    {
+      "id": "feat-pako-ride",
+      "kind": "ability",
+      "name": "PAKO rides vehicles",
+      "status": "available",
+      "source": {
+        "file": "src/game/allies/PakoRide.ts",
+        "line": 10
+      },
+      "aliases": [
+        "PAKO riding"
+      ]
+    },
+    {
+      "id": "vehicle-buggy",
+      "kind": "vehicle",
+      "name": "buggy",
+      "status": "available",
+      "source": {
+        "file": "src/render/buggy.ts",
+        "line": 1
+      },
+      "aliases": [
+        "buggies"
+      ]
+    },
+    {
+      "id": "vehicle-hoverbike",
+      "kind": "vehicle",
+      "name": "hoverbike",
+      "status": "available",
+      "source": {
+        "file": "src/core/vehicles/footprint.ts",
+        "line": 7
+      },
+      "aliases": [
+        "hoverbikes",
+        "bike"
+      ]
+    },
+    {
+      "id": "vehicle-crab",
+      "kind": "vehicle",
+      "name": "Robotic Crab",
+      "status": "available",
+      "source": {
+        "file": "src/core/crabWeapon.ts",
+        "line": 1
+      },
+      "aliases": [
+        "crab",
+        "twin gatlings",
+        "gatlings"
+      ]
+    },
+    {
+      "id": "feat-gunship",
+      "kind": "enemy",
+      "name": "gunship",
+      "status": "available",
+      "source": {
+        "file": "src/render/gunship.ts",
+        "line": 1
+      },
+      "aliases": [
+        "ships"
+      ]
+    },
+    {
+      "id": "feat-mend-dome",
+      "kind": "location",
+      "name": "Mend Dome",
+      "status": "available",
+      "source": {
+        "file": "src/core/map.ts",
+        "line": 28
+      },
+      "aliases": [
+        "the Dome",
+        "dome"
+      ]
+    },
+    {
+      "id": "feat-trees",
+      "kind": "feature",
+      "name": "acacia and baobab forest",
+      "status": "available",
+      "source": {
+        "file": "src/render/forestConfig.ts",
+        "line": 1
+      },
+      "aliases": [
+        "trees",
+        "forest",
+        "acacia",
+        "baobab"
+      ]
+    },
+    {
+      "id": "feat-daily",
+      "kind": "feature",
+      "name": "Daily Challenge",
+      "status": "available",
+      "source": {
+        "file": "src/core/social/dailyChallenge.ts",
+        "line": 1
+      },
+      "aliases": [
+        "daily run",
+        "daily challenge"
+      ]
+    },
+    {
+      "id": "feat-share-card",
+      "kind": "feature",
+      "name": "share card",
+      "status": "available",
+      "source": {
+        "file": "src/render/social/shareCard.ts",
+        "line": 1
+      },
+      "aliases": [
+        "Run Summary",
+        "share link"
+      ]
+    },
+    {
+      "id": "feat-open-world",
+      "kind": "feature",
+      "name": "open world",
+      "status": "available",
+      "source": {
+        "file": "docs/STATUS.md",
+        "line": 7
+      },
+      "aliases": [
+        "open-world",
+        "one open map"
+      ]
+    },
+    {
+      "id": "feat-quality-tiers",
+      "kind": "feature",
+      "name": "graphics tiers",
+      "status": "available",
+      "source": {
+        "file": "src/render/qualityConfig.ts",
+        "line": 1
+      },
+      "aliases": [
+        "HIGH, MEDIUM, LOW",
+        "graphics"
+      ]
+    },
+    {
+      "id": "feat-touch",
+      "kind": "control",
+      "name": "touch controls",
+      "status": "available",
+      "source": {
+        "file": "src/game/input.ts",
+        "line": 31
+      },
+      "aliases": [
+        "touch",
+        "twin sticks"
+      ]
+    },
+    {
+      "id": "feat-offline",
+      "kind": "feature",
+      "name": "plays offline",
+      "status": "available",
+      "source": {
+        "file": "src/core/offline/cachePlan.ts",
+        "line": 1
+      },
+      "aliases": [
+        "offline",
+        "offline play"
+      ]
+    },
+    {
+      "id": "feat-procedural-audio",
+      "kind": "feature",
+      "name": "procedural audio",
+      "status": "available",
+      "source": {
+        "file": "src/audio/AudioEngine.ts",
+        "line": 1
+      },
+      "aliases": [
+        "WebAudio"
+      ]
+    },
+    {
+      "id": "feat-time-scrub",
+      "kind": "ability",
+      "name": "time-scrub broken glass",
+      "status": "available",
+      "source": {
+        "file": "src/game/Game.ts",
+        "line": 4542
+      },
+      "aliases": [
+        "time-scrub",
+        "scrub"
+      ]
+    },
+    {
+      "id": "feat-camera-sides",
+      "kind": "feature",
+      "name": "shoulder camera",
+      "status": "available",
+      "source": {
+        "file": "src/core/camera/cameraRig.ts",
+        "line": 10
+      },
+      "aliases": [
+        "camera"
+      ]
+    },
+    {
+      "id": "feat-pizza",
+      "kind": "feature",
+      "name": "pizza pickups",
+      "status": "available",
+      "source": {
+        "file": "src/render/pizza.ts",
+        "line": 1
+      },
+      "aliases": [
+        "pizza",
+        "pizzas"
+      ]
+    },
+    {
+      "id": "genre-action",
+      "kind": "feature",
+      "name": "3D action game",
+      "status": "available",
+      "source": {
+        "file": "package.json",
+        "line": 5
+      },
+      "aliases": [
+        "action game",
+        "browser action game",
+        "3D action"
+      ]
+    },
+    {
+      "id": "platform-web",
+      "kind": "platform",
+      "name": "Web browser",
+      "status": "available",
+      "source": {
+        "file": "netlify.toml",
+        "line": 3
+      },
+      "aliases": [
+        "browser",
+        "web"
+      ],
+      "detail": "plays in the browser (WebGL 2)"
+    },
+    {
+      "id": "platform-android",
+      "kind": "platform",
+      "name": "Android (Solana Mobile dApp Store)",
+      "status": "available",
+      "source": {
+        "file": "capacitor.config.ts",
+        "line": 18
+      },
+      "aliases": [
+        "Android",
+        "Solana Mobile",
+        "dApp Store",
+        "Seeker",
+        "Saga"
+      ]
+    },
+    {
+      "id": "feat-landscape",
+      "kind": "platform",
+      "name": "landscape play",
+      "status": "available",
+      "source": {
+        "file": "android/app/src/main/AndroidManifest.xml",
+        "line": 24
+      },
+      "aliases": [
+        "landscape"
+      ]
+    },
+    {
+      "id": "planned-bigbang",
+      "kind": "feature",
+      "name": "BIGBANG",
+      "aliases": [
+        "BIGBANG boss",
+        "demolition robot"
+      ],
+      "status": "planned",
+      "detail": "rules or story only, not playable yet",
+      "source": {
+        "file": "src/core/boss/bigBang.ts",
+        "line": 1
+      }
+    },
+    {
+      "id": "planned-knot",
+      "kind": "feature",
+      "name": "the Knot",
+      "aliases": [
+        "Knot"
+      ],
+      "status": "planned",
+      "detail": "rules or story only, not playable yet",
+      "source": {
+        "file": "docs/story-bible.md",
+        "line": 111
+      }
+    },
+    {
+      "id": "planned-cage-chamber",
+      "kind": "feature",
+      "name": "Cage Chamber",
+      "aliases": [],
+      "status": "planned",
+      "detail": "rules or story only, not playable yet",
+      "source": {
+        "file": "docs/STATUS.md",
+        "line": 66
+      }
+    },
+    {
+      "id": "planned-legion-sync",
+      "kind": "feature",
+      "name": "Legion Sync",
+      "aliases": [],
+      "status": "planned",
+      "detail": "rules or story only, not playable yet",
+      "source": {
+        "file": "src/core/allies/legionSync.ts",
+        "line": 1
+      }
+    },
+    {
+      "id": "planned-pako-abilities",
+      "kind": "feature",
+      "name": "PAKO's special abilities",
+      "aliases": [
+        "mercBarrage",
+        "tauntFire",
+        "merc barrage"
+      ],
+      "status": "planned",
+      "detail": "rules or story only, not playable yet",
+      "source": {
+        "file": "src/core/allies/pakoAbilities.ts",
+        "line": 1
+      }
+    },
+    {
+      "id": "planned-regions",
+      "kind": "feature",
+      "name": "15 regions",
+      "aliases": [
+        "region scenes",
+        "fast travel",
+        "mission board",
+        "liberation",
+        "missions"
+      ],
+      "status": "planned",
+      "detail": "rules or story only, not playable yet",
+      "source": {
+        "file": "src/core/regions/regionData.ts",
+        "line": 1
+      }
+    },
+    {
+      "id": "planned-crab-walk",
+      "kind": "feature",
+      "name": "walking crab legs",
+      "aliases": [
+        "crab walking"
+      ],
+      "status": "planned",
+      "detail": "rules or story only, not playable yet",
+      "source": {
+        "file": "docs/winter_weather_crab.md",
+        "line": 32
+      }
+    },
+    {
+      "id": "num-echo-delay",
+      "kind": "number",
+      "name": "Echo delay",
+      "status": "available",
+      "source": {
+        "file": "src/core/echoEvents.ts",
+        "line": 15
+      },
+      "value": 0.5,
+      "detail": "half a second"
+    },
+    {
+      "id": "num-echo-duration",
+      "kind": "number",
+      "name": "Echo Shadow duration",
+      "status": "available",
+      "source": {
+        "file": "src/core/powerups.ts",
+        "line": 20
+      },
+      "value": 24,
+      "detail": "24 s"
+    },
+    {
+      "id": "num-waves",
+      "kind": "number",
+      "name": "waves",
+      "status": "available",
+      "source": {
+        "file": ".kiro/steering/product.md",
+        "line": 6
+      },
+      "value": 5,
+      "detail": "five waves, boss MARU on wave 5"
+    }
+  ]
+}

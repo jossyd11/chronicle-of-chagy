@@ -1,0 +1,42 @@
+{
+  "id": "github",
+  "name": "GitHub",
+  "status": "unverified",
+  "sourceUrl": "https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview",
+  "verifiedOn": null,
+  "assets": [
+    {
+      "kind": "avatar",
+      "name": "Organisation avatar",
+      "width": 500,
+      "height": 500,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "pfp",
+      "opaque": true,
+      "safeArea": {
+        "top": 0.1,
+        "right": 0.1,
+        "bottom": 0.1,
+        "left": 0.1,
+        "shape": "rounded"
+      }
+    },
+    {
+      "kind": "social-preview",
+      "name": "Repository social preview",
+      "width": 1280,
+      "height": 640,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "card",
+      "maxBytes": 1000000
+    }
+  ]
+}

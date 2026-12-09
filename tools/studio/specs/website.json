@@ -1,0 +1,45 @@
+{
+  "id": "website",
+  "name": "Website and link previews",
+  "status": "unverified",
+  "sourceUrl": "https://ogp.me/",
+  "verifiedOn": null,
+  "assets": [
+    {
+      "kind": "og",
+      "name": "Open Graph / link preview",
+      "width": 1200,
+      "height": 630,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "card",
+      "maxBytes": 5000000
+    },
+    {
+      "kind": "hero",
+      "name": "Website hero",
+      "width": 2400,
+      "height": 1200,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "banner"
+    },
+    {
+      "kind": "favicon",
+      "name": "Favicon / mark",
+      "width": 512,
+      "height": 512,
+      "format": [
+        "png"
+      ],
+      "recipe": "icon",
+      "opaque": false
+    }
+  ]
+}

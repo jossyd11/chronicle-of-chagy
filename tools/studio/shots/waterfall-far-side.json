@@ -1,0 +1,50 @@
+{
+  "id": "waterfall-far-side",
+  "name": "Waterfall from the far side",
+  "kind": "cinematic",
+  "tags": [
+    "scenery",
+    "waterfall"
+  ],
+  "cast": [
+    {
+      "id": "chagy",
+      "role": "hero"
+    }
+  ],
+  "location": {
+    "x": -96,
+    "z": -24
+  },
+  "seed": 51,
+  "timeOfDay": 0.03,
+  "hud": false,
+  "warmupSec": 1.0,
+  "durationSec": 4,
+  "setup": [
+    {
+      "do": "scenic",
+      "on": true
+    }
+  ],
+  "camera": {
+    "mode": "follow"
+  },
+  "actions": [
+    {
+      "at": 0.2,
+      "do": "key",
+      "code": "KeyW",
+      "hold": 2.5
+    }
+  ],
+  "beats": [
+    {
+      "t": 1.0,
+      "label": "falls reveal",
+      "hero": true
+    }
+  ],
+  "verifiedOn": null,
+  "gameCommit": null
+}

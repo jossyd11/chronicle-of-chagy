@@ -1,0 +1,90 @@
+{
+  "id": "ensemble-cast",
+  "name": "All three: CHAGY centre, PAKO and the Squirrel flank",
+  "kind": "cinematic",
+  "tags": [
+    "ensemble",
+    "key-art"
+  ],
+  "cast": [
+    {
+      "id": "chagy",
+      "role": "hero"
+    },
+    {
+      "id": "pako",
+      "role": "support"
+    },
+    {
+      "id": "hedonistic-squirrel",
+      "role": "support"
+    }
+  ],
+  "location": {
+    "x": 0,
+    "z": 92
+  },
+  "seed": 151,
+  "timeOfDay": 0.03,
+  "hud": false,
+  "warmupSec": 2.0,
+  "durationSec": 3,
+  "setup": [
+    {
+      "do": "weapon",
+      "id": "pistol"
+    },
+    {
+      "do": "pako",
+      "state": "squad",
+      "dx": 1.9,
+      "dz": 0.4
+    },
+    {
+      "do": "squirrel",
+      "variant": "prime",
+      "dx": -1.9,
+      "dz": 0.4
+    }
+  ],
+  "camera": {
+    "mode": "path",
+    "keys": [
+      {
+        "t": 0,
+        "pos": [
+          0,
+          1.3,
+          -6.5
+        ],
+        "look": [
+          0,
+          1.3,
+          0
+        ]
+      },
+      {
+        "t": 3,
+        "pos": [
+          0,
+          1.15,
+          -5.2
+        ],
+        "look": [
+          0,
+          1.4,
+          0
+        ]
+      }
+    ]
+  },
+  "beats": [
+    {
+      "t": 1.5,
+      "label": "line-up",
+      "hero": true
+    }
+  ],
+  "verifiedOn": null,
+  "gameCommit": null
+}

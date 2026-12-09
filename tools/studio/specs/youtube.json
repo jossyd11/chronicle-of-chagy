@@ -1,0 +1,63 @@
+{
+  "id": "youtube",
+  "name": "YouTube channel",
+  "status": "unverified",
+  "sourceUrl": "https://support.google.com/youtube/answer/2972003",
+  "verifiedOn": null,
+  "assets": [
+    {
+      "kind": "pfp",
+      "name": "Channel icon",
+      "width": 800,
+      "height": 800,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "pfp",
+      "opaque": true,
+      "safeArea": {
+        "top": 0.12,
+        "right": 0.12,
+        "bottom": 0.12,
+        "left": 0.12,
+        "shape": "circle"
+      }
+    },
+    {
+      "kind": "channel-art",
+      "name": "Channel banner",
+      "width": 2560,
+      "height": 1440,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "banner",
+      "maxBytes": 6000000,
+      "safeArea": {
+        "top": 0.3375,
+        "right": 0.2734,
+        "bottom": 0.3375,
+        "left": 0.2734,
+        "shape": "rect"
+      },
+      "notes": "Text and logo safe area is the centre 1546x423."
+    },
+    {
+      "kind": "thumbnail",
+      "name": "Video thumbnail",
+      "width": 1280,
+      "height": 720,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "card",
+      "maxBytes": 2000000
+    }
+  ]
+}

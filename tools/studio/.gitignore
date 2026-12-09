@@ -1,0 +1,7 @@
+node_modules
+# everything the tool generates: database, game capture build, captures, renders, exports
+data/
+# secrets: LLM and other API keys live only here, on the server
+.env
+.env.*
+!.env.example

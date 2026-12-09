@@ -1,0 +1,71 @@
+{
+  "id": "rift-opening",
+  "name": "A Rift opens in front of CHAGY",
+  "kind": "cinematic",
+  "tags": [
+    "rift",
+    "vfx"
+  ],
+  "cast": [
+    {
+      "id": "chagy",
+      "role": "hero"
+    }
+  ],
+  "location": {
+    "x": -8,
+    "z": 80
+  },
+  "seed": 41,
+  "timeOfDay": 0.5,
+  "hud": false,
+  "warmupSec": 0.5,
+  "durationSec": 4,
+  "setup": [
+    {
+      "do": "rift",
+      "dx": 0,
+      "dz": -7
+    }
+  ],
+  "camera": {
+    "mode": "path",
+    "keys": [
+      {
+        "t": 0,
+        "pos": [
+          0,
+          1.5,
+          5
+        ],
+        "look": [
+          0,
+          1.8,
+          -6
+        ]
+      },
+      {
+        "t": 4,
+        "pos": [
+          2.5,
+          1.2,
+          3.5
+        ],
+        "look": [
+          0,
+          2.0,
+          -7
+        ]
+      }
+    ]
+  },
+  "beats": [
+    {
+      "t": 1.5,
+      "label": "rift wide",
+      "hero": true
+    }
+  ],
+  "verifiedOn": null,
+  "gameCommit": null
+}

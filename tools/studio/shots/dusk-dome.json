@@ -1,0 +1,65 @@
+{
+  "id": "dusk-dome",
+  "name": "Dusk at the Mend Dome",
+  "kind": "cinematic",
+  "tags": [
+    "scenery",
+    "story",
+    "end-card"
+  ],
+  "cast": [
+    {
+      "id": "chagy",
+      "role": "hero"
+    }
+  ],
+  "location": {
+    "x": 0,
+    "z": 2
+  },
+  "seed": 171,
+  "timeOfDay": 0.2,
+  "hud": false,
+  "warmupSec": 1.0,
+  "durationSec": 4,
+  "camera": {
+    "mode": "path",
+    "keys": [
+      {
+        "t": 0,
+        "pos": [
+          1.2,
+          1.3,
+          -3.2
+        ],
+        "look": [
+          0,
+          1.2,
+          0
+        ]
+      },
+      {
+        "t": 4,
+        "pos": [
+          2.4,
+          1.1,
+          -4.2
+        ],
+        "look": [
+          0,
+          1.3,
+          0
+        ]
+      }
+    ]
+  },
+  "beats": [
+    {
+      "t": 2.0,
+      "label": "final image",
+      "hero": true
+    }
+  ],
+  "verifiedOn": null,
+  "gameCommit": null
+}

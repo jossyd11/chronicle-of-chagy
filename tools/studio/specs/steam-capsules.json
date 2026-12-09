@@ -1,0 +1,60 @@
+{
+  "id": "steam-capsules",
+  "name": "Steam store (template, not in use)",
+  "status": "unverified",
+  "sourceUrl": "https://partner.steamgames.com/doc/store/assets",
+  "verifiedOn": null,
+  "notes": "Example of a store added as data. The game is not on Steam; do not publish claims about it.",
+  "assets": [
+    {
+      "kind": "header-capsule",
+      "name": "Header capsule",
+      "width": 920,
+      "height": 430,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "banner"
+    },
+    {
+      "kind": "small-capsule",
+      "name": "Small capsule",
+      "width": 462,
+      "height": 174,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "banner"
+    },
+    {
+      "kind": "main-capsule",
+      "name": "Main capsule",
+      "width": 1232,
+      "height": 706,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "banner"
+    },
+    {
+      "kind": "screenshot",
+      "name": "Screenshots",
+      "width": 1920,
+      "height": 1080,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "still",
+      "countMin": 5,
+      "countMax": 10
+    }
+  ]
+}

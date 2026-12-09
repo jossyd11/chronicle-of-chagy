@@ -1,0 +1,95 @@
+{
+  "id": "logo-pose-chagy",
+  "name": "Logo pose candidates (CHAGY isolated)",
+  "kind": "isolated",
+  "tags": [
+    "logo"
+  ],
+  "cast": [
+    {
+      "id": "chagy",
+      "role": "hero"
+    }
+  ],
+  "location": {
+    "x": 0,
+    "z": 96
+  },
+  "seed": 181,
+  "timeOfDay": 0.05,
+  "hud": false,
+  "warmupSec": 0.8,
+  "durationSec": 2.4,
+  "isolate": "chagy",
+  "background": "#05070d",
+  "setup": [
+    {
+      "do": "weapon",
+      "id": "pistol"
+    }
+  ],
+  "actions": [
+    {
+      "at": 0.2,
+      "do": "tap",
+      "code": "KeyX"
+    },
+    {
+      "at": 0.9,
+      "do": "tap",
+      "code": "KeyZ"
+    },
+    {
+      "at": 1.6,
+      "do": "tap",
+      "code": "KeyF"
+    }
+  ],
+  "camera": {
+    "mode": "path",
+    "keys": [
+      {
+        "t": 0,
+        "pos": [
+          1.6,
+          1.0,
+          -3.4
+        ],
+        "look": [
+          0,
+          1.05,
+          0
+        ]
+      },
+      {
+        "t": 2.4,
+        "pos": [
+          1.6,
+          1.0,
+          -3.4
+        ],
+        "look": [
+          0,
+          1.05,
+          0
+        ]
+      }
+    ]
+  },
+  "beats": [
+    {
+      "t": 0.35,
+      "label": "punch"
+    },
+    {
+      "t": 1.1,
+      "label": "hop"
+    },
+    {
+      "t": 1.8,
+      "label": "swing"
+    }
+  ],
+  "verifiedOn": null,
+  "gameCommit": null
+}

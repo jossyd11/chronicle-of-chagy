@@ -1,0 +1,28 @@
+{
+  "id": "pako-weapon-combat",
+  "name": "PAKO special-ability barrage (planned)",
+  "kind": "gameplay",
+  "tags": [
+    "pako",
+    "planned"
+  ],
+  "cast": [
+    {
+      "id": "chagy",
+      "role": "hero"
+    },
+    {
+      "id": "pako",
+      "role": "support"
+    }
+  ],
+  "requires": [
+    "planned-pako-abilities"
+  ],
+  "seed": 211,
+  "durationSec": 3,
+  "hud": false,
+  "description": "PAKO's special abilities are rules only. This shot stays blocked until they ship.",
+  "verifiedOn": null,
+  "gameCommit": null
+}

@@ -1,0 +1,37 @@
+{
+  "id": "dapp-store-submission",
+  "name": "Solana Mobile dApp Store submission",
+  "items": [
+    {
+      "id": "dapp-store-submission-1",
+      "text": "Icon 512x512 with a solid background passes preflight.",
+      "source": "https://docs.solanamobile.com/dapp-publishing/listing-page-guidelines"
+    },
+    {
+      "id": "dapp-store-submission-2",
+      "text": "Banner 1200x600 passes preflight.",
+      "source": "https://docs.solanamobile.com/dapp-publishing/listing-page-guidelines"
+    },
+    {
+      "id": "dapp-store-submission-3",
+      "text": "4 to 8 previews, first one 16:9 (landscape app), all the same size, images under 3 MB, videos MP4 under 30 MB.",
+      "source": "https://docs.solanamobile.com/dapp-publishing/listing-page-guidelines"
+    },
+    {
+      "id": "dapp-store-submission-4",
+      "text": "App name (25) and short description (50) within limits.",
+      "source": "https://docs.solanamobile.com/dapp-publishing/listing-page-guidelines"
+    },
+    {
+      "id": "dapp-store-submission-5",
+      "text": "Website, terms and privacy links open from outside your network.",
+      "source": "https://docs.solanamobile.com/dapp-store/submit-new-app"
+    },
+    {
+      "id": "dapp-store-submission-6",
+      "text": "APK signed with the dApp Store-only key (docs/DAPP_STORE.md).",
+      "source": null
+    }
+  ],
+  "note": "Topics adapted from Marketing-for-Engineers and Marketing-for-Founders; follow the links for the source lists. No text copied."
+}

@@ -1,0 +1,51 @@
+{
+  "name": "chagy-studio",
+  "private": true,
+  "version": "1.0.0",
+  "description": "CHAGY Studio: marketing content made from the real Chronicle of CHAGY game. Internal tool, never shipped with the game.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "setup": "npm run game && npm run facts && npm run assets && npx playwright install chromium",
+    "game": "tsx scripts/build-game.ts",
+    "facts": "tsx scripts/extract-facts.ts",
+    "assets": "tsx scripts/index-assets.ts",
+    "dev": "concurrently -k -n server,app \"tsx watch server/index.ts\" \"vite\"",
+    "start": "npm run build && cross-env NODE_ENV=production tsx server/index.ts",
+    "server": "tsx server/index.ts",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest --run",
+    "check:secrets": "tsx scripts/check-client-secrets.ts",
+    "sample": "tsx scripts/sample-campaign.ts"
+  },
+  "dependencies": {
+    "@fontsource/audiowide": "5.3.1",
+    "@fontsource/orbitron": "5.3.0",
+    "@fontsource/rajdhani": "5.3.0",
+    "@fontsource/russo-one": "5.3.1",
+    "express": "5.3.0",
+    "ffmpeg-static": "5.3.0",
+    "jszip": "3.10.2",
+    "playwright": "1.65.2",
+    "pngjs": "7.0.0",
+    "potrace": "2.1.8",
+    "sharp": "0.35.6",
+    "tsx": "4.23.15"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "22.20.7",
+    "@types/pngjs": "6.0.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "concurrently": "10.1.0",
+    "cross-env": "10.1.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "id": "hype",
+  "name": "Hype",
+  "description": "Fast cuts, punchy slam text, impact frames, strong glow and shake. Short-form social.",
+  "adSafe": false,
+  "intensity": {
+    "impact": 0.8,
+    "glow": 0.7,
+    "speedRamp": 0.7,
+    "shake": 0.5,
+    "grain": 0.25
+  },
+  "grade": {
+    "contrast": 1.12,
+    "saturation": 1.18,
+    "brightness": 0.0,
+    "gamma": 1.0,
+    "warmth": 0.0,
+    "vignette": 0.35
+  },
+  "pacing": {
+    "minCutSec": 0.5,
+    "maxCutSec": 1.2,
+    "preset": "hype"
+  },
+  "text": {
+    "entry": "slam",
+    "captionStyle": "bold"
+  },
+  "sfx": true,
+  "maxImpactFlashes": 2
+}
