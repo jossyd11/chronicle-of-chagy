@@ -1,3 +1,4 @@
+import { RENDER_ORDER } from '../layers';
 import * as THREE from 'three';
 import type { WaterLayout } from '../../core/water';
 import { TERRAIN_GLSL } from '../terrain/heightTexture';
@@ -116,6 +117,6 @@ export function buildPool(L: WaterLayout, d: PoolDetail, shared: WaterUniforms, 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'pool';
   mesh.position.set(L.pool.x, L.pool.y, L.pool.z);
-  mesh.renderOrder = 2;
+  mesh.renderOrder = RENDER_ORDER.TRANSPARENT;
   return mesh;
 }

@@ -1,3 +1,4 @@
+import { RENDER_ORDER } from './layers';
 import * as THREE from 'three';
 import { markLate, refractShared } from './water/refraction';
 import type { RiftSpot } from '../core/rift/placement';
@@ -195,7 +196,7 @@ export class PortalDisc {
     this.mesh = new THREE.Mesh(geometries().disc, portalMaterial(DISC_FRAG, this.own, THREE.DoubleSide));
     this.mesh.rotation.x = Math.PI / 2;
     this.mesh.scale.setScalar(radius);
-    this.mesh.renderOrder = 2;
+    this.mesh.renderOrder = RENDER_ORDER.TRANSPARENT;
     markLate(this.mesh);
   }
 
@@ -241,9 +242,9 @@ export class RiftVisual {
     this.shellMat = portalMaterial(SHELL_FRAG, this.own, THREE.DoubleSide);
     this.disc = new THREE.Mesh(g.disc, this.discMat);
     this.disc.position.y = 0.12; // just clear of flat ground (see softPlane)
-    this.disc.renderOrder = 2;
+    this.disc.renderOrder = RENDER_ORDER.TRANSPARENT;
     this.shell = new THREE.Mesh(g.shell, this.shellMat);
-    this.shell.renderOrder = 3;
+    this.shell.renderOrder = RENDER_ORDER.TRANSPARENT + 1;
     this.disc.frustumCulled = this.shell.frustumCulled = true;
     this.group.add(this.disc, this.shell);
     markLate(this.group);

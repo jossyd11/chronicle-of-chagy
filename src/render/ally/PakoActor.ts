@@ -1,3 +1,4 @@
+import { RENDER_ORDER } from '../layers';
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { CompanionState } from '../../core/companion/companion';
@@ -191,7 +192,7 @@ export class PakoActor {
         }`,
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(STASIS_DOME_RADIUS, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), this.domeMat);
-    this.dome.renderOrder = 5;
+    this.dome.renderOrder = RENDER_ORDER.ADDITIVE + 1;
     this.dome.visible = false;
     this.root.add(this.dome);
   }

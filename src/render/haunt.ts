@@ -20,6 +20,7 @@ const HauntShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uTime: { value: 0 },
+    uGrain: { value: 1 },
     uDebt: { value: 0 },
     uGlitch: { value: 0 },
     uBacklash: { value: 0 },
@@ -49,7 +50,7 @@ const HauntShader = {
   `,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
-    uniform float uTime, uDebt, uGlitch, uBacklash, uHurt, uDilate, uSat, uDim, uPulse, uGod, uAspect, uRiftDesat;
+    uniform float uGrain, uTime, uDebt, uGlitch, uBacklash, uHurt, uDilate, uSat, uDim, uPulse, uGod, uAspect, uRiftDesat;
     uniform vec3 uTint, uSun, uSunCol;
     uniform vec4 uRiftA[RIFTS];
     uniform float uRiftB[RIFTS];
@@ -198,7 +199,7 @@ const HauntShader = {
       col *= 1.0 - v * (0.25 + d * 0.45);
 
       // film grain
-      col += (hash(uv * vec2(1920.0, 1080.0) + uTime) - 0.5) * (0.012 + 0.035 * d);
+      col += (hash(uv * vec2(1920.0, 1080.0) + uTime) - 0.5) * (0.012 + 0.035 * d) * uGrain;
 
       // backlash strobe
       col = mix(col, vec3(1.0) - col, bl * step(0.5, fract(uTime * 18.0)) * 0.85);

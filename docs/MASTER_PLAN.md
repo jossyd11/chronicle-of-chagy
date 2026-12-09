@@ -17,6 +17,8 @@ Re-check each with the Lighting Lab in P1 before building on it.
 | No image-based lighting | `src/render/light/skyEnv.ts` already builds a PMREM sky environment into `scene.environment` (intensity 0.32, rebuilt only when the sky moves, off on low). P2 extends it (slow-refresh live on high, baked probes on medium) instead of starting from nothing. |
 | Draw calls 229 / 227 / 177 | Busy-scene steady state 199 / 176 / 128 (high / medium / low). See `docs/PERF_BUDGET.md`. |
 | 543 tests | 560 tests in 57 files |
+| Hypothesis 1: sky and fog disagree at the horizon | Confirmed and fixed in P1 (`docs/LIGHTING_LAB.md`). |
+| Hypothesis 8: banding | Mild; film grain hid most of it. The finishing pass now dithers on every tier. |
 | Hypothesis 6: late water pass differs in tone | Still open. `src/render/water/refraction.ts` runs a scene-without-late pass plus a late water pass on high; the medium tier uses one pass plus a depth copy. Measure in the Lab. |
 | Hypothesis 9: dynamic lights uncapped | Medium already has 2 point lights in the busy scene; there is no pool yet. |
 

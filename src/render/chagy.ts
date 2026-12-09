@@ -1,3 +1,4 @@
+import { RENDER_ORDER } from './layers';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -275,7 +276,7 @@ export class Character {
         });
         this.ghostMats.push(m);
         mesh.material = m;
-        mesh.renderOrder = 2;
+        mesh.renderOrder = RENDER_ORDER.TRANSPARENT;
       }
     });
     this.rig.reset();

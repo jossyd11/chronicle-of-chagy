@@ -1,3 +1,4 @@
+import { RENDER_ORDER } from '../layers';
 import * as THREE from 'three';
 import { FALLS, type WaterLayout } from '../../core/water';
 import { TERRAIN_GLSL } from '../terrain/heightTexture';
@@ -130,6 +131,6 @@ export function buildStream(L: WaterLayout, refraction: RefractionMode, shared: 
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'stream';
-  mesh.renderOrder = 2;
+  mesh.renderOrder = RENDER_ORDER.TRANSPARENT;
   return mesh;
 }

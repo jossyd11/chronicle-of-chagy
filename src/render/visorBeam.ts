@@ -1,3 +1,4 @@
+import { RENDER_ORDER } from './layers';
 import * as THREE from 'three';
 
 /**
@@ -150,11 +151,11 @@ export class VisorBeams {
     const mesh = new THREE.Mesh(this.geo, mat);
     mesh.frustumCulled = false;
     mesh.visible = false;
-    mesh.renderOrder = 6;
+    mesh.renderOrder = RENDER_ORDER.ADDITIVE + 2;
     const sprite = (): THREE.Sprite => {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flareTex, color: VISOR_CYAN.clone(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
       s.visible = false;
-      s.renderOrder = 7;
+      s.renderOrder = RENDER_ORDER.ADDITIVE + 3;
       this.group.add(s);
       return s;
     };
@@ -267,7 +268,7 @@ export class VisorLens {
     // open cylinder arc centred on +z (the face's forward)
     const glass = new THREE.CylinderGeometry(radius, radius, height, 24, 1, true, -arc / 2, arc);
     const band = new THREE.Mesh(glass, this.mat);
-    band.renderOrder = 6;
+    band.renderOrder = RENDER_ORDER.ADDITIVE + 2;
     // thin bright lines along the top and bottom edge of the glass
     const rimGeo = new THREE.CylinderGeometry(radius * 1.01, radius * 1.01, height * 0.12, 24, 1, true, -arc / 2, arc);
     const top = new THREE.Mesh(rimGeo, this.rimMat);

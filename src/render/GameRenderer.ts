@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { FinishPass } from './finish';
 import { HauntPass } from './haunt';
 import { LATE_LAYER, LateWaterPass, SceneWithoutLatePass } from './water/refraction';
 import { BLOOM, COMPOSER_SAMPLES, QUALITY_TIERS, type Quality } from './qualityConfig';
@@ -14,6 +14,8 @@ export class GameRenderer {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(50, 1, 0.5, 400);
   readonly haunt = new HauntPass();
+  /** The last pass: tone mapping, sRGB encode, blue-noise dither. */
+  finish = new FinishPass();
   quality: Quality = 'high';
   /** Extra pixel-ratio cap on top of the tier's (data saver); Infinity when off. */
   maxPixelRatio = Infinity;
@@ -80,7 +82,8 @@ export class GameRenderer {
       this.composer.addPass(this.bloom);
     }
     this.composer.addPass(this.haunt);
-    this.composer.addPass(new OutputPass());
+    this.finish = new FinishPass();
+    this.composer.addPass(this.finish);
   }
 
   resize(): void {

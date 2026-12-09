@@ -104,7 +104,10 @@ export async function boot(hooks: BootHooks = {}): Promise<void> {
         .then((m) => m.startStreamerMode(game.streamHooks(), HOST.externalLinks, androidApp))
         .catch((err) => console.info('[kick] Streamer Mode not started', err));
     }
-    const debug = new URLSearchParams(location.search).has('debug');
+    const query = new URLSearchParams(location.search);
+    const lab = query.has('lab');
+    const debug = query.has('debug') || lab;
+    if (lab) void import('./lab/lab').then((m) => m.installLab(game.labHooks()));
     if (debug) {
       (window as unknown as { __chagy: unknown }).__chagy = game.debugApi();
     }

@@ -1,3 +1,4 @@
+import type { LabHooks } from '../lab/types';
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Rng } from '../core/rng';
@@ -5615,6 +5616,17 @@ export class Game {
       // three.js re-uploads every buffer, texture and target into the new context by itself;
       // freeing the old pipeline here would only make the browser warn about foreign objects
       restoreGraphics: () => { this.gr.renderer.shadowMap.needsUpdate = true; this.onResize(); },
+    };
+  }
+
+  /** The Lighting Lab's way in (src/lab): renderer, stage, tier switch and the `?debug` controls. */
+  labHooks(): LabHooks {
+    return {
+      gr: this.gr,
+      stage: this.stage,
+      setQuality: (q) => { this.fpsChecks = 99; this.applyQuality(q); },
+      hold: () => { this.fpsChecks = 99; this.p.hp = 99999; },
+      debug: this.debugApi() as unknown as LabHooks['debug'],
     };
   }
 

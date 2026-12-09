@@ -1,3 +1,4 @@
+import { RENDER_ORDER } from './layers';
 import * as THREE from 'three';
 
 const CAP = 700;
@@ -57,7 +58,7 @@ export class Decals {
     });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 1;
+    this.mesh.renderOrder = RENDER_ORDER.TRANSPARENT;
     this.clear();
   }
 

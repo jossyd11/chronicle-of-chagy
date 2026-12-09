@@ -1,3 +1,4 @@
+import { RENDER_ORDER } from './layers';
 import * as THREE from 'three';
 import { POWERUPS, type PowerUpId } from '../core/powerups';
 
@@ -129,7 +130,7 @@ export class ShieldBubble {
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1.55, 28, 18), this.mat);
     this.mesh.position.y = 1.0;
     this.mesh.visible = false;
-    this.mesh.renderOrder = 3;
+    this.mesh.renderOrder = RENDER_ORDER.TRANSPARENT + 1;
   }
 
   flare(): void {

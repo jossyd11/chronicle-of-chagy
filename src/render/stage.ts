@@ -1,3 +1,5 @@
+import { RENDER_ORDER } from './layers';
+import { ATMOSPHERE, computeAtmosphere } from '../core/atmosphere/atmosphere';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Rng } from '../core/rng';
@@ -76,10 +78,6 @@ class LiveGrade {
 }
 
 const RED = new THREE.Color(1.0, 0.16, 0.28);
-const DUST = new THREE.Color(0.55, 0.38, 0.22);
-const RAIN = new THREE.Color(0.18, 0.22, 0.3);
-const COLD = new THREE.Color(0.62, 0.74, 0.88);
-const FLASH = new THREE.Color(0.85, 0.92, 1.0);
 
 function sunTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -126,6 +124,9 @@ export class Stage {
   private readonly fog: THREE.FogExp2;
   private readonly groundMat: THREE.ShaderMaterial;
   private readonly sky: THREE.ShaderMaterial;
+  private readonly skyMesh: THREE.Mesh;
+  private readonly atmH = new THREE.Color();
+  private readonly atmFog = new THREE.Color();
   private readonly sunSprite: THREE.Sprite;
   private readonly shafts: THREE.Mesh[] = [];
   private readonly signal: THREE.Mesh;
@@ -189,16 +190,21 @@ export class Stage {
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { uH: { value: new THREE.Color() }, uZ: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(-0.3, 0.06, -1).normalize() }, uSunCol: { value: new THREE.Color() }, uTime: { value: 0 }, uNight: { value: 0 } },
+      uniforms: { uH: { value: new THREE.Color() }, uFog: { value: new THREE.Color() }, uZ: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(-0.3, 0.06, -1).normalize() }, uSunCol: { value: new THREE.Color() }, uTime: { value: 0 }, uNight: { value: 0 } },
       vertexShader: /* glsl */ `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: /* glsl */ `
-        varying vec3 vD; uniform vec3 uH, uZ, uSunDir, uSunCol; uniform float uTime, uNight;
+        #define HAZE_BAND ${ATMOSPHERE.hazeBand.toFixed(3)}
+        varying vec3 vD; uniform vec3 uH, uZ, uFog, uSunDir, uSunCol; uniform float uTime, uNight;
         float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164)))*43758.5453); }
         void main(){
           float y = clamp(vD.y, -0.3, 1.0);
+          // the same curve as skyColorAt() in core/atmosphere: fog colour at the horizon, haze band, glow, zenith
           vec3 col = mix(uH, uZ, pow(smoothstep(0.0, 0.75, y), 0.55));
+          float haze = smoothstep(0.0, HAZE_BAND, y);
+          col = mix(uFog, col, haze);
           float s = max(dot(normalize(vD), normalize(uSunDir)), 0.0);
-          col += uSunCol * (pow(s, 6.0) * 0.55 + pow(s, 60.0) * 1.4 + pow(s, 600.0) * 4.0) * (1.0 - smoothstep(0.0, 0.5, y) * 0.5);
+          // the sun's halo fades into the haze band so the horizon stays the fog colour; the disc itself stays
+          col += uSunCol * ((pow(s, 6.0) * 0.55 + pow(s, 60.0) * 1.4) * haze + pow(s, 600.0) * 4.0) * (1.0 - smoothstep(0.0, 0.5, y) * 0.5);
           // faint stars high up as dusk deepens
           float st = step(0.9975, h(floor(vD * 210.0))) * smoothstep(0.35, 0.8, y);
           col += vec3(0.9, 0.95, 1.0) * st * (0.25 + uNight * 1.6);
@@ -206,9 +212,9 @@ export class Stage {
         }
       `,
     });
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 16), this.sky);
-    sky.renderOrder = -10;
-    this.group.add(sky);
+    this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 16), this.sky);
+    this.skyMesh.renderOrder = RENDER_ORDER.SKY;
+    this.group.add(this.skyMesh);
 
     // ---- the low, molten sun and its light shafts ----
     this.sunMat = new THREE.SpriteMaterial({ map: sunTexture(), color: new THREE.Color(1.2, 0.95, 0.65), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
@@ -225,7 +231,7 @@ export class Stage {
       shaftGeo,
       new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.75, 0.4), transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide, fog: false }),
     );
-    shaft.renderOrder = 4;
+    shaft.renderOrder = RENDER_ORDER.ADDITIVE;
     this.shafts.push(shaft);
     this.group.add(shaft);
 
@@ -247,10 +253,15 @@ export class Stage {
         uEarth: { value: new THREE.Color(0.2, 0.12, 0.06) }, uNeon: { value: new THREE.Color(0.1, 0.9, 0.8) }, uGold: { value: new THREE.Color(1.0, 0.7, 0.25) },
         ...this.fire.uniforms, uPulseR: { value: 0 }, uPulseA: { value: 0 }, uPulseC: { value: new THREE.Vector2(DOME.x, DOME.z) },
         uSky: { value: new THREE.Color(1, 0.6, 0.3) },
+        // the atmosphere's fog, so the ground fades into the same haze as the terrain, trees and sky
+        uFogColor: { value: new THREE.Color() }, uFogDensity: { value: 0 },
       },
-      vertexShader: /* glsl */ `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      vertexShader: /* glsl */ `varying vec3 vW; varying float vFogDepth; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vec4 v = viewMatrix * w; vFogDepth = -v.z; gl_Position = projectionMatrix * v; }`,
       fragmentShader: /* glsl */ `
         varying vec3 vW;
+        varying float vFogDepth;
+        uniform vec3 uFogColor;
+        uniform float uFogDensity;
         uniform float uTime, uDebt, uNight, uWet, uSnow, uPulseR, uPulseA;
         uniform vec2 uPulseC;
         uniform vec3 uEarth, uNeon, uGold, uSky;
@@ -355,6 +366,8 @@ export class Stage {
           // Mend Dome shockwave rolling out across the world
           float pr = exp(-pow((length(p - uPulseC) - uPulseR) / 3.2, 2.0)) * uPulseA;
           col += uGold * pr * 1.6;
+          // aerial perspective: the same FogExp2 the rest of the scene uses (core/atmosphere)
+          col = mix(col, uFogColor, 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth));
           // the edge of the world is a line of neon
           float e = max(abs(p.x), abs(p.y)) - WORLD_HALF_F;
           col += neon * (1.0 - smoothstep(0.0, 0.7, abs(e))) * 1.5;
@@ -394,6 +407,7 @@ export class Stage {
       const w = new THREE.Mesh(curtain, this.edgeMat);
       w.position.set(x, 0, z);
       w.rotation.y = ry;
+      w.name = 'edge-curtain';
       this.group.add(w);
     }
 
@@ -626,6 +640,8 @@ export class Stage {
   follow(x: number, z: number, groundY = 0): void {
     this.px = x;
     this.pz = z;
+    // the sky dome rides with the player, so its horizon is the horizon at every edge of the world
+    this.skyMesh.position.set(x, 0, z);
     // the key light comes from the one sun; the shadow frustum rides up the mountain with the
     // player, and its centre snaps to whole shadow texels so edges do not crawl as he moves
     const s = this.sunNow;
@@ -673,19 +689,20 @@ export class Stage {
     const g = this.live;
     this.alarm += (env.alarm - this.alarm) * Math.min(1, dt * 1.5);
     const strobe = 1 - this.alarm * (0.18 - 0.18 * Math.sin(time * 5.5)) ;
-    const horizon = g.horizon.clone().lerp(RED, Math.min(1, debt01 * 0.65 + this.alarm * 0.45)).multiplyScalar(strobe);
-    const fogC = g.fog.clone().lerp(new THREE.Color(0.35, 0.05, 0.1), debt01 * 0.6).lerp(DUST, env.dust * 0.7).lerp(RAIN, env.rain * 0.5);
+    // one atmosphere for sky, fog, ground, grass, glass and water (src/core/atmosphere)
+    const atm = computeAtmosphere({
+      grade: { horizon: [g.horizon.r, g.horizon.g, g.horizon.b], zenith: [g.zenith.r, g.zenith.g, g.zenith.b], fog: [g.fog.r, g.fog.g, g.fog.b] },
+      debt01, alarm: this.alarm, strobe, inst, dust: env.dust, rain: env.rain, winter: env.winter, snow: env.snow, storm: env.storm, flash: env.flash,
+    });
+    const horizon = this.atmH.setRGB(atm.horizon[0], atm.horizon[1], atm.horizon[2]);
+    const fogC = this.atmFog.setRGB(atm.fog[0], atm.fog[1], atm.fog[2]);
     this.fog.color.copy(fogC);
-    // cold air: a pale blue haze over Pure Winter, thick and white in a blizzard
-    fogC.lerp(COLD, Math.min(1, env.winter * 0.55 + env.snow * 0.35));
-    fogC.lerp(FLASH, env.flash * 0.5);
-    horizon.lerp(COLD, env.winter * 0.4).lerp(FLASH, env.flash * 0.6);
-    this.fog.color.copy(fogC);
-    this.fog.density = 0.0105 + 0.006 * debt01 + 0.004 * inst + env.dust * 0.016 + env.rain * 0.006 + env.winter * 0.004 + env.snow * 0.014 * (0.4 + env.storm);
+    this.fog.density = atm.fogDensity;
     (this.group.parent as THREE.Scene | null)?.background && ((this.group.parent as THREE.Scene).background as THREE.Color).copy(fogC);
 
     // sky + sun
     this.sky.uniforms.uH.value.copy(horizon);
+    this.sky.uniforms.uFog.value.copy(fogC);
     this.sky.uniforms.uZ.value.copy(g.zenith);
     this.sky.uniforms.uSunCol.value.copy(g.sun);
     this.sky.uniforms.uTime.value = time;
@@ -726,6 +743,8 @@ export class Stage {
     // ground + grass
     const ground = this.groundMat.uniforms;
     ground.uTime.value = time;
+    (ground.uFogColor.value as THREE.Color).copy(fogC);
+    ground.uFogDensity.value = atm.fogDensity;
     ground.uDebt.value = debt01;
     ground.uNight.value = env.night;
     this.night = env.night;

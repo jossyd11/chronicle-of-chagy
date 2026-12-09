@@ -1,3 +1,4 @@
+import { RENDER_ORDER } from './layers';
 import * as THREE from 'three';
 import type { TornadoState } from '../core/storm';
 
@@ -110,7 +111,7 @@ export class StormFx {
       }),
     );
     this.funnel.frustumCulled = false;
-    this.funnel.renderOrder = 7;
+    this.funnel.renderOrder = RENDER_ORDER.ADDITIVE + 3;
     this.funnel.visible = false;
     this.dustRing = new THREE.Mesh(
       new THREE.RingGeometry(1, 3.2, 28, 1).rotateX(-Math.PI / 2),

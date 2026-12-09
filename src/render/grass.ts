@@ -1,3 +1,4 @@
+import { RENDER_ORDER } from './layers';
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import { MESA } from '../core/map';
@@ -186,7 +187,7 @@ export class Grass {
     });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 1;
+    this.mesh.renderOrder = RENDER_ORDER.ALPHA_TESTED;
   }
 
   /** Centre the following patch of blades on a point. */
