@@ -1,0 +1,65 @@
+{
+  "id": "telegram-mini-app",
+  "name": "Telegram bot and Mini App media",
+  "status": "unverified",
+  "sourceUrl": "https://core.telegram.org/bots/features",
+  "verifiedOn": null,
+  "notes": "Telegram publishes no sizes, ratios or limits for these. Masters are exported large with common ratios. Verify with test uploads in @BotFather and record the limits here.",
+  "assets": [
+    {
+      "kind": "bot-pfp",
+      "name": "Bot profile photo (master)",
+      "width": 1024,
+      "height": 1024,
+      "format": [
+        "png",
+        "jpg"
+      ],
+      "recipe": "pfp",
+      "opaque": true,
+      "safeArea": {
+        "top": 0.15,
+        "right": 0.15,
+        "bottom": 0.15,
+        "left": 0.15,
+        "shape": "circle"
+      }
+    },
+    {
+      "kind": "bot-description-picture",
+      "name": "Bot description picture (master)",
+      "width": 1280,
+      "height": 720,
+      "format": [
+        "png",
+        "jpg"
+      ],
+      "recipe": "banner"
+    },
+    {
+      "kind": "mini-app-icon",
+      "name": "Mini App loading icon (master)",
+      "width": 512,
+      "height": 512,
+      "format": [
+        "png"
+      ],
+      "recipe": "icon",
+      "opaque": true
+    },
+    {
+      "kind": "mini-app-preview",
+      "name": "Mini App preview gallery (per language)",
+      "width": 1080,
+      "height": 1920,
+      "format": [
+        "png",
+        "jpg",
+        "mp4"
+      ],
+      "recipe": "still",
+      "countMin": 1,
+      "countMax": 10
+    }
+  ]
+}

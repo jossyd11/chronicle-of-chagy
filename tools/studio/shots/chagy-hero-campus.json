@@ -1,0 +1,49 @@
+{
+  "id": "chagy-hero-campus",
+  "name": "CHAGY hero close-up, Biochemical Campus",
+  "kind": "cinematic",
+  "tags": [
+    "hero",
+    "key-art",
+    "pfp"
+  ],
+  "cast": [
+    {
+      "id": "chagy",
+      "role": "hero"
+    }
+  ],
+  "locationName": "start",
+  "location": {
+    "x": 0,
+    "z": 96
+  },
+  "seed": 11,
+  "timeOfDay": 0.05,
+  "hud": false,
+  "warmupSec": 1.0,
+  "durationSec": 3,
+  "setup": [
+    {
+      "do": "weapon",
+      "id": "pistol"
+    }
+  ],
+  "camera": {
+    "mode": "orbit",
+    "radius": 3.6,
+    "height": 1.45,
+    "lookHeight": 1.25,
+    "from": 2.55,
+    "to": 3.45
+  },
+  "beats": [
+    {
+      "t": 0.2,
+      "label": "visor lit",
+      "hero": true
+    }
+  ],
+  "verifiedOn": null,
+  "gameCommit": null
+}

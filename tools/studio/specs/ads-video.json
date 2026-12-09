@@ -1,0 +1,67 @@
+{
+  "id": "ads-video",
+  "name": "Ad video cuts (platform-neutral)",
+  "status": "unverified",
+  "sourceUrl": null,
+  "verifiedOn": null,
+  "notes": "Generic ad deliverables. Check each ad platform's current specs and its policies on games, violence and crypto-adjacent products before paid use.",
+  "assets": [
+    {
+      "kind": "ad-6s",
+      "name": "6 s cut 9:16",
+      "width": 1080,
+      "height": 1920,
+      "format": [
+        "mp4"
+      ],
+      "recipe": "video",
+      "maxDurationSec": 6.5,
+      "maxBytes": 30000000,
+      "safeArea": {
+        "top": 0.14,
+        "right": 0.06,
+        "bottom": 0.22,
+        "left": 0.06,
+        "shape": "rect"
+      }
+    },
+    {
+      "kind": "ad-15s",
+      "name": "15 s cut 9:16",
+      "width": 1080,
+      "height": 1920,
+      "format": [
+        "mp4"
+      ],
+      "recipe": "video",
+      "maxDurationSec": 15.5,
+      "maxBytes": 30000000,
+      "safeArea": {
+        "top": 0.14,
+        "right": 0.06,
+        "bottom": 0.22,
+        "left": 0.06,
+        "shape": "rect"
+      }
+    },
+    {
+      "kind": "ad-30s",
+      "name": "30 s cut 16:9",
+      "width": 1920,
+      "height": 1080,
+      "format": [
+        "mp4"
+      ],
+      "recipe": "video",
+      "maxDurationSec": 30.5,
+      "maxBytes": 60000000,
+      "safeArea": {
+        "top": 0.08,
+        "right": 0.06,
+        "bottom": 0.12,
+        "left": 0.06,
+        "shape": "rect"
+      }
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "id": "pure-winter",
+  "name": "Pure Winter in the snow",
+  "kind": "cinematic",
+  "tags": [
+    "scenery",
+    "winter"
+  ],
+  "cast": [
+    {
+      "id": "chagy",
+      "role": "hero"
+    }
+  ],
+  "locationName": "winter",
+  "location": {
+    "x": 72,
+    "z": 78
+  },
+  "seed": 91,
+  "timeOfDay": 0.08,
+  "weather": {
+    "rain": 0,
+    "dust": 0,
+    "wet": 0
+  },
+  "hud": false,
+  "warmupSec": 1.5,
+  "durationSec": 4,
+  "actions": [
+    {
+      "at": 0.2,
+      "do": "key",
+      "code": "KeyW",
+      "hold": 3.0
+    }
+  ],
+  "camera": {
+    "mode": "orbit",
+    "radius": 6,
+    "height": 2.4,
+    "lookHeight": 1.0,
+    "from": -0.4,
+    "to": 0.4
+  },
+  "beats": [
+    {
+      "t": 1.0,
+      "label": "snow",
+      "hero": true
+    }
+  ],
+  "verifiedOn": null,
+  "gameCommit": null
+}

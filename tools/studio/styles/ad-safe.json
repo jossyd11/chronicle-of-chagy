@@ -1,0 +1,32 @@
+{
+  "id": "ad-safe",
+  "name": "Ad-safe",
+  "description": "Calm effects for paid ads: no impact flashes, no shake, gentle grade, large clean captions.",
+  "adSafe": true,
+  "intensity": {
+    "impact": 0.0,
+    "glow": 0.3,
+    "speedRamp": 0.3,
+    "shake": 0.0,
+    "grain": 0.0
+  },
+  "grade": {
+    "contrast": 1.03,
+    "saturation": 1.03,
+    "brightness": 0.0,
+    "gamma": 1.0,
+    "warmth": 0.0,
+    "vignette": 0.15
+  },
+  "pacing": {
+    "minCutSec": 0.8,
+    "maxCutSec": 2.0,
+    "preset": "hype"
+  },
+  "text": {
+    "entry": "fade",
+    "captionStyle": "clean"
+  },
+  "sfx": true,
+  "maxImpactFlashes": 0
+}

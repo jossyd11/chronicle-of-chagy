@@ -1,0 +1,76 @@
+{
+  "name": "Chronicle of CHAGY",
+  "shortName": "CHAGY",
+  "tagline": "A 3D action game where your shadow lags half a second behind you. Time is a debt.",
+  "colors": {
+    "void": "#05070d",
+    "teal": "#19e3c9",
+    "echo": "#6ff7ff",
+    "amber": "#ffb347",
+    "maru": "#ff3b5c",
+    "violet": "#b18cff",
+    "ink": "#d8f6f2",
+    "dim": "#6b8a93",
+    "squirrelGold": "#e8a33d",
+    "squirrelGlow": "#d14bff"
+  },
+  "fonts": {
+    "display": "Orbitron",
+    "body": "Rajdhani",
+    "wordmark": null,
+    "wordmarkOptions": ["Orbitron", "Russo One", "Audiowide"]
+  },
+  "logo": {
+    "poseCaptureId": null,
+    "poseFrame": null,
+    "clearSpace": 0.25,
+    "minSizePx": { "mark": 16, "lockup": 120 },
+    "approved": false
+  },
+  "cast": [
+    {
+      "id": "chagy",
+      "name": "CHAGY",
+      "billing": "lead",
+      "status": "available",
+      "notes": "Lead in every asset. Self-proclaimed mad scientist, visor lit, cyan. Never framed as injured or limping."
+    },
+    {
+      "id": "pako",
+      "name": "PAKO",
+      "billing": "supporting",
+      "status": "available",
+      "plannedActions": ["planned-pako-abilities", "planned-legion-sync"],
+      "notes": "Ex-mercenary from the Pizzarophuges universe. Thaws from stasis, fights in the squad behind his Stasis Shield, rides vehicles. Owner confirmed model rights (Dec 2026)."
+    },
+    {
+      "id": "hedonistic-squirrel",
+      "name": "Hedonistic Squirrel",
+      "billing": "supporting",
+      "status": "available",
+      "notes": "Warm orange-gold fur, violet cybernetic glow. Witty, impulsive, snack-obsessed. Keep 'hedonistic' playful: snacks and comfort, never alcohol, drugs or adult themes."
+    }
+  ],
+  "coverage": { "chagyEveryAsset": true, "supportingMinShare": 0.33 },
+  "hashtags": ["#ChronicleOfCHAGY", "#CHAGY", "#indiegame", "#gamedev", "#SolanaMobile"],
+  "links": {
+    "website": "https://chronicle-of-chagy.netlify.app",
+    "play": "https://chronicle-of-chagy.netlify.app",
+    "privacy": "https://chronicle-of-chagy.netlify.app/privacy.html",
+    "terms": "https://chronicle-of-chagy.netlify.app/terms.html",
+    "about": "https://chronicle-of-chagy.netlify.app/about.html"
+  },
+  "voice": [
+    "Confident, short sentences, present tense.",
+    "CHAGY is loud about being a genius; the copy can be too, but never claims rankings.",
+    "Time is a debt: every line can echo that idea.",
+    "Show what happens on screen. Name real moves, places and enemies."
+  ],
+  "doNotSay": [
+    "limp, injured, wounded (about CHAGY)",
+    "earn, profit, returns, airdrop, invest, trading",
+    "best, #1, first-ever, revolutionary",
+    "multiplayer, PvP, NFTs (the game has none)",
+    "anything about BIGBANG, the Knot or the Cage Chamber as playable"
+  ]
+}

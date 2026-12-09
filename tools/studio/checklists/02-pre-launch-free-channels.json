@@ -1,0 +1,32 @@
+{
+  "id": "pre-launch-free-channels",
+  "name": "Pre-launch free channels",
+  "items": [
+    {
+      "id": "pre-launch-free-channels-1",
+      "text": "Profiles ready on X, TikTok, YouTube, Telegram, Discord with the pfp and banner kit.",
+      "source": "https://github.com/EdoStra/Marketing-for-Founders#social-media"
+    },
+    {
+      "id": "pre-launch-free-channels-2",
+      "text": "Website hero and Open Graph card updated; link preview tested.",
+      "source": "https://github.com/EdoStra/Marketing-for-Founders#landing-page"
+    },
+    {
+      "id": "pre-launch-free-channels-3",
+      "text": "Devlog posted with real captures.",
+      "source": "https://github.com/goabstract/Marketing-for-Engineers#content-marketing"
+    },
+    {
+      "id": "pre-launch-free-channels-4",
+      "text": "SEO basics on the website (title, description, FAQ schema).",
+      "source": "https://github.com/EdoStra/Marketing-for-Founders#seo"
+    },
+    {
+      "id": "pre-launch-free-channels-5",
+      "text": "Email or Telegram channel set up for launch news.",
+      "source": "https://github.com/goabstract/Marketing-for-Engineers#email-marketing"
+    }
+  ],
+  "note": "Topics adapted from Marketing-for-Engineers and Marketing-for-Founders; follow the links for the source lists. No text copied."
+}

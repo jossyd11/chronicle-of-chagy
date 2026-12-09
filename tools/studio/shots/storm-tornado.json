@@ -1,0 +1,86 @@
+{
+  "id": "storm-tornado",
+  "name": "Tornado uprooting trees",
+  "kind": "gameplay",
+  "tags": [
+    "storm",
+    "tornado",
+    "hook"
+  ],
+  "cast": [
+    {
+      "id": "chagy",
+      "role": "hero"
+    }
+  ],
+  "location": {
+    "x": -30,
+    "z": 40
+  },
+  "seed": 61,
+  "timeOfDay": 0.24,
+  "storm": "peak",
+  "hud": false,
+  "warmupSec": 1.5,
+  "durationSec": 5,
+  "setup": [
+    {
+      "do": "tornado",
+      "dx": 6,
+      "dz": -26
+    }
+  ],
+  "actions": [
+    {
+      "at": 0.3,
+      "do": "key",
+      "code": "KeyS",
+      "hold": 2.0
+    },
+    {
+      "at": 2.4,
+      "do": "tap",
+      "code": "Space"
+    }
+  ],
+  "camera": {
+    "mode": "path",
+    "keys": [
+      {
+        "t": 0,
+        "pos": [
+          1.2,
+          2.4,
+          5.5
+        ],
+        "look": [
+          0,
+          1.0,
+          -12
+        ]
+      },
+      {
+        "t": 6,
+        "pos": [
+          0.72,
+          2.208,
+          4.95
+        ],
+        "look": [
+          0,
+          1.0,
+          -12
+        ]
+      }
+    ]
+  },
+  "beats": [
+    {
+      "t": 2.0,
+      "label": "trees fly",
+      "hero": true
+    }
+  ],
+  "verifiedOn": null,
+  "gameCommit": null
+}

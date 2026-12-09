@@ -1,0 +1,112 @@
+{
+  "id": "squirrel-squad-fight",
+  "name": "CHAGY and the Squirrel squad fight together",
+  "kind": "gameplay",
+  "tags": [
+    "ensemble",
+    "squirrel",
+    "combat"
+  ],
+  "cast": [
+    {
+      "id": "chagy",
+      "role": "hero"
+    },
+    {
+      "id": "hedonistic-squirrel",
+      "role": "support"
+    }
+  ],
+  "location": {
+    "x": 0,
+    "z": 86
+  },
+  "seed": 121,
+  "timeOfDay": 0.06,
+  "hud": false,
+  "warmupSec": 1.5,
+  "durationSec": 5,
+  "setup": [
+    {
+      "do": "weapon",
+      "id": "scatter"
+    },
+    {
+      "do": "squirrel",
+      "variant": "brawler",
+      "dx": 2.5,
+      "dz": 1
+    },
+    {
+      "do": "squirrel",
+      "variant": "hacker",
+      "dx": -2.5,
+      "dz": 1
+    },
+    {
+      "do": "spawn",
+      "kind": "scrapper",
+      "dx": -4,
+      "dz": -10
+    },
+    {
+      "do": "spawn",
+      "kind": "scrapper",
+      "dx": 4,
+      "dz": -11
+    },
+    {
+      "do": "spawn",
+      "kind": "trooper",
+      "dx": 0,
+      "dz": -13
+    }
+  ],
+  "actions": [
+    {
+      "at": 0.6,
+      "do": "fire",
+      "hold": 3.8
+    }
+  ],
+  "camera": {
+    "mode": "path",
+    "keys": [
+      {
+        "t": 0,
+        "pos": [
+          0.8,
+          2.9,
+          6.0
+        ],
+        "look": [
+          0,
+          1.0,
+          -5
+        ]
+      },
+      {
+        "t": 6,
+        "pos": [
+          0.48,
+          2.668,
+          5.4
+        ],
+        "look": [
+          0,
+          1.0,
+          -5
+        ]
+      }
+    ]
+  },
+  "beats": [
+    {
+      "t": 2.0,
+      "label": "squad engages",
+      "hero": true
+    }
+  ],
+  "verifiedOn": null,
+  "gameCommit": null
+}

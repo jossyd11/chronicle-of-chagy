@@ -1,0 +1,34 @@
+{
+  "id": "linkedin",
+  "name": "LinkedIn page",
+  "status": "unverified",
+  "sourceUrl": "https://www.linkedin.com/help/linkedin/answer/a563309",
+  "verifiedOn": null,
+  "assets": [
+    {
+      "kind": "logo",
+      "name": "Page logo",
+      "width": 400,
+      "height": 400,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "pfp",
+      "opaque": true
+    },
+    {
+      "kind": "cover",
+      "name": "Cover image",
+      "width": 1128,
+      "height": 191,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "banner"
+    }
+  ]
+}

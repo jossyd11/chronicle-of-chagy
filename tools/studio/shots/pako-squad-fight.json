@@ -1,0 +1,100 @@
+{
+  "id": "pako-squad-fight",
+  "name": "PAKO fights beside CHAGY",
+  "kind": "gameplay",
+  "tags": [
+    "ensemble",
+    "pako",
+    "combat"
+  ],
+  "cast": [
+    {
+      "id": "chagy",
+      "role": "hero"
+    },
+    {
+      "id": "pako",
+      "role": "support"
+    }
+  ],
+  "location": {
+    "x": 4,
+    "z": 84
+  },
+  "seed": 141,
+  "timeOfDay": 0.1,
+  "hud": false,
+  "warmupSec": 1.5,
+  "durationSec": 5,
+  "setup": [
+    {
+      "do": "weapon",
+      "id": "lance"
+    },
+    {
+      "do": "pako",
+      "state": "squad",
+      "dx": 3,
+      "dz": 1
+    },
+    {
+      "do": "spawn",
+      "kind": "scrapper",
+      "dx": -3,
+      "dz": -10
+    },
+    {
+      "do": "spawn",
+      "kind": "trooper",
+      "dx": 3,
+      "dz": -12
+    }
+  ],
+  "actions": [
+    {
+      "at": 0.6,
+      "do": "fire",
+      "hold": 3.8
+    }
+  ],
+  "camera": {
+    "mode": "path",
+    "keys": [
+      {
+        "t": 0,
+        "pos": [
+          -0.8,
+          2.9,
+          6.0
+        ],
+        "look": [
+          0,
+          1.0,
+          -5
+        ]
+      },
+      {
+        "t": 6,
+        "pos": [
+          -0.48,
+          2.668,
+          5.4
+        ],
+        "look": [
+          0,
+          1.0,
+          -5
+        ]
+      }
+    ]
+  },
+  "beats": [
+    {
+      "t": 2.0,
+      "label": "PAKO shield up",
+      "hero": true
+    }
+  ],
+  "verifiedOn": null,
+  "gameCommit": null
+}

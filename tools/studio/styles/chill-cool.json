@@ -1,0 +1,32 @@
+{
+  "id": "chill-cool",
+  "name": "Chill-cool",
+  "description": "Smooth, confident, low shake. Walk-aways, scenery, the waterfall and Pure Winter.",
+  "adSafe": true,
+  "intensity": {
+    "impact": 0.2,
+    "glow": 0.45,
+    "speedRamp": 0.4,
+    "shake": 0.0,
+    "grain": 0.15
+  },
+  "grade": {
+    "contrast": 1.04,
+    "saturation": 1.0,
+    "brightness": 0.0,
+    "gamma": 1.0,
+    "warmth": -0.03,
+    "vignette": 0.3
+  },
+  "pacing": {
+    "minCutSec": 1.5,
+    "maxCutSec": 3.5,
+    "preset": "chill-cool"
+  },
+  "text": {
+    "entry": "fade",
+    "captionStyle": "clean"
+  },
+  "sfx": false,
+  "maxImpactFlashes": 0
+}

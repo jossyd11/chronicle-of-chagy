@@ -1,0 +1,40 @@
+name: CHAGY Studio checks
+
+# Runs on pull requests and on pushes to any branch except the deploy branches' own workflows.
+# It never deploys anything. The game's Netlify and Pages deploys are unchanged.
+on:
+  pull_request:
+  push:
+    branches-ignore: [main, MAIYAWAZONE]
+    paths: ['tools/studio/**', 'src/dev/**', 'src/app.ts', 'scripts/check-banned-terms.mjs', 'banned-terms.json', '.github/workflows/studio.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Banned-term check (tools/studio and generated output)
+        run: node scripts/check-banned-terms.mjs
+      - name: Game build has no capture bridge
+        run: |
+          npm ci
+          npm run build
+          if grep -rlE "captureBridge|installCaptureBridge|capture-no-hud" dist dist/game; then
+            echo "::error::The capture bridge leaked into the production build"; exit 1
+          fi
+          if find dist -path '*tools*' | grep -q .; then echo "::error::tools/ leaked into dist"; exit 1; fi
+          echo "production build is clean"
+      - name: Studio typecheck, tests, UI build and secret scan
+        working-directory: tools/studio
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+          npm run check:secrets

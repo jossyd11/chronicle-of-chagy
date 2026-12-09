@@ -1,0 +1,81 @@
+{
+  "id": "grass-fire",
+  "name": "Grass fire on the savanna",
+  "kind": "gameplay",
+  "tags": [
+    "fire",
+    "vfx"
+  ],
+  "cast": [
+    {
+      "id": "chagy",
+      "role": "hero"
+    }
+  ],
+  "location": {
+    "x": -40,
+    "z": 70
+  },
+  "seed": 81,
+  "timeOfDay": 0.12,
+  "hud": false,
+  "warmupSec": 2.0,
+  "durationSec": 4,
+  "setup": [
+    {
+      "do": "fire",
+      "dx": 0,
+      "dz": -5,
+      "r": 3,
+      "heat": 1
+    }
+  ],
+  "actions": [
+    {
+      "at": 0.5,
+      "do": "key",
+      "code": "KeyD",
+      "hold": 1.5
+    }
+  ],
+  "camera": {
+    "mode": "path",
+    "keys": [
+      {
+        "t": 0,
+        "pos": [
+          1.4,
+          2.2,
+          4.8
+        ],
+        "look": [
+          0,
+          1.0,
+          -5
+        ]
+      },
+      {
+        "t": 6,
+        "pos": [
+          0.84,
+          2.0240000000000005,
+          4.32
+        ],
+        "look": [
+          0,
+          1.0,
+          -5
+        ]
+      }
+    ]
+  },
+  "beats": [
+    {
+      "t": 1.5,
+      "label": "fire spreads",
+      "hero": true
+    }
+  ],
+  "verifiedOn": null,
+  "gameCommit": null
+}

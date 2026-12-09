@@ -1,0 +1,100 @@
+{
+  "id": "solana-dapp-store",
+  "name": "Solana Mobile dApp Store listing",
+  "status": "verified",
+  "sourceUrl": "https://docs.solanamobile.com/dapp-publishing/listing-page-guidelines",
+  "verifiedOn": "2026-12-08",
+  "notes": "First preview sets the orientation (9:16 or 16:9); every other preview must match its dimensions. The Android app is landscape-only, so 16:9 previews match the real app. Check that website, terms and privacy links work before submitting.",
+  "assets": [
+    {
+      "kind": "icon",
+      "name": "App icon",
+      "width": 512,
+      "height": 512,
+      "format": [
+        "png",
+        "jpg"
+      ],
+      "recipe": "icon",
+      "opaque": true,
+      "notes": "Must have a background colour (no transparency)."
+    },
+    {
+      "kind": "banner",
+      "name": "Banner",
+      "width": 1200,
+      "height": 600,
+      "format": [
+        "png",
+        "jpg"
+      ],
+      "recipe": "banner",
+      "safeArea": {
+        "top": 0.1,
+        "right": 0.1,
+        "bottom": 0.1,
+        "left": 0.1,
+        "shape": "rect"
+      },
+      "notes": "Sits behind the icon at the top of the detail page."
+    },
+    {
+      "kind": "preview",
+      "name": "Preview gallery (screenshots or videos)",
+      "width": 1920,
+      "height": 1080,
+      "format": [
+        "png",
+        "jpg",
+        "gif",
+        "webp",
+        "mp4"
+      ],
+      "recipe": "still",
+      "maxBytes": 3000000,
+      "countMin": 4,
+      "countMax": 8,
+      "matchFirst": true,
+      "minWidth": 1080,
+      "minHeight": 1080,
+      "notes": "Images up to 3 MB each; videos MP4 up to 30 MB (checked per file).",
+      "maxBytesVideo": 30000000,
+      "videoWidth": 1920,
+      "videoHeight": 1080
+    },
+    {
+      "kind": "app-name",
+      "name": "App name",
+      "width": null,
+      "height": null,
+      "format": [],
+      "recipe": "text",
+      "textLimit": 25
+    },
+    {
+      "kind": "short-description",
+      "name": "Short description",
+      "width": null,
+      "height": null,
+      "format": [],
+      "recipe": "text",
+      "textLimit": 50
+    },
+    {
+      "kind": "long-description",
+      "name": "Long description",
+      "width": null,
+      "height": null,
+      "format": [],
+      "recipe": "text"
+    },
+    {
+      "kind": "whats-new",
+      "name": "What's New",
+      "width": null,
+      "height": null,
+      "format": [],
+      "recipe": "text"
+    }
+  ]
+}

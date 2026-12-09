@@ -1,0 +1,32 @@
+{
+  "id": "community-rules",
+  "name": "Community posting rules",
+  "items": [
+    {
+      "id": "community-rules-1",
+      "text": "Read and save the rules of each community before the first post.",
+      "source": "https://github.com/EdoStra/Marketing-for-Founders#reddit"
+    },
+    {
+      "id": "community-rules-2",
+      "text": "One community per day; never paste the same text in several places.",
+      "source": null
+    },
+    {
+      "id": "community-rules-3",
+      "text": "Lead with something useful (a VFX breakdown, a devlog), not just a link.",
+      "source": "https://github.com/goabstract/Marketing-for-Engineers#communities"
+    },
+    {
+      "id": "community-rules-4",
+      "text": "Reply to comments within a day.",
+      "source": null
+    },
+    {
+      "id": "community-rules-5",
+      "text": "No financial talk in any crypto or Solana community.",
+      "source": null
+    }
+  ],
+  "note": "Topics adapted from Marketing-for-Engineers and Marketing-for-Founders; follow the links for the source lists. No text copied."
+}

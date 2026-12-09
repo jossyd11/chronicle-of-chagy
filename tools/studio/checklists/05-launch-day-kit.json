@@ -1,0 +1,37 @@
+{
+  "id": "launch-day-kit",
+  "name": "Launch-day asset kit",
+  "items": [
+    {
+      "id": "launch-day-kit-1",
+      "text": "16:9 promo and 9:16 promo approved and exported.",
+      "source": null
+    },
+    {
+      "id": "launch-day-kit-2",
+      "text": "6s, 15s and 30s ad cuts approved (ad-safe style for paid).",
+      "source": null
+    },
+    {
+      "id": "launch-day-kit-3",
+      "text": "3 stills, pfp and banner set for every channel.",
+      "source": null
+    },
+    {
+      "id": "launch-day-kit-4",
+      "text": "Storyline article and devlog approved.",
+      "source": null
+    },
+    {
+      "id": "launch-day-kit-5",
+      "text": "Posting schedule exported with alt text and hashtags.",
+      "source": "https://github.com/EdoStra/Marketing-for-Founders#launch"
+    },
+    {
+      "id": "launch-day-kit-6",
+      "text": "Directory and portal submissions listed.",
+      "source": "https://github.com/EdoStra/Marketing-for-Founders#launch-platforms"
+    }
+  ],
+  "note": "Topics adapted from Marketing-for-Engineers and Marketing-for-Founders; follow the links for the source lists. No text copied."
+}

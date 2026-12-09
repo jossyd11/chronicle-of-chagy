@@ -1,0 +1,32 @@
+{
+  "id": "player-research",
+  "name": "Player research and competitor audit",
+  "items": [
+    {
+      "id": "player-research-1",
+      "text": "List 5 action games on the Solana Mobile dApp Store and note their icon, first preview and short description.",
+      "source": null
+    },
+    {
+      "id": "player-research-2",
+      "text": "List 5 character-led browser or indie action games; note what their trailers show in the first 2 seconds.",
+      "source": null
+    },
+    {
+      "id": "player-research-3",
+      "text": "Ask 5 players what they remember after one run (hook test).",
+      "source": "https://github.com/goabstract/Marketing-for-Engineers#user-research"
+    },
+    {
+      "id": "player-research-4",
+      "text": "Write the top three things players mention into product-marketing.md (Audience, Positioning).",
+      "source": null
+    },
+    {
+      "id": "player-research-5",
+      "text": "Check pricing and monetisation pages of competitors only to avoid claims we cannot make.",
+      "source": "https://github.com/EdoStra/Marketing-for-Founders#pricing"
+    }
+  ],
+  "note": "Topics adapted from Marketing-for-Engineers and Marketing-for-Founders; follow the links for the source lists. No text copied."
+}

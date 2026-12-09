@@ -1,0 +1,27 @@
+{
+  "id": "post-launch",
+  "name": "Post-launch review and update cadence",
+  "items": [
+    {
+      "id": "post-launch-1",
+      "text": "Week 1: read every review and comment; log bugs.",
+      "source": "https://github.com/goabstract/Marketing-for-Engineers#retention"
+    },
+    {
+      "id": "post-launch-2",
+      "text": "Week 2: devlog about what changed because of players.",
+      "source": null
+    },
+    {
+      "id": "post-launch-3",
+      "text": "Every update: re-run facts, refresh the shot library, new What's New text.",
+      "source": null
+    },
+    {
+      "id": "post-launch-4",
+      "text": "Monthly: re-verify every spec preset (verifiedOn).",
+      "source": null
+    }
+  ],
+  "note": "Topics adapted from Marketing-for-Engineers and Marketing-for-Founders; follow the links for the source lists. No text copied."
+}

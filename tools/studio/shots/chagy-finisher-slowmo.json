@@ -1,0 +1,121 @@
+{
+  "id": "chagy-finisher-slowmo",
+  "name": "Brute finisher in slow motion",
+  "kind": "gameplay",
+  "tags": [
+    "combat",
+    "finisher",
+    "hero"
+  ],
+  "cast": [
+    {
+      "id": "chagy",
+      "role": "hero"
+    }
+  ],
+  "location": {
+    "x": 6,
+    "z": 88
+  },
+  "seed": 31,
+  "timeOfDay": 0.2,
+  "hud": false,
+  "warmupSec": 0.8,
+  "durationSec": 3.5,
+  "timeScale": [
+    {
+      "t": 0,
+      "s": 1
+    },
+    {
+      "t": 1.2,
+      "s": 0.25
+    },
+    {
+      "t": 2.4,
+      "s": 0.25
+    },
+    {
+      "t": 2.8,
+      "s": 1
+    }
+  ],
+  "setup": [
+    {
+      "do": "weapon",
+      "id": "hammer"
+    },
+    {
+      "do": "spawn",
+      "kind": "brute",
+      "dx": 0,
+      "dz": -3.5
+    }
+  ],
+  "actions": [
+    {
+      "at": 0.2,
+      "do": "aim",
+      "target": "nearest"
+    },
+    {
+      "at": 0.6,
+      "do": "tap",
+      "code": "KeyF"
+    },
+    {
+      "at": 1.3,
+      "do": "tap",
+      "code": "KeyX"
+    },
+    {
+      "at": 1.4,
+      "do": "fire",
+      "hold": 1.6
+    }
+  ],
+  "camera": {
+    "mode": "path",
+    "keys": [
+      {
+        "t": 0,
+        "pos": [
+          1.9,
+          3.0,
+          5.2
+        ],
+        "look": [
+          0,
+          1.2,
+          -3.0
+        ]
+      },
+      {
+        "t": 3.5,
+        "pos": [
+          1.2,
+          2.4,
+          4.2
+        ],
+        "look": [
+          0,
+          1.3,
+          -3.0
+        ]
+      }
+    ]
+  },
+  "beats": [
+    {
+      "t": 1.3,
+      "label": "impact",
+      "hero": true
+    },
+    {
+      "t": 3.0,
+      "label": "pose held"
+    }
+  ],
+  "verifiedOn": null,
+  "gameCommit": null
+}

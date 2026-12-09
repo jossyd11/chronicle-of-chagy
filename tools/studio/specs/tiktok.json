@@ -1,0 +1,48 @@
+{
+  "id": "tiktok",
+  "name": "TikTok profile",
+  "status": "unverified",
+  "sourceUrl": "https://support.tiktok.com/",
+  "verifiedOn": null,
+  "assets": [
+    {
+      "kind": "pfp",
+      "name": "Profile photo",
+      "width": 720,
+      "height": 720,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "pfp",
+      "opaque": true,
+      "safeArea": {
+        "top": 0.12,
+        "right": 0.12,
+        "bottom": 0.12,
+        "left": 0.12,
+        "shape": "circle"
+      }
+    },
+    {
+      "kind": "cover",
+      "name": "Video cover 9:16",
+      "width": 1080,
+      "height": 1920,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "still",
+      "safeArea": {
+        "top": 0.12,
+        "right": 0.15,
+        "bottom": 0.2,
+        "left": 0.05,
+        "shape": "rect"
+      }
+    }
+  ]
+}

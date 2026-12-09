@@ -1,0 +1,52 @@
+{
+  "id": "hoverbike-chase",
+  "name": "Hoverbike run",
+  "kind": "gameplay",
+  "tags": [
+    "vehicle",
+    "chase"
+  ],
+  "cast": [
+    {
+      "id": "chagy",
+      "role": "hero"
+    }
+  ],
+  "seed": 101,
+  "timeOfDay": 0.1,
+  "hud": false,
+  "warmupSec": 0.5,
+  "durationSec": 4,
+  "setup": [
+    {
+      "do": "enter",
+      "vehicle": 1
+    }
+  ],
+  "actions": [
+    {
+      "at": 0.0,
+      "do": "key",
+      "code": "KeyW",
+      "hold": 4.0
+    },
+    {
+      "at": 1.5,
+      "do": "key",
+      "code": "KeyA",
+      "hold": 0.8
+    }
+  ],
+  "camera": {
+    "mode": "follow"
+  },
+  "beats": [
+    {
+      "t": 1.0,
+      "label": "full speed",
+      "hero": true
+    }
+  ],
+  "verifiedOn": null,
+  "gameCommit": null
+}

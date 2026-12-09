@@ -1,0 +1,58 @@
+{
+  "id": "crab-gatlings",
+  "name": "Robotic Crab twin gatlings",
+  "kind": "gameplay",
+  "tags": [
+    "vehicle",
+    "crab",
+    "combat"
+  ],
+  "cast": [
+    {
+      "id": "chagy",
+      "role": "hero"
+    }
+  ],
+  "seed": 111,
+  "timeOfDay": 0.15,
+  "hud": false,
+  "warmupSec": 0.8,
+  "durationSec": 4,
+  "setup": [
+    {
+      "do": "enter",
+      "vehicle": 6
+    },
+    {
+      "do": "spawn",
+      "kind": "scrapper",
+      "dx": 0,
+      "dz": -12
+    },
+    {
+      "do": "spawn",
+      "kind": "trooper",
+      "dx": 4,
+      "dz": -14
+    }
+  ],
+  "actions": [
+    {
+      "at": 0.1,
+      "do": "fire",
+      "hold": 3.5
+    }
+  ],
+  "camera": {
+    "mode": "follow"
+  },
+  "beats": [
+    {
+      "t": 1.0,
+      "label": "gatlings",
+      "hero": true
+    }
+  ],
+  "verifiedOn": null,
+  "gameCommit": null
+}

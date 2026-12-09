@@ -1,0 +1,53 @@
+{
+  "id": "discord",
+  "name": "Discord server",
+  "status": "unverified",
+  "sourceUrl": "https://support.discord.com/",
+  "verifiedOn": null,
+  "assets": [
+    {
+      "kind": "icon",
+      "name": "Server icon",
+      "width": 1024,
+      "height": 1024,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "pfp",
+      "opaque": true,
+      "safeArea": {
+        "top": 0.12,
+        "right": 0.12,
+        "bottom": 0.12,
+        "left": 0.12,
+        "shape": "circle"
+      }
+    },
+    {
+      "kind": "banner",
+      "name": "Server banner",
+      "width": 960,
+      "height": 540,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "banner"
+    },
+    {
+      "kind": "invite-splash",
+      "name": "Invite splash",
+      "width": 1920,
+      "height": 1080,
+      "format": [
+        "png",
+        "jpg",
+        "webp"
+      ],
+      "recipe": "banner"
+    }
+  ]
+}
