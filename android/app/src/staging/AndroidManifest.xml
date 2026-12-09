@@ -1,12 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Test builds only: crash reports on screen (src/diag). Release builds never carry this. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<!-- Test builds only (src/diag): a native start screen with crash reports and start options.
+     Release builds launch the game directly and carry none of this. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <application android:name="app.chronicleofchagy.diag.DiagApp">
         <activity
-            android:name="app.chronicleofchagy.diag.CrashReportActivity"
+            android:name="app.chronicleofchagy.diag.DiagLauncherActivity"
+            android:label="@string/app_name"
+            android:exported="true"
+            android:screenOrientation="unspecified"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name="app.chronicleofchagy.diag.WebViewTestActivity"
             android:exported="false"
-            android:process=":crash"
-            android:excludeFromRecents="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <!-- the game is started from the test start screen instead of the launcher -->
+        <activity android:name="app.chronicleofchagy.MainActivity">
+            <intent-filter tools:node="remove">
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

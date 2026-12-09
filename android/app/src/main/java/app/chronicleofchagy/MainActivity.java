@@ -13,6 +13,11 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import app.chronicleofchagy.live.KickLivePlugin;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginLoadException;
+import com.getcapacitor.PluginManager;
+import java.util.ArrayList;
+import java.util.List;
 import com.getcapacitor.BridgeWebChromeClient;
 import com.getcapacitor.WebViewListener;
 
@@ -27,6 +32,9 @@ import com.getcapacitor.WebViewListener;
  */
 public class MainActivity extends BridgeActivity {
 
+    /** Test builds' start screen: plugin class names to leave out (ignored in release builds). */
+    public static final String EXTRA_SKIP_PLUGINS = "skipPlugins";
+
     private static final long RECOVERY_WINDOW_MS = 60_000;
     private static long firstRecoveryAt = 0;
     private static int recoveries = 0;
@@ -35,7 +43,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         BootHooks.stage("activity: create");
         // the app's own plugin: go live on Kick from the phone (live/KickLivePlugin.kt)
-        registerPlugin(KickLivePlugin.class);
+        if (!skipped().contains("KickLivePlugin")) registerPlugin(KickLivePlugin.class);
         super.onCreate(savedInstanceState);
         BootHooks.stage("activity: bridge ready");
         EdgeToEdge.enable(this);
@@ -43,6 +51,34 @@ public class MainActivity extends BridgeActivity {
         hideSystemBars();
         watchWebView();
         BootHooks.stage("activity: created");
+    }
+
+    private List<String> skipped() {
+        if (!BootHooks.recording() || getIntent() == null) return new ArrayList<>();
+        List<String> s = getIntent().getStringArrayListExtra(EXTRA_SKIP_PLUGINS);
+        return s == null ? new ArrayList<>() : s;
+    }
+
+    /** Builds the bridge; test builds can leave plugins out to find one that fails on a device. */
+    @Override
+    protected void load() {
+        List<String> skip = skipped();
+        if (!skip.isEmpty()) {
+            List<Class<? extends Plugin>> keep = new ArrayList<>();
+            try {
+                for (Class<? extends Plugin> c : new PluginManager(getAssets()).loadPluginClasses()) {
+                    if (!skip.contains(c.getSimpleName())) keep.add(c);
+                }
+            } catch (PluginLoadException ignored) {
+                // no plugins listed
+            }
+            if (!skip.contains("KickLivePlugin")) keep.add(KickLivePlugin.class);
+            bridgeBuilder.setPlugins(keep);
+            BootHooks.stage("bridge: plugins left out: " + skip);
+        }
+        BootHooks.stage("bridge: creating (web view + plugins)");
+        super.load();
+        BootHooks.stage("bridge: created");
     }
 
     private void watchWebView() {
