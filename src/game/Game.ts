@@ -5,6 +5,10 @@ import { SAFE_MODE } from '../render/flags';
 import { NavService } from './navigation';
 import { NavSteer } from '../core/nav/navSteer';
 import { populateColliders } from '../core/nav/navWorld';
+import { applyLook, look } from '../render/cosmetics';
+import { VISOR_CYAN } from '../render/visorBeam';
+import { setAdBonusApi } from '../ui/ads/adBonus';
+import { EconomyFeature } from './economy/EconomyFeature';
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Rng } from '../core/rng';
@@ -354,6 +358,19 @@ export class Game {
   private readonly grid = new ColliderGrid();
   /** Pathfinding for hunting walkers and the squad: grid first, navigation mesh when it arrives. */
   private readonly navSvc = new NavService(this.grid);
+  /** Economy E1: shards, rank, the shop, ad bonuses. Neutral with `?economy=0`. */
+  private readonly economy = new EconomyFeature({
+    now: () => Date.now(),
+    applyLook: (equipped, preview) => applyLook(equipped, preview),
+    burst: (shards, rankUp) => this.rewardBurst(shards, rankUp),
+    studio: (on) => this.setStudio(on),
+  });
+  private studioOn = false;
+  private studioYaw = 0.5;
+  private studioBeam = 0;
+  private studioReturn: 'title' | 'ended' = 'title';
+  private studioSavedClock = 0;
+  private rewardLight = 0;
   private debugNavOff = false;
   /** The world-side half of the navigation contracts (hold the line, escort, tracker hunt, patrol breaker). */
   private readonly missionRt = new MissionRuntime();
@@ -740,6 +757,8 @@ export class Game {
     for (const id of ['btn-quality', 'btn-quality2']) $(id).addEventListener('click', () => this.chooseQuality(nextQualityInCycle(this.gr.quality)));
     for (const id of ['btn-datasaver', 'btn-datasaver2']) $(id).addEventListener('click', () => this.setDataSaver(!this.dataSaver));
     if (this.social.enabled) this.social.attachUi(new SocialUi(this.social, { play: (c) => this.startRun(c) }));
+    // the shop and its screens load after start-up (their own chunk), so the first paint does not wait for them
+    if (this.economy.enabled) void import('../ui/economy/EconomyUi').then((m) => this.economy.attach(new m.EconomyUi(this.economy, { openStudio: (on) => this.economy.studio(on) })));
     for (const id of ['btn-flash', 'btn-flash2']) $(id).addEventListener('click', () => { this.flashReduced = !this.flashReduced; STORE.set('flash', this.flashReduced ? 'reduced' : 'full'); this.refreshToggleLabels(); });
     for (const id of ['btn-scenic', 'btn-scenic2']) $(id).addEventListener('click', () => this.setScenic(!this.scenicOn));
     for (const id of ['btn-sound', 'btn-sound2']) $(id).addEventListener('click', () => this.toggleSound());
@@ -911,6 +930,7 @@ export class Game {
     this.resetWorld();
     this.stats = { score: 0, kills: 0, echoKills: 0, echoStrikes: 0, shots: 0, echoShots: 0, started: this.time, powerups: 0, phases: 0, reflected: 0, shattered: 0, pizzas: 0, caches: 0, scrubs: 0, maruDown: false, rammed: 0, squirrelKills: 0 };
     this.applyRunSetup(this.social.beginRun(daily, this.time));
+    this.economy.beginRun();
     this.revivedThisRun = false;
     window.dispatchEvent(new CustomEvent('chagy:run-start', { detail: { daily: !!this.social.daily } }));
     this.phase = 'playing';
@@ -1156,6 +1176,7 @@ export class Game {
     const wasDaily = !!this.social.daily;
     this.endedDaily = wasDaily;
     this.social.endRun(e.cause, { runScore: this.stats.score, alliesFreed: this.freedCount, enemiesDefeated: this.stats.kills, contractsCompleted: this.missions.completedCount, region: this.region, simNow: this.time });
+    this.economy.onRunEnd({ score: this.stats.score, kills: this.stats.kills, seconds: Math.max(0, this.time - this.stats.started), win: e.win, daily: wasDaily, rescues: this.freedCount, revived: this.revivedThisRun });
     const daily = this.social.endText(e.cause);
     const text = daily ?? (e.cause === 'retire' ? LOSE_TEXT.retire : e.win ? (this.freedCount > 0 ? WIN_TEXT_SQUAD : WIN_TEXT) : e.cause === 'robots' || e.cause === 'collapse' ? LOSE_TEXT[e.cause] : LOSE_TEXT.retire);
     const panel = document.querySelector('#end .panel') as HTMLElement;
@@ -1333,6 +1354,7 @@ export class Game {
    *  driven by a timer instead of player input, and never touching `this.enemies`/`this.p`. */
   private attract(raw: number): void {
     this.titleScene ??= this.buildTitleScene();
+    if (this.studioOn) { this.studioTick(raw); return; }
     const s = this.titleScene;
     s.t += raw;
     this.time += raw;
@@ -1414,6 +1436,92 @@ export class Game {
       s.squirrel.place(sx, sz, heading);
       s.squirrel.update(raw, state, state === 'FOLLOW');
     }
+  }
+
+  /**
+   * The shop's studio: CHAGY close up on the title spot, in the game's own golden-hour light, with
+   * his Echo Shadow beside him and the visor beam firing now and then. What the shop shows is what
+   * a run shows, because it is the same scene, light and shaders. Opened from the title screen, or
+   * from the end screen (the world is put back as it was on the way out).
+   */
+  private setStudio(on: boolean): void {
+    if (on === this.studioOn) return;
+    this.studioOn = on;
+    const s = this.titleScene;
+    const hide = (v: boolean): void => {
+      if (!s) return;
+      s.mesh.obj.visible = !v;
+      s.captive.root.visible = !v;
+      if (s.squirrel) s.squirrel.root.visible = !v;
+      for (const e of s.enemies) e.group.visible = !v;
+    };
+    if (on) {
+      this.studioReturn = this.phase === 'ended' ? 'ended' : 'title';
+      if (this.studioReturn === 'ended') { this.phase = 'title'; $('end').hidden = true; }
+      this.studioSavedClock = this.dayClock;
+      this.dayClock = 0; // golden hour, the game's signature light
+      this.debugWeather = null;
+      this.weather.rain = 0; this.weather.dust = 0; this.weather.wet = 0;
+      this.stage.snapTarget(this.currentGrade());
+      this.chagy.resetMotion();
+      // he may be lying where the run ended: stand him up, and put him back as he was on the way out
+      this.chagy.root.rotation.set(0, 0, 0);
+      this.chagy.root.position.y = 0;
+      hide(true);
+      this.echoAlpha = 0;
+    } else {
+      this.dayClock = this.studioSavedClock;
+      this.stage.snapTarget(this.currentGrade());
+      hide(false);
+      this.echo.setOpacity(0);
+      if (this.studioReturn === 'ended') {
+        this.phase = 'ended';
+        $('end').hidden = false;
+        this.chagy.setDead(this.p.dead);
+        if (this.p.dead) this.chagy.root.rotation.x = Math.PI / 2 - 0.15;
+        this.echo.setOpacity(0);
+      }
+    }
+  }
+
+  private studioTick(raw: number): void {
+    this.time += raw;
+    this.studioYaw += raw * 0.32;
+    // a turntable: the camera circles, and CHAGY keeps his side to it, so the beam crosses the screen
+    // instead of firing at the lens
+    const tx = Math.cos(this.studioYaw);
+    const tz = -Math.sin(this.studioYaw);
+    const heading = Math.atan2(tx, tz) + Math.sin(this.clock * 0.5) * 0.18;
+    this.chagy.place(TITLE.x, TITLE.z, heading);
+    this.chagy.animate(raw, 0, false, false);
+    // the Echo Shadow behind him, in the same skin and glow it will have in a run
+    this.echo.place(TITLE.x - tx * 1.1, TITLE.z - tz * 1.1, heading);
+    this.echo.animate(raw, 0, false, false);
+    this.echo.setEchoTint(0);
+    this.echo.setOpacity(0.5 + 0.08 * Math.sin(this.clock * 3));
+    this.ghost.setOpacity(0);
+    // the visor beam, every couple of seconds
+    this.studioBeam -= raw;
+    if (this.studioBeam <= 0) {
+      this.studioBeam = 2.2;
+      const a = this.eyeWorld(this.eyeTmp);
+      this.visorBeams.pulse(this.beamA.copy(a), this.beamB.set(a.x + tx * 6, a.y - 0.1, a.z + tz * 6), 0.06);
+    }
+  }
+
+  /**
+   * Reward presentation: gold shards over CHAGY, a ring and a pooled light, in the effect system.
+   * The light only exists where the tier has one to give (the pool is 4, 2 and 0); the end
+   * screen's own glow is the fallback on low.
+   */
+  private rewardBurst(shards: number, rankUp: boolean): void {
+    const p = this.p;
+    const n = Math.min(70, 10 + Math.round(shards / 3) + (rankUp ? 24 : 0));
+    this.fx.burst(p.x, 1.6, p.z, 0xffc857, n, 7, 1.1, 0.2, 2, 0.8);
+    this.fx.ring(p.x, p.z, 0xffc857, rankUp ? 7 : 4, 0.9);
+    if (rankUp) this.fx.ring(p.x, p.z, 0xffffff, 10, 1.2);
+    this.rewardLight = 1;
+    this.audio.waveClear();
   }
 
   /** Lazily builds the title screen's cage, and leaves the squirrel/enemies to spawn in as
@@ -2074,7 +2182,7 @@ export class Game {
     let m = this.bulletMats.get(key);
     if (!m) {
       m = new THREE.MeshBasicMaterial({
-        color: new THREE.Color(echo ? 0x4df3ff : color).multiplyScalar(echo ? 2.2 : 3.2),
+        color: new THREE.Color(echo ? look.echoShotHex : color).multiplyScalar(echo ? 2.2 : 3.2),
         transparent: echo,
         opacity: echo ? 0.75 : 1,
         blending: echo ? THREE.AdditiveBlending : THREE.NormalBlending,
@@ -2118,7 +2226,7 @@ export class Game {
       this.kickX -= Math.sin(dir) * k;
       this.kickZ -= Math.cos(dir) * k;
     }
-    if (!fromEyes) this.fx.burst(ox, 1.2, oz, echo ? 0x4df3ff : def.color, id === 'laser' ? 1 : 5, 4, 0.18, 0.14, 0, 0.1);
+    if (!fromEyes) this.fx.burst(ox, 1.2, oz, echo ? look.echoShotHex : def.color, id === 'laser' ? 1 : 5, 4, 0.18, 0.14, 0, 0.1);
     if (!echo) {
       // muzzle flash lights the ground, a shell spins out, the camera kicks, nearby civilians bolt
       this.muzzleT = 1;
@@ -2164,7 +2272,7 @@ export class Game {
    * rather than a projectile spread) takes damage and a heavy knockback, same as a brute's slam.
    */
   private fireHammer(x: number, z: number, dir: number, dmg: number, range: number, halfAngle: number, echo: boolean): void {
-    this.fx.ring(x, z, echo ? 0x4df3ff : WEAPONS.hammer.color, range, 0.3);
+    this.fx.ring(x, z, echo ? look.echoShotHex : WEAPONS.hammer.color, range, 0.3);
     this.stage.grass.addBurn(x, z, range * 0.8, 0.6);
     for (const e of this.enemies) {
       if (e.dead || e.spawning) continue;
@@ -2201,7 +2309,7 @@ export class Game {
       this.visorBeams.pulse(this.beamA.set(ox, oy, oz), this.beamB.set(ex, ey, ez), 0.075);
       if (this.rng.chance(0.5)) this.fx.burst(ex, ey - groundY(ex, ez), ez, 0x7ff8ff, 2, 3.5, 0.18, 0.08);
     } else {
-      this.fx.beam(ox, oz, ex, ez, echo ? 0x4df3ff : color, echo ? 0.1 : 0.16, 0.09, 1.2, oy, ey);
+      this.fx.beam(ox, oz, ex, ez, echo ? look.echoShotHex : color, echo ? 0.1 : 0.16, 0.09, 1.2, oy, ey);
     }
     for (const e of this.enemies) {
       if (e.dead || e.spawning) continue;
@@ -2223,8 +2331,8 @@ export class Game {
     const ex = ox + dx * len;
     const ez = oz + dz * len;
     const ey = oy + slope * len;
-    this.fx.beam(ox, oz, ex, ez, echo ? 0x4df3ff : 0xfff6d0, 0.05, 0.4, 1.2, oy, ey);
-    this.fx.beam(ox, oz, ex, ez, echo ? 0x4df3ff : 0xffc860, 0.16, 0.22, 1.2, oy, ey);
+    this.fx.beam(ox, oz, ex, ez, echo ? look.echoShotHex : 0xfff6d0, 0.05, 0.4, 1.2, oy, ey);
+    this.fx.beam(ox, oz, ex, ez, echo ? look.echoShotHex : 0xffc860, 0.16, 0.22, 1.2, oy, ey);
   }
 
   /** Rift Seeker: bend velocity gently toward the nearest live enemy within range, each tick. */
@@ -2381,8 +2489,8 @@ export class Game {
           const l = Math.hypot(e.x - pose.x, e.z - pose.z) || 1;
           this.damageEnemy(e, ECHO_STRIKE_DAMAGE * mult, (e.x - pose.x) / l, (e.z - pose.z) / l, true, 1.8);
           e.stun = Math.max(e.stun, e.kind === 'maru' ? 0 : 0.5);
-          this.fx.ring(e.x, e.z, 0x6ff7ff, 3, 0.4);
-          this.fx.burst(e.x, 1, e.z, 0x6ff7ff, 18, 7, 0.5, 0.2);
+          this.fx.ring(e.x, e.z, look.echoFxHex, 3, 0.4);
+          this.fx.burst(e.x, 1, e.z, look.echoFxHex, 18, 7, 0.5, 0.2);
           this.audio.echoPing();
           this.hitstop = Math.max(this.hitstop, 0.05);
         }
@@ -2395,7 +2503,7 @@ export class Game {
     if (ev.kind === 'dash') {
       this.strikeT = ECHO_STRIKE_WINDOW;
       this.strikeHit.clear();
-      this.fx.ring(ev.x, ev.z, 0x6ff7ff, 2.4, 0.35);
+      this.fx.ring(ev.x, ev.z, look.echoFxHex, 2.4, 0.35);
       this.audio.dash();
       this.addDebt(ECHO_DASH_DEBT);
       return;
@@ -2423,7 +2531,7 @@ export class Game {
     this.echo.animate(dt, pose.speed, pose.dashing, false);
     this.echo.setEchoTint(d01);
     this.echo.setOpacity((0.38 + 0.1 * Math.sin(this.clock * 6) + (pose.dashing ? 0.25 : 0)) * this.echoAlpha);
-    if (pose.dashing && this.rng.chance(0.8)) this.fx.mote(pose.x, 0.4 + this.rng.next() * 1.3, pose.z, 0x6ff7ff, 0.2, 0.6);
+    if (pose.dashing && this.rng.chance(0.8)) this.fx.mote(pose.x, 0.4 + this.rng.next() * 1.3, pose.z, look.echoFxHex, 0.2, 0.6);
     // from FRACTURE onwards a second, older ghost shows up, a full second behind
     const g = this.replay.readDelayed(ECHO_DELAY * 2);
     if (g && stage >= 2 && visible && this.gr.quality === 'high') {
@@ -2647,7 +2755,7 @@ export class Game {
     e.stagger = 1;
     const heavy = isHeavy(e.kind);
     if (!heavy) { e.kx += dirX * 5 * knock; e.kz += dirZ * 5 * knock; }
-    this.fx.spray(e.x, 1.1, e.z, dirX, dirZ, echo ? 0x6ff7ff : 0xffe0a0, 4);
+    this.fx.spray(e.x, 1.1, e.z, dirX, dirZ, echo ? look.echoFxHex : 0xffe0a0, 4);
     if (this.time - this.lastHitSound > 0.04) { this.audio.hit(); this.lastHitSound = this.time; }
     if (e.hp <= 0) this.killEnemy(e, echo, source);
   }
@@ -2687,8 +2795,8 @@ export class Game {
       this.audio.finisher();
     }
     this.fx.burst(e.x, 1, e.z, e.kind === 'maru' ? 0xff3b5c : 0xffb347, big ? 50 : 18, big ? 11 : 7, 0.7, big ? 0.34 : 0.22);
-    this.fx.burst(e.x, 1, e.z, echo ? 0x6ff7ff : 0xffffff, 8, 5, 0.5, 0.16);
-    this.fx.ring(e.x, e.z, echo ? 0x6ff7ff : 0xffb347, big ? 5 : 2.4, 0.45);
+    this.fx.burst(e.x, 1, e.z, echo ? look.echoFxHex : 0xffffff, 8, 5, 0.5, 0.16);
+    this.fx.ring(e.x, e.z, echo ? look.echoFxHex : 0xffb347, big ? 5 : 2.4, 0.45);
     // a kill in the plunge pool throws up a crown of water (the pool's own pooled splash)
     if (this.stage.water.inPool(e.x, e.z)) {
       this.stage.water.splash(e.x, e.z, big ? 70 : 36, big ? 2.2 : 1.3);
@@ -4396,7 +4504,8 @@ export class Game {
       this.stats.score += reward.scoreAward;
       this.debt.reduce(reward.debtRelief);
       this.audio.waveClear();
-      this.hud.toast(`CONTRACT CLEAR · +${reward.scoreAward} · -${reward.debtRelief} DEBT`, 2600);
+      this.economy.noteContract(this.missions.lastRuleId);
+      this.hud.toast(reward.debtRelief > 0 ? `CONTRACT CLEAR · +${reward.scoreAward} · -${reward.debtRelief} DEBT` : `CONTRACT CLEAR · +${reward.scoreAward}`, 2600);
       this.fx.ring(p.x, p.z, 0xffd27a, 3, 0.5);
       if (this.missions.completedCount % 3 === 0) this.earnPower('CONTRACT STREAK');
     }
@@ -5115,6 +5224,11 @@ export class Game {
       oz = 11.5;
       oy = 4.6;
       this.camTarget.set(TITLE.x - 0.5, 0, TITLE.z);
+      if (this.studioOn) {
+        const cu = orbitOffset(this.studioYaw, 5.2);
+        ox = cu.x; oz = cu.z; oy = 2.0;
+        this.camTarget.set(TITLE.x - 0.6, 0, TITLE.z);
+      }
     }
     if (this.debugCloseup && !title) {
       const cu = orbitOffset(this.debugCloseupYaw + this.cam.yaw, 6.45);
@@ -5628,6 +5742,7 @@ export class Game {
       revive: (hpFraction, invulnSec) => this.reviveRun(hpFraction, invulnSec),
       suspendAudio: () => this.audio.suspend(),
       resumeAudio: () => this.audio.unlock(),
+      bonusOffered: () => this.economy.bonusOffered(),
     };
   }
 
@@ -5737,6 +5852,10 @@ export class Game {
     ask('headlight', 3, this.headlight);
     if (QUALITY_TIERS[this.gr.quality].rift.light) ask('rift', 2, this.riftLight);
     ask('lamp', 1, this.stage.lamp);
+    if (this.rewardLight > 0) {
+      this.rewardLight = Math.max(0, this.rewardLight - dt / 1.1);
+      pool.request({ id: 'reward', priority: 3, intensity: 9 * this.rewardLight, x: this.p.x, y: 2.4, z: this.p.z, r: 1, g: 0.78, b: 0.34, distance: 12, decay: 1.8 });
+    }
     pool.resolve(dt);
   }
 
@@ -5756,6 +5875,10 @@ export class Game {
     return {
       game: this,
       nav: () => ({ kind: this.navSvc.navigator?.kind ?? null }),
+      economy: () => { const st = this.economy.state; return { shards: st.shards, xp: st.xp, rank: this.economy.progress.rank, equipped: st.equipped, owned: st.owned, ads: st.day.ads, stats: st.stats, last: this.economy.lastEnd && { shards: this.economy.lastEnd.grant.shards, xp: this.economy.lastEnd.grant.xp, offers: this.economy.lastEnd.offers, ranks: this.economy.lastEnd.ranks } }; },
+      look: () => ({ echoRatio: [look.echoRatio.r, look.echoRatio.g, look.echoRatio.b], echoShotHex: look.echoShotHex, visor: [VISOR_CYAN.r, VISOR_CYAN.g, VISOR_CYAN.b], title: look.title }),
+      mockAds: (on: boolean) => setAdBonusApi(on ? { available: () => true, watch: () => Promise.resolve(true) } : null),
+      studio: () => ({ on: this.studioOn, phase: this.phase }),
       mission: (kind: string) => {
         this.missionRt.clear(this.missionWorld());
         this.missions.start(kind as never, this.tier, this.missionRegion, this.p.x, this.p.z, this.camps.length);

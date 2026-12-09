@@ -7,7 +7,7 @@ import { persist } from './persist';
  */
 
 /** S1-R21: on by default since S1-T10 (tests and build green). `?social=0` turns it off. */
-const DEFAULTS: Record<'social', boolean> = { social: true };
+const DEFAULTS: Record<'social' | 'economy', boolean> = { social: true, economy: true };
 
 function read(name: keyof typeof DEFAULTS): boolean {
   try {
@@ -24,4 +24,6 @@ function read(name: keyof typeof DEFAULTS): boolean {
 export const FEATURES = {
   /** Social S1: Daily Challenge, Run Summary, Share Card, Deep Link. */
   socialS1: read('social'),
+  /** Economy E1: Time Shards, rank, the shop, the collection book, reward presentation, ad bonuses. `?economy=0` turns it off. */
+  economy: read('economy'),
 } as const;
