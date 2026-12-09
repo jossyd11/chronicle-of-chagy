@@ -21,10 +21,10 @@ import app.chronicleofchagy.MainActivity
 class CrashReportActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val report = try {
-            DiagApp.reportFile(this).readText()
-        } catch (_: Throwable) {
-            "No report was saved."
+        val report = if (intent.getBooleanExtra(EXTRA_NOW, false)) {
+            DiagApp.composeNow(this)
+        } else {
+            runCatching { DiagApp.reportFile(this).readText() }.getOrDefault("No report was saved.")
         }
         val pad = (16 * resources.displayMetrics.density).toInt()
         val root = LinearLayout(this).apply {
@@ -62,5 +62,9 @@ class CrashReportActivity : Activity() {
             })
         }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         setContentView(root, android.view.ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
+
+    companion object {
+        const val EXTRA_NOW = "now"
     }
 }

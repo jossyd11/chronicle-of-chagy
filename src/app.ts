@@ -63,10 +63,15 @@ export interface BootHooks {
   ready?(game: Game): void;
 }
 
+/** Start-up steps in the console: the Android test builds put them in their crash reports. */
+const mark = (step: string): void => console.info(`[boot] ${step}`);
+
 export async function boot(hooks: BootHooks = {}): Promise<void> {
+  mark('boot');
   // About / Terms / Privacy work from the first paint, even while the game loads
   new DocPages();
   if (!webglAvailable()) {
+    mark('no WebGL');
     loading.classList.add('done');
     document.getElementById('nowebgl')!.hidden = false;
     return;
@@ -75,12 +80,15 @@ export async function boot(hooks: BootHooks = {}): Promise<void> {
   const stopProgress = trackProgress(hooks.progress);
   let game: Game;
   try {
+    mark('loading assets');
     game = await Game.create(canvas, async () => {
       stopProgress();
+      mark('assets loaded, building the world');
       loadingText.textContent = 'Building the world…';
       await nextPaint();
     });
     game.setReady();
+    mark('world ready');
     // back button, backgrounding, WebGL context loss and the platform flag
     const shell = new PlatformShell(game.shellHooks(), canvas);
     // offline play: production web builds cache the shell and models (dist/sw.js)
@@ -114,4 +122,5 @@ export async function boot(hooks: BootHooks = {}): Promise<void> {
   loading.classList.add('done');
   hooks.progress?.(100);
   hooks.ready?.(game);
+  mark('title screen up');
 }
