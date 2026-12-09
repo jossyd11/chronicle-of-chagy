@@ -46,8 +46,37 @@ chat never stored.
 
 - Redirect URL: `https://yawazoneera.netlify.app/kick/callback`
 - Scopes: `user:read`, `channel:read`, `channel:rewards:read`, `channel:rewards:write`,
-  `chat:write`, `events:subscribe`, `kicks:read`
+  `chat:write`, `events:subscribe`, `kicks:read`, and `streamkey:read` for GO LIVE (asked only when
+  the streamer presses ALLOW GO LIVE)
 - Webhooks: on, URL `https://yawazoneera.netlify.app/api/kick/webhook`
+
+## GO LIVE (streaming tool)
+
+After ALLOW GO LIVE (Kick's `streamkey:read`), `GET /api/kick/stream-key` reads the channel's
+RTMPS URL and key from Kick for that one request (`no-store`, never stored or logged, 3 s rate
+limit) and the game hands them to the streamer's own encoder:
+
+- **Desktop, OBS 28+** (`src/ui/stream/`): the game talks to OBS's built-in WebSocket on
+  127.0.0.1 (obs-websocket v5, password auth). SET UP OBS FOR ME creates a `YAWA ZONE GENESIS`
+  profile (Simple output, H.264 keeping a hardware encoder, CBR at the preset's bitrate, AAC
+  160 kbps, 48 kHz stereo), 1920 × 1080 canvas with the preset's output size and fps, the Kick
+  RTMPS server and key, and a `YAWA ZONE GENESIS` scene (game window capture found by its title,
+  overlay on top). GO LIVE refreshes the key and starts; health comes from GetStreamStatus every 2 s.
+- **Android app** (`android/app/src/main/java/app/chronicleofchagy/live/`, HaishinKit.kt 0.21.2,
+  BSD-3): MediaProjection screen, playback-capture game sound and the microphone, H.264 with 2 s
+  keyframes, AAC 160 kbps 48 kHz, RTMPS. Foreground service with an END STREAM notification;
+  bitrate steps down when the send queue holds over a second of video (not below 40 % of the
+  preset) and back up when it drains; five reconnect attempts. Android 10+.
+- **Phone browsers**: a notice first (streaming would mean leaving the game), pointing to the
+  desktop web version or the Android app (`ANDROID_APP_URL` in `src/config/brand.ts`, null until
+  the store listing is public). Chat play still works.
+
+Presets and Kick's limits (H.264 CBR ≤ 8,000 kbps, ≤ 1080p, ≤ 60 fps, 2 s keyframes) live in
+`src/core/stream/kickIngest.ts`; every path clamps to them.
+
+App sign-in: `/api/kick/login?client=app` → Kick → `/kick/callback` → redirect to
+`app.chronicleofchagy://kick/callback?handoff=…` (one-time, 2 minutes) → `POST /api/kick/app/session`
+returns a token the app sends as `Authorization: Bearer`. CORS only for the app's origins.
 
 ## Netlify settings
 

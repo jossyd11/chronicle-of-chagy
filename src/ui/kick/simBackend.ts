@@ -2,7 +2,7 @@ import type { StreamEvent } from '../../core/kick/kickTypes';
 import { buildBoard, mergeBest, weekId, type BoardEntry, type Presence, type RunReport } from '../../core/kick/leaderboard';
 import { OVERLAY_SIM_CHANNEL, type OverlayFeed, type OverlayState } from '../../core/kick/overlayState';
 import { KICK_REWARDS } from '../../core/kick/rewards';
-import type { ChatKind, KickBackend, KickMe, RunResult } from './backend';
+import type { ChatKind, KickBackend, KickMe, RunResult, StreamIngest } from './backend';
 
 /**
  * A pretend Kick channel for trying Streamer Mode without a Kick app or a stream (?kicksim):
@@ -21,6 +21,7 @@ export class SimBackend implements KickBackend {
   private queue: StreamEvent[] = [];
   private nextAt = 0;
   private rewardsOn = false;
+  private streamingOn = false;
   private entries: BoardEntry[];
   private presences: Presence[];
   private rank: RunResult | null = null;
@@ -38,16 +39,24 @@ export class SimBackend implements KickBackend {
 
   async me(): Promise<KickMe> {
     if (!this.connected) return { connected: false };
-    return { connected: true, user: ME, live: true, rewardsInstalled: this.rewardsOn, overlayUrl: new URL('overlay.html?sim', location.href).href, rank: this.rank && this.rank.rank ? { rank: this.rank.rank, best: this.rank.best, of: this.rank.of } : null };
+    return { connected: true, user: ME, live: true, rewardsInstalled: this.rewardsOn, streaming: this.streamingOn, overlayUrl: new URL('overlay.html?sim', location.href).href, rank: this.rank && this.rank.rank ? { rank: this.rank.rank, best: this.rank.best, of: this.rank.of } : null };
   }
 
-  login(): void {
+  login(streaming = false): void {
     this.connected = true;
+    if (streaming) this.streamingOn = true;
     window.dispatchEvent(new Event('chagy:kick-sim-login'));
   }
 
   async logout(): Promise<void> {
     this.connected = false;
+    this.streamingOn = false;
+  }
+
+  /** A made-up ingest: OBS will try to connect to it and fail, which is fine for a rehearsal. */
+  async streamKey(): Promise<StreamIngest | 'needs_streaming'> {
+    if (!this.streamingOn) return 'needs_streaming';
+    return { url: 'rtmps://sim.invalid:443/app/', key: 'sk_sim_REHEARSAL_ONLY' };
   }
 
   private ev(type: StreamEvent['type'], extra: Partial<StreamEvent> = {}): StreamEvent {

@@ -1,0 +1,298 @@
+package app.chronicleofchagy.live
+
+import android.Manifest
+import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.graphics.Rect
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
+import android.os.IBinder
+import android.os.SystemClock
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import app.chronicleofchagy.MainActivity
+import app.chronicleofchagy.R
+import com.haishinkit.media.MediaMixer
+import com.haishinkit.media.source.AudioRecordSource
+import com.haishinkit.media.source.MediaProjectionAudioSource
+import com.haishinkit.media.source.MediaProjectionSource
+import com.haishinkit.rtmp.RtmpStreamSessionFactory
+import com.haishinkit.stream.StreamSession
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Streams the game straight to Kick: the screen (MediaProjection), the game's own sound
+ * (playback capture) and the microphone, mixed by HaishinKit, encoded as H.264 (CBR target,
+ * 2-second keyframes) and AAC 160 kbps 48 kHz stereo, published over RTMPS.
+ *
+ * Runs as a foreground service (Android requires it for screen capture) with an ongoing
+ * notification and an END STREAM action. When the network can't keep up, the bitrate steps down
+ * (never below 40% of the chosen quality) and climbs back once the send queue drains. A dropped
+ * connection is retried five times.
+ */
+class KickLiveService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Not cancelled with the service, so closing the stream always finishes. */
+    private val cleanup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var mixer: MediaMixer? = null
+    private var session: StreamSession? = null
+    private var monitor: Job? = null
+    private var startedAt = 0L
+    private var targetKbps = 0
+    private var presetKbps = 0
+    private var size = 0 to 0
+    private var stopping = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopStream("stopped", null)
+            return START_NOT_STICKY
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            KickLiveBus.post(KickLiveStatus(state = "error", message = "Streaming from the phone needs Android 10 or newer."))
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val resultData: Intent? = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra(EXTRA_PROJECTION, Intent::class.java) else @Suppress("DEPRECATION") intent?.getParcelableExtra(EXTRA_PROJECTION)
+        val uri = intent?.getStringExtra(EXTRA_URI)
+        if (resultData == null || uri.isNullOrBlank()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val mic = intent.getBooleanExtra(EXTRA_MIC, true) && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val gameAudio = intent.getBooleanExtra(EXTRA_GAME_AUDIO, true) && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        presetKbps = intent.getIntExtra(EXTRA_KBPS, 6000).coerceIn(500, KickLimits.MAX_VIDEO_KBPS)
+        targetKbps = presetKbps
+        val fps = intent.getIntExtra(EXTRA_FPS, 60).coerceIn(15, KickLimits.MAX_FPS)
+        val wantW = intent.getIntExtra(EXTRA_WIDTH, 1920)
+        val wantH = intent.getIntExtra(EXTRA_HEIGHT, 1080)
+
+        // foreground first, with the right type: required before the projection is used (Android 14+)
+        val types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or (if (mic && Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
+        startForeground(NOTIFICATION_ID, notification(), types)
+        stopping = false
+        KickLiveBus.post(KickLiveStatus(state = "starting", targetKbps = targetKbps))
+
+        scope.launch {
+            try {
+                val projection = (getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).getMediaProjection(Activity.RESULT_OK, resultData)
+                    ?: return@launch fail("Android did not allow screen capture.")
+                StreamSession.Builder.registerFactory(RtmpStreamSessionFactory)
+                val s = StreamSession.Builder(applicationContext, Uri.parse(uri)).setMode(StreamSession.Mode.PUBLISH).build()
+                val m = MediaMixer(applicationContext)
+                session = s
+                mixer = m
+                s.stream.audioSetting.apply {
+                    sampleRate = KickLimits.SAMPLE_RATE
+                    bitRate = KickLimits.AUDIO_KBPS * 1000
+                }
+                m.registerOutput(s.stream)
+                if (mic) {
+                    m.attachAudio(0, AudioRecordSource(applicationContext).apply { sampleRate = KickLimits.SAMPLE_RATE })
+                        .onFailure { Log.w(TAG, "microphone unavailable", it) }
+                }
+                if (gameAudio) {
+                    m.attachAudio(1, MediaProjectionAudioSource(applicationContext, projection))
+                        .onFailure { Log.w(TAG, "game sound capture unavailable", it) }
+                }
+                val source = MediaProjectionSource(applicationContext, projection)
+                m.attachVideo(0, source).getOrElse { return@launch fail("Screen capture could not start.") }
+                val sw = source.videoSize.width
+                val sh = source.videoSize.height
+                m.screen.frame = Rect(0, 0, sw, sh)
+                size = KickLimits.fit(sw, sh, maxOf(wantW, wantH), minOf(wantW, wantH))
+                s.stream.videoSetting.apply {
+                    width = size.first
+                    height = size.second
+                    frameRate = fps
+                    bitRate = targetKbps * 1000
+                    IFrameInterval = KickLimits.KEYFRAME_SEC
+                }
+                m.startRunning()
+                connectWithRetry(s)
+            } catch (t: Throwable) {
+                Log.e(TAG, "stream failed", t)
+                fail("The stream stopped: ${t.message ?: "unknown error"}")
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private suspend fun connectWithRetry(s: StreamSession) {
+        var attempt = 0
+        while (scope.isActive && !stopping) {
+            val r = s.connect()
+            if (r.isSuccess) {
+                if (startedAt == 0L) startedAt = SystemClock.elapsedRealtime()
+                post("live")
+                watch(s)
+                return
+            }
+            attempt += 1
+            if (attempt > MAX_RETRIES) return fail("Could not connect to Kick. Check your internet connection and try again.")
+            post("reconnecting", "Connecting to Kick… (try $attempt of $MAX_RETRIES)")
+            delay(2000L * attempt)
+        }
+    }
+
+    /** Every 2 s: report health, adapt the bitrate to the send queue, reconnect when dropped. */
+    private fun watch(s: StreamSession) {
+        monitor?.cancel()
+        monitor = scope.launch {
+            var calm = 0
+            var lastQueued = 0L
+            while (isActive && !stopping) {
+                delay(2000)
+                if (s.readyState.value == StreamSession.ReadyState.CLOSED) {
+                    post("reconnecting", "Connection lost. Reconnecting…")
+                    connectWithRetry(s)
+                    return@launch
+                }
+                val st = s.getStatistics(resetInterval = true)
+                val queued = st?.queuedSendBytes ?: 0L
+                val sendKbps = ((st?.sendBitrate ?: 0.0) / 1000).toInt()
+                val oneSecond = targetKbps * 1000L / 8
+                if (queued > oneSecond && queued >= lastQueued) {
+                    // the network is behind by over a second of video: step down 20%
+                    targetKbps = maxOf((presetKbps * 0.4).toInt(), (targetKbps * 0.8).toInt())
+                    s.stream.videoSetting.bitRate = targetKbps * 1000
+                    calm = 0
+                } else if (queued < oneSecond / 10) {
+                    calm += 1
+                    if (calm >= 3 && targetKbps < presetKbps) {
+                        targetKbps = minOf(presetKbps, (targetKbps * 1.1).toInt() + 100)
+                        s.stream.videoSetting.bitRate = targetKbps * 1000
+                        calm = 0
+                    }
+                }
+                lastQueued = queued
+                post("live", null, sendKbps, queued)
+            }
+        }
+    }
+
+    private fun post(state: String, message: String? = null, sendKbps: Int = 0, queued: Long = 0) {
+        KickLiveBus.post(
+            KickLiveStatus(
+                state = state,
+                message = message,
+                sendKbps = sendKbps,
+                targetKbps = targetKbps,
+                queuedBytes = queued,
+                durationMs = if (startedAt > 0) SystemClock.elapsedRealtime() - startedAt else 0,
+                width = size.first,
+                height = size.second,
+            ),
+        )
+    }
+
+    private fun fail(message: String) {
+        stopStream("error", message)
+    }
+
+    private fun stopStream(state: String, message: String?) {
+        if (stopping) return
+        stopping = true
+        monitor?.cancel()
+        val s = session
+        val m = mixer
+        session = null
+        mixer = null
+        cleanup.launch {
+            runCatching { s?.close() }
+            runCatching { m?.attachAudio(0, null) }
+            runCatching { m?.attachAudio(1, null) }
+            runCatching { m?.attachVideo(0, null) }
+            runCatching { s?.let { m?.unregisterOutput(it.stream) } }
+            runCatching { s?.stream?.dispose() }
+            runCatching { m?.stopRunning() }
+            runCatching { m?.dispose() }
+        }
+        startedAt = 0L
+        KickLiveBus.post(KickLiveStatus(state = state, message = message))
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        stopStream(if (KickLiveBus.status.state == "error") "error" else "stopped", KickLiveBus.status.message)
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun notification(): Notification {
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Live on Kick", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Shown while YAWA ZONE GENESIS streams to Kick"
+                    setSound(null, null)
+                },
+            )
+        }
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(this, 1, Intent(this, KickLiveService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("LIVE on Kick · YAWA ZONE GENESIS")
+            .setContentText("Your game is streaming. Tap to return.")
+            .setOngoing(true)
+            .setContentIntent(open)
+            .addAction(0, "END STREAM", stop)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .build()
+    }
+
+    companion object {
+        private const val TAG = "KickLive"
+        private const val CHANNEL_ID = "kick_live"
+        private const val NOTIFICATION_ID = 4455
+        private const val MAX_RETRIES = 5
+        const val ACTION_STOP = "app.chronicleofchagy.live.STOP"
+        const val EXTRA_PROJECTION = "projection"
+        const val EXTRA_URI = "uri"
+        const val EXTRA_WIDTH = "width"
+        const val EXTRA_HEIGHT = "height"
+        const val EXTRA_FPS = "fps"
+        const val EXTRA_KBPS = "kbps"
+        const val EXTRA_MIC = "mic"
+        const val EXTRA_GAME_AUDIO = "gameAudio"
+
+        fun start(context: Context, projection: Intent, opts: Map<String, Any>) {
+            val i = Intent(context, KickLiveService::class.java).apply {
+                putExtra(EXTRA_PROJECTION, projection)
+                putExtra(EXTRA_URI, opts["uri"] as String)
+                putExtra(EXTRA_WIDTH, opts["width"] as Int)
+                putExtra(EXTRA_HEIGHT, opts["height"] as Int)
+                putExtra(EXTRA_FPS, opts["fps"] as Int)
+                putExtra(EXTRA_KBPS, opts["kbps"] as Int)
+                putExtra(EXTRA_MIC, opts["mic"] as Boolean)
+                putExtra(EXTRA_GAME_AUDIO, opts["gameAudio"] as Boolean)
+            }
+            ContextCompat.startForegroundService(context, i)
+        }
+
+        fun stop(context: Context) {
+            context.startService(Intent(context, KickLiveService::class.java).setAction(ACTION_STOP))
+        }
+    }
+}

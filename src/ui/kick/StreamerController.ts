@@ -9,6 +9,8 @@ import { HttpBackend, NotConnected, type KickBackend, type KickMe } from './back
 import { KickHud } from './KickHud';
 import { StreamerPanel, type PanelSettings } from './StreamerPanel';
 import { SimBackend } from './simBackend';
+import { appAuth } from './appAuth';
+import { streamContext, type StreamContext } from '../stream/device';
 import './kick.css';
 
 /**
@@ -74,7 +76,7 @@ export class StreamerController {
   /** Simulator only (?kicksim&kickpoll=N): votes open after N s and last N s, for quick checks. */
   private readonly quickPoll: number | null;
 
-  constructor(private readonly hooks: StreamHooks, private readonly backend: KickBackend, configured: boolean, externalLinks: boolean) {
+  constructor(private readonly hooks: StreamHooks, private readonly backend: KickBackend, configured: boolean, externalLinks: boolean, ctx: StreamContext = 'desktop') {
     const qp = Number(new URLSearchParams(location.search).get('kickpoll'));
     this.quickPoll = backend.sim && qp > 0 ? qp : null;
     this.hud = new KickHud();
@@ -85,11 +87,17 @@ export class StreamerController {
       stopAll: () => this.toggleStop(),
       rewards: (action) => this.setRewards(action),
       resetOverlay: () => backend.resetOverlay(),
-    });
+    }, ctx);
     window.addEventListener('chagy:run-start', () => this.onRunStart());
     window.addEventListener('chagy:run-end', (e) => void this.onRunEnd((e as CustomEvent<{ daily: boolean }>).detail));
-    window.addEventListener('chagy:kick-sim-login', () => void this.refreshMe(true));
-    void this.refreshMe(new URLSearchParams(location.search).get('kick') === 'connected');
+    window.addEventListener('chagy:kick-sim-login', () => void this.refreshMe(true, true));
+    window.addEventListener('chagy:kick-app-login', (e) => void this.refreshMe(true, (e as CustomEvent<boolean>).detail));
+    window.addEventListener('chagy:kick-app-error', (e) => {
+      this.panel.showError((e as CustomEvent<string>).detail);
+      this.panel.open();
+    });
+    const q = new URLSearchParams(location.search);
+    void this.refreshMe(q.get('kick') === 'connected', q.get('streaming') === '1');
     this.handleReturnParams();
     window.setInterval(() => this.tick(), 250);
   }
@@ -104,15 +112,20 @@ export class StreamerController {
     if (kick === 'error') this.panel.open();
     u.searchParams.delete('kick');
     u.searchParams.delete('reason');
+    u.searchParams.delete('streaming');
     history.replaceState(null, '', u);
   }
 
-  private async refreshMe(justConnected = false): Promise<void> {
+  private async refreshMe(justConnected = false, goLive = false): Promise<void> {
     this.me = await this.backend.me();
     this.panel.setMe(this.me);
     this.hud.setConnected(this.me.connected, this.badgeText());
     if (this.me.connected && justConnected) {
       this.panel.open();
+      if (goLive && this.me.streaming) {
+        window.setTimeout(() => this.panel.focusGoLive(), 300);
+        return;
+      }
       this.pushAlert('rank', 'STREAMER MODE ON', `@${this.me.user?.name ?? 'you'} · chat is in the zone`);
       if (this.settings.chat) void this.backend.chat('hello');
     }
@@ -384,11 +397,21 @@ export class StreamerController {
  * Starts Streamer Mode when this host has its server (the Netlify site), or with ?kicksim for a
  * pretend channel. Elsewhere (GitHub Pages, local dev) nothing appears.
  */
-export async function startStreamerMode(hooks: StreamHooks, externalLinks: boolean): Promise<void> {
+export async function startStreamerMode(hooks: StreamHooks, externalLinks: boolean, native = false): Promise<void> {
   const sim = new URLSearchParams(location.search).has('kicksim');
-  const backend: KickBackend = sim ? new SimBackend() : new HttpBackend();
+  const ctx = streamContext(native);
+  const backend: KickBackend = sim
+    ? new SimBackend()
+    : native
+      ? new HttpBackend(
+          appAuth({
+            signedIn: (streaming) => window.dispatchEvent(new CustomEvent('chagy:kick-app-login', { detail: streaming })),
+            failed: (reason) => window.dispatchEvent(new CustomEvent('chagy:kick-app-error', { detail: reason })),
+          }),
+        )
+      : new HttpBackend();
   const st = await backend.status();
   if (!st) return;
-  new StreamerController(hooks, backend, st.configured, externalLinks);
+  new StreamerController(hooks, backend, st.configured, externalLinks, ctx);
 }
 

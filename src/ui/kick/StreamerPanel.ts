@@ -3,6 +3,9 @@ import { INTENSITIES, type Intensity } from '../../core/kick/effects';
 import type { BoardRow } from '../../core/kick/leaderboard';
 import type { OverlayShow } from '../../core/kick/overlayState';
 import type { KickBackend, KickMe } from './backend';
+import { STREAMER_GUIDE_URL } from '../../config/brand';
+import { GoLive, mobileWebNotice } from '../stream/GoLive';
+import type { StreamContext } from '../stream/device';
 
 export interface PanelSettings {
   effects: boolean;
@@ -51,8 +54,10 @@ export class StreamerPanel {
   private me: KickMe = { connected: false };
   private liveOnly = false;
   private boardTimer = 0;
+  private readonly goLive: GoLive;
+  private gateDismissed = false;
 
-  constructor(private readonly backend: KickBackend, private settings: PanelSettings, private readonly configured: boolean, private readonly links: boolean, private readonly act: PanelActions) {
+  constructor(private readonly backend: KickBackend, private settings: PanelSettings, private readonly configured: boolean, private readonly links: boolean, private readonly act: PanelActions, private readonly ctx: StreamContext = 'desktop') {
     this.root = document.createElement('div');
     this.root.id = 'kick-panel';
     this.root.dataset.overlay = '';
@@ -64,11 +69,13 @@ export class StreamerPanel {
       <div class="kick-card">
         <header class="kick-head">
           <div><div class="kick-kicker"><span class="kick-logo">KICK</span> STREAMER MODE</div><h2>YAWA ZONE <em>GENESIS</em></h2></div>
-          <div class="kick-head-actions"><a class="kick-guide" href="streamers/" target="_blank" rel="noopener">STREAMER GUIDE</a><button type="button" class="ghost kick-close" aria-label="Close">CLOSE</button></div>
+          <div class="kick-head-actions"><a class="kick-guide" href="${STREAMER_GUIDE_URL}" target="_blank" rel="noopener">STREAMER GUIDE</a><button type="button" class="ghost kick-close" aria-label="Close">CLOSE</button></div>
         </header>
+        <div class="kick-gate" hidden></div>
         <p class="kick-error" hidden></p>
         <section class="kick-account"></section>
         <section class="kick-controls" hidden>
+          <div class="kick-golive-slot"></div>
           <h3>CHAT CONTROL</h3>
           <div class="kick-row">
             <button type="button" class="ghost" data-k="effects"></button>
@@ -101,6 +108,8 @@ export class StreamerPanel {
         </section>
       </div>`;
     this.card = this.root.querySelector('.kick-card')!;
+    this.goLive = new GoLive(backend, ctx);
+    this.root.querySelector('.kick-golive-slot')!.appendChild(this.goLive.root);
     document.body.appendChild(this.root);
     this.root.querySelector('.kick-close')!.addEventListener('click', () => this.close());
     this.root.addEventListener('click', (e) => {
@@ -132,6 +141,7 @@ export class StreamerPanel {
     if (!this.root.hidden) return;
     this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.root.hidden = false;
+    this.showGate();
     (this.root.querySelector('.kick-close') as HTMLElement).focus();
     void this.loadBoard();
     window.clearInterval(this.boardTimer);
@@ -156,8 +166,30 @@ export class StreamerPanel {
     p.hidden = false;
   }
 
+  /** Scrolls the GO LIVE section into view (after the streamer allowed it on Kick). */
+  focusGoLive(): void {
+    this.goLive.root.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+
+  /** Phone and tablet browsers: say first where streaming works without breaking the game. */
+  private showGate(): void {
+    const gate = this.root.querySelector('.kick-gate') as HTMLElement;
+    const on = this.ctx === 'mobile-web' && !this.gateDismissed;
+    this.card.classList.toggle('kick-gated', on);
+    gate.hidden = !on;
+    if (!on) return;
+    gate.textContent = '';
+    gate.appendChild(
+      mobileWebNotice(() => {
+        this.gateDismissed = true;
+        this.showGate();
+      }),
+    );
+  }
+
   setMe(me: KickMe): void {
     this.me = me;
+    this.goLive.setMe(me);
     if (me.connected) (this.root.querySelector('.kick-error') as HTMLElement).hidden = true;
     this.render();
   }
@@ -180,7 +212,7 @@ export class StreamerPanel {
     const docs = document.querySelector('#title .doc-links');
     if (docs) {
       const a = document.createElement('a');
-      a.href = 'streamers/';
+      a.href = STREAMER_GUIDE_URL;
       a.target = '_blank';
       a.rel = 'noopener';
       a.className = 'kick-guide-link';
@@ -304,12 +336,12 @@ export class StreamerPanel {
       b.addEventListener('click', () => this.act.connect());
       const fine = document.createElement('p');
       fine.className = 'kick-note';
-      fine.textContent = 'We never ask for your stream key. You can disconnect any time.';
+      fine.textContent = 'Your stream key is only read if you turn on GO LIVE, and then only to set up your own OBS or phone. Disconnect any time.';
       const guide = document.createElement('p');
       guide.className = 'kick-note';
       guide.append('New to streaming? ');
       const a = document.createElement('a');
-      a.href = 'streamers/';
+      a.href = STREAMER_GUIDE_URL;
       a.target = '_blank';
       a.rel = 'noopener';
       a.textContent = 'Follow the step-by-step streamer guide';

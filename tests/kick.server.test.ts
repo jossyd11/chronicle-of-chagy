@@ -27,6 +27,7 @@ interface Call { method: string; url: string; body: string; auth: string | null 
 function fakeKick() {
   const calls: Call[] = [];
   let tokenN = 0;
+  let grant = 'user:read channel:read channel:rewards:read channel:rewards:write chat:write events:subscribe kicks:read';
   const rewards: { id: string; title: string }[] = [{ id: 'own', title: 'Song Request' }];
   const f = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -37,12 +38,12 @@ function fakeKick() {
     const j = (data: unknown, status = 200) => new Response(JSON.stringify({ data, message: 'OK' }), { status, headers: { 'Content-Type': 'application/json' } });
     if (url === 'https://id.kick.com/oauth/token') {
       tokenN++;
-      return new Response(JSON.stringify({ access_token: `at${tokenN}`, refresh_token: `rt${tokenN}`, expires_in: 3600, token_type: 'Bearer' }), { status: 200 });
+      return new Response(JSON.stringify({ access_token: `at${tokenN}`, refresh_token: `rt${tokenN}`, expires_in: 3600, token_type: 'Bearer', scope: grant }), { status: 200 });
     }
     const path = url.replace('https://api.kick.com/public/v1', '');
     if (path === '/public-key') return j({ public_key: pem });
     if (path === '/users') return j([{ user_id: 77, name: 'ZoneQueen', profile_picture: 'https://files.kick.com/a.png' }]);
-    if (path === '/channels') return j([{ broadcaster_user_id: 77, slug: 'zonequeen', stream: { is_live: true, viewer_count: 12 } }]);
+    if (path === '/channels') return j([{ broadcaster_user_id: 77, slug: 'zonequeen', stream: { is_live: true, viewer_count: 12, ...(grant.includes('streamkey:read') ? { url: 'rtmps://fa723fc1b171.global-contribute.live-video.net:443/app/', key: 'sk_us-west-2_SECRETKEY42' } : {}) } }]);
     if (path.startsWith('/events/subscriptions') && method === 'GET') return j([{ id: 'old-sub' }]);
     if (path.startsWith('/events/subscriptions') && method === 'DELETE') return new Response(null, { status: 204 });
     if (path === '/events/subscriptions' && method === 'POST') return j(JSON.parse(body).events.map((e: { name: string }, i: number) => ({ name: e.name, version: 1, subscription_id: `sub${i}` })));
@@ -63,7 +64,7 @@ function fakeKick() {
     if (path.startsWith('/kicks/leaderboard')) return j({ week: [{ username: 'BigGifter', gifted_amount: 900, rank: 1, user_id: 5 }] });
     return new Response('{}', { status: 404 });
   }) as typeof fetch;
-  return { f, calls, rewards };
+  return { f, calls, rewards, setGrant: (g: string) => { grant = g; } };
 }
 
 function setup(now = Date.UTC(2026, 11, 2, 12)) {
@@ -81,13 +82,13 @@ function setup(now = Date.UTC(2026, 11, 2, 12)) {
 }
 
 /** Runs the whole sign-in and returns the session cookie. */
-async function connect(s: ReturnType<typeof setup>): Promise<string> {
-  const login = await s.req('GET', '/api/kick/login');
+async function connect(s: ReturnType<typeof setup>, query = ''): Promise<string> {
+  const login = await s.req('GET', `/api/kick/login${query}`);
   const loc = new URL(login.headers.get('location')!);
   const state = loc.searchParams.get('state')!;
   const cb = await s.req('GET', `/kick/callback?code=abc&state=${state}`);
   expect(cb.status).toBe(302);
-  expect(cb.headers.get('location')).toBe('/?kick=connected');
+  expect(cb.headers.get('location')).toMatch(/^\/\?kick=connected/);
   return cb.headers.get('set-cookie')!.split(';')[0];
 }
 
@@ -301,5 +302,64 @@ describe('Kick Streamer Mode functions', () => {
     expect(await unseal(sealed, 'a')).toBe('token');
     expect(await unseal(sealed, 'b')).toBeNull();
     expect(await unseal('junk', 'a')).toBeNull();
+  });
+
+  it('GO LIVE: the stream key needs the extra scope, comes fresh from Kick and is never stored', async () => {
+    const s = setup();
+    const cookie = await connect(s);
+    expect((await (await s.req('GET', '/api/kick/me', { cookie })).json()).streaming).toBe(false);
+    expect((await s.req('GET', '/api/kick/stream-key', { cookie })).status).toBe(403);
+    // reconnect with streaming: the authorize URL asks for streamkey:read
+    s.k.setGrant('user:read channel:read channel:rewards:read channel:rewards:write chat:write events:subscribe kicks:read streamkey:read');
+    const login = await s.req('GET', '/api/kick/login?streaming=1');
+    const loc = new URL(login.headers.get('location')!);
+    expect(loc.searchParams.get('scope')).toContain('streamkey:read');
+    const cb = await s.req('GET', `/kick/callback?code=x&state=${loc.searchParams.get('state')}`);
+    expect(cb.headers.get('location')).toBe('/?kick=connected&streaming=1');
+    const c2 = cb.headers.get('set-cookie')!.split(';')[0];
+    expect((await (await s.req('GET', '/api/kick/me', { cookie: c2 })).json()).streaming).toBe(true);
+    const r = await s.req('GET', '/api/kick/stream-key', { cookie: c2 });
+    expect(r.headers.get('cache-control')).toContain('no-store');
+    expect(await r.json()).toEqual({ url: 'rtmps://fa723fc1b171.global-contribute.live-video.net:443/app/', key: 'sk_us-west-2_SECRETKEY42' });
+    expect((await s.req('GET', '/api/kick/stream-key', { cookie: c2 })).status).toBe(429);
+    // nothing in storage holds the key
+    expect(JSON.stringify([...s.kv.data.values()])).not.toContain('SECRETKEY42');
+    // other sites cannot read it (no CORS for them)
+    const evil = await s.req('GET', '/api/kick/stream-key', { cookie: c2, headers: { origin: 'https://evil.example' } });
+    expect(evil.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('the Android app signs in with a one-time handoff and a Bearer token, with CORS for its origin only', async () => {
+    const s = setup();
+    s.k.setGrant('user:read channel:read channel:rewards:read channel:rewards:write chat:write events:subscribe kicks:read streamkey:read');
+    const login = await s.req('GET', '/api/kick/login?client=app&streaming=1');
+    const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
+    const cb = await s.req('GET', `/kick/callback?code=x&state=${state}`);
+    expect(cb.headers.get('set-cookie')).toBeNull();
+    const back = cb.headers.get('location')!;
+    expect(back).toMatch(/^app\.chronicleofchagy:\/\/kick\/callback\?handoff=[\w-]{20,}$/);
+    const handoff = new URL(back.replace('app.chronicleofchagy://', 'https://x/')).searchParams.get('handoff')!;
+    const app = { origin: 'https://localhost' };
+    const pre = await s.req('OPTIONS', '/api/kick/app/session', { headers: { ...app, 'access-control-request-method': 'POST' } });
+    expect(pre.status).toBe(204);
+    expect(pre.headers.get('access-control-allow-headers')).toContain('Authorization');
+    const tok = await s.req('POST', '/api/kick/app/session', { body: { handoff }, headers: app });
+    expect(tok.headers.get('access-control-allow-origin')).toBe('https://localhost');
+    const { token } = await tok.json();
+    expect(token).toMatch(/^[\w-]{30,}$/);
+    // single use
+    expect((await s.req('POST', '/api/kick/app/session', { body: { handoff }, headers: app })).status).toBe(401);
+    const auth = { ...app, authorization: `Bearer ${token}` };
+    expect(await (await s.req('GET', '/api/kick/me', { headers: auth })).json()).toMatchObject({ connected: true, streaming: true });
+    expect((await s.req('GET', '/api/kick/stream-key', { headers: auth })).status).toBe(200);
+    expect((await s.req('POST', '/api/kick/run', { body: { score: 900, tier: 2, region: 'CITY', kills: 3, seconds: 60, chatEffects: 0 }, headers: auth })).status).toBe(200);
+    // an expired handoff never signs in
+    const l2 = await s.req('GET', '/api/kick/login?client=app');
+    const st2 = new URL(l2.headers.get('location')!).searchParams.get('state')!;
+    const h2 = new URL((await s.req('GET', `/kick/callback?code=x&state=${st2}`)).headers.get('location')!.replace('app.chronicleofchagy://', 'https://x/')).searchParams.get('handoff')!;
+    s.clock.t += 3 * 60_000;
+    expect((await s.req('POST', '/api/kick/app/session', { body: { handoff: h2 }, headers: app })).status).toBe(401);
+    // the webhook never answers CORS
+    expect((await s.req('OPTIONS', '/api/kick/webhook', { headers: app })).status).toBe(403);
   });
 });
