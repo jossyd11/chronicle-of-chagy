@@ -14,7 +14,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 const live = process.env.CHAGY_LIVE_URL?.trim();
 
 const config: CapacitorConfig = {
-  // placeholder: confirm the final package name before the first store upload (it can never change after)
+  // Package name confirmed by the owner on 2026-12-09. It can never change after the first store upload.
   appId: 'app.chronicleofchagy',
   appName: 'Chronicle of Chagy',
   webDir: 'dist',

@@ -1,4 +1,6 @@
 import type { LabHooks } from '../lab/types';
+import { planBlobs, type BlobSource } from '../core/blobShadows';
+import { BlobShadows } from '../render/blobShadows';
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Rng } from '../core/rng';
@@ -380,6 +382,10 @@ export class Game {
   private rideHitSide: 1 | -1 = 1;
   private muzzleT = 0;
   private readonly muzzle = new THREE.PointLight(0xffffff, 0, 12, 1.8);
+  /** Soft decals under characters: blobs on low, contact shadows on medium, none on high. */
+  private readonly blobShadows = new BlobShadows();
+  private readonly blobSources: BlobSource[] = [];
+  private readonly labBlobs: BlobSource[] = [];
   private scrubCd = 0;
   private scrubT = 0;
   private domeCd = 0;
@@ -663,7 +669,7 @@ export class Game {
     this.gr.scene.add(this.fx.group);
     // rain, dust and snow draw after the water so the refracting pool never covers them
     for (const o of [this.weatherFx.rain, this.weatherFx.dust, this.weatherFx.snow]) markLate(o);
-    this.gr.scene.add(this.decals.mesh, this.crowd.mesh, this.weatherFx.rain, this.weatherFx.dust, this.weatherFx.snow, this.stormFx.group, this.gunship.group, this.muzzle, this.headlight);
+    this.gr.scene.add(this.decals.mesh, this.crowd.mesh, this.weatherFx.rain, this.weatherFx.dust, this.weatherFx.snow, this.stormFx.group, this.gunship.group, this.blobShadows.mesh);
     this.buildWorldEntities();
     findTitleSpot(this.grid);
     this.gr.scene.add(this.shieldFx.mesh);
@@ -751,14 +757,13 @@ export class Game {
     this.gr.setQuality(q);
     // rifts: soft edges and lensing need the scene's depth and colour, which this tier may not have
     setRiftQuality(cfg.rift.soft && this.gr.sceneDepth, cfg.rift.lens && this.gr.sceneDepth);
-    // the shared rift light lives in the scene on high only (always there, dark when idle, so
-    // a rift opening never recompiles the lit materials)
+    // muzzle, headlight, rift and lamp lights are requests to the light pool (render/lightPoolRender)
     this.riftLight.userData.noGround = true;
-    if (cfg.rift.light) this.gr.scene.add(this.riftLight);
-    else this.gr.scene.remove(this.riftLight);
     // a wider shadow box where the map is big enough to keep it sharp
     this.stage.setShadowMapSize(cfg.shadowMapSize, q === 'high' ? 34 : 30);
+    this.stage.setCascades(q === 'high');
     this.skyEnv.setEnabled(q !== 'low');
+    this.skyEnv.setProfile(q);
     this.fx.setDensity(cfg.fxDensity * (this.dataSaver ? DATA_SAVER.fxDensityScale : 1));
     this.stage.grass.setDensity(cfg.grassBlades / GRASS_BASE_COUNT);
     this.stage.fire.setCaps(cfg.fire);
@@ -5078,6 +5083,7 @@ export class Game {
     // the rifts' rims sit in the same light: the stage's sun colour and grade
     setRiftEnv(this.stage.live.sun, this.stage.gradeTint, this.reducedMotion);
     this.stage.follow(p.x, p.z, groundY(p.x, p.z));
+    this.updateBlobShadows();
     const env = this.env;
     env.night = night;
     env.wet = this.weather.wet;
@@ -5113,6 +5119,7 @@ export class Game {
     this.muzzleT = Math.max(0, this.muzzleT - raw * 13);
     this.muzzle.intensity = this.muzzleT * 26;
     this.muzzle.position.set(p.x + Math.sin(p.aim) * 1.2, 1.3, p.z + Math.cos(p.aim) * 1.2);
+    this.feedLights(raw);
     gr.setBloom(0.38 + this.displayDebt * 0.45 + this.backlashFx * 1.2 + this.stage.pulseAmount * 0.5 + night * 0.15);
     const glitch = [0, 0.02, 0.1, 0.26][stage] + this.glitchSpike * 0.7 + (Math.random() < 0.004 * stage ? 0.5 : 0);
     this.dilateFx += ((this.powers.isActive('dilation') ? 1 : 0) - this.dilateFx) * damp(5, raw);
@@ -5619,11 +5626,42 @@ export class Game {
     };
   }
 
+  /** Cosmetic decals under whoever is near. Reads positions only; never touches combat state. */
+  private updateBlobShadows(): void {
+    const style = QUALITY_TIERS[this.gr.quality].blobs;
+    if (style === 'off') { this.blobShadows.update([], groundY); return; }
+    const src = this.blobSources;
+    src.length = 0;
+    const p = this.p;
+    if (!this.driving) src.push({ x: p.x, z: p.z, radius: 0.8, weight: 1.3 });
+    for (const e of this.enemies) if (!e.dead) src.push({ x: e.x, z: e.z, radius: e.stats.radius, hover: e.stats.hover });
+    for (const a of this.squadActors.values()) src.push({ x: a.root.position.x, z: a.root.position.z, radius: 0.7 });
+    for (const v of this.vehicles) src.push({ x: v.st.x, z: v.st.z, radius: 1.7 });
+    // on low there is no shadow map at all: the trees get blobs too
+    if (style === 'blob') for (const t of this.stage.treeSpots) src.push({ x: t.x, z: t.z, radius: 1.1 * t.scale });
+    for (const b of this.labBlobs) src.push(b);
+    this.blobShadows.update(planBlobs(src, p.x, p.z, 42, style), groundY);
+  }
+
+  /** The four dynamic lights are plain data holders; the pool decides which of them become real lights. */
+  private feedLights(dt: number): void {
+    const pool = this.gr.lights;
+    const ask = (id: string, priority: number, l: THREE.PointLight): void => {
+      pool.request({ id, priority, intensity: l.intensity, x: l.position.x, y: l.position.y, z: l.position.z, r: l.color.r, g: l.color.g, b: l.color.b, distance: l.distance, decay: l.decay });
+    };
+    ask('muzzle', 4, this.muzzle);
+    ask('headlight', 3, this.headlight);
+    if (QUALITY_TIERS[this.gr.quality].rift.light) ask('rift', 2, this.riftLight);
+    ask('lamp', 1, this.stage.lamp);
+    pool.resolve(dt);
+  }
+
   /** The Lighting Lab's way in (src/lab): renderer, stage, tier switch and the `?debug` controls. */
   labHooks(): LabHooks {
     return {
       gr: this.gr,
       stage: this.stage,
+      extraBlobs: this.labBlobs,
       setQuality: (q) => { this.fpsChecks = 99; this.applyQuality(q); },
       hold: () => { this.fpsChecks = 99; this.p.hp = 99999; },
       debug: this.debugApi() as unknown as LabHooks['debug'],

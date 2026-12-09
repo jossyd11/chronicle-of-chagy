@@ -2,9 +2,18 @@ import * as THREE from 'three';
 
 /** How much the sky lights and reflects in standard materials (metal paint, glass-like props). */
 const ENV_INTENSITY = 0.32;
-/** Rebuild only when a sky colour moved this far (sum of channel changes), at most this often (s). */
-const CHANGE = 0.06;
-const MIN_INTERVAL = 2.5;
+/**
+ * Rebuild only when a sky colour moved `change` (sum of channel changes), at most every
+ * `interval` seconds. High refreshes often and finely; medium rebuilds rarely, because each
+ * rebuild is a burst of about 40 to 100 full-screen passes in one frame (the draw-call spike
+ * recorded in docs/PERF_BUDGET.md). Baked probes blended by time of day would remove the burst
+ * entirely, but a scene has one environment map, so that needs a material change (P6 or later).
+ */
+export const SKY_ENV_PROFILE = {
+  high: { change: 0.04, interval: 4 },
+  medium: { change: 0.12, interval: 10 },
+  low: { change: 1, interval: 60 },
+} as const;
 const W = 64;
 const H = 32;
 
@@ -23,6 +32,8 @@ export class SkyEnv {
   private readonly last = { h: new THREE.Color(-1, -1, -1), z: new THREE.Color(), s: new THREE.Color(), dx: 0, dy: 0, dz: 0 };
   private wait = 0;
   private enabled = true;
+  private change: number = SKY_ENV_PROFILE.high.change;
+  private interval: number = SKY_ENV_PROFILE.high.interval;
 
   constructor(renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene) {
     this.pmrem = new THREE.PMREMGenerator(renderer);
@@ -30,6 +41,11 @@ export class SkyEnv {
     this.tex.mapping = THREE.EquirectangularReflectionMapping;
     this.tex.colorSpace = THREE.SRGBColorSpace;
     this.tex.magFilter = THREE.LinearFilter;
+  }
+
+  setProfile(tier: keyof typeof SKY_ENV_PROFILE): void {
+    this.change = SKY_ENV_PROFILE[tier].change;
+    this.interval = SKY_ENV_PROFILE[tier].interval;
   }
 
   /** Off on the low tier (phones): standard materials keep their plain look. */
@@ -52,8 +68,8 @@ export class SkyEnv {
       + Math.abs(L.s.r - sun.r) + Math.abs(L.s.g - sun.g) + Math.abs(L.s.b - sun.b)
       + Math.abs(L.dx - dir[0]) + Math.abs(L.dy - dir[1]) + Math.abs(L.dz - dir[2]);
     const first = L.h.r < 0;
-    if (!first && (moved < CHANGE || this.wait > 0)) return;
-    this.wait = MIN_INTERVAL;
+    if (!first && (moved < this.change || this.wait > 0)) return;
+    this.wait = this.interval;
     L.h.copy(horizon); L.z.copy(zenith); L.s.copy(sun); L.dx = dir[0]; L.dy = dir[1]; L.dz = dir[2];
     this.paint(horizon, zenith, sun, dir);
     const next = this.pmrem.fromEquirectangular(this.tex);

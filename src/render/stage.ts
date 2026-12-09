@@ -1,4 +1,6 @@
 import { RENDER_ORDER } from './layers';
+import { SunLight } from 'three/examples/jsm/lights/SunLight.js';
+import { CLOUD_GLSL, cloudUniforms, updateClouds } from './clouds';
 import { ATMOSPHERE, computeAtmosphere } from '../core/atmosphere/atmosphere';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -44,6 +46,9 @@ export interface Env {
 }
 
 const col = (c: RGB): THREE.Color => new THREE.Color(c[0], c[1], c[2]);
+
+/** How far the shadow cascades reach from the camera, in metres. */
+const CASCADE_RANGE = 80;
 
 /** Radius of the hole the flat floor and ground leave over the plunge pool, so its dug basin shows. */
 const POOL_HOLE = WATER.pool.r + 1.6;
@@ -157,6 +162,9 @@ export class Stage {
   private sunNow: SunState = sunState(0);
   /** Half-size of the shadow box around the player (m), per quality tier. */
   private shadowExtent = 30;
+  /** High tier: the sun as two cascaded shadow maps (three.js SunLight). Replaces `sun` while on. */
+  private readonly csm = new SunLight(0xffffff, 0);
+  private csmOn = false;
   private readonly lightF = new THREE.Vector3();
   private readonly lightR = new THREE.Vector3();
   private readonly lightU = new THREE.Vector3();
@@ -176,6 +184,13 @@ export class Stage {
     this.sun = new THREE.DirectionalLight(0xffd0a0, 1.25);
     this.sun.position.set(-14, 28, 12);
     this.sun.castShadow = true;
+    this.csm.castShadow = true;
+    this.csm.name = 'sun-cascades';
+    this.csm.shadow.mapSize.set(1024, 1024);
+    // cascade range from the camera: a near cascade of about 35 m and a far one out to this distance
+    this.csm.shadow.camera.far = CASCADE_RANGE;
+    this.csm.shadow.bias = -0.0004;
+    this.csm.shadow.normalBias = 0.05;
     this.sun.shadow.mapSize.set(2048, 2048);
     const sc = this.sun.shadow.camera;
     sc.left = -30; sc.right = 30; sc.top = 30; sc.bottom = -30; sc.near = 1; sc.far = 90;
@@ -183,7 +198,8 @@ export class Stage {
     this.sun.shadow.normalBias = 0.04;
     this.lamp = new THREE.PointLight(0x6ff7ff, 14, 14, 1.6);
     this.lamp.position.set(0, 3, 0);
-    this.group.add(this.hemi, this.sun, this.sun.target, this.lamp);
+    // the lamp is not in the scene: it holds the lamp's look and the light pool lends it a real light
+    this.group.add(this.hemi, this.sun, this.sun.target);
 
     // ---- sky (seen from the low title camera and past the skyline) ----
     this.sky = new THREE.ShaderMaterial({
@@ -255,6 +271,7 @@ export class Stage {
         uSky: { value: new THREE.Color(1, 0.6, 0.3) },
         // the atmosphere's fog, so the ground fades into the same haze as the terrain, trees and sky
         uFogColor: { value: new THREE.Color() }, uFogDensity: { value: 0 },
+        ...cloudUniforms,
       },
       vertexShader: /* glsl */ `varying vec3 vW; varying float vFogDepth; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vec4 v = viewMatrix * w; vFogDepth = -v.z; gl_Position = projectionMatrix * v; }`,
       fragmentShader: /* glsl */ `
@@ -262,6 +279,7 @@ export class Stage {
         varying float vFogDepth;
         uniform vec3 uFogColor;
         uniform float uFogDensity;
+        ${CLOUD_GLSL}
         uniform float uTime, uDebt, uNight, uWet, uSnow, uPulseR, uPulseA;
         uniform vec2 uPulseC;
         uniform vec3 uEarth, uNeon, uGold, uSky;
@@ -366,6 +384,7 @@ export class Stage {
           // Mend Dome shockwave rolling out across the world
           float pr = exp(-pow((length(p - uPulseC) - uPulseR) / 3.2, 2.0)) * uPulseA;
           col += uGold * pr * 1.6;
+          col *= cloudShade(p);
           // aerial perspective: the same FogExp2 the rest of the scene uses (core/atmosphere)
           col = mix(col, uFogColor, 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth));
           // the edge of the world is a line of neon
@@ -574,7 +593,23 @@ export class Stage {
       { x: START.x, z: START.z, r: FOREST_SCATTER.spawnClear },
     );
     this.treePlacements = [...scattered.filter((t) => offTerrain(t.x, t.z, 2.5)), ...baobabAnchors];
-    return createForest(this.treeVariants, this.treePlacements, this.treeWind);
+    return createForest(this.treeVariants, this.treePlacements, this.treeWind, q === 'high');
+  }
+
+  /** Where the trees stand (for the low tier's blob shadows under them). */
+  get treeSpots(): readonly { x: number; z: number; scale: number }[] {
+    return this.treePlacements;
+  }
+
+  /** High tier: cascaded shadows (near and far) instead of the one following shadow box. */
+  setCascades(on: boolean): void {
+    if (on === this.csmOn) return;
+    this.csmOn = on;
+    if (on) this.group.add(this.csm);
+    else this.group.remove(this.csm);
+    this.sun.visible = !on;
+    this.csm.shadow.map?.dispose();
+    this.csm.shadow.map = null;
   }
 
   /** Resizes the sun's shadow map for a quality tier (0 leaves it as is; the renderer disables
@@ -661,6 +696,7 @@ export class Stage {
     const tz = z + r.z * dr + u.z * du;
     this.sun.target.position.set(tx, ty, tz);
     this.sun.position.set(tx + s.light[0] * 40, ty + s.light[1] * 40, tz + s.light[2] * 40);
+    this.csm.position.set(s.light[0] * 100, s.light[1] * 100, s.light[2] * 100); // direction only: it shines toward the origin
     this.shadowCatch.position.set(Math.round(x), 0.02, Math.round(z));
     this.grass.setCenter(x, z - 6);
     this.lamp.position.set(x, 3.2 + groundY, z);
@@ -678,6 +714,11 @@ export class Stage {
   /** Tear loose the trees a tornado reaches. See `Forest.uproot`. */
   uprootTrees(x: number, z: number, radius: number, pick: (distance: number) => boolean): { x: number; z: number; scale: number }[] {
     return this.forest.uproot(x, z, radius, pick).map((p) => ({ x: p.x, z: p.z, scale: p.scale }));
+  }
+
+  /** Lab and tier hook: whether canopies cast shadows. */
+  setCanopyShadows(on: boolean): void {
+    this.forest.setCanopyShadows(on);
   }
 
   restoreTrees(): void {
@@ -721,6 +762,8 @@ export class Stage {
     this.hemi.intensity = 0.85 - 0.25 * debt01;
     this.sun.color.copy(g.key);
     this.sun.intensity = 1.25 * this.sunNow.intensity + this.pulseAmount * 0.7;
+    this.csm.color.copy(this.sun.color);
+    this.csm.intensity = this.sun.intensity;
     // the flat ground's shadow catcher matches how dark the lit terrain's shadows are
     const catchK = this.sun.intensity / (this.sun.intensity + this.hemi.intensity * 0.9 + 1e-3);
     (this.shadowCatch.material as THREE.ShadowMaterial).opacity = Math.min(0.5, Math.max(0.12, 0.62 * catchK));
@@ -743,6 +786,7 @@ export class Stage {
     // ground + grass
     const ground = this.groundMat.uniforms;
     ground.uTime.value = time;
+    updateClouds(time, this.sunNow.intensity * (1 - this.sunNow.moon), env.rain, !!env.reducedMotion);
     (ground.uFogColor.value as THREE.Color).copy(fogC);
     ground.uFogDensity.value = atm.fogDensity;
     ground.uDebt.value = debt01;

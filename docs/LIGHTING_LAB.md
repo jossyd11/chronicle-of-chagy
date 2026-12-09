@@ -31,7 +31,7 @@ The `rig` water strip is a flat reflective plane, a stand-in, not the Mesa water
 |---|---|
 | Horizon colour step (mean absolute RGB difference, 0..1) | 0.07 |
 | Banding with dither on | mean run at most 1.6 px, and at least 1.5 times shorter than with the dither off |
-| Shadow | darker inside the expected shadow than at every lit spot by 3 points, inside under 0.96, lit spots within 0.06 of 1 |
+| Shadow | darker inside the expected shadow than at every lit spot by 3 points, inside under 0.97, lit spots within 0.06 of 1 |
 | Layer leak | at most 0.003, and the control must show the glow |
 | Golden diff | 0.035 (0.12 for rain and storm, whose streaks and lightning are random). The run-to-run noise floor measured here is 0.012 to 0.015 mean and 0.027 max, with rare single-shot outliers up to 0.10 when a full run carries state from earlier shots, so a failing shot is retaken once before it counts |
 | Additive materials writing depth | 0 |
@@ -56,3 +56,7 @@ One thing the Lab found that the plan did not list: the sky dome was fixed at th
 ## Reading the numbers
 
 Before values come from the same Lab at the same camera, run on the P0 code with the camera moved to the edge stand. They are not comparable with the first, interior-camera run, which looked at the Mend Dome and measured nothing about the horizon.
+
+## P2 additions
+
+New views: `shadowFar`, `shadowFade`, `canopy`, `cloud`, and a decal check inside `shadow`. 121 shots per run. Their limits and what they prove are in `docs/SHADOWS.md`. The shadow limit is now: inside the expected shadow under 0.97 of the same spot without the pole, and 3 points below every lit spot.

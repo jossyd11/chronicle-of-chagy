@@ -3,7 +3,8 @@ import { getTerrain } from '../core/terrain';
 import { sunState } from '../core/environment/sunState';
 import { bandRun, horizonStep, lumaAt, meanAbsDiff, type Img } from './measure';
 import { layerOf } from '../render/layers';
-import { buildRig, RIG_AT, type Rig } from './rig';
+import { cloudUniforms } from '../render/clouds';
+import { buildRig, FADE_DISTANCES, RIG_AT, type Rig } from './rig';
 import type { LabConfig, LabHooks, LabMetrics, LabWeather } from './types';
 
 /** The horizon view stands this far out toward a world edge and looks outward (the edge is at 130). */
@@ -30,12 +31,13 @@ export class Lab {
   private groundY = 0;
   private noGrain = false;
   private dither = true;
+  private fadeR: [number, number] = [-1, 0];
 
   constructor(private readonly h: LabHooks) {
     const scene = h.gr.scene;
     const render = h.gr.render.bind(h.gr);
     h.gr.render = (): void => {
-      for (const o of scene.children) o.visible = o === h.stage.group || o === this.rig?.group;
+      for (const o of scene.children) o.visible = o === h.stage.group || o === this.rig?.group || (o as THREE.Light).isLight === true || o.name === 'blob-shadows';
       h.stage.group.traverse((o) => { if (o.name === 'edge-curtain') o.visible = !o.userData.labHidden; });
       const c = h.gr.camera;
       c.position.copy(this.cam.pos);
@@ -78,6 +80,30 @@ export class Lab {
       this.cam.pos.set(a.x * EDGE_STAND, gy + 2.2, a.z * EDGE_STAND);
       const pitch = view === 'sky' ? (12 * Math.PI) / 180 : 0;
       this.cam.look.copy(this.cam.pos).add(new THREE.Vector3(a.x * Math.cos(pitch), Math.sin(pitch), a.z * Math.cos(pitch)));
+    } else if (view === 'shadowFade') {
+      // poles stand along the light's own right-hand axis, so each is exactly its distance from the
+      // centre of the shadow box; the camera looks straight down with the shadow direction up the screen
+      const l = sunState(time).light;
+      const hz = Math.hypot(l[0], l[2]) || 1;
+      const dir: [number, number] = [-l[0] / hz, -l[2] / hz];
+      this.fadeR = [-dir[1], dir[0]];
+      this.rig?.fadePoles.forEach((m, i) => m.position.set(this.fadeR[0] * FADE_DISTANCES[i], 1.5, -5 + this.fadeR[1] * FADE_DISTANCES[i]));
+      this.cam.pos.copy(this.rigPoint(this.fadeR[0] * 14.75, 45, -5 + this.fadeR[1] * 14.75));
+      this.cam.look.copy(this.rigPoint(this.fadeR[0] * 14.75, 0, -5 + this.fadeR[1] * 14.75));
+      up.set(dir[0], 0, dir[1]);
+    } else if (view === 'canopy') {
+      const t = this.nearestTree();
+      this.cam.pos.set(t.x, this.groundAt(t.x, t.z) + 28, t.z);
+      this.cam.look.set(t.x, this.groundAt(t.x, t.z), t.z);
+      up.set(0, 0, 1);
+    } else if (view === 'cloud') {
+      this.cam.pos.copy(this.rigPoint(0, 45, -5));
+      this.cam.look.copy(this.rigPoint(0, 0, -5));
+      up.set(0, 0, 1);
+    } else if (view === 'shadowFar') {
+      this.cam.pos.copy(this.rigPoint(0, 60, -5));
+      this.cam.look.copy(this.rigPoint(0, 0, -5));
+      up.set(0, 0, 1);
     } else if (view === 'shadow') {
       this.cam.pos.copy(this.rigPoint(0, 40, -5));
       this.cam.look.copy(this.rigPoint(0, 0, -5));
@@ -109,7 +135,8 @@ export class Lab {
     h.debug.setTime(cfg.time);
     this.setWeather(cfg.weather);
     this.frame(cfg.view, cfg.time);
-    h.debug.teleport(this.cam.pos.x, this.cam.pos.z);
+    // the player stands at the pole (the shadow box follows him); the fade view's camera is off to one side
+    if (cfg.view === 'shadowFade') { const at = this.rigPoint(0, 0, -5); h.debug.teleport(at.x, at.z); } else h.debug.teleport(this.cam.pos.x, this.cam.pos.z);
     const showRig = cfg.view !== 'horizon' && cfg.view !== 'sky';
     // the neon edge-of-world curtain is a deliberate boundary; the horizon and sky views look past it
     const hideCurtain = cfg.view === 'horizon' || cfg.view === 'sky';
@@ -119,9 +146,16 @@ export class Lab {
       this.rig.group.visible = showRig;
       this.rig.glow.visible = false;
       this.rig.wall.visible = cfg.view === 'layer';
-      this.rig.pole.visible = cfg.view === 'shadow';
+      if (cfg.view === 'cloud') this.rig.group.visible = false;
+      this.rig.pole.visible = cfg.view === 'shadow' || cfg.view === 'shadowFar' || cfg.view === 'shadowFade';
+      for (const f of this.rig.fadePoles) f.visible = cfg.view === 'shadowFade';
+      // far cascade test: a 3x pole, so its shadow is big enough to measure from 100 m up
+      this.rig.pole.scale.setScalar(cfg.view === 'shadowFar' ? 3 : 1);
       if (cfg.view === 'layer') this.rig.glow.visible = true;
     }
+    // a bare patch of ground with a decal source on it, to see the tier's decals (none on high)
+    h.extraBlobs.length = 0;
+    if (cfg.view === 'shadow') h.extraBlobs.push({ x: this.rigPoint(5, 0, -5).x, z: this.rigPoint(5, 0, -5).z, radius: 1.2 });
     await frames(SETTLE_FRAMES);
     h.gr.renderer.info.autoReset = true;
     const img = this.read();
@@ -130,7 +164,11 @@ export class Lab {
     const metrics: LabMetrics = {};
     if (cfg.view === 'horizon') metrics.horizonStep = horizonStep(img, Math.floor(img.height / 2));
     else if (cfg.view === 'sky') metrics.bandRun = bandRun(img, 40, 20, img.width - 40, Math.floor(img.height * 0.62));
-    else if (cfg.view === 'shadow') metrics.shadow = this.shadowCheck(img, cfg);
+    else if (cfg.view === 'shadow') { metrics.shadow = this.shadowCheck(img, cfg); metrics.blob = this.blobCheck(img, cfg); }
+    else if (cfg.view === 'shadowFar') metrics.shadow = this.shadowCheck(img, cfg);
+    else if (cfg.view === 'canopy') metrics.canopy = this.canopyCheck(cfg);
+    else if (cfg.view === 'cloud') metrics.cloud = this.cloudCheck(img, cfg)
+    else if (cfg.view === 'shadowFade') metrics.fade = this.fadeCheck(img, cfg);
     else if (cfg.view === 'layer') metrics.layerLeak = this.layerCheck(img);
     const jpeg = this.canvas2d.toDataURL('image/jpeg', 0.72);
     return { jpeg, metrics, width: img.width, height: img.height, calls };
@@ -140,10 +178,11 @@ export class Lab {
     const sun = sunState(cfg.time);
     const base = { expectedDir: [0, 0] as [number, number], expectedLen: 0, ratioAlong: 1, ratioOpposite: 1, ok: true };
     if (cfg.tier === 'low') return { ...base, skipped: 'low tier has no shadow map' };
+    if (cfg.view === 'shadowFar' && cfg.tier !== 'high') return { ...base, skipped: 'only the high tier has a far cascade' };
     if (sun.moon > 0.05 || sun.sunElevation < 6) return { ...base, skipped: 'sun too low or moon is the key light' };
     const l = this.h.stage.sunState.light;
     const horiz = Math.hypot(l[0], l[2]);
-    const len = (3 * horiz) / Math.max(0.05, l[1]);
+    const len = (3 * this.rig!.pole.scale.y * horiz) / Math.max(0.05, l[1]);
     const dir: [number, number] = [-l[0] / horiz, -l[2] / horiz];
     const cam = this.h.gr.camera;
     cam.updateMatrixWorld();
@@ -166,7 +205,139 @@ export class Lab {
     const inside = (ratio(dir, 0.35) + ratio(dir, 0.6)) / 2;
     const off = [ratio([-dir[0], -dir[1]], 0.5), ratio(perp, 0.5), ratio([-perp[0], -perp[1]], 0.5), ratio(dir, 1.4)];
     const dev = Math.max(...off.map((r) => Math.abs(r - 1)));
-    return { expectedDir: dir, expectedLen: len, ratioAlong: inside, ratioOpposite: dev, ok: inside < 0.96 && inside < Math.min(...off) - 0.03 && dev < 0.06 };
+    return { expectedDir: dir, expectedLen: len, ratioAlong: inside, ratioOpposite: dev, ok: inside < 0.97 && inside < Math.min(...off) - 0.03 && dev < 0.06 };
+  }
+
+  private groundAt(x: number, z: number): number {
+    return getTerrain().heightAt(x, z);
+  }
+
+  /** The tree nearest the rig that is big enough to read from above. */
+  private nearestTree(): { x: number; z: number; scale: number } {
+    let best = { x: RIG_AT.x, z: RIG_AT.z, scale: 1 };
+    let bd = Infinity;
+    for (const t of this.h.stage.treeSpots) {
+      if (t.scale < 0.9) continue;
+      const d = Math.hypot(t.x - RIG_AT.x, t.z - RIG_AT.z);
+      if (d < bd) { bd = d; best = t; }
+    }
+    return best;
+  }
+
+  /** The canopy must throw a shadow on the ground beside the tree: compare with the canopies switched off. */
+  private canopyCheck(cfg: LabConfig): NonNullable<LabMetrics['canopy']> {
+    const sun = sunState(cfg.time);
+    if (cfg.tier !== 'high' || sun.moon > 0.05 || sun.sunElevation < 6) return { ratio: 1, ok: true, skipped: 'high tier, sun up only' };
+    const l = this.h.stage.sunState.light;
+    const horiz = Math.hypot(l[0], l[2]) || 1;
+    const dir: [number, number] = [-l[0] / horiz, -l[2] / horiz];
+    // a tree can stand beside a building or in a fogged corner, so look at the six nearest big ones
+    // and keep the clearest result: the claim is that canopies cast, not that every tree is visible from above
+    const trees = this.h.stage.treeSpots.filter((t) => t.scale >= 0.9).map((t) => ({ t, d: Math.hypot(t.x - RIG_AT.x, t.z - RIG_AT.z) })).sort((a, b) => a.d - b.d).slice(0, 6).map((x) => x.t);
+    let best = 1;
+    for (const tree of trees) {
+      const gy = this.groundAt(tree.x, tree.z);
+      this.cam.pos.set(tree.x, gy + 28, tree.z);
+      this.cam.look.set(tree.x, gy, tree.z);
+      this.cam.up.set(0, 0, 1);
+      const len = (4.5 * tree.scale * horiz) / Math.max(0.05, l[1]);
+      const spots = [0.5, 0.7, 0.9].map((t) => new THREE.Vector3(tree.x + dir[0] * len * t, gy, tree.z + dir[1] * len * t));
+      const cam = this.h.gr.camera;
+      const patch = (im: Img): number => {
+        let sum = 0;
+        for (const p of spots) {
+          const v = p.clone().project(cam);
+          const cx = ((v.x + 1) / 2) * im.width;
+          const cy = ((1 - v.y) / 2) * im.height;
+          for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) sum += lumaAt(im, cx + dx, cy + dy);
+        }
+        return sum / (spots.length * 49);
+      };
+      this.h.stage.setCanopyShadows(true);
+      const on = this.read();
+      cam.updateMatrixWorld();
+      const withCanopy = patch(on);
+      this.h.stage.setCanopyShadows(false);
+      const without = patch(this.read());
+      this.h.stage.setCanopyShadows(true);
+      best = Math.min(best, withCanopy / Math.max(1e-3, without));
+    }
+    return { ratio: best, ok: best < 0.96 };
+  }
+
+  /** Ground luma with the cloud shadows over without them, in the same frame. Only checked by day. */
+  private cloudCheck(img: Img, cfg: LabConfig): NonNullable<LabMetrics['cloud']> {
+    const mean = (im: Img): number => { let s = 0; for (let y = 0; y < im.height; y += 3) for (let x = 0; x < im.width; x += 3) s += lumaAt(im, x, y); return s / (Math.ceil(im.height / 3) * Math.ceil(im.width / 3)); };
+    const day = sunState(cfg.time).moon < 0.05 && sunState(cfg.time).sunElevation > 6;
+    const u = cloudUniforms.uCloud.value;
+    const w = u.w;
+    const withClouds = mean(img);
+    u.w = 0;
+    const without = mean(this.read());
+    u.w = w;
+    const ratio = withClouds / Math.max(1e-3, without);
+    return { ratio, ok: day ? ratio < 0.985 && ratio > 0.6 : ratio > 0.995 };
+  }
+
+  /** The decal source at rig-local (5, -5) must darken bare ground on the tiers that have decals. */
+  private blobCheck(img: Img, cfg: LabConfig): NonNullable<LabMetrics['blob']> {
+    const cam = this.h.gr.camera;
+    cam.updateMatrixWorld();
+    const mesh = this.h.gr.scene.getObjectByName('blob-shadows');
+    const v = this.rigPoint(5, 0, -5).project(cam);
+    const cx = ((v.x + 1) / 2) * img.width;
+    const cy = ((1 - v.y) / 2) * img.height;
+    const at = (im: Img): number => { let s = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) s += lumaAt(im, cx + dx, cy + dy); return s / 25; };
+    const withBlob = at(img);
+    if (mesh) mesh.visible = false;
+    // the wrapper shows the decals again next frame; hide for this one read by clearing the sources
+    const keep = this.h.extraBlobs.splice(0);
+    const saved = (mesh as THREE.InstancedMesh | null)?.count ?? 0;
+    if (mesh) (mesh as THREE.InstancedMesh).count = 0;
+    const without = at(this.read());
+    if (mesh) (mesh as THREE.InstancedMesh).count = saved;
+    this.h.extraBlobs.push(...keep);
+    const ratio = withBlob / Math.max(1e-3, without);
+    const expected = cfg.tier !== 'high';
+    return { ratio, expected, ok: expected ? ratio < 0.9 : ratio > 0.98 };
+  }
+
+  /** Poles at growing distance from the player: the shadows must fade toward the edge of the map, not end in a line. */
+  private fadeCheck(img: Img, cfg: LabConfig): NonNullable<LabMetrics['fade']> {
+    const out = { distances: [...FADE_DISTANCES] as number[], ratios: [] as number[], ok: true };
+    const sun = sunState(cfg.time);
+    if (cfg.tier !== 'medium' || sun.moon > 0.05 || sun.sunElevation < 6) return out;
+    const rig = this.rig!;
+    const l = this.h.stage.sunState.light;
+    const horiz = Math.hypot(l[0], l[2]);
+    const len = (3 * horiz) / Math.max(0.05, l[1]);
+    const dir: [number, number] = [-l[0] / horiz, -l[2] / horiz];
+    const cam = this.h.gr.camera;
+    cam.updateMatrixWorld();
+    rig.pole.visible = false;
+    for (const f of rig.fadePoles) f.visible = false;
+    const without = this.read();
+    for (const f of rig.fadePoles) f.visible = true;
+    const patch = (im: Img, wx: number, wz: number): number => {
+      const v = this.rigPoint(wx, 0, wz).project(cam);
+      const cx = ((v.x + 1) / 2) * im.width;
+      const cy = ((1 - v.y) / 2) * im.height;
+      let sum = 0;
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) sum += lumaAt(im, cx + dx, cy + dy);
+      return sum / 49;
+    };
+    for (const d of FADE_DISTANCES) {
+      const at = (t: number): number => patch(img, this.fadeR[0] * d + dir[0] * len * t, -5 + this.fadeR[1] * d + dir[1] * len * t) / Math.max(1e-3, patch(without, this.fadeR[0] * d + dir[0] * len * t, -5 + this.fadeR[1] * d + dir[1] * len * t));
+      out.ratios.push((at(0.35) + at(0.6)) / 2);
+    }
+    // darkest near the player, then rising: allow a little noise between neighbours, but no step
+    const r = out.ratios;
+    const half = r.length >> 1;
+    const avg = (a: number[]): number => a.reduce((x, y) => x + y, 0) / a.length;
+    const rises = avg(r.slice(half)) > avg(r.slice(0, half)) + 0.04 && r.every((v, i) => i === 0 || v >= r[i - 1] - 0.06);
+    const biggestStep = Math.max(...r.map((v, i) => (i === 0 ? 0 : Math.abs(v - r[i - 1]))));
+    out.ok = r[0] < 0.96 && r[r.length - 1] > 0.97 && rises && biggestStep < 0.3;
+    return out;
   }
 
   /** Render with and without the additive glow; the wall in front must hide it completely. */

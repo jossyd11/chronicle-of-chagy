@@ -1,3 +1,4 @@
+import { CLOUD_GLSL, cloudUniforms } from './clouds';
 import { RENDER_ORDER } from './layers';
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
@@ -76,6 +77,7 @@ export class Grass {
       uFogColor: { value: new THREE.Color(0.36, 0.24, 0.14) },
       uFogDensity: { value: 0.011 },
       ...terrain,
+      ...cloudUniforms,
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
@@ -95,6 +97,8 @@ export class Grass {
         varying float vJit;
         varying float vTint;
         varying float vFogDepth;
+        varying float vCloud;
+        ${CLOUD_GLSL}
         ${REGION_GLSL}
         ${TERRAIN_GLSL}
         ${BURN_COMMON_GLSL}
@@ -159,16 +163,17 @@ export class Grass {
           vTint = aRand.z;
           vec4 mv = viewMatrix * vec4(wp, 1.0);
           vFogDepth = -mv.z;
+          vCloud = cloudShade(wpos);
           gl_Position = projectionMatrix * mv;
         }
       `,
       fragmentShader: /* glsl */ `
         uniform vec3 uBase, uTip, uFogColor;
         uniform float uDesat, uFogDensity, uFireTime, uFireGlow;
-        varying float vY, vBurnt, vFlame, vHeat, vJit, vTint, vFogDepth;
+        varying float vY, vBurnt, vFlame, vHeat, vJit, vTint, vFogDepth, vCloud;
         void main() {
           vec3 col = mix(uBase, uTip, smoothstep(0.0, 1.0, vY) * (0.7 + 0.3 * vTint));
-          col *= 0.8 + 0.4 * vTint;
+          col *= (0.8 + 0.4 * vTint) * vCloud;
           float l = dot(col, vec3(0.3, 0.59, 0.11));
           col = mix(col, vec3(l), uDesat);
           // burning from the tip down: black above the burn line, a thin glowing band on it
