@@ -32,6 +32,8 @@ class DiagApp : Application() {
         }
         BootHooks.listener = Recorder(this)
         BootHooks.stage("app: attach")
+        // the previous run ended badly: send its report now, before anything else can fail
+        runCatching { uploadLastExit() }
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching {
                 val sw = StringWriter()
@@ -39,6 +41,7 @@ class DiagApp : Application() {
                 crashFile(this).writeText("Thread: ${thread.name}\n\n$sw")
                 BootHooks.stage("CRASH: ${error.javaClass.name}: ${error.message}")
             }
+            runCatching { DiagUpload.send(this, "JAVA CRASH (sent at once)\n" + report(this) + "\n=== This run so far ===\n" + stepsFile(this).readText()) }
             Process.killProcess(Process.myPid())
             exitProcess(10)
         }
@@ -47,6 +50,22 @@ class DiagApp : Application() {
     override fun onCreate() {
         super.onCreate()
         BootHooks.stage("app: created")
+    }
+
+    /** Sends one report per abnormal exit Android recorded (Android 11+), plus a first-run ping. */
+    private fun uploadLastExit() {
+        val prefs = getSharedPreferences("diag", MODE_PRIVATE)
+        if (!prefs.getBoolean("pinged", false)) {
+            prefs.edit().putBoolean("pinged", true).commit()
+            DiagUpload.send(this, "FIRST START (install check)\n" + header(this), 2500)
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val last = am.getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull() ?: return
+        val normal = setOf(ApplicationExitInfo.REASON_EXIT_SELF, ApplicationExitInfo.REASON_USER_REQUESTED, ApplicationExitInfo.REASON_USER_STOPPED, ApplicationExitInfo.REASON_PACKAGE_UPDATED)
+        if (last.reason in normal || prefs.getLong("uploaded", 0) == last.timestamp) return
+        prefs.edit().putLong("uploaded", last.timestamp).commit()
+        DiagUpload.send(this, "ABNORMAL EXIT (sent on the next start)\n" + report(this))
     }
 
     private class Recorder(private val c: Context) : BootHooks.Listener {

@@ -10,6 +10,7 @@ import { isIngestUrl, isStreamKey } from '../../src/core/stream/kickIngest';
 import { importRsaPublicKey, pkceChallenge, randomToken, seal, sha256Hex, unseal, verifyKickSignature } from './crypto';
 import { KICK_SCOPES, KickError, STREAMING_SCOPE, authorizeUrl, exchangeCode, fetchPublicKey, kickCall, refreshTokens, type KickApp, type KickChannel, type KickUser } from './kickApi';
 import type { KV } from './store';
+import { diagRoute } from './diag';
 
 /**
  * Every route of Kick Streamer Mode (YAWA ZONE GENESIS), served by netlify/functions/kick.ts:
@@ -587,6 +588,7 @@ async function route(req: Request, d: Deps): Promise<Response> {
   const path = new URL(req.url).pathname.replace(/\/+$/, '');
   const m = req.method;
   try {
+    if (path.startsWith('/api/diag/')) return (await diagRoute(req, path, d.kv, d.now())) ?? json(404, { error: 'not found' });
     if (m === 'GET' && path === '/api/kick/status') return await status(d);
     if (m === 'GET' && path === '/api/leaderboard') return await leaderboard(req, d);
     if (m === 'GET' && path === '/api/kick/login') return await login(req, d);
