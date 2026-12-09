@@ -20,6 +20,20 @@ export interface StreamIngest {
   key: string;
 }
 
+/** The stream title and category on Kick, for GO LIVE. */
+export interface KickChannelInfo {
+  title: string;
+  category: { id: number; name: string } | null;
+  /** The streamer allowed the game to set them (Kick's channel:write permission). */
+  canWrite: boolean;
+}
+
+export interface KickCategory {
+  id: number;
+  name: string;
+  thumbnail: string;
+}
+
 export interface RunResult {
   best: number;
   improved: boolean;
@@ -39,6 +53,10 @@ export interface KickBackend {
   login(streaming?: boolean): void;
   /** null with `needs_streaming` when GO LIVE was not allowed yet. */
   streamKey(): Promise<StreamIngest | 'needs_streaming' | null>;
+  /** null when Kick could not be reached. */
+  channel(): Promise<KickChannelInfo | null>;
+  setChannel(c: { title?: string; categoryId?: number }): Promise<'ok' | 'needs_streaming' | 'error'>;
+  categories(q: string): Promise<KickCategory[]>;
   logout(): Promise<void>;
   /** Throws NotConnected when the session is gone. */
   events(cursor: string): Promise<{ events: StreamEvent[]; cursor: string }>;
@@ -142,6 +160,35 @@ export class HttpBackend implements KickBackend {
     } catch (err) {
       if (err instanceof NotConnected) throw err;
       return null;
+    }
+  }
+
+  async channel(): Promise<KickChannelInfo | null> {
+    try {
+      const r = await this.call('GET', '/api/kick/channel');
+      if (r.status === 401) throw new NotConnected();
+      return await jsonOrNull<KickChannelInfo>(r);
+    } catch (err) {
+      if (err instanceof NotConnected) throw err;
+      return null;
+    }
+  }
+
+  async setChannel(c: { title?: string; categoryId?: number }): Promise<'ok' | 'needs_streaming' | 'error'> {
+    try {
+      const r = await this.call('POST', '/api/kick/channel', c);
+      return r.ok ? 'ok' : r.status === 403 ? 'needs_streaming' : 'error';
+    } catch {
+      return 'error';
+    }
+  }
+
+  async categories(q: string): Promise<KickCategory[]> {
+    try {
+      const j = await jsonOrNull<{ categories: KickCategory[] }>(await this.call('GET', `/api/kick/categories?q=${encodeURIComponent(q)}`));
+      return j?.categories ?? [];
+    } catch {
+      return [];
     }
   }
 

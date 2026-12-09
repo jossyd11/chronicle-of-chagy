@@ -2,7 +2,7 @@ import type { StreamEvent } from '../../core/kick/kickTypes';
 import { buildBoard, mergeBest, weekId, type BoardEntry, type Presence, type RunReport } from '../../core/kick/leaderboard';
 import { OVERLAY_SIM_CHANNEL, type OverlayFeed, type OverlayState } from '../../core/kick/overlayState';
 import { KICK_REWARDS } from '../../core/kick/rewards';
-import type { ChatKind, KickBackend, KickMe, RunResult, StreamIngest } from './backend';
+import type { ChatKind, KickBackend, KickCategory, KickChannelInfo, KickMe, RunResult, StreamIngest } from './backend';
 
 /**
  * A pretend Kick channel for trying Streamer Mode without a Kick app or a stream (?kicksim):
@@ -12,6 +12,12 @@ import type { ChatKind, KickBackend, KickMe, RunResult, StreamIngest } from './b
 
 const VIEWERS = ['NeonFox', 'Glitchy', 'TealTiger', 'ByteMe', 'Squirrelly', 'MaruFan', 'EchoKid', 'Riftwalker', 'Zappy', 'ChronoCat', 'OldCampus', 'PizzaHunter'];
 const STREAMERS = ['ZoneQueen', 'RiftRunner', 'TealStorm', 'GlitchGod', 'MaruMain', 'EchoEcho', 'HoverHero', 'DebtDodger'];
+const SIM_CATEGORIES = [
+  { id: 1, name: 'Chronicle of CHAGY' },
+  { id: 2, name: 'Action Games' },
+  { id: 3, name: 'Indie Games' },
+  { id: 4, name: 'Just Chatting' },
+];
 const ME = { id: 1, name: 'YOU_SIM', slug: 'you_sim', avatar: '' };
 
 export class SimBackend implements KickBackend {
@@ -57,6 +63,24 @@ export class SimBackend implements KickBackend {
   async streamKey(): Promise<StreamIngest | 'needs_streaming'> {
     if (!this.streamingOn) return 'needs_streaming';
     return { url: 'rtmps://sim.invalid:443/app/', key: 'sk_sim_REHEARSAL_ONLY' };
+  }
+
+  private chan: KickChannelInfo = { title: 'YAWA ZONE GENESIS · chat controls the zone', category: { id: 1, name: 'Chronicle of CHAGY' }, canWrite: true };
+
+  async channel(): Promise<KickChannelInfo> {
+    return { ...this.chan, canWrite: this.streamingOn };
+  }
+
+  async setChannel(c: { title?: string; categoryId?: number }): Promise<'ok' | 'needs_streaming'> {
+    if (!this.streamingOn) return 'needs_streaming';
+    if (c.title) this.chan.title = c.title;
+    if (c.categoryId) this.chan.category = SIM_CATEGORIES.find((x) => x.id === c.categoryId) ?? this.chan.category;
+    return 'ok';
+  }
+
+  async categories(q: string): Promise<KickCategory[]> {
+    const t = q.trim().toLowerCase();
+    return t.length < 2 ? [] : SIM_CATEGORIES.filter((c) => c.name.toLowerCase().includes(t)).map((c) => ({ ...c, thumbnail: '' }));
   }
 
   private ev(type: StreamEvent['type'], extra: Partial<StreamEvent> = {}): StreamEvent {

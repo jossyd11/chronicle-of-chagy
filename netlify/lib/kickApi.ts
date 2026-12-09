@@ -5,6 +5,8 @@
 
 export const KICK_ID = 'https://id.kick.com';
 export const KICK_API = 'https://api.kick.com/public/v1';
+/** Newer endpoints live under /public/v2: pass their path as '/v2/…'. */
+const KICK_API_ROOT = 'https://api.kick.com/public';
 
 export const KICK_SCOPES = ['user:read', 'channel:read', 'channel:rewards:read', 'channel:rewards:write', 'chat:write', 'events:subscribe', 'kicks:read'];
 /**
@@ -13,6 +15,8 @@ export const KICK_SCOPES = ['user:read', 'channel:read', 'channel:rewards:read',
  * hand. The key is passed straight to the streamer's own OBS or phone and never stored.
  */
 export const STREAMING_SCOPE = 'streamkey:read';
+/** Also asked with GO LIVE: set the stream title and category before going live. */
+export const CHANNEL_WRITE_SCOPE = 'channel:write';
 
 export interface TokenSet {
   access: string;
@@ -74,7 +78,7 @@ export function refreshTokens(f: Fetch, app: KickApp, refresh: string, now: numb
 
 /** One authorised call to the public API; returns the `data` field. */
 export async function kickCall<T>(f: Fetch, token: string, method: string, path: string, body?: unknown): Promise<T> {
-  const res = await f(`${KICK_API}${path}`, {
+  const res = await f(`${path.startsWith('/v2/') ? KICK_API_ROOT : KICK_API}${path}`, {
     method,
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,

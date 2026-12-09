@@ -132,6 +132,12 @@ body.touch .kick-alert span { font-size: 12px; }
 .kick-port { flex: 0 0 86px; }
 .kick-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; font-family: var(--font-display); font-size: 10px; letter-spacing: 0.22em; color: var(--echo); }
 .kick-field select { flex: 1 1 220px; min-width: 0; padding: 8px 10px; font: 600 14px var(--font-body); color: var(--ink); background: rgba(5, 12, 18, 0.9); border: 1px solid rgba(25, 227, 201, 0.4); }
+.kick-info { display: grid; gap: 8px; margin-top: 10px; }
+.kick-info .kick-note { margin: 0; }
+.kick-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.kick-cats:empty { display: none; }
+.kick-golive button.kick-cat { width: auto; padding: 6px 10px; font-size: 12px; letter-spacing: 0.08em; }
+.kick-golive button.kick-cat-on { border-color: var(--kick); color: var(--kick); }
 .kick-check { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; color: var(--dim); cursor: pointer; }
 .kick-check input { width: 18px; height: 18px; accent-color: var(--kick); }
 button.kick-setup, button.kick-golive-btn { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; border-color: var(--kick); }

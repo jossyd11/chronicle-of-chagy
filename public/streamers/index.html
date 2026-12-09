@@ -152,8 +152,8 @@
   <div class="note"><p>What you allow: reading your name, picture and live status; receiving your
   channel's chat commands, follows, subs, gifts, Kicks and reward redemptions; posting the game's own
   short messages in your chat; managing the game's three channel point rewards; reading your weekly
-  Kicks supporters. <strong>Never</strong> your email or moderation tools. Your stream key only if
-  you turn on GO LIVE (next step).</p></div>
+  Kicks supporters. <strong>Never</strong> your email or moderation tools. Your stream key, and
+  setting your stream title and category, only if you turn on GO LIVE (next step).</p></div>
 
   <h2 id="golive"><span class="n">4b</span>GO LIVE: one-click OBS setup</h2>
   <p>No copying stream keys, no settings hunt. The game sets OBS up for Kick in a separate
@@ -161,12 +161,12 @@
   <figure><img src="golive.jpg" width="1440" height="900" alt="The GO LIVE ON KICK section while live: OBS connected, the setup report, END STREAM and live stream health" loading="lazy" />
   <figcaption>Connected to OBS, set up in one click, and live with stream health.</figcaption></figure>
   <ol class="steps">
-    <li>In the Streamer Mode window, under <strong>GO LIVE ON KICK</strong>, press <strong>ALLOW GO LIVE</strong>. Kick asks you to allow <em>“Read your stream URL and key”</em>. Approve.</li>
+    <li>In the Streamer Mode window, under <strong>GO LIVE ON KICK</strong>, press <strong>ALLOW GO LIVE</strong>. Kick asks you to allow reading your stream URL and key and updating your channel (stream title and category). Approve.</li>
     <li>Open <strong>OBS Studio 28 or newer</strong>. Choose <em>Tools → WebSocket Server Settings</em>, tick <strong>Enable WebSocket server</strong>, then <strong>Show Connect Info</strong> and copy the <em>Server Password</em>.</li>
     <li>Back in the game, paste the password and press <strong>CONNECT OBS</strong>. If your browser asks whether this site may access apps on this device, choose <strong>Allow</strong>: that is how it reaches OBS on your computer.</li>
     <li>Pick a <strong>QUALITY</strong> your upload speed can carry (each option says what it needs).</li>
     <li>Press <strong>SET UP OBS FOR ME</strong>. In a few seconds OBS has your Kick address and key, the quality settings, and a <em>YAWA ZONE GENESIS</em> scene with this game window and your overlay on top. The window shows a short report of what was done.</li>
-    <li>Check the preview in OBS, set your stream <strong>title and category on Kick</strong>, then press <strong>GO LIVE</strong>. The game shows your stream health live: bitrate, dropped frames, and advice if your connection struggles. <strong>END STREAM</strong> stops it.</li>
+    <li>Type your <strong>STREAM TITLE</strong> and pick a <strong>CATEGORY</strong> in the window (the game sends them to Kick when you go live), check the preview in OBS, then press <strong>GO LIVE</strong>. The game shows your stream health live: bitrate, dropped frames, and advice if your connection struggles. <strong>END STREAM</strong> stops it.</li>
   </ol>
   <div class="table"><table>
     <thead><tr><th>Quality</th><th>Video</th><th>Needs upload</th></tr></thead>
@@ -188,10 +188,14 @@
   <p><strong>With the YAWA ZONE Android app</strong> you go live straight from the game, no other apps:</p>
   <ol class="steps">
     <li>In the app, open <strong>KICK STREAMERS</strong> and connect your channel (your phone's browser opens for Kick sign-in, then brings you back).</li>
-    <li>Press <strong>ALLOW GO LIVE</strong>, pick a quality, choose <em>Microphone</em> and <em>Game sound</em>.</li>
-    <li>Press <strong>GO LIVE FROM THIS PHONE</strong>. Android asks once to allow screen capture: choose <strong>Entire screen</strong>.</li>
+    <li>Press <strong>ALLOW GO LIVE</strong>, pick a quality (HIGH is 1080p at 60 fps), type your stream title, pick a category, and choose <em>Microphone</em>, <em>Game sound</em> and <em>YAWA ZONE overlay on stream</em>.</li>
+    <li>Hold the phone sideways and press <strong>GO LIVE FROM THIS PHONE</strong>. Android asks to allow screen capture: choose <strong>Entire screen</strong>.</li>
     <li>Close the window and play. A notification shows you're live and has an <strong>END STREAM</strong> button. The app lowers the bitrate by itself when your connection weakens and raises it again when it recovers.</li>
   </ol>
+  <div class="note"><p>The app uses the best H.264 settings your phone's encoder supports (High profile and
+  constant bitrate on most phones) and keeps your screen's shape, so a wide phone streams a wide
+  picture. The overlay's alerts and play card are drawn only into the stream: your screen stays clean.
+  Wi-Fi gives the smoothest stream; on mobile data pick BALANCED or LIGHT.</p></div>
   <div class="tip"><p>Turn on <strong>Do Not Disturb</strong> before going live: the whole screen is streamed,
   notifications included. Streaming from the phone needs Android 10 or newer.</p></div>
   <div class="note"><p><strong>Phone or tablet browser?</strong> Streaming from a mobile browser means handing the
@@ -366,7 +370,7 @@
 
   <h2 id="help"><span class="n">13</span>Troubleshooting</h2>
   <details><summary>I don't see the KICK STREAMERS button</summary><div>
-    <p>Use the game at <strong>yawazoneera.netlify.app</strong>. Streamer Mode is not in the Android app, on game portals or on the /play/ page. Reload the page; if it still doesn't show, try again in a minute.</p></div></details>
+    <p>Use the game at <strong>yawazoneera.netlify.app</strong> or the YAWA ZONE Android app. Streamer Mode is not on game portals or on the /play/ page. Reload the page; if it still doesn't show, try again in a minute.</p></div></details>
   <details><summary>Kick sign-in failed or sent me back with an error</summary><div>
     <p>Press CONNECT again and finish within 10 minutes. If you pressed Cancel on Kick, nothing was connected. Allow pop-ups and cookies for the game's site. Private or incognito windows can block the sign-in cookie.</p></div></details>
   <details><summary>Chat types !heal but nothing happens</summary><div>
