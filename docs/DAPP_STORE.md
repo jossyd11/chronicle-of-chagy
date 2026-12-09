@@ -90,6 +90,26 @@ cd android && ./gradlew assembleStaging
 The live site is the web build, so **this mode shows no ads**. Run a plain `npx cap sync android`
 (without the variable) afterwards to go back to the bundled build.
 
+### Or: build it on GitHub (no Android tools on your computer)
+
+`.github/workflows/android-release.yml` builds the same signed APK from `main`. Set up once, in
+the repository's **Settings → Secrets and variables → Actions**:
+
+| Name | Kind | Value |
+|---|---|---|
+| `CHAGY_KEYSTORE_B64` | secret | the keystore file as base64: `base64 -w0 chronicle-of-chagy-dappstore.keystore` (macOS: `base64 -i …`) |
+| `CHAGY_KEYSTORE_PASSWORD` | secret | keystore password |
+| `CHAGY_KEY_ALIAS` | secret | `chronicle-of-chagy` |
+| `CHAGY_KEY_PASSWORD` | secret | key password |
+| `CHAGY_CERT_SHA256` | variable | the certificate's SHA-256 from `keytool -list -v` (colons allowed) |
+
+Then **Actions → Android release (Solana dApp Store) → Run workflow** on `main`. The run checks the
+package name, the Room constructors, that the signer is your release key (the SHA-256 must match the
+variable, and test or debug keys are refused), and attaches `YAWA-ZONE-<version>-<code>.apk` with
+its `SHA256SUMS.txt` as the artifact `dapp-store-release-apk`. The keystore is deleted from the
+runner at the end. Secrets cannot be read back from GitHub, so the offline backup from step 1 is
+still the only copy you can restore from.
+
 ## 3. Verify the signature
 
 ```bash
@@ -230,7 +250,7 @@ which the plugin uses.
 
 ## Submitting
 
-Follow [Solana Mobile: Submit a new app](https://docs.solanamobile.com/dapp-store/submit-new-app).
+The listing text, links and images are ready in `docs/dapp-store/` (`LISTING.md`). Follow [Solana Mobile: Submit a new app](https://docs.solanamobile.com/dapp-store/submit-new-app).
 It expects a release APK signed with your release key, with arm64-v8a support; debug builds are
 rejected. The store listing needs the About, Terms of Service and Privacy Policy pages, which ship
 with the game (`about.html`, `terms.html`, `privacy.html` in `dist`, linked from the title screen).
