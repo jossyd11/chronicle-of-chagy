@@ -16,7 +16,7 @@
 | A finished run | shards: score/220 + kills x 0.5 + 3 per minute, +30 for a win (at least 6); XP: score/18 + kills x 2.5 + 6 per minute, +60 for a win | Paid once per run id. |
 | The first run ever | at least 90 shards, +40 XP | So the first session can always afford something (the cheapest item is 80). A first run that is a Daily gets the same floor. |
 | A contract | by its template's `rewardRuleId`: hunt 12, defend 18, survive 14, hold the line 30, escort 34, tracker hunt 32, patrol breaker 28 shards (XP about 3 times that) | The 1st and 2nd of the same rule in a day pay in full, the 3rd 60%, later ones 30%. Max 120 shards of contracts per run. |
-| A rescue | 8 shards, 30 XP | Up to 5 a run. |
+| A rescue | 8 shards, 30 XP | Up to 5 a run. A Rescue contract that frees a captive also pays its contract reward (26 shards, 80 XP; chosen by the agent, not yet confirmed) on top. |
 | The Daily Challenge | 45 shards, 120 XP | Once a day. |
 | Rewarded ad: double | the run's shards again, up to 150 | Once per run. |
 | Rewarded ad: daily chest | 40 shards | Once a day. |

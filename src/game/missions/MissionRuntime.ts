@@ -5,6 +5,7 @@ import { DemolitionRun } from './demolitionRun';
 import { EscortRun } from './escortRun';
 import { HoldLineRun } from './holdLineRun';
 import { PatrolRun } from './patrolRun';
+import { RescueRun } from './rescueRun';
 import { RiftDefenseRun } from './riftDefenseRun';
 import { SalvageRun } from './salvageRun';
 import { TrackerRun } from './trackerRun';
@@ -50,6 +51,7 @@ export class MissionRuntime {
       case 'escort': return EscortRun.start(w, spec);
       case 'trackerHunt': return TrackerRun.start(w, spec);
       case 'patrolBreaker': return PatrolRun.start(w, spec);
+      case 'rescue': return RescueRun.start(w, spec);
       case 'riftDefense': return RiftDefenseRun.start(w, spec);
       case 'salvage': return SalvageRun.start(w, spec);
       case 'demolition': return DemolitionRun.start(w, spec);

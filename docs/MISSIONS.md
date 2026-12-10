@@ -37,6 +37,7 @@ beam plus a pooled light, so it reads without any authored effect (`docs/VFX.md`
 | **Rift Defense** | everywhere | 1 | A stabilizer is set where CHAGY stands. It charges while he stays within 14 m (50 to 62 s to full, by tier) and leaks while he is away. Every 9 s two tears at the edge send a pulse of enemies at it; each one within 4 m wears its integrity down (100, 2.6 a second each). | Hold the Camp | A teal ring and light pulse at the stabilizer (red as it fails); a violet burst where each pulse opens; a seal flash at the start and the finish |
 | **Salvage Run** | everywhere | 1 | Gather 4 to 5 crates set 13 to 26 m round the start within 80 s. Each crate adds 10 s. The third (and fifth) wakes an ambush. | Cull | An amber light shaft and ring on each crate, one every half second in turn; a burst on pickup |
 | **Demolition** | savanna, city, industrial, campus, desert | 2 | Bring down 3 marked siege rigs (brutes with 1.8 times the health, dug in 26 to 40 m away until CHAGY comes near) within 150 s. | Cull | A red ring on each living rig in turn; an amber blast where one falls |
+| **Rescue** (M6) | everywhere | 1 | Free the captive in the nearest Rift Cage that is still shut: reach it and hold G (the game's own unbinding, unchanged). Coming within 28 m wakes a guard group (3 to 6 enemies, by tier). 75 to 200 s depending on the distance. The freed squirrel joins the squad as usual and the run's rescue count goes up. | Cull (when no shut cage exists, which is the `cages` capability) | A violet light shaft and ring on the cage; a red burst where the guards wake |
 | **Boss Hunt** | everywhere | 3 | Take down one marked colossus (2 times the health) within 140 s. | Cull | A red ring that follows the boss; a light flash at the start of every wind-up of 0.8 s or more, on top of the ground telegraph the colossus already draws |
 
 The rules are pure (`core/mission/riftDefense.ts`, `salvage.ts`, `demolition.ts`, `bossHunt.ts`, `place.ts`), checked by
@@ -70,4 +71,4 @@ Every contract removed its entities on finishing, and the console stayed empty.
 
 ## Not done in P4
 
-Rescue (the plan's last template) is not built. The plan's `needs` field names `navmesh`; here that means "a route finder is ready", which the grid satisfies, so the contracts also run on low and under `?safe`.
+All the plan's templates are built. The plan's `needs` field names `navmesh`; here that means "a route finder is ready", which the grid satisfies, so the contracts also run on low and under `?safe`.

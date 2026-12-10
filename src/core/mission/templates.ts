@@ -47,6 +47,11 @@ export const TEMPLATES: readonly MissionTemplate[] = [
     id: 'boss-hunt', kind: 'bossHunt', regions: ALL, difficulty: 4,
     objectives: [{ kind: 'killMarked', target: 1, params: { kind: 'colossus' } }], rewardRuleId: 'reward.bossHunt', lightingCue: 'ring', needs: ['vfx'], fallback: 'hunt',
   },
+  // Rescue (M6): free a captive from a Rift Cage that is still shut. It needs one to exist, and nothing else.
+  {
+    id: 'rescue-captive', kind: 'rescue', regions: ALL, difficulty: 2,
+    objectives: [{ kind: 'freeCaptive', target: 1 }], rewardRuleId: 'reward.rescue', lightingCue: 'beacon', needs: ['cages'], fallback: 'hunt',
+  },
 ];
 
 export function templatesOf(kind: string): MissionTemplate[] {

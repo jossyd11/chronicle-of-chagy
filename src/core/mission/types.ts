@@ -7,7 +7,7 @@ export type MissionKind =
   | 'demolition' | 'riftDefense' | 'salvage' | 'rescue' | 'bossHunt';
 
 /** Optional systems a template may lean on. A missing one swaps in the template's fallback kind. */
-export type Capability = 'navmesh' | 'vfx' | 'cosmeticPhysics';
+export type Capability = 'navmesh' | 'vfx' | 'cosmeticPhysics' | 'cages';
 
 /** How a mission announces itself in the world (docs/MASTER_PLAN.md 5.2): a light shaft, a ground ring or a lamp. */
 export type LightingCue = 'beacon' | 'ring' | 'lamp';
@@ -41,6 +41,8 @@ export interface Capabilities {
   navmesh: boolean;
   vfx: boolean;
   cosmeticPhysics: boolean;
+  /** At least one Rift Cage is spawned and still shut (Rescue needs one). Optional so older callers need not name it. */
+  cages?: boolean;
 }
 
 export const NO_CAPABILITIES: Capabilities = { navmesh: false, vfx: false, cosmeticPhysics: false };

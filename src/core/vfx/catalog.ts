@@ -11,7 +11,8 @@ export type VfxId =
   | 'rift.open' | 'rift.pulse' | 'rift.seal'
   | 'salvage.crate' | 'salvage.pickup'
   | 'demo.rig' | 'demo.blast'
-  | 'boss.mark' | 'boss.slam';
+  | 'boss.mark' | 'boss.slam'
+  | 'rescue.mark' | 'rescue.guards';
 
 /** What the built-in `Fx` system draws for an effect when no authored effect is playing. */
 export type FallbackCue =
@@ -88,6 +89,16 @@ export const VFX_CATALOG: Readonly<Record<VfxId, VfxDef>> = {
   'boss.mark': {
     id: 'boss.mark', dur: 1.2,
     fallback: [{ kind: 'ring', color: RED, radius: 3, dur: 1.0 }],
+  },
+  'rescue.mark': {
+    id: 'rescue.mark', dur: 1.4,
+    fallback: [{ kind: 'beam', color: VIOLET, width: 0.3, dur: 1.4, height: 8 }, { kind: 'ring', color: VIOLET, radius: 3.4, dur: 1.2 }],
+    light: { color: VIOLET, intensity: 6.4, distance: 12, priority: 1 },
+  },
+  'rescue.guards': {
+    id: 'rescue.guards', dur: 1.0,
+    fallback: [{ kind: 'burst', color: RED, count: 18, speed: 6, life: 0.8 }, { kind: 'ring', color: RED, radius: 3.6, dur: 0.8 }],
+    light: { color: RED, intensity: 8, distance: 14, priority: 2 },
   },
   'boss.slam': {
     id: 'boss.slam', dur: 0.9,

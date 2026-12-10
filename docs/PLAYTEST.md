@@ -31,6 +31,7 @@ come up as Hold the Camp or Cull instead.
 | Salvage Run | | | | |
 | Demolition | | | | |
 | Boss Hunt (watch the ground before the slam) | | | | |
+| Rescue (only comes up once a Rift Cage has spawned; hold G at the cage) | | | | |
 | Hold the Line / Escort / Tracker / Patrol | | | | |
 
 Also look for:
