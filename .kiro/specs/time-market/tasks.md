@@ -22,7 +22,7 @@ Stop and report if a task fails twice. **(demo)** marks the smallest set that ma
 ## Phase 3: reasons to return
 - [x] **TM-T10** Daily Signal, daily bubble, day streak with grace, paid cap, dry-spell guarantee. Tests across UTC and week boundaries. (TM-R3, R4, R9, R10, R13)
 - [x] **TM-T11** Mend the Dome weekly meter. (TM-R11)
-- [ ] **TM-T12 (demo)** Game bridge: set rewards in the Collection Book, run fragments, title button state. Property test: no combat, Time Debt or Daily score change. (TM-R5)
+- [x] **TM-T12 (demo)** Game bridge: set rewards in the Collection Book, run fragments, title button state. Property test: no combat, Time Debt or Daily score change. (TM-R5)
 - [ ] **TM-T13** "Race an Echo": pick a Hunted player and chase their best gap (client only).
 
 ## Phase 4: ship

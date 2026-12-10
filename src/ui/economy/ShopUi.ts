@@ -85,8 +85,12 @@ export class ShopUi {
     this.bal.replaceChildren(gem(s.shards), el('span', undefined, `  ·  RANK ${this.eco.progress.rank}`));
     for (const t of this.tabs.children) (t as HTMLElement).setAttribute('aria-pressed', String((t as HTMLElement).dataset.slot === this.slot));
     this.list.replaceChildren();
-    for (const c of CATALOG.filter((x) => x.slot === this.slot)) this.list.appendChild(this.card(c));
+    for (const c of CATALOG.filter((x) => x.slot === this.slot && this.shown(x))) this.list.appendChild(this.card(c));
     setText(this.status, '');
+  }
+
+  private shown(c: Cosmetic): boolean {
+    return this.eco.marketAvailable || c.source.kind !== 'memory' || this.eco.state.owned.includes(c.id);
   }
 
   private card(c: Cosmetic): HTMLElement {
@@ -134,10 +138,10 @@ export class ShopUi {
   private renderBook(): void {
     const panel = this.book.querySelector('#book-panel') as HTMLElement;
     panel.replaceChildren();
-    const total = CATALOG.length;
+    const total = CATALOG.filter((x) => this.shown(x)).length;
     const owned = this.eco.state.owned.length;
     panel.append(el('div', 'kicker', 'COLLECTION BOOK'), el('h2', undefined, `${owned} / ${total} COLLECTED`));
-    for (const set of collectionBook(this.eco.state)) {
+    for (const set of collectionBook(this.eco.state, this.eco.marketAvailable)) {
       const sec = el('div', 'eco-set');
       sec.appendChild(el('h3', undefined, `${SLOT_NAMES[set.slot]}  ${set.owned}/${set.entries.length}`));
       const grid = el('div', 'eco-grid');

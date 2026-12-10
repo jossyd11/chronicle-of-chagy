@@ -12,6 +12,7 @@ import { PROGRAM_ID } from './chain';
 import { initFeed } from './feed';
 import { refreshSoon } from './exchange';
 import { dayOf, graceAvailable } from '../core/market/days';
+import { publishFacts } from './bridge';
 import { initDome } from './dome';
 import { initTabs, initWalletChip } from './scene';
 import { onStanding, refreshStanding, refreshStandingSoon } from './standing';
@@ -63,6 +64,7 @@ action($<HTMLButtonElement>('connect'), async () => {
 
 // the day streak chip: shown once there is a streak; its tooltip says whether this week's free missed day is still free
 onStanding((s) => {
+  if (s) publishFacts(s); // the game's title link reads these
   const chip = $('streak-chip');
   const d = s?.duel;
   chip.hidden = !d || d.dayStreak === 0;

@@ -17,6 +17,8 @@ pub struct Hunter {
     /// The UTC day `paid_today` counts, and the paid cracks made that day (TM-R13).
     pub paid_day: u32,
     pub paid_today: u8,
+    /// The UTC day of the last fragment bubble (6 run fragments from the game, TM-T12).
+    pub fragment_day: u32,
 }
 
 /// One per player. Delegated to an Ephemeral Rollup while the chase (Outrun MARU) is played.

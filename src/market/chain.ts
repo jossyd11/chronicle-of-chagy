@@ -46,6 +46,7 @@ export const DISCRIMINATORS = {
   open_cache: 'eb6bd152f334ccbd',
   open_reward_cache: '4f4bbbee582fca61',
   open_daily_cache: '3f451bf83a613b61',
+  open_fragment_cache: 'd6c6a0d8e77cd934',
   list_relic: 'adc29084838535f0',
   cancel_listing: '29b732e8e6e99d46',
   buy_relic: '2db6515dad15ae85',
@@ -92,13 +93,13 @@ export const pda = {
 
 export const instructions = {
   /** `paid` and `reward` count towards the daily cap; `daily` is the rent-only bubble, once per UTC day. */
-  openCache(player: PublicKey, clientSeed: number, kind: 'paid' | 'reward' | 'daily'): TransactionInstruction {
+  openCache(player: PublicKey, clientSeed: number, kind: 'paid' | 'reward' | 'daily' | 'fragment'): TransactionInstruction {
     const metas: Meta[] = [
       [player, 'sw'], [pda.hunter(player), 'w'], [pda.treasury(), 'w'], [VRF_QUEUE, 'w'],
       [SystemProgram.programId, ''], [find([text('identity')], program()), ''], [VRF_PROGRAM, ''], [SLOT_HASHES, ''],
     ];
     if (kind === 'reward') metas.push([pda.duel(player), '']);
-    return ix(kind === 'reward' ? 'open_reward_cache' : kind === 'daily' ? 'open_daily_cache' : 'open_cache', [clientSeed & 255], metas);
+    return ix(kind === 'reward' ? 'open_reward_cache' : kind === 'daily' ? 'open_daily_cache' : kind === 'fragment' ? 'open_fragment_cache' : 'open_cache', [clientSeed & 255], metas);
   },
   listRelic(seller: PublicKey, asset: PublicKey, lamports: bigint): TransactionInstruction {
     return ix('list_relic', u64(lamports), [
@@ -195,6 +196,8 @@ export interface HunterRecord {
   freeDay: number;
   paidDay: number;
   paidToday: number;
+  /** The UTC day of the last fragment bubble. */
+  fragmentDay: number;
 }
 
 export function decodeHunter(data: Uint8Array): HunterRecord {
@@ -203,7 +206,7 @@ export function decodeHunter(data: Uint8Array): HunterRecord {
   const serial = r.u64();
   const pending = r.bool();
   r.u64();
-  return { serial, pending, freeUsed: r.u32(), dry: r.u8(), freeDay: r.u32(), paidDay: r.u32(), paidToday: r.u8() };
+  return { serial, pending, freeUsed: r.u32(), dry: r.u8(), freeDay: r.u32(), paidDay: r.u32(), paidToday: r.u8(), fragmentDay: r.u32() };
 }
 
 /** What the player's two records say: reward bubbles still owed, and the Hunter and Duel themselves. */

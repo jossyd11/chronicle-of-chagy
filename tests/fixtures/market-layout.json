@@ -1,6 +1,7 @@
 {
   "open_cache": { "discriminator": "eb6bd152f334ccbd", "accounts": ["player:sw", "hunter:-w", "treasury:-w", "oracle_queue:-w", "system_program:--", "program_identity:--", "vrf_program:--", "slot_hashes:--"] },
   "open_daily_cache": { "discriminator": "3f451bf83a613b61", "accounts": ["player:sw", "hunter:-w", "treasury:-w", "oracle_queue:-w", "system_program:--", "program_identity:--", "vrf_program:--", "slot_hashes:--"] },
+  "open_fragment_cache": { "discriminator": "d6c6a0d8e77cd934", "accounts": ["player:sw", "hunter:-w", "treasury:-w", "oracle_queue:-w", "system_program:--", "program_identity:--", "vrf_program:--", "slot_hashes:--"] },
   "open_reward_cache": { "discriminator": "4f4bbbee582fca61", "accounts": ["player:sw", "hunter:-w", "treasury:-w", "oracle_queue:-w", "system_program:--", "program_identity:--", "vrf_program:--", "slot_hashes:--"] },
   "list_relic": { "discriminator": "adc29084838535f0", "accounts": ["seller:sw", "asset:-w", "listing:-w", "system_program:--", "mpl_core_program:--"] },
   "cancel_listing": { "discriminator": "29b732e8e6e99d46", "accounts": ["seller:sw", "asset:-w", "listing:-w", "system_program:--", "mpl_core_program:--"] },

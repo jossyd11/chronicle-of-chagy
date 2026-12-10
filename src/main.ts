@@ -18,6 +18,9 @@ if (import.meta.env.MODE === 'playgama') {
   })();
 } else {
   // the Time Market is on the web only: app stores and portals have their own rules for it
-  if (!import.meta.env.MODE.startsWith('android')) document.getElementById('btn-market')?.removeAttribute('hidden');
+  if (!import.meta.env.MODE.startsWith('android')) {
+    document.getElementById('btn-market')?.removeAttribute('hidden');
+    void import('./game/marketBridge').then((m) => m.initMarketBridge());
+  }
   void import('./app').then(({ boot }) => boot());
 }

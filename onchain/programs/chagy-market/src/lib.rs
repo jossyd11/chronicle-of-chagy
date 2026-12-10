@@ -63,6 +63,16 @@ pub mod chagy_market {
         request_relic(ctx, client_seed, DAILY_PRICE, false)
     }
 
+    /// A rent-only bubble earned with 6 run fragments from the game. The fragments are counted in the browser and
+    /// the program cannot check them, so it only limits this to one per UTC day: a spoofed count buys one rent-only
+    /// bubble a day at most. It is not a paid crack, and it cannot get round the daily cap on paid ones.
+    pub fn open_fragment_cache(ctx: Context<OpenCache>, client_seed: u8) -> Result<()> {
+        let today = days::day_of(Clock::get()?.unix_timestamp);
+        require!(ctx.accounts.hunter.fragment_day != today, MarketError::FragmentUsed);
+        ctx.accounts.hunter.fragment_day = today;
+        request_relic(ctx, client_seed, DAILY_PRICE, false)
+    }
+
     /// A cheaper cache, earned by outrunning MARU (the gap reached 100).
     pub fn open_reward_cache(ctx: Context<OpenCache>, client_seed: u8) -> Result<()> {
         let info = ctx.remaining_accounts.first().ok_or(MarketError::NoReward)?;
@@ -502,4 +512,6 @@ pub enum MarketError {
     DailyUsed,
     #[msg("The daily limit of paid bubbles is reached")]
     DailyCap,
+    #[msg("The fragment bubble was already used today")]
+    FragmentUsed,
 }

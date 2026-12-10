@@ -312,7 +312,7 @@
     "day": 19800, "dayStreak": 9, "graceWeek": 2828, "week": 2971, "weekCalls": 23
   },
   "hunter": {
-    "hex": "a5df4a33e94e51dc030303030303030303030303030303030303030303030303030303030303030305000000000000000140e20100000000000200000007584d0000594d000004",
-    "serial": 5, "pending": true, "requestedSlot": 123456, "freeUsed": 2, "dry": 7, "freeDay": 19800, "paidDay": 19801, "paidToday": 4
+    "hex": "a5df4a33e94e51dc030303030303030303030303030303030303030303030303030303030303030305000000000000000140e20100000000000200000007584d0000594d0000045a4d0000",
+    "serial": 5, "pending": true, "requestedSlot": 123456, "freeUsed": 2, "dry": 7, "freeDay": 19800, "paidDay": 19801, "paidToday": 4, "fragmentDay": 19802
   }
 }

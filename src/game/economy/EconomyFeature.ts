@@ -1,5 +1,5 @@
 import {
-  BY_ID, adOffers, applyRun, buy as buyItem, canBuy, claimAdBonus, equip as equipItem, grantUnlocks, newEconomy, parseEconomy, rankOf, rankProgress, rankUps,
+  BY_ID, adOffers, applyRun, buy as buyItem, canBuy, claimAdBonus, equip as equipItem, grantMemoryRewards, grantUnlocks, newEconomy, parseEconomy, rankOf, rankProgress, rankUps,
   serializeEconomy, topUpRun, type AdBonus, type EconomyState, type RankProgress, type RunGrant, type Slot,
 } from '../../core/economy';
 import { FEATURES } from '../features';
@@ -38,6 +38,8 @@ export interface EconomyHost {
   burst(shards: number, rankUp: boolean): void;
   /** The shop's studio: CHAGY close up, in a fixed light. */
   studio(on: boolean): void;
+  /** The sets the player has finished in the Debt Exchange (web only; absent elsewhere). Their rewards are cosmetic. */
+  marketSets?(): readonly string[];
 }
 
 /** What the economy asks of the UI (implemented by `EconomyUi`; absent with the flag off). */
@@ -64,10 +66,36 @@ export class EconomyFeature {
   private last: EndReward | null = null;
   private preview: Partial<Record<Slot, string>> = {};
 
+  /** False on builds without the Debt Exchange (Android, Playgama): its rewards cannot be earned there. */
+  get marketAvailable(): boolean {
+    return !!this.host.marketSets;
+  }
+
   constructor(private readonly host: EconomyHost) {
     this.s = this.enabled ? parseEconomy(persist.getItem(KEY), host.now()) : newEconomy(host.now());
     this.s = grantUnlocks(this.s).state;
+    if (this.enabled && host.marketSets) {
+      // saved at once: a reward earned stays earned even if the Memories behind it are sold later
+      const granted = grantMemoryRewards(this.s, host.marketSets());
+      this.s = granted.state;
+      if (granted.granted.length) persist.setItem(KEY, serializeEconomy(this.s));
+      // the market page is another tab: it tells this one when the Memories change, and a hidden tab catches up when shown
+      window.addEventListener('storage', (e) => {
+        if (e.key === 'chagy.memories') this.syncMarket();
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) this.syncMarket();
+      });
+    }
     if (this.enabled) this.host.applyLook(this.s.equipped, {});
+  }
+
+  /** Grants what the finished Debt Exchange sets earn: cosmetics only, added to what is owned. Returns the new ids. */
+  syncMarket(): string[] {
+    if (!this.enabled || !this.host.marketSets) return [];
+    const r = grantMemoryRewards(this.s, this.host.marketSets());
+    if (r.granted.length) this.commit(r.state);
+    return r.granted;
   }
 
   attach(ui: EconomyUiPort): void {

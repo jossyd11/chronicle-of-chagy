@@ -201,3 +201,29 @@ Fixed on the way: the page's first load repeated every read three times, which w
 
 - **Layout:** `Duel` grew by 8 bytes again. Earlier test accounts, including wallet C from TM-T10, no longer decode and are skipped. No further `Duel` or `Hunter` change is planned in the spec's remaining tasks.
 - **Not tested:** the Monday rollover on chain (it rests on the parity vectors), a Dome with many players, the page on a phone. There is no per-player cap, as the requirement says everyone's total: one player making 500 calls (about four and a half hours at 30 s each) could fill it alone, and several wallets would fill it faster. It is a goal, not a reward, so nothing is gained by it.
+
+## Game link (TM-T12, 2026-12-10)
+The market page and the game are two pages on one origin and talk through `localStorage` only. Web only: Android and Playgama builds have no market, and there the 7 reward items stay out of the shop and the Collection Book unless already owned.
+
+**Keys**
+- `chagy.memories` `{v:1,files:[...]}`: the market writes the Memories the wallet owns. The game reads it at boot, on `storage` events, and when the tab becomes visible.
+- `chagy.fragments` `{balance,day,earnedToday}`: the game writes run fragments (1 per run, 2 on a win, 6 a day, counted from the `chagy:run-start` and `chagy:run-end` window events; a revived run counts once). The market spends them.
+- `chagy.market.state`: facts the title button reads (`at`, `freeDay`, `fragmentDay`, `rewardsLeft`, `gap`, `played`). The label is worked out when read, so "BUBBLE READY" appears at 00:00 UTC without the market open.
+
+**Set rewards** (cosmetic or title only; granted through the economy source `{ kind: 'memory', set }`; added to `owned`, never equipped, never taken away, saved at once). Names and colours are the agent's picks, for the owner to approve.
+| Set | Reward |
+|---|---|
+| Lab | `visor.prototype` PROTOTYPE BLUE, `title.scientist` MAD SCIENTIST |
+| Singularity | `echo.neural` NEURAL MAGENTA, `title.cage` CAGE BREAKER |
+| Garage | `echo.stasis` STASIS LIME, `title.christmas` EXPENSIVE CHRISTMAS |
+| Knot | `title.owed` OWED AND PAID |
+
+Tests show a grant changes no shards, Time Debt, Daily score or payout (the isolation tests fail if `grantMemoryRewards` also adds shards).
+
+**Fragment bubble:** 6 fragments buy one rent-only bubble through the new `open_fragment_cache`, limited on chain to 1 per UTC day (`Hunter.fragment_day`, error `FragmentUsed` `0x177c`). The fragment count itself is client-trusted, so the day limit is the bound. It does not count towards the paid cap.
+
+**On chain** (devnet, program upgraded with `5PMCBvEAPscVLg3ivrQK4USp7T8Wj8rezuSrY6fTRjRHao1UY66jb1ytHcTZBk92Uj2fdKm5hwD4pBiDHtj1odWv`, 438,656 bytes): wallet G `open_fragment_cache` minted Christmas Eve (`3ytAr7NvNVPBUxjSrEdLUasJmRMkWza52HytAhcL41LMaa6VjYBus9LjYdNrffLAgv6X857AaHT2ngRN9LkEztGZ`); a second try the same day was refused `0x177c`; the daily bubble still worked (`6SUxjoxuyWn38dJaxHt1H7WsemR5cdHbv7DqXkj1HY2WM5F3uU79J8nGB5uBpyTo7XfXEGqbzd5d2wH6k1VdvJU`). Through the page, wallet H with 6 fragments minted The Thaw; fragments went to 0 and the button hid.
+
+**In the game (browser):** title link showed "BUBBLE READY", "MARU IS 20 BEHIND" and the plain name; fragments counted 1, 3, 5 and capped at 6; the Collection Book showed the finished Lab's two items owned and the rest as "???", and a storage event granted the Singularity items live. Console: only headless WebGL performance warnings.
+
+**Not tested:** a phone, a real run's `chagy:run-end` (events were simulated), reduced motion, an Android or Playgama visual check, fragments in practice mode. Title facts are written by the client and not verified. `Hunter` grew by 4 bytes, so older test accounts no longer decode.

@@ -3,6 +3,7 @@ import { LAMPORTS_PER_SOL } from '@solana/web3.js';
 import { PROGRAM_ID, fetchListings, fetchRelics, instructions, type Listing, type Relic } from './chain';
 import { memoryByFile } from '../core/market/memories';
 import { SPARE_PRICE_SOL, spareIds } from '../core/market/sets';
+import { publishMemories } from './bridge';
 import { renderSets } from './setsView';
 import { HOSTS, S } from './strings';
 import { playStory } from './story';
@@ -102,6 +103,7 @@ export async function refreshExchange(): Promise<void> {
   ownedFiles.clear();
   for (const r of relics) ownedFiles.add(r.slug);
   known = !!state.wallet;
+  if (known) publishMemories(ownedFiles); // the game's Collection Book grants the rewards of finished sets
   const spare = spareIds(relics.map((r) => ({ id: r.address.toBase58(), file: r.slug })));
   renderSets($('sets'), ownedFiles, (set) => playStory(set, false));
   collection.replaceChildren(...(relics.length ? relics.map((r) => (spare.has(r.address.toBase58()) ? spareCard(r) : mine(r))) : [empty(S.backRoom.noneYet)]));

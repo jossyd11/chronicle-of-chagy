@@ -55,6 +55,7 @@ fn write_layout() {
     let mut rows = vec![
         entry("open_cache", instruction::OpenCache { client_seed: 0 }.data(), open.to_account_metas(None)),
         entry("open_daily_cache", instruction::OpenDailyCache { client_seed: 0 }.data(), open.to_account_metas(None)),
+        entry("open_fragment_cache", instruction::OpenFragmentCache { client_seed: 0 }.data(), open.to_account_metas(None)),
         entry("open_reward_cache", instruction::OpenRewardCache { client_seed: 0 }.data(), open.to_account_metas(None)),
         entry("list_relic", instruction::ListRelic { price: 1 }.data(), list.to_account_metas(None)),
         entry("cancel_listing", instruction::CancelListing {}.data(), cancel.to_account_metas(None)),

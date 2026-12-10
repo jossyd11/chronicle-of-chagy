@@ -66,3 +66,29 @@ export function spareIds(copies: readonly { id: string; file: string }[]): Set<s
   for (const ids of byFile.values()) for (const id of [...ids].sort().slice(1)) spare.add(id);
   return spare;
 }
+
+/** The key the market page writes the Memories the player owns to, and the game reads them from. */
+export const MEMORIES_KEY = 'chagy.memories';
+
+/** What the market page stores: `{ v: 1, files: [...] }`. Anything else, or anything not a known Memory, is ignored. */
+export function parseMemories(raw: string | null | undefined): Set<string> {
+  if (!raw) return new Set();
+  try {
+    const j = JSON.parse(raw) as unknown;
+    const list = Array.isArray(j) ? j : (j as { files?: unknown } | null)?.files;
+    if (!Array.isArray(list)) return new Set();
+    const known = new Set(MEMORIES.map(memoryFile));
+    return new Set(list.filter((f): f is string => typeof f === 'string' && known.has(f)));
+  } catch {
+    return new Set();
+  }
+}
+
+export const serializeMemories = (owned: Iterable<string>): string => JSON.stringify({ v: 1, files: [...owned] });
+
+/** The sets finished (`lab`, `singularity`, `garage`) plus `knot` when the Knot is owned: what the game grants rewards for. */
+export function finishedSets(owned: ReadonlySet<string>): string[] {
+  const done: string[] = setProgress(owned).filter((p) => p.complete).map((p) => p.set);
+  if (owned.has('the-knot')) done.push('knot');
+  return done;
+}

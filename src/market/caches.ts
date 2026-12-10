@@ -3,10 +3,12 @@ import { BubbleAudio } from '../audio/bubbleAudio';
 import { PAID_CAP_PER_DAY, dailyReady, dayOf, paidLeft } from '../core/market/days';
 import { MEMORIES, PITY_AFTER, memoryFile, rollMemory } from '../core/market/memories';
 import { CACHE_PRICE_SOL, DAILY_CACHE_PRICE_SOL, RARITIES, REWARD_CACHE_PRICE_SOL } from '../core/market/rules';
+import { FRAGMENTS_PER_BUBBLE, canRedeem } from '../core/market/fragments';
 import { completedBy, setProgress } from '../core/market/sets';
 import { PROGRAM_ID, base, decodeHunter, decodeRelic, instructions, pda, type Standing } from './chain';
 import { createCrack, type Outcome } from './crack';
 import { ownedFiles, ownedKnown } from './exchange';
+import { FRAGMENTS_KEY, readFragments, spendFragments } from './bridge';
 import { standing, onStanding } from './standing';
 import { HOSTS, MEMORY_LINES, S } from './strings';
 import { initStory, playStory } from './story';
@@ -28,14 +30,17 @@ const practiceFire = (status: Status): (() => Promise<Outcome>) => async () => {
 };
 
 /** Pays, waits for the VRF callback and returns once the Memory exists on chain: nothing is revealed before that. */
-const onchainFire = (kind: 'paid' | 'reward' | 'daily', status: Status): (() => Promise<Outcome>) => async () => {
+const onchainFire = (kind: 'paid' | 'reward' | 'daily' | 'fragment', status: Status): (() => Promise<Outcome>) => async () => {
   // paid bubbles stop at 10 a day (TM-R13); the program enforces it too, this just says so before anything is signed
   const h = standing?.hunter;
-  if (kind !== 'daily' && h && paidLeft(h.paidDay, h.paidToday, dayOf(Date.now() / 1000)) === 0) throw new Error(S.bubbles.capReached);
+  // a fragment bubble needs the 6 fragments the game counted, and the program allows one a day
+  if (kind === 'fragment' && !canRedeem(readFragments())) throw new Error(S.bubbles.noFragments);
+  if ((kind === 'paid' || kind === 'reward') && h && paidLeft(h.paidDay, h.paidToday, dayOf(Date.now() / 1000)) === 0) throw new Error(S.bubbles.capReached);
   const wallet = currentWallet();
   status(S.bubbles.signature);
   const seed = crypto.getRandomValues(new Uint8Array(1))[0];
   await send(wallet, [instructions.openCache(wallet.publicKey, seed, kind)]);
+  if (kind === 'fragment') spendFragments(); // only once the bubble is paid for
   status(S.bubbles.rolling);
   const hunter = await base.getAccountInfo(pda.hunter(wallet.publicKey));
   if (!hunter) throw new Error(S.bubbles.noHunter);
@@ -84,6 +89,7 @@ export function initCaches(first: boolean): void {
   const open = $<HTMLButtonElement>('cache-open');
   const reward = $<HTMLButtonElement>('cache-reward');
   const daily = $<HTMLButtonElement>('cache-daily');
+  const fragments = $<HTMLButtonElement>('cache-fragments');
   const bubble = $<HTMLButtonElement>('bubble');
   const keepRow = $('keep-row');
   const status: Status = (text) => crack.setStatus(text);
@@ -118,6 +124,7 @@ export function initCaches(first: boolean): void {
       { el: bubble, fire: () => (PROGRAM_ID && !isFirst() ? real() : practice()) },
       { el: open, fire: PROGRAM_ID ? real : practice },
       { el: daily, fire: fire(onchainFire('daily', status)) },
+      { el: fragments, fire: fire(onchainFire('fragment', status)) },
       { el: reward, fire: fire(onchainFire('reward', status)) },
     ],
     onReveal: (out) => {
@@ -142,22 +149,30 @@ export function initCaches(first: boolean): void {
 
   // what the player's own records say: the reward bubble owed, the daily bubble, today's count of paid bubbles, the dry-spell counter
   daily.textContent = S.bubbles.daily(DAILY_CACHE_PRICE_SOL);
+  fragments.textContent = S.bubbles.fragment(DAILY_CACHE_PRICE_SOL);
   const showLimits = (s: Standing | null): void => {
     const today = dayOf(Date.now() / 1000);
     const h = s?.hunter ?? null;
     reward.hidden = !s || s.rewardsLeft <= 0;
     const dailyOpen = !!PROGRAM_ID && !!s && dailyReady(h?.freeDay ?? 0, today);
     daily.hidden = !dailyOpen;
+    const owned = readFragments();
+    fragments.hidden = !(PROGRAM_ID && s && canRedeem(owned) && (h?.fragmentDay ?? 0) !== today);
     const lines: string[] = [];
     if (PROGRAM_ID && s) {
       lines.push(S.bubbles.paidToday(PAID_CAP_PER_DAY - paidLeft(h?.paidDay ?? 0, h?.paidToday ?? 0, today), PAID_CAP_PER_DAY));
       lines.push((h?.dry ?? 0) >= PITY_AFTER ? S.bubbles.pityNow : S.bubbles.pity(h?.dry ?? 0, PITY_AFTER));
       if (!dailyOpen) lines.push(S.bubbles.dailyUsed);
+      lines.push(S.bubbles.fragments(owned.balance, FRAGMENTS_PER_BUBBLE));
     }
     $('limits').replaceChildren(...lines.map((l) => el('span', '', l)));
   };
   onStanding(showLimits);
   showLimits(standing);
+  // the game is another tab: it adds fragments while this page is open
+  window.addEventListener('storage', (e) => {
+    if (e.key === FRAGMENTS_KEY) showLimits(standing);
+  });
 
   action($<HTMLButtonElement>('keep'), async () => {
     currentWallet();
