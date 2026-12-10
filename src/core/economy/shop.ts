@@ -52,6 +52,18 @@ export function grantUnlocks(s: EconomyState): { state: EconomyState; granted: s
   return granted.length ? { state: { ...s, owned }, granted } : { state: s, granted };
 }
 
+/**
+ * Grant the rewards of the sets the player has finished in the Debt Exchange. `sets` comes from outside the
+ * game (the market page writes it), so it is not trusted: unknown names grant nothing, and what a name
+ * grants is cosmetic only, the same items the shop sells, added to `owned` and nothing else.
+ */
+export function grantMemoryRewards(s: EconomyState, sets: readonly string[]): { state: EconomyState; granted: string[] } {
+  const granted: string[] = [];
+  let owned = s.owned;
+  for (const c of CATALOG) if (c.source.kind === 'memory' && sets.includes(c.source.set) && !owned.includes(c.id)) { owned = [...owned, c.id]; granted.push(c.id); }
+  return granted.length ? { state: { ...s, owned }, granted } : { state: s, granted };
+}
+
 export interface BookEntry {
   item: Cosmetic;
   owned: boolean;
@@ -74,9 +86,10 @@ function howTo(c: Cosmetic): string {
 }
 
 /** The collection book: every cosmetic by set, owned or not, with how to get the missing ones. */
-export function collectionBook(s: EconomyState): BookSet[] {
+/** `market: false` hides Debt Exchange items the player does not own: builds without the market cannot earn them. */
+export function collectionBook(s: EconomyState, market = true): BookSet[] {
   return SLOTS.map((slot) => {
-    const entries = CATALOG.filter((c) => c.slot === slot).map((item) => ({ item, owned: s.owned.includes(item.id), equipped: s.equipped[slot] === item.id, how: howTo(item) }));
+    const entries = CATALOG.filter((c) => c.slot === slot && (market || c.source.kind !== 'memory' || s.owned.includes(c.id))).map((item) => ({ item, owned: s.owned.includes(item.id), equipped: s.equipped[slot] === item.id, how: howTo(item) }));
     return { slot, entries, owned: entries.filter((e) => e.owned).length };
   });
 }

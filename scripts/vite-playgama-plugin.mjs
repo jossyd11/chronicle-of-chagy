@@ -11,7 +11,7 @@ import { join, relative, resolve } from 'node:path';
 
 const CONFIG = 'playgama-bridge-config.json';
 // ads.txt and the /play/ ad host page are for our own domain only; the portals have their own
-const DROP = ['ads-switch.json', 'ads.txt', 'play', 'streamers'];
+const DROP = ['ads-switch.json', 'ads.txt', 'play', 'streamers', 'relics', 'market'];
 
 function walk(dir, root = dir, out = []) {
   for (const name of readdirSync(dir).sort()) {

@@ -4,7 +4,9 @@ import { ECONOMY } from './config';
 export type Source =
   | { kind: 'default' }
   | { kind: 'shop'; price: number; minRank?: number }
-  | { kind: 'earn'; rule: 'rank' | 'contracts' | 'runs' | 'daily'; n: number };
+  | { kind: 'earn'; rule: 'rank' | 'contracts' | 'runs' | 'daily'; n: number }
+  /** Earned by finishing a set of Memories in the Debt Exchange (`set` is a set slug, or `knot`). Granted by `grantMemoryRewards`, never derived from this state. */
+  | { kind: 'memory'; set: string };
 
 export type Slot = 'echo' | 'visor' | 'title';
 export const SLOTS: readonly Slot[] = ['echo', 'visor', 'title'];
@@ -53,6 +55,15 @@ export const CATALOG: readonly Cosmetic[] = [
   title('daily', 'DAILY RUNNER', 'DAILY RUNNER', 'Complete 3 Daily Challenges.', { kind: 'earn', rule: 'daily', n: 3 }),
   title('keeper', 'TIME KEEPER', 'TIME KEEPER', 'Reach rank 5.', { kind: 'earn', rule: 'rank', n: 5 }),
   title('captain', 'LEGION CAPTAIN', 'LEGION CAPTAIN', 'Reach rank 10.', { kind: 'earn', rule: 'rank', n: 10 }),
+
+  // Debt Exchange set rewards: a colour and a title for each finished set, a title for the Knot (docs/TIME_MARKET.md)
+  visor('prototype', 'PROTOTYPE BLUE', 'The lens from his first prototype. Finish The Lab in the Debt Exchange.', [0.3, 0.6, 1.0], { kind: 'memory', set: 'lab' }),
+  title('scientist', 'MAD SCIENTIST', 'MAD SCIENTIST', 'He says it loudly. Finish The Lab in the Debt Exchange.', { kind: 'memory', set: 'lab' }),
+  echo('neural', 'NEURAL MAGENTA', 'A port in the skull, glowing. Finish The Singularity in the Debt Exchange.', [0.9, 0.4, 1.0], { kind: 'memory', set: 'singularity' }),
+  title('cage', 'CAGE BREAKER', 'CAGE BREAKER', 'The door swings wide. Finish The Singularity in the Debt Exchange.', { kind: 'memory', set: 'singularity' }),
+  echo('stasis', 'STASIS LIME', 'Stasis light, thawing. Finish The Garage in the Debt Exchange.', [0.75, 1.0, 0.35], { kind: 'memory', set: 'garage' }),
+  title('christmas', 'EXPENSIVE CHRISTMAS', 'EXPENSIVE CHRISTMAS', 'Someone owes someone. Finish The Garage in the Debt Exchange.', { kind: 'memory', set: 'garage' }),
+  title('owed', 'OWED AND PAID', 'OWED AND PAID', 'Time was owed. Free The Knot in the Debt Exchange.', { kind: 'memory', set: 'knot' }),
 ];
 
 export const BY_ID: ReadonlyMap<string, Cosmetic> = new Map(CATALOG.map((c) => [c.id, c]));

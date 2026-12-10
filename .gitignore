@@ -24,3 +24,7 @@ assets_incoming/
 /dist-playgama
 /chronicle-of-chagy-playgama.zip
 scripts/.gen/
+
+# Solana program build output and keypairs
+/onchain/target
+/onchain/keys

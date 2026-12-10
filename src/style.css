@@ -493,3 +493,15 @@ body.touch button.ghost, body.touch button.primary { min-height: 48px; }
 .ad-tag { padding: 1px 5px; font-size: 9px; letter-spacing: 0.12em; color: #05070d; background: var(--amber); }
 #ad-note { position: fixed; z-index: 70; top: calc(10px + var(--sa-t)); left: 50%; translate: -50% 0; max-width: 80vw; padding: 7px 16px; font-family: var(--font-display); font-size: 11px; letter-spacing: 0.2em; text-align: center; color: var(--amber); background: rgba(5, 12, 18, 0.88); border: 1px solid rgba(255, 179, 71, 0.45); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
 #ad-note.show { opacity: 1; }
+
+.market-link { display: block; margin-top: 10px; padding: 10px; font-family: var(--font-display); font-size: 11px; letter-spacing: 0.22em; text-align: center; text-decoration: none; color: var(--amber); border: 1px solid var(--amber); pointer-events: auto; }
+.market-link[hidden] { display: none; }
+.market-link:hover { background: rgba(255,179,71,0.12); }
+.end-market { margin: 10px 0 4px; text-align: center; }
+.end-market p { margin: 0 0 6px; font-family: var(--font-display); font-size: 11px; letter-spacing: 0.18em; color: var(--muted, #9fb6c4); }
+.end-market p:empty { display: none; }
+.end-market[hidden] { display: none; }
+.hud-frag { margin-top: 2px; font-family: var(--font-display); font-size: 11px; letter-spacing: 0.14em; color: var(--cyan, #6ff7ff); text-align: right; }
+.hud-frag[hidden] { display: none; }
+/* a drawn diamond: the display font has no ◆ glyph */
+.hud-frag::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 6px 1px 0; transform: rotate(45deg); background: currentColor; vertical-align: middle; }

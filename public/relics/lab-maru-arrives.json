@@ -1,0 +1,16 @@
+{
+  "name": "MARU Arrives",
+  "description": "MARU comes at night, drawn to the signal. Not for the machine. For the builder.",
+  "image": "https://chronicle-of-chagy.netlify.app/relics/lab-maru-arrives.svg",
+  "external_url": "https://chronicle-of-chagy.netlify.app/market.html",
+  "attributes": [
+    {
+      "trait_type": "Set",
+      "value": "The Lab"
+    },
+    {
+      "trait_type": "Rarity",
+      "value": "Epic"
+    }
+  ]
+}

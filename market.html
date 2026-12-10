@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en" class="first">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#05070d" />
+    <meta name="description" content="The Debt Exchange: crack Stasis Bubbles, free Memories, outrun MARU's signal and trade in the Back Room. Solana devnet, powered by MagicBlock." />
+    <title>The Debt Exchange</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <img id="dome" src="market/dome.svg" alt="" aria-hidden="true" />
+    <header>
+      <a href="./" data-s="page.back">← PLAY THE GAME</a>
+      <div class="strip">
+      <span id="dome-chip" class="chip dome" role="meter" aria-valuemin="0" hidden></span>
+      <span id="streak-chip" class="chip" hidden></span>
+      <div class="wallet">
+        <button id="chip" aria-expanded="false" aria-controls="wallet-panel"><span id="address"></span> <b id="balance">…</b></button>
+        <div id="wallet-panel" hidden>
+          <button id="airdrop" data-s="wallet.airdrop">GET DEVNET SOL</button>
+          <button id="connect" data-s="wallet.useOwn">USE MY WALLET</button>
+        </div>
+      </div>
+      </div>
+    </header>
+    <main>
+      <h1 data-s="page.title">The Debt Exchange</h1>
+      <p class="lead first-only" data-s="page.leadFirst">Time is a debt, and the Yawa Zone trades in it.</p>
+      <p class="lead returning-only" data-s="page.lead">Time is a debt, and the Yawa Zone trades in it. Solana devnet, test money only.</p>
+      <p id="notice" class="notice returning-only" data-s="page.practice"></p>
+
+      <section id="st-bubbles" class="station active">
+        <div class="host-card">
+          <img src="market/pako.webp" alt="" width="123" height="200" />
+          <div><h2 data-s="bubbles.heading">STASIS BUBBLES</h2><p id="host-bubbles" class="host"></p></div>
+        </div>
+        <p id="blurb-first" class="first-only" data-s="bubbles.blurbFirst">A Stasis Bubble floats here, from the night the sky cracked. Tap it.</p>
+        <p class="returning-only" data-s="bubbles.blurb"></p>
+        <div id="cache-stage" class="stage" aria-live="polite"><button type="button" id="bubble" class="bubble" data-s-aria="bubbles.tapLabel"></button><div id="reveal" class="reveal" hidden></div></div>
+        <p id="crack-status" class="status" aria-live="polite"></p>
+        <div id="keep-row" class="row" hidden><button id="keep" class="primary" data-s="bubbles.keep">KEEP THE NEXT ONE</button></div>
+        <div class="row returning-only"><button id="cache-open" class="primary"></button><button id="cache-daily" hidden></button><button id="cache-fragments" hidden></button><button id="cache-reward"></button></div>
+        <ul id="odds" data-s-aria="bubbles.oddsLabel"></ul>
+        <p id="limits" class="dim limits returning-only"></p>
+      </section>
+
+      <section id="st-chase" class="station returning-only">
+        <div class="host-card">
+          <img src="market/maru.svg" alt="" width="120" height="160" />
+          <div><h2 data-s="chase.heading">OUTRUN MARU</h2><p id="host-chase" class="host"></p></div>
+        </div>
+        <p id="call-mode"></p>
+        <p id="signal-note" class="dim"></p>
+        <div class="row"><select id="feed" data-s-aria="chase.feedLabel"></select><span id="feed-status" data-s="chase.connecting">Connecting…</span></div>
+        <div id="price">—</div>
+        <canvas id="chase" class="chase" role="img" data-s-aria="chase.viewLabel"></canvas>
+        <div class="row"><button id="call-up" class="up" data-s="chase.higher"></button><button id="call-down" class="down" data-s="chase.lower"></button></div>
+        <div id="timer"></div>
+        <div id="call-result" aria-live="polite"></div>
+        <p id="chase-note" class="dim note" aria-live="polite"></p>
+        <p id="week-note" class="dim"></p>
+        <dl>
+          <div><dt data-s="chase.gap"></dt><dd id="rec-gap"></dd></div>
+          <div><dt data-s="chase.streak"></dt><dd id="rec-streak"></dd></div>
+          <div><dt data-s="chase.best"></dt><dd id="rec-best"></dd></div>
+          <div><dt data-s="chase.record"></dt><dd id="rec-wl"></dd></div>
+        </dl>
+        <div id="leader-panel"><h3 data-s="hunted.heading">THE HUNTED</h3><p class="dim" data-s="hunted.blurb"></p><ol id="leaders"></ol></div>
+        <div id="echo-race" class="echo-race" hidden>
+          <p id="echo-line" aria-live="polite"></p>
+          <div class="echo-track" role="img" data-s-aria="echo.track"><i id="echo-me" class="me"><b data-s="echo.you">YOU</b></i><i id="echo-them" class="them"><b data-s="echo.echo">ECHO</b></i></div>
+          <button id="echo-stop" data-s="echo.stop">STOP RACING</button>
+        </div>
+      </section>
+
+      <section id="st-back" class="station wide returning-only">
+        <div class="host-card">
+          <img src="market/squirrel.webp" alt="" width="178" height="200" />
+          <div><h2 data-s="backRoom.heading">THE BACK ROOM</h2><p id="host-back-room" class="host"></p></div>
+        </div>
+        <p data-s="backRoom.blurb"></p>
+        <h3 id="sets-heading" data-s="sets.heading">YOUR SETS</h3>
+        <div id="sets" class="sets"></div>
+        <h3 data-s="log.heading">YOUR LOG</h3>
+        <p class="dim" data-s="log.blurb"></p>
+        <dl id="log-list"></dl>
+        <button id="log-clear" data-s="log.clear">CLEAR MY LOG</button>
+        <h3 data-s="backRoom.mine">YOUR MEMORIES</h3>
+        <div id="collection" class="grid"></div>
+        <h3 data-s="backRoom.shelf">ON THE SHELF</h3>
+        <div id="listings" class="grid"></div>
+      </section>
+    </main>
+    <nav id="tabs" class="returning-only" data-s-aria="tabs.label">
+      <button type="button" data-station="st-bubbles" data-s="tabs.bubbles">BUBBLES</button>
+      <button type="button" data-station="st-chase" data-s="tabs.chase">OUTRUN</button>
+      <button type="button" data-station="st-back" data-s="tabs.backRoom">BACK ROOM</button>
+    </nav>
+    <dialog id="story" class="story" aria-labelledby="story-title">
+      <h2 id="story-title"></h2>
+      <ol id="story-panels"></ol>
+      <p id="story-reward" class="reward"></p>
+      <div class="row"><button id="story-next" class="primary" data-s="story.next">NEXT</button></div>
+    </dialog>
+    <div id="toast" role="status"></div>
+    <script type="module" src="/src/market/main.ts"></script>
+  </body>
+</html>

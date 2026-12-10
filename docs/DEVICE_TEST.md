@@ -139,3 +139,15 @@ A device passes when every box is ticked.
 | # | Device | What happened | Steps to reproduce | Severity |
 |---|---|---|---|---|
 | | | | | |
+
+## Kick GO LIVE from the app (before the dApp Store release)
+Needs a Kick test channel and the staging APK on a real phone (Android 10+), sideways.
+1. KICK STREAMERS → CONNECT → ALLOW GO LIVE: the browser sign-in returns to the app.
+2. GO LIVE: Android asks for the microphone and (Android 13+) notifications, then screen capture. Pick "Entire screen" (or the YAWA ZONE app).
+3. Within about 10 s the channel is live on kick.com with game sound and the microphone; the GO LIVE panel shows the encoder line (e.g. "H.264 High 4.2 · CBR · 60 fps") and a send rate near the preset.
+4. The LIVE notification shows, with END STREAM. Tap it: the stream ends on Kick and the panel says stopped.
+5. Go live again, then tap "Stop sharing" in the status bar chip (Android 14+) or the screen-cast tile: the stream ends and the panel says "Screen sharing was stopped, so the stream ended."
+6. Turn Wi-Fi off for 10 s mid-stream: the panel shows reconnecting, then live again (five tries).
+7. Chat `!heal` in the channel mid-run: the effect plays in the game and the alert is in the stream (overlay drawn in the video only).
+8. Lock the phone for 30 s and unlock: note what happens to the stream.
+Record the phone model, Android version and results here.

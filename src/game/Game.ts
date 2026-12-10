@@ -9,6 +9,7 @@ import { applyLook, look } from '../render/cosmetics';
 import { VISOR_CYAN } from '../render/visorBeam';
 import { setAdBonusApi } from '../ui/ads/adBonus';
 import { EconomyFeature } from './economy/EconomyFeature';
+import { MARKET_ON, readMarketProgress, readMarketSets } from './marketBridge';
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Rng } from '../core/rng';
@@ -375,6 +376,8 @@ export class Game {
     applyLook: (equipped, preview) => applyLook(equipped, preview),
     burst: (shards, rankUp) => this.rewardBurst(shards, rankUp),
     studio: (on) => this.setStudio(on),
+    marketSets: MARKET_ON ? readMarketSets : undefined,
+    marketProgress: MARKET_ON ? readMarketProgress : undefined,
   });
   private studioOn = false;
   private studioYaw = 0.5;

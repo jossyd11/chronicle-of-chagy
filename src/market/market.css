@@ -1,0 +1,98 @@
+:root { --void: #05070d; --teal: #19e3c9; --echo: #6ff7ff; --amber: #ffb347; --maru: #ff3b5c; --ink: #d8f6f2; --dim: #7b9aa3; --display: 'Orbitron', system-ui, sans-serif; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { min-height: 100vh; background: radial-gradient(ellipse at 50% -10%, #12303a 0, var(--void) 60%) fixed var(--void); color: var(--ink); font: 500 17px/1.45 'Rajdhani', system-ui, sans-serif; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+header { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid rgba(25, 227, 201, 0.25); }
+a { color: var(--teal); text-decoration: none; }
+header a { font: 700 12px var(--display); letter-spacing: 0.2em; }
+.wallet { position: relative; }
+/* the top strip: day streak and wallet */
+.strip { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.chip { padding: 8px 14px; border: 1px solid rgba(255, 179, 71, 0.55); border-radius: 999px; color: var(--amber); font: 700 12px var(--display); letter-spacing: 0.14em; }
+.chip.dome { --fill: 0%; color: var(--echo); border-color: rgba(25, 227, 201, 0.55); background: linear-gradient(90deg, rgba(25, 227, 201, 0.35) var(--fill), transparent var(--fill)); transition: background 1s; }
+.chip.dome.full { color: #6dff9c; border-color: #6dff9c; }
+.limits { display: grid; gap: 2px; text-align: center; font-size: 14px; }
+#chip { display: flex; gap: 8px; align-items: center; border-radius: 999px; padding: 9px 16px; font: 600 14px 'Rajdhani', system-ui, sans-serif; letter-spacing: 0.04em; }
+#chip b { color: var(--amber); }
+#wallet-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 5; display: grid; gap: 8px; padding: 10px; min-width: 220px; background: #0b2630; border: 1px solid rgba(25, 227, 201, 0.45); }
+#dome { transition: opacity 1.2s; position: fixed; top: 0; left: 50%; width: min(1200px, 170vw); transform: translateX(-50%); opacity: calc(0.28 + var(--mend, 0) * 0.3); z-index: -1; pointer-events: none; }
+main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 60px; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); align-items: start; }
+h1, .lead, .notice, .wide { grid-column: 1 / -1; }
+h1 { text-transform: uppercase; font: 900 clamp(28px, 6vw, 52px) var(--display); letter-spacing: 0.12em; text-align: center; text-shadow: 0 0 28px rgba(25, 227, 201, 0.5); }
+.lead { text-align: center; color: var(--dim); }
+.notice { border: 1px solid var(--amber); color: var(--amber); padding: 10px 14px; text-align: center; }
+section { background: rgba(8, 18, 26, 0.8); border: 1px solid rgba(25, 227, 201, 0.22); padding: 20px; display: grid; gap: 12px; min-width: 0; }
+h2 { font: 900 18px var(--display); letter-spacing: 0.2em; color: var(--echo); }
+h3 { font: 700 12px var(--display); letter-spacing: 0.25em; color: var(--dim); margin-top: 6px; }
+button, select, input { font: 700 12px var(--display); letter-spacing: 0.12em; color: var(--ink); background: rgba(5, 12, 18, 0.85); border: 1px solid rgba(25, 227, 201, 0.45); padding: 11px 16px; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--echo); box-shadow: 0 0 16px rgba(111, 247, 255, 0.35); }
+button:disabled { opacity: 0.45; cursor: default; }
+button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--echo); outline-offset: 2px; }
+.primary { background: var(--teal); color: var(--void); }
+.up { border-color: #6dff9c; flex: 1; }
+.down { border-color: var(--maru); flex: 1; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; }
+.stage { --glow: var(--teal); display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; border: 1px dashed rgba(255, 255, 255, 0.14); }
+.stage img { width: 170px; }
+.stage strong { font: 900 17px var(--display); color: var(--glow); }
+.stage.rare { --glow: #4da3ff; } .stage.epic { --glow: #c46bff; } .stage.legendary { --glow: #ffc94d; }
+#odds { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; list-style: none; font-size: 14px; }
+#price { font: 900 clamp(32px, 8vw, 54px) var(--display); text-align: center; font-variant-numeric: tabular-nums; }
+#chase { width: 100%; height: 200px; display: block; border: 1px solid rgba(25, 227, 201, 0.2); background: linear-gradient(#08141c, #05070d); }
+#feed-status { color: var(--dim); font-size: 14px; }
+#timer { min-height: 24px; text-align: center; color: var(--amber); }
+#call-result { min-height: 26px; text-align: center; font: 900 15px var(--display); }
+#call-result.win { color: #6dff9c; } #call-result.loss { color: var(--maru); }
+dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
+dt { font: 700 9px var(--display); letter-spacing: 0.15em; color: var(--dim); }
+dd { font: 900 20px var(--display); }
+ol { padding-left: 22px; } li.me { color: var(--amber); }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.relic { display: grid; gap: 6px; justify-items: stretch; text-align: center; border: 1px solid rgba(255, 255, 255, 0.12); padding: 12px; }
+.relic img { width: 100%; }
+.art-missing { aspect-ratio: 1; display: grid; place-items: center; border: 1px dashed rgba(255, 255, 255, 0.2); color: var(--dim); font: 900 28px var(--display); } .relic input { width: 100%; }
+.empty, .dim { color: var(--dim); }
+.host { color: var(--amber); font-style: italic; min-height: 1.4em; }
+#toast { position: fixed; left: 16px; right: 16px; bottom: 16px; margin: auto; max-width: 520px; padding: 12px 16px; background: #0b2630; border: 1px solid var(--teal); text-align: center; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+#toast.show { opacity: 1; } #toast.bad { border-color: var(--maru); }
+[hidden] { display: none !important; }
+
+/* Stations: the scene's three places, each with its host */
+.host-card { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: end; }
+.host-card img { height: 112px; width: auto; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6)); }
+.host-card .host { margin-top: 6px; }
+.station.wide .host-card img { height: 112px; }
+#keep-row { margin-top: 4px; }
+
+/* Tab bar: phones only */
+#tabs { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; background: rgba(5, 7, 13, 0.94); border-top: 1px solid rgba(25, 227, 201, 0.35); padding-bottom: env(safe-area-inset-bottom); }
+#tabs button { flex: 1; min-height: 52px; border: 0; border-bottom: 3px solid transparent; background: none; }
+#tabs button[aria-selected='true'] { color: var(--echo); border-bottom-color: var(--teal); }
+
+@media (max-width: 719px) {
+  .station { display: none; }
+  .station.active { display: grid; }
+  #tabs { display: flex; }
+  main { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  header { padding: 10px 12px; }
+  h1 { font-size: 26px; }
+  dl { grid-template-columns: repeat(2, 1fr); }
+  .host-card img { height: 104px; }
+  #toast { bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 6; }
+}
+
+/* First visit: nothing but the floating bubble */
+html.first .strip, html.first .returning-only, html.first #tabs, html.first #cache-open, html.first #cache-reward { display: none; }
+html:not(.first) .first-only { display: none; }
+
+@media (prefers-reduced-motion: reduce) { #dome, .chip.dome { transition: none; } }
+
+/* Race an Echo (TM-T13): a second marker on the gap track. Cyan is the player's side; MARU's red is not used. */
+.echo-pick { margin-left: 0.4rem; padding: 0.1rem 0.5rem; font-size: 0.75rem; min-height: 28px; }
+.echo-pick.on { border-color: #6ff7ff; color: #6ff7ff; }
+.echo-race { margin-top: 0.8rem; }
+.echo-track { position: relative; height: 26px; margin: 0.6rem 0.5rem 1.2rem; border-bottom: 2px solid #1b2630; }
+.echo-track i { position: absolute; bottom: -5px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #19e3c9; }
+.echo-track i.them { background: #6ff7ff; opacity: 0.6; }
+.echo-track b { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); font-size: 0.6rem; letter-spacing: 0.08em; font-weight: 600; }
+.echo-track i.them b { top: -22px; }

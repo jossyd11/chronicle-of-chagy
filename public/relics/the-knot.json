@@ -1,0 +1,12 @@
+{
+  "name": "The Knot",
+  "description": "Three accidents, one night, one Knot. The debt is owed and gets paid.",
+  "image": "https://chronicle-of-chagy.netlify.app/relics/the-knot.svg",
+  "external_url": "https://chronicle-of-chagy.netlify.app/market.html",
+  "attributes": [
+    {
+      "trait_type": "Rarity",
+      "value": "Legendary"
+    }
+  ]
+}

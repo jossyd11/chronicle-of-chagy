@@ -1,0 +1,17 @@
+{
+  "open_cache": { "discriminator": "eb6bd152f334ccbd", "accounts": ["player:sw", "hunter:-w", "treasury:-w", "oracle_queue:-w", "system_program:--", "program_identity:--", "vrf_program:--", "slot_hashes:--"] },
+  "open_daily_cache": { "discriminator": "3f451bf83a613b61", "accounts": ["player:sw", "hunter:-w", "treasury:-w", "oracle_queue:-w", "system_program:--", "program_identity:--", "vrf_program:--", "slot_hashes:--"] },
+  "open_fragment_cache": { "discriminator": "d6c6a0d8e77cd934", "accounts": ["player:sw", "hunter:-w", "treasury:-w", "oracle_queue:-w", "system_program:--", "program_identity:--", "vrf_program:--", "slot_hashes:--"] },
+  "open_reward_cache": { "discriminator": "4f4bbbee582fca61", "accounts": ["player:sw", "hunter:-w", "treasury:-w", "oracle_queue:-w", "system_program:--", "program_identity:--", "vrf_program:--", "slot_hashes:--"] },
+  "list_relic": { "discriminator": "adc29084838535f0", "accounts": ["seller:sw", "asset:-w", "listing:-w", "system_program:--", "mpl_core_program:--"] },
+  "cancel_listing": { "discriminator": "29b732e8e6e99d46", "accounts": ["seller:sw", "asset:-w", "listing:-w", "system_program:--", "mpl_core_program:--"] },
+  "buy_relic": { "discriminator": "2db6515dad15ae85", "accounts": ["buyer:sw", "seller:-w", "asset:-w", "listing:-w", "system_program:--", "mpl_core_program:--"] },
+  "init_duel": { "discriminator": "e2dfd029c50805d7", "accounts": ["player:sw", "duel:-w", "system_program:--"] },
+  "delegate_duel": { "discriminator": "7e21071e9a73c764", "accounts": ["player:sw", "buffer_duel:-w", "delegation_record_duel:-w", "delegation_metadata_duel:-w", "duel:-w", "owner_program:--", "delegation_program:--", "system_program:--"] },
+  "open_call": { "discriminator": "991a592dfcf3b73e", "accounts": ["player:s-", "duel:-w", "price_feed:--"] },
+  "settle_call": { "discriminator": "3ae6063a68f59ae3", "accounts": ["player:s-", "duel:-w", "price_feed:--"] },
+  "commit_duel": { "discriminator": "a517ac20035e5195", "accounts": ["player:sw", "duel:-w", "magic_program:--", "magic_context:-w"] },
+  "Hunter": { "discriminator": "a5df4a33e94e51dc", "accounts": [] },
+  "Duel": { "discriminator": "7ee5d23cb1877ce0", "accounts": [] },
+  "Listing": { "discriminator": "da2032492b861a3a", "accounts": [] }
+}

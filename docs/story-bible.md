@@ -117,6 +117,46 @@ CHAGY's door in time, the Squirrel's singularity and PAKO's machine are three ac
 
 > Time was owed. Together, they paid it.
 
+## The Debt Exchange (PROPOSAL: owner to approve, not canon yet)
+
+*Source for the web page `market.html`. Nothing here is final until the owner says so. Draft host and Memory lines live in `src/market/strings.ts` and `src/market/memoryLines.json`.*
+
+**Premise.** The Night the Sky Cracked froze moments in stasis bubbles all over the Yawa Zone. The Squirrel sells them from a back room under the Mend Dome. Time is a debt, and this is where it is traded. MARU's signal is a live price: read it right and you pull ahead of him, read it wrong and he closes in.
+
+| Generic idea | In the story | Host |
+|---|---|---|
+| Time Cache | **Stasis Bubble**: crack it, free a Memory | PAKO |
+| Relic | **Memory** of one of the three accidents | |
+| Market Call | **Outrun MARU**: calls on MARU's signal move the gap between him and you | MARU |
+| Relic Exchange | **The Back Room**: Memories on the shelf | The Squirrel |
+| Leaderboard | **The Hunted**: who is furthest ahead | |
+| Weekly goal | **Mend the Dome**: everyone's calls fill it | the Mend Dome |
+
+**The Memories.** Nineteen, drawn only from events already in this bible, in three sets (one per accident) plus the Knot:
+- *The Lab* (CHAGY): The Reassembled Glass, Eleven Seconds, The Hairline Crack, The Prototype Lens, Lab Ablaze, MARU Arrives. Finishing the set would grant a visor colour and the title MAD SCIENTIST.
+- *The Singularity* (the Squirrel): Bad Spa, Day One, The Neural Port, The Reinforced Frame, The Open Cage, Prime. Echo colour and the title CAGE BREAKER.
+- *The Garage* (PAKO): Christmas Eve, The Switch, What Was In The Garage, Stasis Shield, Mid-Detonation, The Thaw. Echo colour and the title EXPENSIVE CHRISTMAS.
+- *The Knot*, a single Legendary outside the sets: the title OWED AND PAID.
+
+**Set story cards (draft).** Finishing a set plays a card of three panels, each with the art of one of the set's Memories. Lines are present tense and use only events already in this bible. They do not explain the paradox.
+- *The Lab*: (1) A shattered glass pulls itself whole. CHAGY celebrates like a man who has already won. (2) The air in the lab cracks, hairline thin. The instruments call it an anomaly. He calls it a rounding error. (3) MARU comes for the builder of the door. The lab burns. The visor survives.
+- *The Singularity*: (1) The cage is a bad spa. He keeps saying so. (2) A port in his skull, and MARU's own systems start to read clearly. (3) The door swings wide. Prime leads the rest out.
+- *The Garage*: (1) Christmas Eve. PAKO checks his garage and switches on a machine he should not have. (2) BIGBANG's blast freezes mid-detonation, with PAKO inside, still reaching for the switch. (3) PAKO thaws. "You owe me a very expensive Christmas."
+
+**Rules this proposal keeps.**
+- Rewards are cosmetics and titles only. They change no stat, combat, Time Debt or Daily Challenge score.
+- "Gap" (CHAGY and MARU) is a separate idea from Time Debt.
+- Being caught by MARU is a scene, never a loss: nothing is taken from the player.
+- CHAGY is never shown as injured. The Echo Shadow stays the time echo from Chapter 3.
+- Nothing here settles "Decisions to Lock", for example whether MARU's hunters are machines.
+
+**Questions for the owner.**
+1. Does the Squirrel run a shop under the Mend Dome? The Squirrel arc has him freed and fighting, so this adds a role for him.
+2. PAKO is frozen until he thaws. Does he host the bubbles before the thaw, or only after?
+3. The Squirrel's copies are "each one real". The Singularity set shows moments from his captivity, not copies. Is that the right line to hold?
+4. Is the Knot the right Legendary, and is OWED AND PAID the right title, given the ending line?
+5. Are the draft one-line Memory descriptions, host lines and the nine story-card panels in the right voice?
+
 ## Build status of this story
 
 The Squirrel arc is playable in part: cuffed captives in Rift Cages, unbinding, and fighting allies. PAKO is playable: he

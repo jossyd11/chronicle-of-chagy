@@ -85,8 +85,12 @@ export class ShopUi {
     this.bal.replaceChildren(gem(s.shards), el('span', undefined, `  ·  RANK ${this.eco.progress.rank}`));
     for (const t of this.tabs.children) (t as HTMLElement).setAttribute('aria-pressed', String((t as HTMLElement).dataset.slot === this.slot));
     this.list.replaceChildren();
-    for (const c of CATALOG.filter((x) => x.slot === this.slot)) this.list.appendChild(this.card(c));
+    for (const c of CATALOG.filter((x) => x.slot === this.slot && this.shown(x))) this.list.appendChild(this.card(c));
     setText(this.status, '');
+  }
+
+  private shown(c: Cosmetic): boolean {
+    return this.eco.marketAvailable || c.source.kind !== 'memory' || this.eco.state.owned.includes(c.id);
   }
 
   private card(c: Cosmetic): HTMLElement {
@@ -134,10 +138,10 @@ export class ShopUi {
   private renderBook(): void {
     const panel = this.book.querySelector('#book-panel') as HTMLElement;
     panel.replaceChildren();
-    const total = CATALOG.length;
+    const total = CATALOG.filter((x) => this.shown(x)).length;
     const owned = this.eco.state.owned.length;
     panel.append(el('div', 'kicker', 'COLLECTION BOOK'), el('h2', undefined, `${owned} / ${total} COLLECTED`));
-    for (const set of collectionBook(this.eco.state)) {
+    for (const set of collectionBook(this.eco.state, this.eco.marketAvailable)) {
       const sec = el('div', 'eco-set');
       sec.appendChild(el('h3', undefined, `${SLOT_NAMES[set.slot]}  ${set.owned}/${set.entries.length}`));
       const grid = el('div', 'eco-grid');
@@ -153,6 +157,23 @@ export class ShopUi {
         grid.appendChild(cell);
       }
       sec.appendChild(grid);
+      panel.appendChild(sec);
+    }
+    const memories = this.eco.marketProgress();
+    if (memories) {
+      // the Debt Exchange's own sets: shown here as progress, and as the way to the page. Rewards for finished sets are in the grids above.
+      const sec = el('div', 'eco-set');
+      const have = memories.reduce((n, s) => n + s.have, 0);
+      const all = memories.reduce((n, s) => n + s.total, 0);
+      sec.appendChild(el('h3', undefined, `DEBT EXCHANGE MEMORIES  ${have}/${all}`));
+      const grid = el('div', 'eco-grid');
+      for (const s of memories) grid.appendChild(el('div', `eco-cell${s.have === s.total ? ' own' : ''}`)).append(el('b', undefined, s.name.toUpperCase()), el('span', undefined, `${s.have} / ${s.total}`));
+      sec.appendChild(grid);
+      const link = el('a', 'market-link', '⧗ OPEN THE DEBT EXCHANGE · NEW TAB');
+      link.href = 'market.html';
+      link.target = '_blank';
+      link.rel = 'noopener';
+      sec.appendChild(link);
       panel.appendChild(sec);
     }
     panel.appendChild(button('primary eco-back', 'BACK', () => this.close()));

@@ -1,0 +1,16 @@
+{
+  "name": "Stasis Shield",
+  "description": "The stasis bubble hardens into a shield. PAKO stands behind it.",
+  "image": "https://chronicle-of-chagy.netlify.app/relics/garage-stasis-shield.svg",
+  "external_url": "https://chronicle-of-chagy.netlify.app/market.html",
+  "attributes": [
+    {
+      "trait_type": "Set",
+      "value": "The Garage"
+    },
+    {
+      "trait_type": "Rarity",
+      "value": "Rare"
+    }
+  ]
+}

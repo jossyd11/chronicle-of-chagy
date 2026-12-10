@@ -1,0 +1,16 @@
+{
+  "name": "The Hairline Crack",
+  "description": "The air in the lab splits, hairline thin. CHAGY calls it a rounding error.",
+  "image": "https://chronicle-of-chagy.netlify.app/relics/lab-the-hairline-crack.svg",
+  "external_url": "https://chronicle-of-chagy.netlify.app/market.html",
+  "attributes": [
+    {
+      "trait_type": "Set",
+      "value": "The Lab"
+    },
+    {
+      "trait_type": "Rarity",
+      "value": "Common"
+    }
+  ]
+}

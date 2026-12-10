@@ -16,10 +16,13 @@ import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
+import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.Display
@@ -72,6 +75,18 @@ class KickLiveService : Service() {
     private var detail: String? = null
     private var overlayUrl: String? = null
     private var overlay: WebViewScreenObject? = null
+    private var projection: MediaProjection? = null
+
+    /**
+     * Android can end screen sharing on its own: the player taps "Stop sharing" in the status bar chip or
+     * the quick settings tile, or the system revokes it. HaishinKit's own callback ignores that, so the
+     * stream would keep sending a frozen picture while the game says LIVE. This ends it properly.
+     */
+    private val projectionStopped = object : MediaProjection.Callback() {
+        override fun onStop() {
+            if (!stopping) stopStream("stopped", "Screen sharing was stopped, so the stream ended.")
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -112,6 +127,9 @@ class KickLiveService : Service() {
             try {
                 val projection = (getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).getMediaProjection(Activity.RESULT_OK, resultData)
                     ?: return@launch fail("Android did not allow screen capture.")
+                // registered before any capture starts (Android 14+ requires a callback before the virtual display)
+                projection.registerCallback(projectionStopped, Handler(Looper.getMainLooper()))
+                this@KickLiveService.projection = projection
                 StreamSession.Builder.registerFactory(RtmpStreamSessionFactory)
                 val s = StreamSession.Builder(applicationContext, Uri.parse(uri)).setMode(StreamSession.Mode.PUBLISH).build()
                 val m = MediaMixer(applicationContext)
@@ -282,6 +300,9 @@ class KickLiveService : Service() {
         val s = session
         val m = mixer
         val o = overlay
+        val p = projection
+        projection = null
+        runCatching { p?.unregisterCallback(projectionStopped) }
         session = null
         mixer = null
         overlay = null
@@ -296,6 +317,8 @@ class KickLiveService : Service() {
             runCatching { s?.stream?.dispose() }
             runCatching { m?.stopRunning() }
             runCatching { m?.dispose() }
+            // the token is single use (Android 14+): release it, a new stream asks again
+            runCatching { p?.stop() }
         }
         startedAt = 0L
         KickLiveBus.post(KickLiveStatus(state = state, message = message))
