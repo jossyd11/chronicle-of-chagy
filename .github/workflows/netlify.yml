@@ -47,6 +47,7 @@ jobs:
       - run: npm test
         if: steps.secrets.outputs.ok == 'true'
       - run: npm run build
+        if: steps.secrets.outputs.ok == 'true'
       # no API key, RPC URL or signing key may be in any client bundle (docs/SOLANA.md)
       - run: npm run check:secrets
         if: steps.secrets.outputs.ok == 'true'
