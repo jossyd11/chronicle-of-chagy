@@ -32,8 +32,8 @@ nonce, no link flow (that is W2), and nothing on this page changes combat, Time 
 
 ## Turning it on (owner)
 
-1. Pick the Magic Eden collection symbol (check it by hand: a wrong symbol returns an empty collection, not an error).
-2. Netlify, Site configuration, Environment variables: `ME_ENABLED=true`, `ME_COLLECTION_SYMBOL=<symbol>`; optional `ME_RELIC_SYMBOL`,
+1. The chosen collection symbol is **`YAWAZ`** (decided 2026-12-10). **Not yet verifiable:** on that day Magic Eden's API answered HTTP 200 with `listedCount: 0` and no activity for both `YAWAZ` and `yawaz`, which is also what it says for a symbol that does not exist. Once the collection is listed, open `https://magiceden.io/marketplace/<symbol>` and copy the symbol exactly as Magic Eden shows it (symbols are usually lower case with underscores, so the real one may differ from `YAWAZ`); the attribution link is built from it.
+2. Netlify, Site configuration, Environment variables: `ME_ENABLED=true`, `ME_COLLECTION_SYMBOL=YAWAZ` (or the exact symbol from step 1); optional `ME_RELIC_SYMBOL`,
    `ME_API_KEY`, `ME_API_BASE` (devnet: `https://api-devnet.magiceden.dev/v2`), `SOLANA_RPC_URL`, `RELIC_COLLECTION_MINT`.
 3. Edit `public/solana-switch.json` to `{ "v": 1, "enabled": true, "ticker": true, "holdings": false }` and deploy. To turn it off
    again, set `enabled` to `false` (the site serves it with `no-cache`, so it takes effect on the next visit) or unset `ME_ENABLED`.
