@@ -22,7 +22,7 @@ export interface MissionDef {
 /** One enemy kind to hunt per mission, cycling so every kind gets a turn. */
 const HUNT_KINDS: EnemyKind[] = ['scrapper', 'drone', 'brute'];
 
-export const MISSION_DEFS: Record<'hunt' | 'defend' | 'survive' | 'escort' | 'holdLine' | 'patrolBreaker' | 'trackerHunt' | 'riftDefense' | 'salvage' | 'demolition' | 'bossHunt', MissionDef> = {
+export const MISSION_DEFS: Record<'hunt' | 'defend' | 'survive' | 'escort' | 'holdLine' | 'patrolBreaker' | 'trackerHunt' | 'riftDefense' | 'salvage' | 'demolition' | 'bossHunt' | 'rescue', MissionDef> = {
   hunt: {
     id: 'hunt', kind: 'hunt', title: 'CONTRACT: CULL',
     hint: (goal) => `Kill ${goal} marked hostiles`,
@@ -96,6 +96,13 @@ export const MISSION_DEFS: Record<'hunt' | 'defend' | 'survive' | 'escort' | 'ho
     scoreAward: 900,
     debtRelief: 0,
   },
+  rescue: {
+    id: 'rescue', kind: 'rescue', title: 'CONTRACT: RESCUE',
+    hint: () => 'Reach the marked Rift Cage and hold G to free the captive',
+    goal: () => 1,
+    scoreAward: 800,
+    debtRelief: 0,
+  },
   bossHunt: {
     id: 'bossHunt', kind: 'bossHunt', title: 'CONTRACT: BOSS HUNT',
     hint: () => 'Take down the marked colossus. Watch the ground for its slam',
@@ -149,6 +156,7 @@ export function missionLine(m: MissionState): string {
   if (m.def.kind === 'riftDefense') return `${m.def.title} · CHARGE ${Math.min(Math.floor(m.progress), m.goal)}%`;
   if (m.def.kind === 'salvage') return `${m.def.title} · CRATES ${Math.min(m.progress, m.goal)}/${m.goal}`;
   if (m.def.kind === 'demolition') return `${m.def.title} · RIGS ${Math.min(m.progress, m.goal)}/${m.goal}`;
+  if (m.def.kind === 'rescue') return `${m.def.title} · ${m.complete ? 'FREE' : 'FIND THE CAGE'}`;
   if (m.def.kind === 'bossHunt') return `${m.def.title} · ${m.complete ? 'DOWN' : 'HUNTING'}`;
   return `${m.def.title} · ${m.progress >= m.goal ? 'CLEAR' : 'ENGAGED'}`;
 }
@@ -167,7 +175,7 @@ export const DEFAULT_MISSION_ORDER: readonly MissionKind[] = ['hunt', 'defend', 
  * navigation contracts. The Daily Challenge never uses it (it keeps its seeded order of the
  * original three, so its scoring cannot change).
  */
-export const EXTENDED_MISSION_ORDER: readonly MissionKind[] = ['hunt', 'holdLine', 'defend', 'riftDefense', 'trackerHunt', 'survive', 'salvage', 'escort', 'patrolBreaker', 'demolition', 'bossHunt'];
+export const EXTENDED_MISSION_ORDER: readonly MissionKind[] = ['hunt', 'holdLine', 'defend', 'riftDefense', 'trackerHunt', 'survive', 'salvage', 'escort', 'rescue', 'patrolBreaker', 'demolition', 'bossHunt'];
 
 const KNOWN_KINDS: ReadonlySet<string> = new Set(TEMPLATES.map((t) => t.kind));
 

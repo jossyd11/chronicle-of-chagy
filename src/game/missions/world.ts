@@ -24,6 +24,8 @@ export interface MissionWorld {
   /** The kinds for a group of `count`, as the threat tables would roll for this tier and region. */
   compose(count: number): EnemyKind[];
   groundY(x: number, z: number): number;
+  /** The Rift Cages that are spawned and still shut (read-only; the unbinding is the game's own). */
+  cages(): readonly { id: string; x: number; z: number }[];
   /** Can something at (ax, az) see (bx, bz): terrain and buildings. */
   sight(ax: number, az: number, bx: number, bz: number): boolean;
   fx: {

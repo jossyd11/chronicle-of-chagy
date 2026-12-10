@@ -389,6 +389,7 @@ export class Game {
   private missionRegion: Region = 'savanna';
   private missionNavCap = false;
   private missionVfxCap = false;
+  private missionCageCap = false;
   private readonly landmarks = new Landmarks(this.layout.landmarks);
   private readonly wreck = new Wreckage();
   private readonly decals = new Decals();
@@ -4488,6 +4489,7 @@ export class Game {
       spawn: (kind, x, z, mode, hpMul) => this.spawnEnemy(kind, x, z, mode, hpMul),
       compose: (count) => composeGroup(this.rng, this.tier, this.missionRegion, count),
       groundY: (x, z) => groundY(x, z),
+      cages: () => this.cages.filter((c) => c.cage.snapshot().state !== 'FREED').map((c) => ({ id: c.anchorId, x: c.x, z: c.z })),
       sight: (ax, az, bx, bz) => {
         const ay = groundY(ax, az) + 1.5;
         const by = groundY(bx, bz) + 1.2;
@@ -4512,10 +4514,13 @@ export class Game {
     const navReady = this.navSvc.navigator !== null;
     // effects: the built-in cues always exist, but the effect contracts are offered only where the player can draw them well (not low, not ?safe)
     const vfxReady = !SAFE_MODE && this.gr.quality !== 'low';
-    if (navReady !== this.missionNavCap || vfxReady !== this.missionVfxCap) {
+    // Rescue needs a Rift Cage that is spawned and still shut
+    const cagesReady = this.cages.some((c) => c.cage.snapshot().state !== 'FREED');
+    if (navReady !== this.missionNavCap || vfxReady !== this.missionVfxCap || cagesReady !== this.missionCageCap) {
       this.missionNavCap = navReady;
       this.missionVfxCap = vfxReady;
-      this.missions.setCapabilities({ navmesh: navReady, vfx: vfxReady, cosmeticPhysics: false });
+      this.missionCageCap = cagesReady;
+      this.missions.setCapabilities({ navmesh: navReady, vfx: vfxReady, cosmeticPhysics: false, cages: cagesReady });
     }
     this.missions.update(dt, this.tier, region, p.x, p.z, this.camps.length);
     this.missionRt.sync(this.missions, dt, this.missionWorld());

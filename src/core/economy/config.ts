@@ -37,6 +37,7 @@ export const ECONOMY = {
       'reward.salvage': { shards: 24, xp: 70 },
       'reward.demolition': { shards: 36, xp: 105 },
       'reward.bossHunt': { shards: 40, xp: 120 },
+      'reward.rescue': { shards: 26, xp: 80 },
     } as Record<string, { shards: number; xp: number }>,
     /** Multiplier for the 1st, 2nd, 3rd and later completion of the same rule in one day. */
     repeat: [1, 1, 0.6, 0.3] as readonly number[],

@@ -14,7 +14,7 @@ const server = http.createServer((req, res) => {
 });
 const kinds = process.argv.slice(2).length ? process.argv.slice(2) : ['holdLine', 'trackerHunt', 'patrolBreaker', 'escort'];
 // where each contract is offered (savanna for the open ones, campus for the line and the patrol)
-const AT = { patrolFail: [0, 96], holdLine: [0, 96], trackerHunt: [50, 10], patrolBreaker: [0, 96], escort: [50, 10], riftDefense: [50, 10], salvage: [50, 10], demolition: [50, 10], bossHunt: [50, 10] };
+const AT = { patrolFail: [0, 96], holdLine: [0, 96], trackerHunt: [50, 10], patrolBreaker: [0, 96], escort: [50, 10], riftDefense: [50, 10], salvage: [50, 10], demolition: [50, 10], bossHunt: [50, 10], rescue: [-20, -5] };
 // the effect contracts are offered on medium and high only (TIER=low shows the fallback)
 const TIER = process.env.TIER || 'low';
 const EFFECT = ['riftDefense', 'salvage', 'demolition', 'bossHunt'];
@@ -42,6 +42,7 @@ const EFFECT = ['riftDefense', 'salvage', 'demolition', 'bossHunt'];
       c.setTier(3);
       c.teleport(at[0], at[1]);
       for (let i = 0; i < 10; i++) await fr();
+      if (kind === 'rescue') g.spawnCageAt('savanna-east', 'prime'); // a shut cage at (50, 20); the contract needs one
       const started = c.mission(kind === 'patrolFail' ? 'patrolBreaker' : kind);
       const log = { kind, started, notes: [] };
       for (let i = 0; i < 6; i++) await fr();
@@ -66,6 +67,14 @@ const EFFECT = ['riftDefense', 'salvage', 'demolition', 'bossHunt'];
         } else if (kind === 'trackerHunt') {
           if (frames === 40 && d) { log.trackerBefore = { x: d.x, z: d.z }; c.teleport(d.x + 12, d.z); }
           if (frames === 120 && d) { log.trackerAfter = { x: d.x, z: d.z, goal: d.goal }; const e = tagged()[0]; if (e) { e.hp = 0; e.dead = true; } }
+        } else if (kind === 'rescue') {
+          // walk to the cage (guards wake on the way), cut them down, then hold G until the captive is free
+          if (d) {
+            if (frames === 20) c.teleport(d.cage.x - 30, d.cage.z);
+            if (frames > 60) { for (const e of tagged()) { e.hp = 0; e.dead = true; } c.teleport(d.cage.x + 1.5, d.cage.z); }
+            if (frames === 100) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', key: 'g', bubbles: true }));
+            log.guards = d.guardsWoken; log.timeLeft = d.timeLeft;
+          } else if (frames > 100) window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyG', key: 'g', bubbles: true }));
         } else if (kind === 'riftDefense') {
           // the bot stands at the stabilizer and cuts down whatever gets close
           if (d) {
@@ -105,6 +114,7 @@ const EFFECT = ['riftDefense', 'salvage', 'demolition', 'bossHunt'];
       log.scoreGain = g.stats.score - score0;
       log.cleanedUp = g.enemies.filter((e) => !e.dead && e.tag).length === 0;
       log.vfx = g.debugApi().vfx.state().counts;
+      log.freed = g.freedCount;
       log.outcome = last && last.failed ? 'FAILED (as expected for a clumsy run)' : st === null || st.complete ? (log.scoreGain > 0 ? 'COMPLETED AND PAID' : 'ended, no score') : st.failed ? 'FAILED' : 'TIMED OUT';
       return log;
     }, [kind, AT[kind], EFFECT, TIER]);
