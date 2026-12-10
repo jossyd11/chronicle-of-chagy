@@ -1,4 +1,4 @@
-import { FRAME_STATS, FrameWindow, RollingAverage, type FrameSummary } from '../core/perf/frameStats';
+import { FRAME_STATS, FrameWindow, RollingAverage, type FrameSummary, type RollingSummary } from '../core/perf/frameStats';
 
 /**
  * A small FPS and frame-time readout for device testing (`?debug`, or a build made with
@@ -13,7 +13,7 @@ export class FpsMeter {
   private last = 0;
   private nextPaint = 0;
   /** The last 60 s summary, for automated checks (`window.__chagyPerf`). */
-  lastMinute: FrameSummary | null = null;
+  lastMinute: RollingSummary | null = null;
 
   constructor() {
     this.el.id = 'fps-meter';
@@ -31,7 +31,7 @@ export class FpsMeter {
       const minute = this.roll.push(dt);
       if (minute) {
         this.lastMinute = minute;
-        console.info(`[perf] 60 s average: ${minute.fps.toFixed(1)} fps, ${minute.avgMs.toFixed(1)} ms avg, ${minute.worstMs.toFixed(0)} ms worst, ${minute.frames} frames`);
+        console.info(`[perf] 60 s average: ${minute.fps.toFixed(1)} fps, ${minute.avgMs.toFixed(1)} ms avg, p50 ${minute.p50Ms.toFixed(1)} ms, p95 ${minute.p95Ms.toFixed(1)} ms, ${minute.worstMs.toFixed(0)} ms worst, ${minute.frames} frames`);
       }
     }
     this.last = now;
@@ -42,7 +42,7 @@ export class FpsMeter {
     }
   };
 
-  snapshot(): { now: FrameSummary; lastMinute: FrameSummary | null } {
+  snapshot(): { now: FrameSummary; lastMinute: RollingSummary | null } {
     return { now: this.win.summary(), lastMinute: this.lastMinute };
   }
 }

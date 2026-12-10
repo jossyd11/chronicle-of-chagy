@@ -27,6 +27,15 @@ export interface FrameSummary {
   frames: number;
 }
 
+/** The long-window summary also carries the median and the 95th percentile (to the nearest half millisecond). */
+export interface RollingSummary extends FrameSummary {
+  p50Ms: number;
+  p95Ms: number;
+}
+
+const BUCKET_MS = 0.5;
+const BUCKETS = Math.ceil(FRAME_STATS.maxFrameMs / BUCKET_MS) + 1;
+
 /** A queue of frame times, trimmed to the last `spanMs` of frame time. Allocation-free once warm. */
 export class FrameWindow {
   private readonly times: number[] = [];
@@ -71,20 +80,34 @@ export class RollingAverage {
   private sum = 0;
   private n = 0;
   private worst = 0;
+  /** Frame counts in half-millisecond buckets: percentiles without storing every frame. */
+  private readonly hist = new Uint32Array(BUCKETS);
 
   constructor(private readonly periodMs: number = FRAME_STATS.rollingMs) {}
 
   /** Adds a frame; returns the period's summary when a period completes, else null. */
-  push(dtMs: number): FrameSummary | null {
+  push(dtMs: number): RollingSummary | null {
     if (!Number.isFinite(dtMs) || dtMs <= 0) return null;
     const t = clampFrame(dtMs);
     this.sum += t;
     this.n++;
+    this.hist[Math.min(BUCKETS - 1, Math.floor(t / BUCKET_MS))]++;
     if (t > this.worst) this.worst = t;
     if (this.sum < this.periodMs) return null;
     const avg = this.sum / this.n;
-    const out = { fps: 1000 / avg, avgMs: avg, worstMs: this.worst, frames: this.n };
+    const out = { fps: 1000 / avg, avgMs: avg, worstMs: this.worst, frames: this.n, p50Ms: this.percentile(0.5), p95Ms: this.percentile(0.95) };
     this.sum = this.n = this.worst = 0;
+    this.hist.fill(0);
     return out;
+  }
+
+  private percentile(q: number): number {
+    const target = Math.ceil(this.n * q);
+    let seen = 0;
+    for (let i = 0; i < BUCKETS; i++) {
+      seen += this.hist[i];
+      if (seen >= target) return (i + 1) * BUCKET_MS;
+    }
+    return FRAME_STATS.maxFrameMs;
   }
 }
