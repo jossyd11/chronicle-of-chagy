@@ -24,7 +24,11 @@ import com.getcapacitor.annotation.PermissionCallback
  */
 @CapacitorPlugin(
     name = "KickLive",
-    permissions = [Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone")],
+    permissions = [
+        Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"),
+        // Android 13+: without it the LIVE notification, and its END STREAM button, are hidden
+        Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications"),
+    ],
 )
 class KickLivePlugin : Plugin() {
     override fun load() {
@@ -58,16 +62,20 @@ class KickLivePlugin : Plugin() {
         val state = KickLiveBus.status.state
         if (state == "live" || state == "starting" || state == "reconnecting") return call.reject("Already live.")
         val wantsSound = (call.getBoolean("mic") ?: true) || (call.getBoolean("gameAudio") ?: true)
-        if (wantsSound && getPermissionState("microphone") != PermissionState.GRANTED) {
-            requestPermissionForAlias("microphone", call, "onMicrophone")
+        val ask = buildList {
+            if (wantsSound && getPermissionState("microphone") != PermissionState.GRANTED) add("microphone")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && getPermissionState("notifications") != PermissionState.GRANTED) add("notifications")
+        }
+        if (ask.isNotEmpty()) {
+            requestPermissionForAliases(ask.toTypedArray(), call, "onPermissions")
             return
         }
         askForCapture(call)
     }
 
     @PermissionCallback
-    private fun onMicrophone(call: PluginCall) {
-        // without the microphone permission the stream still runs, silently
+    private fun onPermissions(call: PluginCall) {
+        // either answer is fine: without the microphone the stream is silent, without notifications it has no END STREAM button
         askForCapture(call)
     }
 

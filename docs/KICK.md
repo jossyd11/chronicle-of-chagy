@@ -79,6 +79,15 @@ ALLOW TITLE & CATEGORY button instead.
   Foreground service with an END STREAM notification; bitrate steps down when the send queue
   holds over a second of video (not below 40 % of the preset) and back up when it drains; five
   reconnect attempts. GO LIVE asks to hold the phone sideways first. Android 10+.
+- **Android 13+ and 14+ (2026-12-10):** GO LIVE also asks for the notifications permission
+  (Android 13+), so the LIVE notification and its END STREAM button can show; either answer still
+  starts the stream. The service registers its own screen-capture callback: when the player taps
+  "Stop sharing" in Android's status bar chip or quick settings, or Android ends the capture, the
+  stream stops and the game is told ("Screen sharing was stopped, so the stream ended."). Before
+  this, HaishinKit 0.21.2's callback ignored that and the stream kept sending a frozen picture while
+  the game said LIVE. The capture token is released on stop (it is single use since Android 14).
+  JVM tests for the size fitting and overlay URL check: `android/app/src/test/java/app/chronicleofchagy/live/KickLimitsTest.kt`
+  (`./gradlew testDebugUnitTest`).
 - **Phone browsers**: a notice first (streaming would mean leaving the game), pointing to the
   desktop web version or the Android app (`ANDROID_APP_URL` in `src/config/brand.ts`, null until
   the store listing is public). Chat play still works.
