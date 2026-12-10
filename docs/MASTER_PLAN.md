@@ -104,17 +104,17 @@ Currencies: Time Shards (spend), Legion XP (rank, never spent), Relics (collecti
 
 ## Phases
 
-| Phase | Content | Depends on |
-|---|---|---|
-| P0 | baseline, draw calls at or under 200, perf budget, repo and package-name decisions | none |
-| P1 | Lighting Lab, Atmosphere module, finishing pass with dithering, layer table | P0 |
-| P2 | tiered shadows, IBL, AO, cloud shadows, light pool | P1 |
-| P3 | asset pipeline and material library, terrain texture array | P0 |
-| P4 | navigation and mission framework, Hold the Line, Escort Convoy, Tracker Hunt, Patrol Breaker | P0, P3 |
-| P5 | economy E1: shards, shop with first-session purchase, rank, collection book, reward presentation, ad offers | P1 |
-| P6 | Effekseer, Rift Defense, Salvage Run, Demolition and Boss Hunt telegraphs, optional Jolt spike | P2, P4 |
-| P7 | phone verification of every tier; tune; update `docs/DEVICE_TEST.md` | P2 to P6 |
-| P8 | server ledger, ownership, seasons (owner decisions first) | P5 |
+| Phase | Content | Depends on | Status (2026-12-10) |
+|---|---|---|---|
+| P0 | baseline, draw calls at or under 200, perf budget, repo and package-name decisions | none | Done |
+| P1 | Lighting Lab, Atmosphere module, finishing pass with dithering, layer table | P0 | Done |
+| P2 | tiered shadows, IBL, AO, cloud shadows, light pool | P1 | Done (high over budget) |
+| P3 | asset pipeline and material library, terrain texture array | P0 | Done |
+| P4 | navigation and mission framework, Hold the Line, Escort Convoy, Tracker Hunt, Patrol Breaker | P0, P3 | Done |
+| P5 | economy E1: shards, shop with first-session purchase, rank, collection book, reward presentation, ad offers | P1 | Done (numbers unconfirmed) |
+| P6 | Effekseer, Rift Defense, Salvage Run, Demolition and Boss Hunt telegraphs, optional Jolt spike | P2, P4 | Done (no effects authored) |
+| P7 | phone verification of every tier; tune; update `docs/DEVICE_TEST.md` | P2 to P6 | Partly done (phone runs are the owner's) |
+| P8 | server ledger, ownership, seasons (owner decisions first) | P5 | Not started |
 
 **Cut order if time runs short:** Jolt and crater deformation; Demolition and Boss Hunt polish; live PMREM on high (keep baked probes); screen-space AO.
 **Never cut:** P0, the Atmosphere module and finishing pass, shadows for medium and low, navigation, the shop with a first-session purchase, phone verification.
