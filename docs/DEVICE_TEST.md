@@ -83,7 +83,7 @@ Tuning, once the numbers are in (change one thing at a time and repeat the same 
 
 | What you see | Try first | Where |
 |---|---|---|
-| HIGH p95 above 33 ms on a recent phone | One shadow cascade instead of two (the largest saving: the characters are drawn twice) | `src/render/` `SunLight` setup, `CASCADE_RANGE`; `Stage.setCascades` |
+| HIGH p95 above 33 ms on a recent phone | One shadow cascade instead of two (the largest saving: the characters are drawn twice) | `src/render/stage.ts`: `CASCADE_RANGE` and `setCascades` |
 | MEDIUM p50 above 22 ms | Lower `pixelRatioCap` from 1.5 to 1.25, then `grassBlades` | `src/render/qualityConfig.ts`, `QUALITY_TIERS.medium` |
 | LOW p50 above 33 ms | `pixelRatioCap` 0.85, fewer `trees`, `landmarkFar` 70 | `QUALITY_TIERS.low` |
 | Spikes only when a contract starts or an effect plays | Fewer `fxDensity`; lower `vfxPolicy` `maxActive`; `?safe` to confirm it is the optional systems | `qualityConfig.ts`, `src/core/vfx/catalog.ts` |
