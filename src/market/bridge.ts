@@ -3,6 +3,7 @@
  * player owns and a few facts for the title link, and it reads and spends the run fragments the game counts.
  * Plain `localStorage` with `chagy.*` keys, which is where the game's own storage keeps its values on the web.
  */
+import { ECHO_LEAD_KEY, serializeEchoLead } from '../core/market/echoRace';
 import { FRAGMENTS_PER_BUBBLE, parseFragments, serializeFragments, spend, type Fragments } from '../core/market/fragments';
 import { MEMORIES_KEY, serializeMemories } from '../core/market/sets';
 import type { MarketFacts } from '../core/market/titleState';
@@ -42,6 +43,19 @@ export function publishFacts(s: Standing, now = Date.now()): void {
     played: !!d && d.wins + d.losses + d.ties > 0,
   };
   write(FACTS_KEY, JSON.stringify(facts));
+}
+
+/** How far ahead of the picked Echo the player is (null: not racing), for the game's title link. */
+export function publishEchoLead(lead: number | null, now = Date.now()): void {
+  if (lead === null) {
+    try {
+      localStorage.removeItem(ECHO_LEAD_KEY);
+    } catch {
+      // nothing to remove
+    }
+    return;
+  }
+  write(ECHO_LEAD_KEY, serializeEchoLead(lead, now));
 }
 
 export const readFragments = (): Fragments => parseFragments(read(FRAGMENTS_KEY));

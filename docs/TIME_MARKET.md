@@ -283,3 +283,17 @@ Privacy-respecting counters: local only. No backend was approved, so nothing is 
 - **Browser (practice build):** a first practice bubble gave practice 1, days 1; a reload kept it; CLEAR zeroed the counts; a practice call settled (WIN) and gave practice calls 1. The only hosts the page contacted were its own and the MagicBlock devnet endpoint it already used for the price feed. No console errors or warnings.
 - **Not tested:** a real (on-chain) crack and call raising the real counters (the same hooks run, the flag is the only difference), the log on a phone.
 - **If a backend is wanted later:** this log is the place to build a "send my counts" opt-in on. It needs the owner's approval first, and a privacy note.
+
+## Inside the game (2026-12-10, after TM-T15)
+The Debt Exchange now has a place in the game's own screens, web build only. Android and Playgama start every new element `hidden`, and only the web-only bridge (`src/game/marketBridge.ts`, loaded from `main.ts` outside Android and Playgama) unhides them.
+- **Pause menu:** "⧗ THE DEBT EXCHANGE · NEW TAB" under RESTART RUN. It opens a new tab, so the paused run is kept (the game pauses itself while hidden and waits for a tap on return).
+- **End screen:** under the stats, a fragment line and a link to the page in the same tab (the run is over).
+  - "+2 RUN FRAGMENTS · TOTAL 5". A revived run adds both ends up.
+  - "RUN FRAGMENTS · TOTAL 6 · TODAY'S LIMIT REACHED" when the day's 6 are in.
+  - The line is the same after a win or a loss and never says a bubble is ready or waiting (TM-R12; tested).
+- **HUD:** a small fragment count under DEBT BONUS in the score block, hidden at 0, refreshed at each run start (it only changes at a run's end). The diamond is drawn in CSS because the display font has no ◆.
+- **Collection Book:** a "DEBT EXCHANGE MEMORIES n/18" section with each set's progress and a link to the page (new tab). Set rewards stay in the grids above it.
+- **Title link:** it also shows the Echo being raced, e.g. "⧗ MARU IS 30 BEHIND · 10 AHEAD OF ECHO". The market page writes `chagy.market.echoLead` (`{v:1,at,lead}`, clamped to ±100, ignored after a day). A ready bubble keeps the line to itself.
+- **Tests:** `tests/gameLink.test.ts` (15) covers the end line, the no-offer property, the HUD text, the Echo lead round trip and its age and clamping, the label, the set progress, and that the new links start hidden and are unhidden only by the bridge.
+- **Browser (web build, headless Chromium):** the title showed the Echo label; the Book showed the Memories section and link; a started run showed 3 in the HUD; Escape opened the pause menu with the link; END RUN gave "+2 RUN FRAGMENTS · TOTAL 5" with storage at 5 and `earnedToday` 2. That was a real run end, not a simulated event. No page errors.
+- **Not tested:** a phone, a revived run through the real revive button, reduced motion. The ⧗ on the existing links still draws as a box in the headless browser (it was already used on the title link); check it on a phone and swap it for CSS if it shows there too.

@@ -63,3 +63,17 @@ export function parseFragments(raw: string | null | undefined): Fragments {
 }
 
 export const serializeFragments = (f: Fragments): string => JSON.stringify(f);
+
+/**
+ * The end-of-run line about fragments: what this run gave and the total. Plain facts only: it never says a bubble
+ * is "ready" or "waiting", so the end screen (which follows a loss as often as a win) makes no offer (TM-R12).
+ */
+export function endLine(gained: number, f: Fragments, day: string): string {
+  const total = `TOTAL ${f.balance}`;
+  if (gained > 0) return `+${gained} RUN FRAGMENT${gained === 1 ? '' : 'S'} · ${total}`;
+  const earned = f.day === day ? f.earnedToday : 0;
+  return earned >= FRAGMENT_DAILY_CAP ? `RUN FRAGMENTS · ${total} · TODAY'S LIMIT REACHED` : `RUN FRAGMENTS · ${total}`;
+}
+
+/** The counter in the HUD while a run is on. Empty when there are none, so a new player sees nothing. */
+export const hudText = (balance: number): string => (balance > 0 ? String(balance) : '');

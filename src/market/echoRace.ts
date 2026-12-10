@@ -1,6 +1,7 @@
 /** Race an Echo (TM-T13): pick someone from The Hunted and see your gap against theirs. Client only, saved in this browser. */
 import { ECHO_KEY, parsePick, race, serializePick, trackAt } from '../core/market/echoRace';
 import type { Duel } from './chain';
+import { publishEchoLead } from './bridge';
 import { S } from './strings';
 import { $, short } from './ui';
 
@@ -59,14 +60,16 @@ export function initEcho(): void {
 function render(): void {
   const panel = $('echo-race');
   panel.hidden = !picked;
-  if (!picked) return;
+  if (!picked) return publishEchoLead(null);
   const them = all.find((d) => d.owner.toBase58() === picked);
   const who = short({ toBase58: () => picked as string });
   if (!them) {
     $('echo-line').textContent = S.echo.unknown(who);
+    publishEchoLead(null);
     $('echo-them').hidden = true;
   } else {
     const r = race(mine, them.gap);
+    publishEchoLead(r.lead);
     $('echo-line').textContent = r.state === 'ahead' ? S.echo.ahead(who, r.away) : r.state === 'behind' ? S.echo.behind(who, r.away) : S.echo.level(who);
     $('echo-them').hidden = false;
     $('echo-them').style.left = `${trackAt(them.gap) * 100}%`;

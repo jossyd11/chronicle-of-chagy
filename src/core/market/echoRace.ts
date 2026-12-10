@@ -8,6 +8,26 @@ import { GAP_MAX } from './chase';
 
 export const ECHO_KEY = 'chagy.market.echo';
 
+/** The market writes how far ahead of (or behind) the picked Echo the player is, for the title screen's link. */
+export const ECHO_LEAD_KEY = 'chagy.market.echoLead';
+/** An Echo lead older than a day says nothing about now. */
+export const ECHO_LEAD_MAX_AGE_MS = 86_400_000;
+
+export const serializeEchoLead = (lead: number, at: number): string => JSON.stringify({ v: 1, at, lead: Math.max(-100, Math.min(100, Math.round(lead))) });
+
+/** The lead (positive: the player is ahead), or null when absent, malformed or old. */
+export function parseEchoLead(raw: string | null | undefined, nowMs: number): number | null {
+  if (!raw) return null;
+  try {
+    const j = JSON.parse(raw) as { v?: unknown; at?: unknown; lead?: unknown };
+    if (!j || j.v !== 1 || typeof j.at !== 'number' || typeof j.lead !== 'number' || !Number.isFinite(j.lead)) return null;
+    if (!(nowMs - j.at >= -60_000 && nowMs - j.at <= ECHO_LEAD_MAX_AGE_MS)) return null;
+    return Math.max(-100, Math.min(100, Math.round(j.lead)));
+  } catch {
+    return null;
+  }
+}
+
 export type RaceState = 'ahead' | 'level' | 'behind';
 
 /** How far apart the player and the Echo are. `lead` is positive when the player is ahead. */

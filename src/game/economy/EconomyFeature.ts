@@ -40,6 +40,8 @@ export interface EconomyHost {
   studio(on: boolean): void;
   /** The sets the player has finished in the Debt Exchange (web only; absent elsewhere). Their rewards are cosmetic. */
   marketSets?(): readonly string[];
+  /** How far each Debt Exchange set has come, for the Collection Book (web only; absent elsewhere). */
+  marketProgress?(): readonly { name: string; have: number; total: number }[];
 }
 
 /** What the economy asks of the UI (implemented by `EconomyUi`; absent with the flag off). */
@@ -69,6 +71,11 @@ export class EconomyFeature {
   /** False on builds without the Debt Exchange (Android, Playgama): its rewards cannot be earned there. */
   get marketAvailable(): boolean {
     return !!this.host.marketSets;
+  }
+
+  /** The Debt Exchange sets and how far each has come, or null where there is no market. */
+  marketProgress(): readonly { name: string; have: number; total: number }[] | null {
+    return this.host.marketProgress ? this.host.marketProgress() : null;
   }
 
   constructor(private readonly host: EconomyHost) {

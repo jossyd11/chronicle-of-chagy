@@ -159,6 +159,23 @@ export class ShopUi {
       sec.appendChild(grid);
       panel.appendChild(sec);
     }
+    const memories = this.eco.marketProgress();
+    if (memories) {
+      // the Debt Exchange's own sets: shown here as progress, and as the way to the page. Rewards for finished sets are in the grids above.
+      const sec = el('div', 'eco-set');
+      const have = memories.reduce((n, s) => n + s.have, 0);
+      const all = memories.reduce((n, s) => n + s.total, 0);
+      sec.appendChild(el('h3', undefined, `DEBT EXCHANGE MEMORIES  ${have}/${all}`));
+      const grid = el('div', 'eco-grid');
+      for (const s of memories) grid.appendChild(el('div', `eco-cell${s.have === s.total ? ' own' : ''}`)).append(el('b', undefined, s.name.toUpperCase()), el('span', undefined, `${s.have} / ${s.total}`));
+      sec.appendChild(grid);
+      const link = el('a', 'market-link', '⧗ OPEN THE DEBT EXCHANGE · NEW TAB');
+      link.href = 'market.html';
+      link.target = '_blank';
+      link.rel = 'noopener';
+      sec.appendChild(link);
+      panel.appendChild(sec);
+    }
     panel.appendChild(button('primary eco-back', 'BACK', () => this.close()));
   }
 }
