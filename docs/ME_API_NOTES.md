@@ -71,7 +71,7 @@ the wallet).
 
 1. Read the API Terms (above) and decide whether the free tier is enough.
 2. Request an API key if you want higher limits or the instruction endpoints; it goes only in the `ME_API_KEY` server setting.
-3. Choose the real Relic collection symbol. Until it exists, use a public one only for testing, never ship the sample.
+3. The Relic collection symbol is `YAWAZ` (chosen 2026-12-10), unverified: the API returns the same empty answer for it as for any unknown symbol. Confirm the exact spelling on the Magic Eden marketplace page once the collection is listed. Until then, test with a public collection only, never ship the sample.
 
 ## Recording again
 
