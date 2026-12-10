@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MEMORIES, memoryFile } from '../src/core/market/memories';
-import { HOSTS, MEMORY_LINES, S, lookup } from '../src/market/strings';
+import { SETS } from '../src/core/market/memories';
+import { HOSTS, MEMORY_LINES, S, STORY, lookup } from '../src/market/strings';
 
 /** Words from the generic framing that the Debt Exchange replaces (docs/story-bible.md, "The Debt Exchange"). */
 const OLD = /\brelics?\b|time cache|\bcaches?\b|market calls?|leaderboard|time market/i;
@@ -85,5 +86,33 @@ describe('Memory lines (DRAFT until the owner approves)', () => {
 
   it('never frames CHAGY as injured', () => {
     for (const line of Object.values(MEMORY_LINES)) expect(line).not.toMatch(/\b(limp|wound|injur|hurt|crippl)/i);
+  });
+});
+
+describe('set story cards (DRAFT until the owner approves)', () => {
+  const bible = readFileSync('docs/story-bible.md', 'utf8');
+
+  it('has three panels for every set, each showing a Memory of that set', () => {
+    for (const set of SETS) {
+      expect(STORY[set.slug], set.slug).toHaveLength(3);
+      for (const panel of STORY[set.slug]) {
+        const memory = MEMORIES.find((m) => memoryFile(m) === panel.file);
+        expect(memory?.set, panel.file).toBe(set.slug);
+        expect(readFileSync(`public/relics/${panel.file}.svg`, 'utf8')).toContain('<svg');
+      }
+    }
+  });
+
+  it('keeps each line short, in the old-framing-free voice, and never frames CHAGY as injured', () => {
+    for (const panel of Object.values(STORY).flat()) {
+      expect(panel.line.length, panel.line).toBeGreaterThan(0);
+      expect(panel.line.length, panel.line).toBeLessThanOrEqual(130);
+      expect(panel.line, panel.line).not.toMatch(OLD);
+      expect(panel.line, panel.line).not.toMatch(/\b(limp|wound|injur|hurt|crippl)/i);
+    }
+  });
+
+  it('is listed in the story bible proposal, so the owner approves what the page shows', () => {
+    for (const panel of Object.values(STORY).flat()) expect(bible, panel.line).toContain(panel.line);
   });
 });

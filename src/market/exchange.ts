@@ -2,7 +2,10 @@
 import { LAMPORTS_PER_SOL } from '@solana/web3.js';
 import { PROGRAM_ID, fetchListings, fetchRelics, instructions, type Listing, type Relic } from './chain';
 import { memoryByFile } from '../core/market/memories';
+import { SPARE_PRICE_SOL, spareIds } from '../core/market/sets';
+import { renderSets } from './setsView';
 import { HOSTS, S } from './strings';
+import { playStory } from './story';
 import { $, action, el, say, short, state, toast, wallet as currentWallet } from './ui';
 import { send } from './wallet';
 
@@ -23,6 +26,22 @@ function card(relic: Relic, note: string): HTMLElement {
   return box;
 }
 
+/** A spare copy: one tap lists it at a standard price for its rarity. */
+function spareCard(relic: Relic): HTMLElement {
+  const box = card(relic, S.backRoom.explorer);
+  const sol = SPARE_PRICE_SOL[memoryByFile(relic.slug)?.rarity ?? 0];
+  const sell = el('button', 'primary', S.backRoom.sellSpare(sol));
+  action(sell, async () => {
+    const me = currentWallet();
+    await send(me, [instructions.listRelic(me.publicKey, relic.address, BigInt(Math.round(sol * LAMPORTS_PER_SOL)))]);
+    toast(S.backRoom.onShelf(relic.name));
+    say('host-back-room', 'squirrel', HOSTS.squirrel.spare);
+    refreshSoon();
+  });
+  box.append(el('span', 'tag dup', S.backRoom.spare), sell);
+  return box;
+}
+
 function mine(relic: Relic): HTMLElement {
   const box = card(relic, S.backRoom.explorer);
   const price = el('input');
@@ -39,7 +58,7 @@ function mine(relic: Relic): HTMLElement {
     await send(me, [instructions.listRelic(me.publicKey, relic.address, BigInt(lamports))]);
     toast(S.backRoom.onShelf(relic.name));
     say('host-back-room', 'squirrel', HOSTS.squirrel.selling);
-    await refreshExchange();
+    refreshSoon();
   });
   box.append(price, sell);
   return box;
@@ -56,7 +75,7 @@ function offer(l: Listing): HTMLElement {
       : instructions.buyRelic(me.publicKey, l.seller, l.relic.address, l.price);
     await send(me, [instruction]);
     toast(own ? S.backRoom.withdrawn : S.backRoom.bought(l.relic.name));
-    await refreshExchange();
+    refreshSoon();
   });
   box.append(button);
   return box;
@@ -72,6 +91,7 @@ const empty = (text: string): HTMLElement => el('p', 'empty', text);
 export async function refreshExchange(): Promise<void> {
   const collection = $('collection');
   const market = $('listings');
+  $('sets').hidden = $('sets-heading').hidden = !PROGRAM_ID;
   if (!PROGRAM_ID) {
     collection.replaceChildren(empty(S.backRoom.offline));
     market.replaceChildren(empty(S.backRoom.emptyShelf));
@@ -82,8 +102,19 @@ export async function refreshExchange(): Promise<void> {
   ownedFiles.clear();
   for (const r of relics) ownedFiles.add(r.slug);
   known = !!state.wallet;
-  collection.replaceChildren(...(relics.length ? relics.map(mine) : [empty(S.backRoom.noneYet)]));
+  const spare = spareIds(relics.map((r) => ({ id: r.address.toBase58(), file: r.slug })));
+  renderSets($('sets'), ownedFiles, (set) => playStory(set, false));
+  collection.replaceChildren(...(relics.length ? relics.map((r) => (spare.has(r.address.toBase58()) ? spareCard(r) : mine(r))) : [empty(S.backRoom.noneYet)]));
   market.replaceChildren(...(listings.length ? listings.map(offer) : [empty(S.backRoom.emptyShelf)]));
   if (!listings.length) say('host-back-room', 'squirrel', HOSTS.squirrel.empty);
   else say('host-back-room', 'squirrel', HOSTS.squirrel.terms);
+}
+
+/**
+ * The public RPC can lag a few seconds behind a confirmed transaction, so a read straight after an
+ * action may still show the old state. Look now, then again twice.
+ */
+export function refreshSoon(): void {
+  void refreshExchange().catch(() => toast(S.errors.loadFailed, true));
+  for (const ms of [2500, 6000]) window.setTimeout(() => void refreshExchange().catch(() => undefined), ms);
 }

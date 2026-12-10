@@ -17,7 +17,7 @@ Stop and report if a task fails twice. **(demo)** marks the smallest set that ma
 ## Phase 2: make it feel good
 - [x] **TM-T7 (demo)** Crack sequence: hold, pending, freeze, shatter, reveal; audio and haptics; reduced motion. (TM-R14 to R16)
 - [x] **TM-T8 (demo)** Chase view for Outrun MARU; gap rules pure in `core/market/chase.ts` + tests; program `Duel.gap`. (TM-R6 to R8)
-- [ ] **TM-T9** Set progress, story cards, "sell spare".
+- [x] **TM-T9** Set progress, story cards, "sell spare".
 
 ## Phase 3: reasons to return
 - [ ] **TM-T10** Daily Signal, daily bubble, day streak with grace, paid cap, dry-spell guarantee. Tests across UTC and week boundaries. (TM-R3, R4, R9, R10, R13)

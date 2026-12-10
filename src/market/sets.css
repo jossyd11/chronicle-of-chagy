@@ -1,0 +1,36 @@
+/* Sets, the reveal's progress ticks and the story card. Motion has a fade-only twin at the end. */
+.sets { display: grid; gap: 10px; }
+.set-row { display: grid; gap: 8px; padding: 10px; border: 1px solid rgba(255, 255, 255, 0.12); }
+.set-row.done { border-color: #6dff9c; }
+.set-row header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.set-row header strong { font: 900 13px var(--display); letter-spacing: 0.14em; color: var(--echo); }
+.slots { display: flex; gap: 4px; flex-wrap: wrap; }
+.slots img, .slot { width: 46px; height: 46px; }
+.slot { display: grid; place-items: center; border: 1px dashed rgba(255, 255, 255, 0.2); color: var(--dim); font: 900 16px var(--display); }
+
+.progress { display: flex; gap: 10px; align-items: center; justify-content: center; font: 700 12px var(--display); letter-spacing: 0.15em; color: var(--dim); }
+.ticks { display: flex; gap: 4px; }
+.tick { display: block; width: 14px; height: 14px; border: 1px solid var(--dim); }
+.tick.on { background: var(--teal); border-color: var(--teal); }
+.tick.new { background: #6dff9c; border-color: #6dff9c; animation: tick-in 0.6s 0.9s both; }
+
+.story { margin: auto; width: min(92vw, 460px); max-height: 92vh; overflow: auto; padding: 20px; color: var(--ink); background: #08141c; border: 1px solid var(--teal); }
+.story::backdrop { background: rgba(2, 4, 8, 0.82); }
+.story h2 { margin-bottom: 12px; font: 900 15px var(--display); letter-spacing: 0.18em; color: var(--echo); }
+.story ol { list-style: none; }
+.panel { display: none; gap: 10px; justify-items: center; text-align: center; }
+.panel.on { display: grid; animation: panel-in 0.5s ease-out; }
+.panel img { width: 200px; max-width: 60vw; }
+.panel p { font-size: 18px; }
+.panel .count { font: 700 11px var(--display); letter-spacing: 0.2em; color: var(--dim); }
+.story .reward { min-height: 3.2em; margin: 12px 0; text-align: center; color: var(--amber); }
+
+@keyframes tick-in { from { transform: scale(2.4); opacity: 0; } }
+@keyframes panel-in { from { opacity: 0; transform: translateX(26px); } }
+@keyframes panel-fade { from { opacity: 0; } }
+@keyframes tick-fade { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tick.new { animation: tick-fade 0.6s 0.9s both; }
+  .panel.on { animation: panel-fade 0.5s ease-out; }
+}

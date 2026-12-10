@@ -138,6 +138,11 @@ CHAGY's door in time, the Squirrel's singularity and PAKO's machine are three ac
 - *The Garage* (PAKO): Christmas Eve, The Switch, What Was In The Garage, Stasis Shield, Mid-Detonation, The Thaw. Echo colour and the title EXPENSIVE CHRISTMAS.
 - *The Knot*, a single Legendary outside the sets: the title OWED AND PAID.
 
+**Set story cards (draft).** Finishing a set plays a card of three panels, each with the art of one of the set's Memories. Lines are present tense and use only events already in this bible. They do not explain the paradox.
+- *The Lab*: (1) A shattered glass pulls itself whole. CHAGY celebrates like a man who has already won. (2) The air in the lab cracks, hairline thin. The instruments call it an anomaly. He calls it a rounding error. (3) MARU comes for the builder of the door. The lab burns. The visor survives.
+- *The Singularity*: (1) The cage is a bad spa. He keeps saying so. (2) A port in his skull, and MARU's own systems start to read clearly. (3) The door swings wide. Prime leads the rest out.
+- *The Garage*: (1) Christmas Eve. PAKO checks his garage and switches on a machine he should not have. (2) BIGBANG's blast freezes mid-detonation, with PAKO inside, still reaching for the switch. (3) PAKO thaws. "You owe me a very expensive Christmas."
+
 **Rules this proposal keeps.**
 - Rewards are cosmetics and titles only. They change no stat, combat, Time Debt or Daily Challenge score.
 - "Gap" (CHAGY and MARU) is a separate idea from Time Debt.
@@ -150,7 +155,7 @@ CHAGY's door in time, the Squirrel's singularity and PAKO's machine are three ac
 2. PAKO is frozen until he thaws. Does he host the bubbles before the thaw, or only after?
 3. The Squirrel's copies are "each one real". The Singularity set shows moments from his captivity, not copies. Is that the right line to hold?
 4. Is the Knot the right Legendary, and is OWED AND PAID the right title, given the ending line?
-5. Are the draft one-line Memory descriptions and host lines in the right voice?
+5. Are the draft one-line Memory descriptions, host lines and the nine story-card panels in the right voice?
 
 ## Build status of this story
 

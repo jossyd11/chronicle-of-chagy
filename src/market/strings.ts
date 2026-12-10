@@ -3,6 +3,7 @@
  * Naming (docs/story-bible.md, "The Debt Exchange"): Stasis Bubble, Memory, Outrun MARU, the Back Room, the Hunted.
  * Host lines and Memory lines are DRAFT until the owner approves them.
  */
+import type { SetSlug } from '../core/market/memories';
 import memoryLines from './memoryLines.json';
 
 /** One present-tense line per Memory (at most 90 characters), keyed by metadata file stem. Also read by `scripts/gen-relics.mjs`. */
@@ -19,6 +20,7 @@ export const HOSTS = {
     terms: 'No refunds. Snacks, maybe.',
     selling: "You'd sell THAT? Bold.",
     empty: "Shelf's empty. So is the snack jar.",
+    spare: 'A spare. Now we can talk.',
   },
   maru: {
     name: 'MARU',
@@ -73,6 +75,7 @@ export const S = {
     streak: (sol: number) => `HOLD · REWARD BUBBLE · ${sol} SOL`,
     newTag: 'NEW',
     dupTag: 'DUPLICATE',
+    progress: (setName: string, have: number, total: number) => `${setName} ${have}/${total}`,
     unknownMemory: 'That Memory is not in the table yet.',
     practiceRoll: 'Practice roll…',
     practiceNote: 'Practice roll: made in your browser, nothing minted.',
@@ -136,7 +139,28 @@ export const S = {
     bought: (name: string) => `${name} is yours.`,
     noneYet: 'No Memories yet. Crack a Stasis Bubble.',
     emptyShelf: 'Nothing on the shelf yet.',
+    spare: 'SPARE',
+    sellSpare: (sol: number) => `SELL SPARE · ${sol} SOL`,
     offline: 'Opens when the program is deployed to devnet.',
+  },
+  sets: {
+    heading: 'YOUR SETS',
+    count: (name: string, have: number, total: number) => `${name} ${have}/${total}`,
+    complete: 'SET COMPLETE',
+    story: 'STORY',
+    missing: 'Not found yet',
+    knot: 'THE KNOT',
+    knotTitle: 'Title: OWED AND PAID',
+  },
+  story: {
+    heading: (setName: string) => `${setName}: set complete`,
+    next: 'NEXT',
+    close: 'CLOSE',
+    panel: (i: number, n: number) => `${i} of ${n}`,
+    reward: (kind: string, title: string) => `SET REWARD: ${kind} and the title ${title}`,
+    kinds: { visor: 'a visor colour', echo: 'an echo colour' },
+    pending: 'You will wear it in the game once the game link is on.',
+    practice: 'Practice: nothing here is kept.',
   },
   errors: {
     notDeployed: 'The Debt Exchange program is not deployed yet.',
@@ -153,3 +177,26 @@ export function lookup(path: string): string | undefined {
   }
   return typeof node === 'string' ? node : undefined;
 }
+
+/**
+ * The three panels of a set's story card, played when the set is complete. DRAFT until the owner approves
+ * them: every line comes from an event already in docs/story-bible.md, in the present tense, and none
+ * explains the paradox. Each panel shows the art of a Memory from the set (`file`).
+ */
+export const STORY: Readonly<Record<SetSlug, readonly { file: string; line: string }[]>> = {
+  lab: [
+    { file: 'lab-the-reassembled-glass', line: 'A shattered glass pulls itself whole. CHAGY celebrates like a man who has already won.' },
+    { file: 'lab-the-hairline-crack', line: 'The air in the lab cracks, hairline thin. The instruments call it an anomaly. He calls it a rounding error.' },
+    { file: 'lab-lab-ablaze', line: 'MARU comes for the builder of the door. The lab burns. The visor survives.' },
+  ],
+  singularity: [
+    { file: 'singularity-bad-spa', line: 'The cage is a bad spa. He keeps saying so.' },
+    { file: 'singularity-the-neural-port', line: "A port in his skull, and MARU's own systems start to read clearly." },
+    { file: 'singularity-the-open-cage', line: 'The door swings wide. Prime leads the rest out.' },
+  ],
+  garage: [
+    { file: 'garage-christmas-eve', line: 'Christmas Eve. PAKO checks his garage and switches on a machine he should not have.' },
+    { file: 'garage-mid-detonation', line: "BIGBANG's blast freezes mid-detonation, with PAKO inside, still reaching for the switch." },
+    { file: 'garage-the-thaw', line: 'PAKO thaws. "You owe me a very expensive Christmas."' },
+  ],
+};

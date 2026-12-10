@@ -2,10 +2,12 @@
 import { BubbleAudio } from '../audio/bubbleAudio';
 import { MEMORIES, memoryFile, rollMemory } from '../core/market/memories';
 import { CACHE_PRICE_SOL, RARITIES, REWARD_CACHE_PRICE_SOL } from '../core/market/rules';
+import { completedBy, setProgress } from '../core/market/sets';
 import { PROGRAM_ID, base, decodeHunter, decodeRelic, fetchRewardsLeft, instructions, pda } from './chain';
 import { createCrack, type Outcome } from './crack';
 import { ownedFiles, ownedKnown } from './exchange';
 import { HOSTS, MEMORY_LINES, S } from './strings';
+import { initStory, playStory } from './story';
 import { $, action, el, say, sleep, state, toast, wallet as currentWallet } from './ui';
 import { leaveFirstVisit } from './visit';
 import { airdrop, send } from './wallet';
@@ -46,14 +48,30 @@ const onchainFire = (reward: boolean, status: Status): (() => Promise<Outcome>) 
   throw new Error(S.bubbles.slow);
 };
 
-function fillReveal(box: HTMLElement, out: Outcome, wasOwned: boolean | null): void {
+/** Where the new Memory sits in its set: "THE LAB 3/6" and one tick per slot, the new one lit. */
+function progressLine(file: string, before: ReadonlySet<string>): HTMLElement | null {
+  const memory = MEMORIES.find((m) => memoryFile(m) === file);
+  if (!memory) return null;
+  if (!memory.set) return el('div', 'progress', S.sets.knotTitle);
+  const p = setProgress(new Set(before).add(file)).find((s) => s.set === memory.set);
+  if (!p) return null;
+  const line = el('div', 'progress');
+  line.append(el('span', '', S.bubbles.progress(p.name, p.have, p.total)));
+  const ticks = el('span', 'ticks');
+  for (const slot of p.slots) ticks.append(el('i', slot.file === file ? 'tick new' : slot.owned ? 'tick on' : 'tick'));
+  line.append(ticks);
+  return line;
+}
+
+function fillReveal(box: HTMLElement, out: Outcome, wasOwned: boolean | null, before: ReadonlySet<string>): void {
   const memory = MEMORIES[out.memory];
   const file = memoryFile(memory);
   const img = el('img');
   img.src = `relics/${file}.svg`;
   img.alt = memory.name;
   const tag = wasOwned === null ? [] : [el('span', wasOwned ? 'tag dup' : 'tag new', wasOwned ? S.bubbles.dupTag : S.bubbles.newTag)];
-  box.replaceChildren(img, ...tag, el('strong', '', memory.name), el('em', '', MEMORY_LINES[file] ?? ''), el('span', '', out.note));
+  const progress = wasOwned === false ? progressLine(file, before) : null;
+  box.replaceChildren(img, ...tag, ...(progress ? [progress] : []), el('strong', '', memory.name), el('em', '', MEMORY_LINES[file] ?? ''), el('span', '', out.note));
   if (memory.set === 'garage') say('host-bubbles', 'pako', HOSTS.pako.garage);
 }
 
@@ -77,6 +95,8 @@ export function initCaches(first: boolean): void {
     beforeKnown = PROGRAM_ID ? ownedKnown() : true;
     return make();
   };
+  const audio = new BubbleAudio();
+  initStory(audio);
   const practice = fire(practiceFire(status));
   const real = fire(onchainFire(false, status));
 
@@ -85,7 +105,7 @@ export function initCaches(first: boolean): void {
     bubble,
     reveal: $('reveal'),
     status: $('crack-status'),
-    audio: new BubbleAudio(),
+    audio,
     tap: isFirst,
     triggers: [
       // the bubble itself is a practice roll until the first visit is over
@@ -95,7 +115,11 @@ export function initCaches(first: boolean): void {
     ],
     onReveal: (out) => {
       const file = memoryFile(MEMORIES[out.memory]);
-      fillReveal($('reveal'), out, out.practice && isFirst() ? null : beforeKnown ? before.has(file) : null);
+      const wasOwned = out.practice && isFirst() ? null : beforeKnown ? before.has(file) : null;
+      fillReveal($('reveal'), out, wasOwned, before);
+      // finishing a set plays its story card once the Memory has risen
+      const finished = wasOwned === false ? completedBy(before, file) : null;
+      if (finished) window.setTimeout(() => playStory(finished, out.practice), 1600);
       if (out.practice) practiceSeen.add(file);
       if (isFirst()) {
         if (PROGRAM_ID) keepRow.hidden = false;

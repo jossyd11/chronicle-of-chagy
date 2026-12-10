@@ -68,6 +68,8 @@
           <div><h2 data-s="backRoom.heading">THE BACK ROOM</h2><p id="host-back-room" class="host"></p></div>
         </div>
         <p data-s="backRoom.blurb"></p>
+        <h3 id="sets-heading" data-s="sets.heading">YOUR SETS</h3>
+        <div id="sets" class="sets"></div>
         <h3 data-s="backRoom.mine">YOUR MEMORIES</h3>
         <div id="collection" class="grid"></div>
         <h3 data-s="backRoom.shelf">ON THE SHELF</h3>
@@ -79,6 +81,12 @@
       <button type="button" data-station="st-chase" data-s="tabs.chase">OUTRUN</button>
       <button type="button" data-station="st-back" data-s="tabs.backRoom">BACK ROOM</button>
     </nav>
+    <dialog id="story" class="story" aria-labelledby="story-title">
+      <h2 id="story-title"></h2>
+      <ol id="story-panels"></ol>
+      <p id="story-reward" class="reward"></p>
+      <div class="row"><button id="story-next" class="primary" data-s="story.next">NEXT</button></div>
+    </dialog>
     <div id="toast" role="status"></div>
     <script type="module" src="/src/market/main.ts"></script>
   </body>

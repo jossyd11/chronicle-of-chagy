@@ -5,11 +5,12 @@ import '@fontsource/rajdhani/latin-500.css';
 import '@fontsource/rajdhani/latin-600.css';
 import './market.css';
 import './crack.css';
+import './sets.css';
 import { initCaches } from './caches';
 import { initCalls, refreshLeaders } from './calls';
 import { PROGRAM_ID } from './chain';
 import { initFeed } from './feed';
-import { refreshExchange } from './exchange';
+import { refreshSoon } from './exchange';
 import { initTabs, initWalletChip } from './scene';
 import { S } from './strings';
 import { $, action, applyStrings, short, state, toast, wallet } from './ui';
@@ -31,7 +32,7 @@ const quiet = (p: Promise<unknown>): void => void p.catch(() => toast(S.errors.l
 
 function reload(): void {
   void showWallet();
-  quiet(refreshExchange());
+  refreshSoon();
   quiet(refreshLeaders());
 }
 
