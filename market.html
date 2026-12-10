@@ -12,12 +12,15 @@
     <img id="dome" src="market/dome.svg" alt="" aria-hidden="true" />
     <header>
       <a href="./" data-s="page.back">← PLAY THE GAME</a>
+      <div class="strip">
+      <span id="streak-chip" class="chip" hidden></span>
       <div class="wallet">
         <button id="chip" aria-expanded="false" aria-controls="wallet-panel"><span id="address"></span> <b id="balance">…</b></button>
         <div id="wallet-panel" hidden>
           <button id="airdrop" data-s="wallet.airdrop">GET DEVNET SOL</button>
           <button id="connect" data-s="wallet.useOwn">USE MY WALLET</button>
         </div>
+      </div>
       </div>
     </header>
     <main>
@@ -36,8 +39,9 @@
         <div id="cache-stage" class="stage" aria-live="polite"><button type="button" id="bubble" class="bubble" data-s-aria="bubbles.tapLabel"></button><div id="reveal" class="reveal" hidden></div></div>
         <p id="crack-status" class="status" aria-live="polite"></p>
         <div id="keep-row" class="row" hidden><button id="keep" class="primary" data-s="bubbles.keep">KEEP THE NEXT ONE</button></div>
-        <div class="row returning-only"><button id="cache-open" class="primary"></button><button id="cache-reward"></button></div>
+        <div class="row returning-only"><button id="cache-open" class="primary"></button><button id="cache-daily" hidden></button><button id="cache-reward"></button></div>
         <ul id="odds" data-s-aria="bubbles.oddsLabel"></ul>
+        <p id="limits" class="dim limits returning-only"></p>
       </section>
 
       <section id="st-chase" class="station returning-only">
@@ -46,6 +50,7 @@
           <div><h2 data-s="chase.heading">OUTRUN MARU</h2><p id="host-chase" class="host"></p></div>
         </div>
         <p id="call-mode"></p>
+        <p id="signal-note" class="dim"></p>
         <div class="row"><select id="feed" data-s-aria="chase.feedLabel"></select><span id="feed-status" data-s="chase.connecting">Connecting…</span></div>
         <div id="price">—</div>
         <canvas id="chase" class="chase" role="img" data-s-aria="chase.viewLabel"></canvas>

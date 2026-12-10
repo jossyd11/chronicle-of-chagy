@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { MEMORIES, SETS, memoryByFile, memoryFile, rollMemory, rollRarity } from '../src/core/market/memories';
+import { MEMORIES, PITY_AFTER, SETS, memoryByFile, memoryFile, nextDry, rollMemory, rollRarity } from '../src/core/market/memories';
 import { RARITIES } from '../src/core/market/rules';
 
 const bytes = (memoryWord: bigint, ticket: bigint): Uint8Array => {
@@ -106,6 +106,7 @@ describe('TypeScript matches the program', () => {
   const fixture = JSON.parse(readFileSync('tests/fixtures/market-memories.json', 'utf8')) as {
     memories: { set: string; slug: string; name: string; rarity: number }[];
     rolls: [string, number][];
+    pity: [string, number, number][];
   };
 
   it('has the same table, in the same order', () => {
@@ -119,7 +120,50 @@ describe('TypeScript matches the program', () => {
     }
   });
 
+  it('rolls the same Memory with the pity counter at, below and past the threshold', () => {
+    expect(fixture.pity.length).toBeGreaterThanOrEqual(200);
+    for (const [hex, dry, expected] of fixture.pity) expect(rollMemory(Uint8Array.from(Buffer.from(hex, 'hex')), dry), `${hex} dry ${dry}`).toBe(expected);
+  });
+
   it('covers every Memory in the Rust vectors', () => {
     expect(new Set(fixture.rolls.map(([, index]) => index)).size).toBe(MEMORIES.length);
+  });
+});
+
+describe('the dry-spell guarantee (TM-R3)', () => {
+  it('leaves the roll alone below 20 and never gives a Common from 20', () => {
+    for (let ticket = 0n; ticket < 100n; ticket++) {
+      for (let w = 0n; w < 18n; w++) {
+        expect(rollMemory(bytes(w, ticket), PITY_AFTER - 1)).toBe(rollMemory(bytes(w, ticket)));
+        expect(MEMORIES[rollMemory(bytes(w, ticket), PITY_AFTER)].rarity).toBeGreaterThanOrEqual(1);
+      }
+    }
+  });
+
+  it('keeps Rare, Epic and Legendary at 28, 10 and 2 once the guarantee applies', () => {
+    const seen = [0, 0, 0, 0];
+    for (let ticket = 0n; ticket < 40n; ticket++) seen[MEMORIES[rollMemory(bytes(0n, ticket), 200)].rarity]++;
+    expect(seen).toEqual([0, 28, 10, 2]);
+  });
+
+  it('counts Commons in a row and resets on anything better', () => {
+    expect([nextDry(0, 0), nextDry(19, 0), nextDry(20, 0), nextDry(255, 0)]).toEqual([1, 20, 21, 255]);
+    expect([nextDry(7, 1), nextDry(20, 2), nextDry(20, 3)]).toEqual([0, 0, 0]);
+  });
+
+  it('property: 20 Commons in a row always end in a better one', () => {
+    fc.assert(
+      fc.property(fc.array(fc.uint8Array({ minLength: 32, maxLength: 32 }), { minLength: 1, maxLength: 120 }), (draws) => {
+        let dry = 0;
+        let commons = 0;
+        for (const randomness of draws) {
+          const rarity = MEMORIES[rollMemory(randomness, dry)].rarity;
+          commons = rarity === 0 ? commons + 1 : 0;
+          dry = nextDry(dry, rarity);
+          expect(commons).toBeLessThanOrEqual(PITY_AFTER);
+        }
+      }),
+      { numRuns: 200 },
+    );
   });
 });

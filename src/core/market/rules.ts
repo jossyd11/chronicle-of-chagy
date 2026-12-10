@@ -13,6 +13,8 @@ export const RARITIES = [
 
 export const CACHE_PRICE_SOL = 0.02;
 export const REWARD_CACHE_PRICE_SOL = 0.007;
+/** The daily bubble costs the rent of the Memory and nothing more (TM-R4). */
+export const DAILY_CACHE_PRICE_SOL = 0.003;
 export const CALL_SECONDS = 30;
 export const SETTLE_WINDOW = 5;
 

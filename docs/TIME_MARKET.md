@@ -154,3 +154,35 @@ On chain (devnet) through the page, as wallet `E6cy...GL49` (finalized): holding
 Practice build, headless Chromium, with the random bytes forced to roll the Lab set (three Commons, one repeat, two Rares, the Epic): NEW with 1/6 to 6/6 and the right tick lit, DUPLICATE with no progress line for the repeat, the card opened after the sixth Memory with three panels, the reward line only on the last (in practice: "Practice: nothing here is kept."), and it closed. No console messages.
 
 Not checked: the story card on a phone, reduced motion for the card and the ticks (the CSS has fade-only twins), the card for the Singularity and the Garage sets, and a real completed set on chain (it needs 6 distinct Memories of one set in a wallet).
+
+## Coming back: daily bubble, day streak, paid cap, dry-spell guarantee (TM-T10, 2026-12-10)
+Rules are pure in `src/core/market/days.ts` and `memories.ts` and mirrored in `rules.rs` and `days.rs`. `cargo test` writes `market-days.json` (timestamps around every UTC midnight and Monday, and 50 random 30-day streak runs), pity vectors in `market-memories.json`, and `Hunter` and `Duel` account bytes in `market-chase.json`. The TypeScript replays all of them.
+
+- **Daily bubble (TM-R4):** `open_daily_cache` charges the rent of the Memory only (0.003 SOL) and works once per UTC day (`Hunter.free_day`). It is not a paid crack, so it does not use up the cap. A second try in a day is refused with `DailyUsed` (`0x177a`).
+- **Paid cap (TM-R13):** `open_cache` and `open_reward_cache` count towards 10 a day (`paid_day`, `paid_today`); the eleventh is refused with `DailyCap` (`0x177b`). The page says so before anything is signed. A new UTC day starts the count at 0.
+- **Dry-spell guarantee (TM-R3):** `Hunter.dry` counts Commons in a row. At 20 the next bubble is Rare or better, drawn 28 : 10 : 2 over Rare, Epic and Legendary. The page shows "20 Commons in a row guarantee a Rare or better. Yours so far: N." and says when the next one is guaranteed.
+- **Day streak (TM-R10):** a day counts when a call settles on it (`Duel.day`, `day_streak`, `grace_week`). Each new day adds one. Missing exactly one day keeps the streak if that week's free day is unused (weeks start on Monday, and the missed day decides which week); missing two days, or a second one in the same week, starts over at 1. The streak shows as a chip in the top strip once it exists, with a tooltip saying whether this week's free day is still free.
+- **Daily Signal (TM-R9):** one feed per UTC date (`dailySignal(day)`: SOL, BTC, ETH in turn). The page opens on it, tags it TODAY, and says it changes at 00:00 UTC. It only features a feed: no feed scores differently and the streak does not need it. It is client-side only.
+
+On chain, devnet, fresh wallet `BRcLqghrBvqL1vbrNXYKh9RGXMdQffsDMhzN1KmCqHje`, program upgraded with `34CinzzyjEFo2ZW6A3pr9TqzBTP4rMnGkVxQwmfVPNfQDrwyMMRsLNwKusxuszkvG1GDqxuuCUMZDzr99ZTrfWy4` (436,608 bytes). Day 20797 is 2026-12-10. All finalized.
+
+| What | Result | Signature |
+|---|---|---|
+| Daily bubble | minted The Switch; `free_day` 20797; `paid_today` stayed 0 | `2V3Uqvur7ddXB4mN5XJphGTARpz2efMWNdwdMCbKX5W1mETJ6qLMwaVfET8UtNA9nKc1S3i9jRTY3cvcZt1pDrxa` |
+| Daily bubble again, same day | refused, `0x177a` | (not sent) |
+| Paid bubble 1 of 10 | `paid_today` 1 | `wwEAVK1Ppeiqs7d1MhYstw2Pzb8LkDnsqnYMTwovonNcnRWwwhNPFwc7W9PSFQy9JYbc2Ut6snFEQdcZypFFaqD` |
+| Paid bubble 10 of 10 | `paid_today` 10 | `32FVA7zvXftwWFL76WfJG8BscSv4ow6KG4NWGxdbtGctTJXXcmDzGTjfZeQGtgA3a31WaGgjE9za1XdMtsb2NZum` |
+| An eleventh paid bubble | refused, `0x177b` | (not sent) |
+| Day streak: first call settled | `day` 20797, `day_streak` 1 | `46X5v1UtZTYoU4hm8PJGAYmZuYKQzA4xKyidSLoZaEnMRpK27FfsuJX3LASy92d2sLEx1HMjHhpcCtW2QuJXNBwM` |
+| Day streak: a second call the same day | still 1 | `4vFuChS7MZN4WYgCeL7T52kj1HPfVDepJGsKsRZWvyAVWTaHHFVtUni5cP9q3Q2Fj7jsHxb36tWDfoUnJX9xQveb` |
+
+The on-chain `dry` counter followed the minted rarities across the ten paid bubbles (it rose on each Common and went to 0 on each Rare).
+
+Through the page, on the live build: wallet at the cap showed "Paid bubbles today: 10 of 10", the pity line, the daily-used note, "DAY STREAK 1" with its tooltip, and BTC as today's signal; holding the paid bubble then raised the cap message and signed nothing. A fresh wallet showed "HOLD · DAILY BUBBLE · 0.003 SOL"; holding it minted Bad Spa on chain, and the button hid with the daily-used note.
+
+Also fixed on the way:
+- A `Duel` account left from an older layout made the whole Hunted list fail to load (a "Could not load onchain data" toast). Records that cannot be read are now skipped.
+- A failed read is tried once more after 3 s before the player is told. Reading `Hunter` and `Duel` is shared and not repeated for the same event.
+- The program layouts changed twice since TM-T2 (`Duel` for the gap, then for days; `Hunter` for the limits), so earlier test accounts no longer decode.
+
+Not tested on chain: a streak across two real days, the free missed day, and the guaranteed Rare after 20 Commons. None can be waited for or forced on devnet, so they rest on the pure rules, the Rust unit tests and the parity vectors. Also untested: the page on a phone, and the page across a UTC midnight.

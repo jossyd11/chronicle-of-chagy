@@ -67,13 +67,46 @@ pub const MEMORIES: [Memory; 19] = [
     m("", "the-knot", "The Knot", 3),
 ];
 
-/// Rarity first, then one Memory of that rarity, uniformly. Returns an index into `MEMORIES`.
-/// Bytes 8..16 pick the rarity (as in `roll`), bytes 0..8 pick within it.
-pub fn roll_memory(randomness: &[u8; 32]) -> usize {
-    let rarity = rarity_for(randomness);
+/// After this many Commons in a row the next bubble is Rare or better (TM-R3).
+pub const PITY_AFTER: u8 = 20;
+
+/// Picks a Memory of `rarity` with bytes 0..8, uniformly.
+fn pick_in(rarity: usize, randomness: &[u8; 32]) -> usize {
     let pool = MEMORIES.iter().filter(|m| m.rarity == rarity).count() as u64;
     let pick = (word(randomness, 0) % pool) as usize;
     MEMORIES.iter().enumerate().filter(|(_, m)| m.rarity == rarity).nth(pick).map(|(i, _)| i).unwrap()
+}
+
+/// Rarity first, then one Memory of that rarity, uniformly. Returns an index into `MEMORIES`.
+/// Bytes 8..16 pick the rarity, bytes 0..8 pick within it.
+pub fn roll_memory(randomness: &[u8; 32]) -> usize {
+    pick_in(rarity_for(randomness), randomness)
+}
+
+/// The same roll, but after `PITY_AFTER` Commons in a row (`dry`) the rarity is Rare or better:
+/// the ticket is spread over the Rare, Epic and Legendary chances (28, 10, 2).
+pub fn roll_memory_pity(randomness: &[u8; 32], dry: u8) -> usize {
+    if dry < PITY_AFTER {
+        return roll_memory(randomness);
+    }
+    let total: u64 = RARITIES[1..].iter().map(|r| r.2 as u64).sum();
+    let mut ticket = word(randomness, 8) % total;
+    for (i, (_, _, chance)) in RARITIES.iter().enumerate().skip(1) {
+        if ticket < *chance as u64 {
+            return pick_in(i, randomness);
+        }
+        ticket -= *chance as u64;
+    }
+    pick_in(1, randomness)
+}
+
+/// The Commons-in-a-row counter after a crack of `rarity`.
+pub fn next_dry(dry: u8, rarity: usize) -> u8 {
+    if rarity == 0 {
+        dry.saturating_add(1)
+    } else {
+        0
+    }
 }
 
 /// The gap between CHAGY and MARU runs from 0 to 100 and starts at 50 (TM-R6).
@@ -172,6 +205,25 @@ mod tests {
             let pool = MEMORIES.iter().filter(|o| o.rarity == memory.rarity).count() as u32;
             assert_eq!(hits[i], RARITIES[memory.rarity].2 as u32 * 18 / pool, "{}", memory.name);
         }
+    }
+
+    #[test]
+    fn pity_guarantees_rare_or_better_after_twenty_commons() {
+        // every ticket, every pick: below the threshold the roll is unchanged, at it the rarity is never Common
+        for ticket in 0..100u64 {
+            for w in 0..18u64 {
+                let r = bytes(w, ticket);
+                assert_eq!(roll_memory_pity(&r, PITY_AFTER - 1), roll_memory(&r));
+                assert!(MEMORIES[roll_memory_pity(&r, PITY_AFTER)].rarity >= 1, "ticket {ticket}");
+            }
+        }
+        // all three better rarities stay reachable, in the 28/10/2 proportion
+        let mut seen = [0u32; 4];
+        for ticket in 0..40u64 {
+            seen[MEMORIES[roll_memory_pity(&bytes(0, ticket), 200)].rarity] += 1;
+        }
+        assert_eq!(seen, [0, 28, 10, 2]);
+        assert_eq!((next_dry(19, 0), next_dry(20, 0), next_dry(255, 0), next_dry(7, 1), next_dry(7, 3)), (20, 21, 255, 0, 0));
     }
 
     #[test]

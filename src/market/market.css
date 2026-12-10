@@ -5,6 +5,10 @@ header { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-betwe
 a { color: var(--teal); text-decoration: none; }
 header a { font: 700 12px var(--display); letter-spacing: 0.2em; }
 .wallet { position: relative; }
+/* the top strip: day streak and wallet */
+.strip { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.chip { padding: 8px 14px; border: 1px solid rgba(255, 179, 71, 0.55); border-radius: 999px; color: var(--amber); font: 700 12px var(--display); letter-spacing: 0.14em; }
+.limits { display: grid; gap: 2px; text-align: center; font-size: 14px; }
 #chip { display: flex; gap: 8px; align-items: center; border-radius: 999px; padding: 9px 16px; font: 600 14px 'Rajdhani', system-ui, sans-serif; letter-spacing: 0.04em; }
 #chip b { color: var(--amber); }
 #wallet-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 5; display: grid; gap: 8px; padding: 10px; min-width: 220px; background: #0b2630; border: 1px solid rgba(25, 227, 201, 0.45); }
@@ -76,5 +80,5 @@ ol { padding-left: 22px; } li.me { color: var(--amber); }
 }
 
 /* First visit: nothing but the floating bubble */
-html.first .wallet, html.first .returning-only, html.first #tabs, html.first #cache-open, html.first #cache-reward { display: none; }
+html.first .strip, html.first .returning-only, html.first #tabs, html.first #cache-open, html.first #cache-reward { display: none; }
 html:not(.first) .first-only { display: none; }

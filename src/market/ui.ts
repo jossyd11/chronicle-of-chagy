@@ -40,6 +40,23 @@ export const short = (key: { toBase58(): string }): string => {
   return `${s.slice(0, 4)}…${s.slice(-4)}`;
 };
 
+/**
+ * Runs a read. The public RPC rate-limits now and then, so a failure is tried once more after 3 s,
+ * and the player is told only if that fails too.
+ */
+export async function readTwice(read: () => Promise<unknown>, message: string): Promise<void> {
+  try {
+    await read();
+  } catch {
+    await sleep(3000);
+    try {
+      await read();
+    } catch {
+      toast(message, true);
+    }
+  }
+}
+
 export const sleep = (ms: number): Promise<void> => new Promise((r) => window.setTimeout(r, ms));
 
 /** Fills every `data-s` (text) and `data-s-aria` (aria-label) element from `strings.ts`. */

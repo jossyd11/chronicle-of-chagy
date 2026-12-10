@@ -10,6 +10,13 @@ pub struct Hunter {
     pub pending: bool,
     pub requested_slot: u64,
     pub free_used: u32,
+    /// Commons in a row; at 20 the next bubble is Rare or better (TM-R3).
+    pub dry: u8,
+    /// The UTC day of the last daily (rent-only) bubble (TM-R4).
+    pub free_day: u32,
+    /// The UTC day `paid_today` counts, and the paid cracks made that day (TM-R13).
+    pub paid_day: u32,
+    pub paid_today: u8,
 }
 
 /// One per player. Delegated to an Ephemeral Rollup while the chase (Outrun MARU) is played.
@@ -32,6 +39,10 @@ pub struct Duel {
     pub rewards: u32,
     /// Distance between CHAGY and MARU, 0 to 100, starting at 50.
     pub gap: u8,
+    /// The last UTC day with a settled call, the day streak, and the week the free missed day was last used (TM-R10).
+    pub day: u32,
+    pub day_streak: u16,
+    pub grace_week: u32,
 }
 
 /// A relic for sale. The program holds the asset until it is bought or withdrawn.

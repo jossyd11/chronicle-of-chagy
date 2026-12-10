@@ -1,14 +1,16 @@
 /** Stasis Bubbles: hold to charge, pay, MagicBlock VRF rolls, the Memory is minted to you. Practice rolls before deployment. */
 import { BubbleAudio } from '../audio/bubbleAudio';
-import { MEMORIES, memoryFile, rollMemory } from '../core/market/memories';
-import { CACHE_PRICE_SOL, RARITIES, REWARD_CACHE_PRICE_SOL } from '../core/market/rules';
+import { PAID_CAP_PER_DAY, dailyReady, dayOf, paidLeft } from '../core/market/days';
+import { MEMORIES, PITY_AFTER, memoryFile, rollMemory } from '../core/market/memories';
+import { CACHE_PRICE_SOL, DAILY_CACHE_PRICE_SOL, RARITIES, REWARD_CACHE_PRICE_SOL } from '../core/market/rules';
 import { completedBy, setProgress } from '../core/market/sets';
-import { PROGRAM_ID, base, decodeHunter, decodeRelic, fetchRewardsLeft, instructions, pda } from './chain';
+import { PROGRAM_ID, base, decodeHunter, decodeRelic, instructions, pda, type Standing } from './chain';
 import { createCrack, type Outcome } from './crack';
 import { ownedFiles, ownedKnown } from './exchange';
+import { standing, onStanding } from './standing';
 import { HOSTS, MEMORY_LINES, S } from './strings';
 import { initStory, playStory } from './story';
-import { $, action, el, say, sleep, state, toast, wallet as currentWallet } from './ui';
+import { $, action, el, say, sleep, toast, wallet as currentWallet } from './ui';
 import { leaveFirstVisit } from './visit';
 import { airdrop, send } from './wallet';
 
@@ -26,11 +28,14 @@ const practiceFire = (status: Status): (() => Promise<Outcome>) => async () => {
 };
 
 /** Pays, waits for the VRF callback and returns once the Memory exists on chain: nothing is revealed before that. */
-const onchainFire = (reward: boolean, status: Status): (() => Promise<Outcome>) => async () => {
+const onchainFire = (kind: 'paid' | 'reward' | 'daily', status: Status): (() => Promise<Outcome>) => async () => {
+  // paid bubbles stop at 10 a day (TM-R13); the program enforces it too, this just says so before anything is signed
+  const h = standing?.hunter;
+  if (kind !== 'daily' && h && paidLeft(h.paidDay, h.paidToday, dayOf(Date.now() / 1000)) === 0) throw new Error(S.bubbles.capReached);
   const wallet = currentWallet();
   status(S.bubbles.signature);
   const seed = crypto.getRandomValues(new Uint8Array(1))[0];
-  await send(wallet, [instructions.openCache(wallet.publicKey, seed, reward)]);
+  await send(wallet, [instructions.openCache(wallet.publicKey, seed, kind)]);
   status(S.bubbles.rolling);
   const hunter = await base.getAccountInfo(pda.hunter(wallet.publicKey));
   if (!hunter) throw new Error(S.bubbles.noHunter);
@@ -78,6 +83,7 @@ function fillReveal(box: HTMLElement, out: Outcome, wasOwned: boolean | null, be
 export function initCaches(first: boolean): void {
   const open = $<HTMLButtonElement>('cache-open');
   const reward = $<HTMLButtonElement>('cache-reward');
+  const daily = $<HTMLButtonElement>('cache-daily');
   const bubble = $<HTMLButtonElement>('bubble');
   const keepRow = $('keep-row');
   const status: Status = (text) => crack.setStatus(text);
@@ -98,7 +104,7 @@ export function initCaches(first: boolean): void {
   const audio = new BubbleAudio();
   initStory(audio);
   const practice = fire(practiceFire(status));
-  const real = fire(onchainFire(false, status));
+  const real = fire(onchainFire('paid', status));
 
   const crack = createCrack({
     stage: $('cache-stage'),
@@ -111,7 +117,8 @@ export function initCaches(first: boolean): void {
       // the bubble itself is a practice roll until the first visit is over
       { el: bubble, fire: () => (PROGRAM_ID && !isFirst() ? real() : practice()) },
       { el: open, fire: PROGRAM_ID ? real : practice },
-      { el: reward, fire: fire(onchainFire(true, status)) },
+      { el: daily, fire: fire(onchainFire('daily', status)) },
+      { el: reward, fire: fire(onchainFire('reward', status)) },
     ],
     onReveal: (out) => {
       const file = memoryFile(MEMORIES[out.memory]);
@@ -133,20 +140,24 @@ export function initCaches(first: boolean): void {
   });
   status('');
 
-  // the reward bubble button shows only while the program would accept it (rewards earned > redeemed)
-  const refreshReward = async (): Promise<void> => {
-    if (!PROGRAM_ID || !state.wallet) {
-      reward.hidden = true;
-      return;
+  // what the player's own records say: the reward bubble owed, the daily bubble, today's count of paid bubbles, the dry-spell counter
+  daily.textContent = S.bubbles.daily(DAILY_CACHE_PRICE_SOL);
+  const showLimits = (s: Standing | null): void => {
+    const today = dayOf(Date.now() / 1000);
+    const h = s?.hunter ?? null;
+    reward.hidden = !s || s.rewardsLeft <= 0;
+    const dailyOpen = !!PROGRAM_ID && !!s && dailyReady(h?.freeDay ?? 0, today);
+    daily.hidden = !dailyOpen;
+    const lines: string[] = [];
+    if (PROGRAM_ID && s) {
+      lines.push(S.bubbles.paidToday(PAID_CAP_PER_DAY - paidLeft(h?.paidDay ?? 0, h?.paidToday ?? 0, today), PAID_CAP_PER_DAY));
+      lines.push((h?.dry ?? 0) >= PITY_AFTER ? S.bubbles.pityNow : S.bubbles.pity(h?.dry ?? 0, PITY_AFTER));
+      if (!dailyOpen) lines.push(S.bubbles.dailyUsed);
     }
-    try {
-      reward.hidden = (await fetchRewardsLeft(state.wallet.publicKey)) <= 0;
-    } catch {
-      reward.hidden = true;
-    }
+    $('limits').replaceChildren(...lines.map((l) => el('span', '', l)));
   };
-  for (const type of ['rewards-changed', 'relics-changed']) window.addEventListener(type, () => void refreshReward());
-  void refreshReward();
+  onStanding(showLimits);
+  showLimits(standing);
 
   action($<HTMLButtonElement>('keep'), async () => {
     currentWallet();

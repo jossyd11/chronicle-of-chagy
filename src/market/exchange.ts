@@ -6,7 +6,7 @@ import { SPARE_PRICE_SOL, spareIds } from '../core/market/sets';
 import { renderSets } from './setsView';
 import { HOSTS, S } from './strings';
 import { playStory } from './story';
-import { $, action, el, say, short, state, toast, wallet as currentWallet } from './ui';
+import { $, action, el, readTwice, say, short, state, toast, wallet as currentWallet } from './ui';
 import { send } from './wallet';
 
 function card(relic: Relic, note: string): HTMLElement {
@@ -115,6 +115,6 @@ export async function refreshExchange(): Promise<void> {
  * action may still show the old state. Look now, then again twice.
  */
 export function refreshSoon(): void {
-  void refreshExchange().catch(() => toast(S.errors.loadFailed, true));
+  void readTwice(refreshExchange, S.errors.loadFailed);
   for (const ms of [2500, 6000]) window.setTimeout(() => void refreshExchange().catch(() => undefined), ms);
 }

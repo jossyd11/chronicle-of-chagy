@@ -23,8 +23,9 @@ describe('client matches the program', () => {
   const flags = (ix: TransactionInstruction, n: number) => ix.keys.slice(0, n).map((k) => `${k.isSigner ? 's' : '-'}${k.isWritable ? 'w' : '-'}`);
   const i = chain.instructions;
   const built: Record<string, TransactionInstruction> = {
-    open_cache: i.openCache(player, 7, false),
-    open_reward_cache: i.openCache(player, 7, true),
+    open_cache: i.openCache(player, 7, 'paid'),
+    open_daily_cache: i.openCache(player, 7, 'daily'),
+    open_reward_cache: i.openCache(player, 7, 'reward'),
     list_relic: i.listRelic(player, other, 5n),
     cancel_listing: i.cancelListing(player, other),
     buy_relic: i.buyRelic(player, other, other, 5n),
@@ -47,5 +48,20 @@ describe('client matches the program', () => {
 
   it('derives the documented SOL/USD feed', () => {
     expect(chain.feedAddress('6')).toEqual(new PublicKey('ENYwebBThHzmzwPLAQvCucUTsjyfBSZdD9ViXksS4jPu'));
+  });
+});
+
+/** The prices in the page must be the ones the program charges. */
+describe('prices match the program', () => {
+  const lib = readFileSync('onchain/programs/chagy-market/src/lib.rs', 'utf8');
+  const lamports = (name: string): number => Number((lib.match(new RegExp(`pub const ${name}: u64 = ([0-9_]+);`)) ?? [])[1]?.replace(/_/g, ''));
+
+  it.each([['CACHE_PRICE', 0.02], ['REWARD_CACHE_PRICE', 0.007], ['DAILY_PRICE', 0.003]] as const)('%s is %s SOL', (name, sol) => {
+    expect(lamports(name)).toBe(sol * 1e9);
+  });
+
+  it('shows those prices', async () => {
+    const rules = await import('../src/core/market/rules');
+    expect([rules.CACHE_PRICE_SOL, rules.REWARD_CACHE_PRICE_SOL, rules.DAILY_CACHE_PRICE_SOL]).toEqual([0.02, 0.007, 0.003]);
   });
 });

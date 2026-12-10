@@ -139,6 +139,7 @@ async function onchainCall(up: boolean): Promise<void> {
     await send(wallet, [instructions.commitDuel(wallet.publicKey)], rollup);
     window.dispatchEvent(new Event('rewards-changed'));
   }
+  window.dispatchEvent(new Event('calls-changed')); // the day streak may have grown
   await refreshLeaders();
 }
 

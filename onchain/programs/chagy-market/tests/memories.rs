@@ -1,7 +1,7 @@
 //! Writes the Memory table and Rust roll results to `tests/fixtures/market-memories.json`.
 //! `tests/memories.test.ts` replays them through the TypeScript roll and compares the table.
 
-use chagy_market::rules::{roll_memory, MEMORIES};
+use chagy_market::rules::{roll_memory, roll_memory_pity, MEMORIES};
 
 /// Deterministic bytes, so the fixture is stable between runs.
 fn splitmix(state: &mut u64) -> u64 {
@@ -36,7 +36,20 @@ fn write_memories() {
         }
         rolls.push(format!("    [\"{}\", {}]", hex(&r), roll_memory(&r)));
     }
+    // the same bytes with the pity counter at, below and past the threshold
+    let mut pity = Vec::new();
+    for n in 0..200u64 {
+        let mut r = [0u8; 32];
+        for chunk in r.chunks_mut(8) {
+            chunk.copy_from_slice(&splitmix(&mut state).to_le_bytes());
+        }
+        if n < 100 {
+            r[8..16].copy_from_slice(&n.to_le_bytes());
+        }
+        let dry = [0u8, 19, 20, 21, 255][(n % 5) as usize];
+        pity.push(format!("    [\"{}\", {dry}, {}]", hex(&r), roll_memory_pity(&r, dry)));
+    }
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tests/fixtures/market-memories.json");
-    let body = format!("{{\n  \"memories\": [\n{}\n  ],\n  \"rolls\": [\n{}\n  ]\n}}\n", table.join(",\n"), rolls.join(",\n"));
+    let body = format!("{{\n  \"memories\": [\n{}\n  ],\n  \"rolls\": [\n{}\n  ],\n  \"pity\": [\n{}\n  ]\n}}\n", table.join(",\n"), rolls.join(",\n"), pity.join(",\n"));
     std::fs::write(path, body).unwrap();
 }

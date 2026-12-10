@@ -71,13 +71,30 @@ export function rollRarity(randomness: Uint8Array): number {
   return 0;
 }
 
-/**
- * Rarity first, then one Memory of that rarity, uniformly: bytes 0..8 pick within the rarity.
- * Returns an index into `MEMORIES`. `randomness` is the 32 VRF bytes.
- */
-export function rollMemory(randomness: Uint8Array): number {
-  if (randomness.length !== 32) throw new Error('rollMemory needs 32 bytes.');
-  const rarity = rollRarity(randomness);
+/** After this many Commons in a row the next bubble is Rare or better (TM-R3). */
+export const PITY_AFTER = 20;
+
+const pick = (randomness: Uint8Array, rarity: number): number => {
   const pool = MEMORIES.flatMap((memory, i) => (memory.rarity === rarity ? [i] : []));
   return pool[Number(word(randomness, 0) % BigInt(pool.length))];
+};
+
+/**
+ * Rarity first, then one Memory of that rarity, uniformly: bytes 0..8 pick within the rarity.
+ * Returns an index into `MEMORIES`. `randomness` is the 32 VRF bytes. `dry` is the Commons-in-a-row
+ * counter: from `PITY_AFTER` on, the rarity is Rare or better, the ticket spread over the 28, 10 and 2 chances.
+ */
+export function rollMemory(randomness: Uint8Array, dry = 0): number {
+  if (randomness.length !== 32) throw new Error('rollMemory needs 32 bytes.');
+  if (dry < PITY_AFTER) return pick(randomness, rollRarity(randomness));
+  const better = RARITIES.slice(1);
+  let ticket = Number(word(randomness, 8) % BigInt(better.reduce((n, r) => n + r.chance, 0)));
+  for (let i = 0; i < better.length; i++) {
+    if (ticket < better[i].chance) return pick(randomness, i + 1);
+    ticket -= better[i].chance;
+  }
+  return pick(randomness, 1);
 }
+
+/** The Commons-in-a-row counter after a crack of `rarity` (0 is Common). Saturates at 255 like the program's `u8`. */
+export const nextDry = (dry: number, rarity: number): number => (rarity === 0 ? Math.min(255, dry + 1) : 0);

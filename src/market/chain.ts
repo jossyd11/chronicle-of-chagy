@@ -45,6 +45,7 @@ export function decodePrice(data: Uint8Array): { price: number; raw: bigint; pub
 export const DISCRIMINATORS = {
   open_cache: 'eb6bd152f334ccbd',
   open_reward_cache: '4f4bbbee582fca61',
+  open_daily_cache: '3f451bf83a613b61',
   list_relic: 'adc29084838535f0',
   cancel_listing: '29b732e8e6e99d46',
   buy_relic: '2db6515dad15ae85',
@@ -90,13 +91,14 @@ export const pda = {
 };
 
 export const instructions = {
-  openCache(player: PublicKey, clientSeed: number, reward: boolean): TransactionInstruction {
+  /** `paid` and `reward` count towards the daily cap; `daily` is the rent-only bubble, once per UTC day. */
+  openCache(player: PublicKey, clientSeed: number, kind: 'paid' | 'reward' | 'daily'): TransactionInstruction {
     const metas: Meta[] = [
       [player, 'sw'], [pda.hunter(player), 'w'], [pda.treasury(), 'w'], [VRF_QUEUE, 'w'],
       [SystemProgram.programId, ''], [find([text('identity')], program()), ''], [VRF_PROGRAM, ''], [SLOT_HASHES, ''],
     ];
-    if (reward) metas.push([pda.duel(player), '']);
-    return ix(reward ? 'open_reward_cache' : 'open_cache', [clientSeed & 255], metas);
+    if (kind === 'reward') metas.push([pda.duel(player), '']);
+    return ix(kind === 'reward' ? 'open_reward_cache' : kind === 'daily' ? 'open_daily_cache' : 'open_cache', [clientSeed & 255], metas);
   },
   listRelic(seller: PublicKey, asset: PublicKey, lamports: bigint): TransactionInstruction {
     return ix('list_relic', u64(lamports), [
@@ -149,6 +151,7 @@ class Reader {
   key(): PublicKey { return new PublicKey(this.d.slice(this.at, (this.at += 32))); }
   bool(): boolean { return this.d[this.at++] === 1; }
   u8(): number { return this.d[this.at++]; }
+  u16(): number { const n = this.v.getUint16(this.at, true); this.at += 2; return n; }
   u32(): number { const n = this.v.getUint32(this.at, true); this.at += 4; return n; }
   u64(): bigint { const n = this.v.getBigUint64(this.at, true); this.at += 8; return n; }
   i64(): bigint { const n = this.v.getBigInt64(this.at, true); this.at += 8; return n; }
@@ -163,6 +166,10 @@ export interface Duel extends Record_ {
   openPrice: bigint;
   closePrice: bigint;
   openedAt: number;
+  /** The last UTC day with a settled call, the day streak and the week the free missed day was last used. */
+  day: number;
+  dayStreak: number;
+  graceWeek: number;
 }
 
 export function decodeDuel(data: Uint8Array): Duel {
@@ -170,34 +177,56 @@ export function decodeDuel(data: Uint8Array): Duel {
   return {
     owner: r.key(), feed: r.key(), open: r.bool(), up: r.bool(),
     openPrice: r.i64(), closePrice: r.i64(), openedAt: Number(r.i64()),
-    wins: r.u32(), losses: r.u32(), ties: r.u32(), streak: r.u32(), bestStreak: r.u32(), rewards: r.u32(), gap: r.u8(),
+    wins: r.u32(), losses: r.u32(), ties: r.u32(), streak: r.u32(), bestStreak: r.u32(), rewards: r.u32(), gap: r.u8(), day: r.u32(), dayStreak: r.u16(), graceWeek: r.u32(),
   };
 }
 
-export function decodeHunter(data: Uint8Array): { serial: bigint; pending: boolean; freeUsed: number } {
+export interface HunterRecord {
+  serial: bigint;
+  pending: boolean;
+  /** Reward bubbles redeemed. */
+  freeUsed: number;
+  /** Commons in a row; at 20 the next bubble is Rare or better. */
+  dry: number;
+  /** The UTC day of the last daily bubble, and the paid cracks made on `paidDay`. */
+  freeDay: number;
+  paidDay: number;
+  paidToday: number;
+}
+
+export function decodeHunter(data: Uint8Array): HunterRecord {
   const r = new Reader(data, 8);
   r.key();
   const serial = r.u64();
   const pending = r.bool();
   r.u64();
-  return { serial, pending, freeUsed: r.u32() };
+  return { serial, pending, freeUsed: r.u32(), dry: r.u8(), freeDay: r.u32(), paidDay: r.u32(), paidToday: r.u8() };
 }
 
-/** Reward bubbles the player has earned (from the rollup copy of the record, else the Solana one) and not yet redeemed. */
-export async function fetchRewardsLeft(player: PublicKey): Promise<number> {
-  const [live, saved, hunter] = await Promise.all([
+/** What the player's two records say: reward bubbles still owed, and the Hunter and Duel themselves. */
+export interface Standing {
+  rewardsLeft: number;
+  hunter: HunterRecord | null;
+  duel: Duel | null;
+}
+
+/** Reads the Hunter (Solana) and the Duel (the rollup copy while delegated, else the Solana one). A record in an older layout reads as missing. */
+export async function fetchStanding(player: PublicKey): Promise<Standing> {
+  const [live, saved, hunterInfo] = await Promise.all([
     rollup.getAccountInfo(pda.duel(player)),
     base.getAccountInfo(pda.duel(player)),
     base.getAccountInfo(pda.hunter(player)),
   ]);
-  const record = live ?? saved;
-  try {
-    const earned = record ? decodeDuel(record.data).rewards : 0;
-    const used = hunter ? decodeHunter(hunter.data).freeUsed : 0;
-    return Math.max(0, earned - used);
-  } catch {
-    return 0; // a record from an older layout: nothing to redeem
-  }
+  const read = <T>(info: { data: Uint8Array } | null, decode: (d: Uint8Array) => T): T | null => {
+    try {
+      return info ? decode(info.data) : null;
+    } catch {
+      return null;
+    }
+  };
+  const hunter = read(hunterInfo, decodeHunter);
+  const duel = read(live ?? saved, decodeDuel);
+  return { rewardsLeft: Math.max(0, (duel?.rewards ?? 0) - (hunter?.freeUsed ?? 0)), hunter, duel };
 }
 
 export interface Relic {
@@ -255,11 +284,22 @@ export async function fetchListings(): Promise<Listing[]> {
   });
 }
 
+/** Decodes account bytes into records, skipping any left from an older layout (they cannot be read, and must not hide the rest). */
+export function readDuels(datas: readonly Uint8Array[]): Duel[] {
+  return datas.flatMap((data) => {
+    try {
+      return [decodeDuel(data)];
+    } catch {
+      return [];
+    }
+  });
+}
+
 /** Records from the rollup (players still delegated), furthest ahead of MARU first. */
 export async function fetchLeaders(): Promise<Duel[]> {
   const found = await rollup.getProgramAccounts(program(), { filters: [{ memcmp: { offset: 0, bytes: base58Disc('Duel') } }] });
-  return found
-    .map((a) => decodeDuel(a.account.data))
+  const duels = readDuels(found.map((a) => a.account.data));
+  return duels
     .sort((a, b) => b.gap - a.gap || b.bestStreak - a.bestStreak || b.wins - a.wins)
     .slice(0, 10);
 }

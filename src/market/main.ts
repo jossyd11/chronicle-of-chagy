@@ -11,9 +11,11 @@ import { initCalls, refreshLeaders } from './calls';
 import { PROGRAM_ID } from './chain';
 import { initFeed } from './feed';
 import { refreshSoon } from './exchange';
+import { dayOf, graceAvailable } from '../core/market/days';
 import { initTabs, initWalletChip } from './scene';
+import { onStanding, refreshStandingSoon } from './standing';
 import { S } from './strings';
-import { $, action, applyStrings, short, state, toast, wallet } from './ui';
+import { $, action, applyStrings, readTwice, short, state, wallet } from './ui';
 import { applyVisit } from './visit';
 import { airdrop, balanceSol, extensionWallet, guestWallet } from './wallet';
 
@@ -28,12 +30,12 @@ async function showWallet(): Promise<void> {
   }
 }
 
-const quiet = (p: Promise<unknown>): void => void p.catch(() => toast(S.errors.loadFailed, true));
+const quiet = (read: () => Promise<unknown>): void => void readTwice(read, S.errors.loadFailed);
 
 function reload(): void {
   void showWallet();
   refreshSoon();
-  quiet(refreshLeaders());
+  quiet(refreshLeaders);
 }
 
 applyStrings();
@@ -54,11 +56,23 @@ action($<HTMLButtonElement>('connect'), async () => {
   const next = wallet().kind === 'guest' ? await extensionWallet() : guestWallet();
   state.wallet = next;
   $('connect').textContent = next.kind === 'guest' ? S.wallet.useOwn : S.wallet.useGuest;
+  refreshStandingSoon(); // a different wallet has different records
   reload();
+});
+
+// the day streak chip: shown once there is a streak; its tooltip says whether this week's free missed day is still free
+onStanding((s) => {
+  const chip = $('streak-chip');
+  const d = s?.duel;
+  chip.hidden = !d || d.dayStreak === 0;
+  if (!d || d.dayStreak === 0) return;
+  chip.textContent = S.page.dayStreak(d.dayStreak);
+  chip.title = graceAvailable({ day: d.day, streak: d.dayStreak, graceWeek: d.graceWeek }, dayOf(Date.now() / 1000)) ? S.page.graceFree : S.page.graceUsed;
 });
 
 initFeed();
 initCaches(first);
 initCalls();
 window.addEventListener('relics-changed', reload);
+refreshStandingSoon(); // from here on, `standing.ts` re-reads on its own when a bubble or reward changes
 reload();

@@ -17,6 +17,7 @@ use ephemeral_rollups_sdk::vrf::types::SerializableAccountMeta;
 use mpl_core::instructions::{CreateV2CpiBuilder, TransferV1CpiBuilder};
 use mpl_core::types::{Attribute, Attributes, Plugin, PluginAuthority, PluginAuthorityPair};
 
+pub mod days;
 pub mod oracle;
 pub mod rules;
 pub mod state;
@@ -37,6 +38,8 @@ pub const AUTHORITY_SEED: &[u8] = b"authority";
 /// Devnet prices. Both cover the rent of the minted relic.
 pub const CACHE_PRICE: u64 = 20_000_000;
 pub const REWARD_CACHE_PRICE: u64 = 7_000_000;
+/// The daily bubble costs the rent of the minted Memory and nothing more (TM-R4).
+pub const DAILY_PRICE: u64 = 3_000_000;
 /// After this many slots without a VRF answer the player may ask again.
 pub const RETRY_SLOTS: u64 = 600;
 pub const CALL_SECONDS: i64 = 30;
@@ -49,7 +52,15 @@ pub mod chagy_market {
     use super::*;
 
     pub fn open_cache(ctx: Context<OpenCache>, client_seed: u8) -> Result<()> {
-        request_relic(ctx, client_seed, CACHE_PRICE)
+        request_relic(ctx, client_seed, CACHE_PRICE, true)
+    }
+
+    /// One rent-only bubble per player per UTC day (TM-R4). It is not a paid crack, so it does not count towards the daily cap.
+    pub fn open_daily_cache(ctx: Context<OpenCache>, client_seed: u8) -> Result<()> {
+        let today = days::day_of(Clock::get()?.unix_timestamp);
+        require!(ctx.accounts.hunter.free_day != today, MarketError::DailyUsed);
+        ctx.accounts.hunter.free_day = today;
+        request_relic(ctx, client_seed, DAILY_PRICE, false)
     }
 
     /// A cheaper cache, earned by outrunning MARU (the gap reached 100).
@@ -66,7 +77,7 @@ pub mod chagy_market {
         let duel = Duel::try_deserialize(&mut &info.try_borrow_data()?[..])?;
         require!(duel.rewards > ctx.accounts.hunter.free_used, MarketError::NoReward);
         ctx.accounts.hunter.free_used += 1;
-        request_relic(ctx, client_seed, REWARD_CACHE_PRICE)
+        request_relic(ctx, client_seed, REWARD_CACHE_PRICE, true)
     }
 
     /// Called by the VRF program only, with proven randomness. Mints the Memory.
@@ -75,7 +86,9 @@ pub mod chagy_market {
         require!(hunter.pending && hunter.serial == serial, MarketError::NothingPending);
         hunter.pending = false;
 
-        let memory = &rules::MEMORIES[rules::roll_memory(&randomness)];
+        // 20 Commons in a row guarantee a Rare or better (TM-R3); the counter lives on the Hunter, on chain
+        let memory = &rules::MEMORIES[rules::roll_memory_pity(&randomness, hunter.dry)];
+        hunter.dry = rules::next_dry(hunter.dry, memory.rarity);
         let (rarity_slug, _, _) = rules::RARITIES[memory.rarity];
 
         let player = ctx.accounts.player.key();
@@ -181,7 +194,7 @@ pub mod chagy_market {
         // an abandoned call counts as lost before a new one starts
         if duel.open {
             require!(now > duel.opened_at + CALL_SECONDS + SETTLE_WINDOW, MarketError::CallOpen);
-            record(duel, Outcome::Loss);
+            record(duel, Outcome::Loss, now);
         }
         duel.open_price = oracle::read_price(&ctx.accounts.price_feed, now)?;
         duel.close_price = 0;
@@ -202,7 +215,7 @@ pub mod chagy_market {
         let late = elapsed > CALL_SECONDS + SETTLE_WINDOW;
         duel.close_price = if late { 0 } else { oracle::read_price(&ctx.accounts.price_feed, now)? };
         let outcome = rules::judge(duel.up, duel.open_price, duel.close_price, late);
-        record(duel, outcome);
+        record(duel, outcome, now);
         Ok(())
     }
 
@@ -219,8 +232,11 @@ pub mod chagy_market {
     }
 }
 
-fn record(duel: &mut Duel, outcome: Outcome) {
+fn record(duel: &mut Duel, outcome: Outcome, now: i64) {
     duel.open = false;
+    // a settled call is a day played: the day streak, with one free missed day a week (TM-R10)
+    let s = days::touch(days::Streak { day: duel.day, streak: duel.day_streak, grace_week: duel.grace_week }, days::day_of(now));
+    (duel.day, duel.day_streak, duel.grace_week) = (s.day, s.streak, s.grace_week);
     match outcome {
         Outcome::Win => {
             duel.wins += 1;
@@ -241,14 +257,25 @@ fn record(duel: &mut Duel, outcome: Outcome) {
     }
 }
 
-fn request_relic(ctx: Context<OpenCache>, client_seed: u8, price: u64) -> Result<()> {
-    let slot = Clock::get()?.slot;
+/// `paid` cracks count towards the daily cap of 10 (TM-R13); the daily rent-only bubble does not.
+fn request_relic(ctx: Context<OpenCache>, client_seed: u8, price: u64, paid: bool) -> Result<()> {
+    let clock = Clock::get()?;
+    let slot = clock.slot;
     let player = ctx.accounts.player.key();
     let hunter = &mut ctx.accounts.hunter;
     require!(
         !hunter.pending || slot > hunter.requested_slot + RETRY_SLOTS,
         MarketError::CachePending
     );
+    if paid {
+        let today = days::day_of(clock.unix_timestamp);
+        if hunter.paid_day != today {
+            hunter.paid_day = today;
+            hunter.paid_today = 0;
+        }
+        require!(hunter.paid_today < days::PAID_CAP_PER_DAY, MarketError::DailyCap);
+        hunter.paid_today += 1;
+    }
     hunter.owner = player;
     hunter.serial += 1;
     hunter.pending = true;
@@ -468,4 +495,8 @@ pub enum MarketError {
     NoCall,
     #[msg("The call has not run its time")]
     TooEarly,
+    #[msg("The daily bubble was already used today")]
+    DailyUsed,
+    #[msg("The daily limit of paid bubbles is reached")]
+    DailyCap,
 }
