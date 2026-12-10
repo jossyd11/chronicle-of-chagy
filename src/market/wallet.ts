@@ -17,6 +17,15 @@ export interface Wallet {
   sign(tx: Transaction): Promise<Transaction>;
 }
 
+/** True when this browser already holds a guest key. Checking never creates one. */
+export function hasStoredGuest(): boolean {
+  try {
+    return localStorage.getItem(STORE) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /** The guest key is for devnet only: it sits in this browser's storage. */
 export function guestWallet(): Wallet {
   let key: Keypair | null = null;

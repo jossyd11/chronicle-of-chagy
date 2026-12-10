@@ -32,10 +32,19 @@ export const S = {
   page: {
     title: 'The Debt Exchange',
     back: '← PLAY THE GAME',
+    /** First visit: no chain words. */
+    leadFirst: 'Time is a debt, and the Yawa Zone trades in it.',
     lead: 'Time is a debt, and the Yawa Zone trades in it. Solana devnet, test money only.',
     practice: 'Practice mode: the onchain program is not deployed yet. Prices are real; rolls and calls are not recorded.',
   },
+  tabs: {
+    bubbles: 'BUBBLES',
+    chase: 'OUTRUN',
+    backRoom: 'BACK ROOM',
+    label: 'Stations',
+  },
   wallet: {
+    chip: 'Wallet',
     guest: 'Guest',
     own: 'Wallet',
     airdrop: 'GET DEVNET SOL',
@@ -49,6 +58,11 @@ export const S = {
   },
   bubbles: {
     heading: 'STASIS BUBBLES',
+    /** First visit: no chain words. */
+    blurbFirst: 'A Stasis Bubble floats here, from the night the sky cracked. Tap it.',
+    tapLabel: 'Tap the Stasis Bubble',
+    keep: 'KEEP THE NEXT ONE',
+    practiceFirst: 'Practice roll: this one is not kept.',
     blurb: 'Crack a bubble and free a Memory. MagicBlock VRF rolls it and it is minted to your wallet.',
     oddsLabel: 'Odds',
     crackPractice: 'CRACK A PRACTICE BUBBLE',

@@ -6,7 +6,7 @@ import {
 } from './chain';
 import { current, onTick } from './feed';
 import { HOSTS, S } from './strings';
-import { $, action, el, say, short, sleep, state, toast } from './ui';
+import { $, action, el, say, short, sleep, state, toast, wallet as currentWallet } from './ui';
 import { send } from './wallet';
 
 let practiceRecord: Record_ = EMPTY_RECORD;
@@ -54,7 +54,7 @@ async function practiceCall(up: boolean): Promise<void> {
 
 /** Creates the player's record on Solana and hands it to the rollup, once. */
 async function ensureDelegated(): Promise<void> {
-  const wallet = state.wallet;
+  const wallet = currentWallet();
   const address = pda.duel(wallet.publicKey);
   const info = await base.getAccountInfo(address);
   if (info?.owner.equals(DELEGATION_PROGRAM)) return;
@@ -76,13 +76,13 @@ async function ensureDelegated(): Promise<void> {
 }
 
 async function readDuel(): Promise<Duel> {
-  const info = await rollup.getAccountInfo(pda.duel(state.wallet.publicKey));
+  const info = await rollup.getAccountInfo(pda.duel(currentWallet().publicKey));
   if (!info) throw new Error(S.chase.noRecord);
   return decodeDuel(info.data);
 }
 
 async function onchainCall(up: boolean): Promise<void> {
-  const wallet = state.wallet;
+  const wallet = currentWallet();
   const feed = current();
   if (!feed) throw new Error(S.chase.waiting);
   await ensureDelegated();
@@ -105,11 +105,12 @@ export async function refreshLeaders(): Promise<void> {
   if (!PROGRAM_ID) return;
   const rows = await fetchLeaders();
   const list = $('leaders');
+  const me = state.wallet?.publicKey;
   list.replaceChildren(
-    ...rows.map((d) => el('li', d.owner.equals(state.wallet.publicKey) ? 'me' : '', S.hunted.row(short(d.owner), d.bestStreak, d.wins, d.losses))),
+    ...rows.map((d) => el('li', me && d.owner.equals(me) ? 'me' : '', S.hunted.row(short(d.owner), d.bestStreak, d.wins, d.losses))),
   );
   if (rows.length === 0) list.append(el('li', '', S.hunted.empty));
-  const mine = rows.find((d) => d.owner.equals(state.wallet.publicKey));
+  const mine = me ? rows.find((d) => d.owner.equals(me)) : undefined;
   if (mine) showRecord(mine);
 }
 

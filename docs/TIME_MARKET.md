@@ -74,3 +74,18 @@ Re-run of the crack flow, all `finalized` on devnet:
 - Only the crack flow was re-run after the upgrade. List, buy, cancel, calls and commit did not change.
 - Metadata URLs point at the Netlify site, so the art resolves only after the site is deployed with these files. The relics minted in the TM-T2 run above point to files that no longer exist, which is fine on devnet.
 - The one-line descriptions in each metadata file are drafts for the owner to approve (`scripts/gen-relics.mjs`).
+
+## The scene and the first visit (TM-T6, 2026-12-10)
+`market.html` is one scene: the unfinished Mend Dome behind three stations (Stasis Bubbles with PAKO, Outrun MARU with MARU's silhouette, the Back Room with the Squirrel). From 720 px wide all three show; on phones one shows at a time with a bottom tab bar. The wallet is one chip in the top strip; its buttons open below it. The day streak and Dome fill belong in that strip too, but they come with TM-T10 and TM-T11, so the strip has no placeholders for them.
+
+First visit (`<html class="first">`, see `src/market/visit.ts`):
+- Only the Stasis Bubble station shows, with one floating bubble. No wallet chip, tab bar, other stations, SOL or chain words. No wallet or storage key exists yet; the guest wallet is created only when the player taps "Keep the next one".
+- Tapping the bubble is a practice roll, labelled "Practice roll: this one is not kept." With the program deployed, "Keep the next one" then creates the guest wallet, asks for a devnet airdrop and opens the full scene. In practice mode (no program) the full scene opens after the first roll.
+- Returning visitors (a stored guest wallet when the program is deployed, or a stored flag in practice mode) skip all of this.
+
+Checked in headless Chromium against the build with the program ID set, at 390x844 and 1200x900: the visible first-visit text had no chain words, `localStorage` stayed empty until "Keep the next one", then the guest key and the seen flag were written, and the tab bar switched stations. No horizontal scroll at 390 px.
+
+Known limits:
+- **A new player's wallet starts with 0 SOL.** The devnet RPC faucet is closed right now (HTTP 410), so the airdrop in "Keep the next one" fails and the player has to fund the address (copied to the clipboard) from faucet.solana.com. A first real crack therefore needs outside help until a rent-only daily bubble or a sponsored first crack exists. This is a product decision for the owner.
+- The practice roll's Memory art loads from `relics/`, which is fine, but the floating bubble is still the placeholder CSS shape. The crack sequence (hold, pending, shatter, reveal) is TM-T7.
+- In headless Chromium the arrows (← ▲ ▼) show as empty boxes: Orbitron has no arrow glyphs and the sandbox has no fallback font. Real devices fall back to a system font. Not verified on a phone.

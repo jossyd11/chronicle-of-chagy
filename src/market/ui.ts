@@ -1,9 +1,13 @@
 /** Small DOM helpers and the page's shared state. Text is always set as text, never as HTML. */
 import { HOSTS, lookup } from './strings';
 import type { Wallet } from './wallet';
-import { guestWallet } from './wallet';
+import { guestWallet, hasStoredGuest } from './wallet';
 
-export const state: { wallet: Wallet } = { wallet: guestWallet() };
+/** No wallet exists on a first visit: the guest key is created only when the player keeps a bubble. */
+export const state: { wallet: Wallet | null } = { wallet: hasStoredGuest() ? guestWallet() : null };
+
+/** The wallet for an action that needs one; creates the guest wallet if there is none yet. */
+export const wallet = (): Wallet => state.wallet ?? (state.wallet = guestWallet());
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 

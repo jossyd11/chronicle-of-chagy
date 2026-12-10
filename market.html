@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="first">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -9,32 +9,42 @@
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   </head>
   <body>
+    <img id="dome" src="market/dome.svg" alt="" aria-hidden="true" />
     <header>
       <a href="./" data-s="page.back">← PLAY THE GAME</a>
       <div class="wallet">
-        <span id="address"></span> <b id="balance">…</b>
-        <button id="airdrop" data-s="wallet.airdrop">GET DEVNET SOL</button>
-        <button id="connect" data-s="wallet.useOwn">USE MY WALLET</button>
+        <button id="chip" aria-expanded="false" aria-controls="wallet-panel"><span id="address"></span> <b id="balance">…</b></button>
+        <div id="wallet-panel" hidden>
+          <button id="airdrop" data-s="wallet.airdrop">GET DEVNET SOL</button>
+          <button id="connect" data-s="wallet.useOwn">USE MY WALLET</button>
+        </div>
       </div>
     </header>
     <main>
       <h1 data-s="page.title">The Debt Exchange</h1>
-      <p class="lead" data-s="page.lead"></p>
-      <p id="notice" class="notice" data-s="page.practice"></p>
+      <p class="lead first-only" data-s="page.leadFirst">Time is a debt, and the Yawa Zone trades in it.</p>
+      <p class="lead returning-only" data-s="page.lead">Time is a debt, and the Yawa Zone trades in it. Solana devnet, test money only.</p>
+      <p id="notice" class="notice returning-only" data-s="page.practice"></p>
 
-      <section>
-        <h2 data-s="bubbles.heading">STASIS BUBBLES</h2>
-        <p data-s="bubbles.blurb"></p>
-        <p id="host-bubbles" class="host"></p>
-        <div id="cache-stage" class="stage" aria-live="polite"><div class="cache"></div></div>
-        <div class="row"><button id="cache-open" class="primary"></button><button id="cache-reward"></button></div>
+      <section id="st-bubbles" class="station active">
+        <div class="host-card">
+          <img src="market/pako.webp" alt="" width="123" height="200" />
+          <div><h2 data-s="bubbles.heading">STASIS BUBBLES</h2><p id="host-bubbles" class="host"></p></div>
+        </div>
+        <p id="blurb-first" class="first-only" data-s="bubbles.blurbFirst">A Stasis Bubble floats here, from the night the sky cracked. Tap it.</p>
+        <p class="returning-only" data-s="bubbles.blurb"></p>
+        <div id="cache-stage" class="stage" aria-live="polite"><button type="button" id="bubble" class="cache" data-s-aria="bubbles.tapLabel"></button></div>
+        <div id="keep-row" class="row" hidden><button id="keep" class="primary" data-s="bubbles.keep">KEEP THE NEXT ONE</button></div>
+        <div class="row returning-only"><button id="cache-open" class="primary"></button><button id="cache-reward"></button></div>
         <ul id="odds" data-s-aria="bubbles.oddsLabel"></ul>
       </section>
 
-      <section>
-        <h2 data-s="chase.heading">OUTRUN MARU</h2>
+      <section id="st-chase" class="station returning-only">
+        <div class="host-card">
+          <img src="market/maru.svg" alt="" width="120" height="160" />
+          <div><h2 data-s="chase.heading">OUTRUN MARU</h2><p id="host-chase" class="host"></p></div>
+        </div>
         <p id="call-mode"></p>
-        <p id="host-chase" class="host"></p>
         <div class="row"><select id="feed" data-s-aria="chase.feedLabel"></select><span id="feed-status" data-s="chase.connecting">Connecting…</span></div>
         <div id="price">—</div>
         <canvas id="spark" width="720" height="120"></canvas>
@@ -50,16 +60,23 @@
         <div id="leader-panel"><h3 data-s="hunted.heading">THE HUNTED</h3><p class="dim" data-s="hunted.blurb"></p><ol id="leaders"></ol></div>
       </section>
 
-      <section class="wide">
-        <h2 data-s="backRoom.heading">THE BACK ROOM</h2>
+      <section id="st-back" class="station wide returning-only">
+        <div class="host-card">
+          <img src="market/squirrel.webp" alt="" width="178" height="200" />
+          <div><h2 data-s="backRoom.heading">THE BACK ROOM</h2><p id="host-back-room" class="host"></p></div>
+        </div>
         <p data-s="backRoom.blurb"></p>
-        <p id="host-back-room" class="host"></p>
         <h3 data-s="backRoom.mine">YOUR MEMORIES</h3>
         <div id="collection" class="grid"></div>
         <h3 data-s="backRoom.shelf">ON THE SHELF</h3>
         <div id="listings" class="grid"></div>
       </section>
     </main>
+    <nav id="tabs" class="returning-only" data-s-aria="tabs.label">
+      <button type="button" data-station="st-bubbles" data-s="tabs.bubbles">BUBBLES</button>
+      <button type="button" data-station="st-chase" data-s="tabs.chase">OUTRUN</button>
+      <button type="button" data-station="st-back" data-s="tabs.backRoom">BACK ROOM</button>
+    </nav>
     <div id="toast" role="status"></div>
     <script type="module" src="/src/market/main.ts"></script>
   </body>

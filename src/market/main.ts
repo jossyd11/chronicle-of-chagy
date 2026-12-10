@@ -9,12 +9,15 @@ import { initCalls, refreshLeaders } from './calls';
 import { PROGRAM_ID } from './chain';
 import { initFeed } from './feed';
 import { refreshExchange } from './exchange';
+import { initTabs, initWalletChip } from './scene';
 import { S } from './strings';
-import { $, action, applyStrings, short, state, toast } from './ui';
+import { $, action, applyStrings, short, state, toast, wallet } from './ui';
+import { applyVisit } from './visit';
 import { airdrop, balanceSol, extensionWallet, guestWallet } from './wallet';
 
 async function showWallet(): Promise<void> {
   const w = state.wallet;
+  if (!w) return;
   $('address').textContent = `${w.kind === 'guest' ? S.wallet.guest : S.wallet.own} ${short(w.publicKey)}`;
   try {
     $('balance').textContent = `${(await balanceSol(w)).toFixed(3)} SOL`;
@@ -32,24 +35,28 @@ function reload(): void {
 }
 
 applyStrings();
+const first = applyVisit();
+initTabs();
+initWalletChip();
 $('notice').hidden = !!PROGRAM_ID;
 action($<HTMLButtonElement>('airdrop'), async () => {
   try {
-    await airdrop(state.wallet);
+    await airdrop(wallet());
   } catch {
-    await navigator.clipboard?.writeText(state.wallet.publicKey.toBase58()).catch(() => undefined);
+    await navigator.clipboard?.writeText(wallet().publicKey.toBase58()).catch(() => undefined);
     throw new Error(S.wallet.airdropLimited);
   }
   await showWallet();
 });
 action($<HTMLButtonElement>('connect'), async () => {
-  state.wallet = state.wallet.kind === 'guest' ? await extensionWallet() : guestWallet();
-  $('connect').textContent = state.wallet.kind === 'guest' ? S.wallet.useOwn : S.wallet.useGuest;
+  const next = wallet().kind === 'guest' ? await extensionWallet() : guestWallet();
+  state.wallet = next;
+  $('connect').textContent = next.kind === 'guest' ? S.wallet.useOwn : S.wallet.useGuest;
   reload();
 });
 
 initFeed();
-initCaches();
+initCaches(first);
 initCalls();
 window.addEventListener('relics-changed', reload);
 reload();

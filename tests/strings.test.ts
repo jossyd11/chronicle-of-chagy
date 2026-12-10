@@ -43,6 +43,26 @@ describe('strings', () => {
   });
 });
 
+/** First visit shows no wallet, SOL or chain words (docs: "The Debt Exchange", first visit). */
+const CHAIN = /wallet|\bsol\b|solana|devnet|vrf|magicblock|onchain|chain|mint|oracle|rollup|airdrop|ephemeral/i;
+
+describe('first visit', () => {
+  it('starts as a first visit and hides everything else until the player is past it', () => {
+    expect(html).toMatch(/<html[^>]*class="first"/);
+    for (const id of ['st-chase', 'st-back', 'tabs']) expect(html, id).toMatch(new RegExp(`id="${id}"[^>]*class="[^"]*returning-only`));
+  });
+
+  it('uses no chain words in the text a first visit can see', () => {
+    const first = [S.page.title, S.page.leadFirst, S.bubbles.heading, S.bubbles.blurbFirst, S.bubbles.tapLabel, S.bubbles.keep, S.bubbles.practiceFirst, S.bubbles.oddsLabel, HOSTS.pako.idle, HOSTS.pako.garage, S.page.back];
+    for (const text of first) expect(text, text).not.toMatch(CHAIN);
+    for (const line of Object.values(MEMORY_LINES)) expect(line, line).not.toMatch(CHAIN);
+  });
+
+  it('has a chain-free fallback for every first-only element', () => {
+    for (const m of html.matchAll(/class="[^"]*first-only[^"]*"[^>]*data-s="([^"]+)"/g)) expect(lookup(m[1]), m[1]).not.toMatch(CHAIN);
+  });
+});
+
 describe('Memory lines (DRAFT until the owner approves)', () => {
   it('has one line per Memory, no stray keys', () => {
     expect(Object.keys(MEMORY_LINES).sort()).toEqual(MEMORIES.map(memoryFile).sort());

@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => ({
     ...(mode === 'playgama'
       ? [playgamaBridge({ mode: 'local' }), playgamaPackagePlugin()]
       : // the Android app never carries the web-only Playgama ad page (/play/) or ads.txt
-        [serviceWorkerPlugin({ version: pkg.version, drop: mode in ANDROID_MODES ? ['play', 'ads.txt', 'streamers', 'relics'] : [] })]),
+        [serviceWorkerPlugin({ version: pkg.version, drop: mode in ANDROID_MODES ? ['play', 'ads.txt', 'streamers', 'relics', 'market'] : [] })]),
     adsConfigPlugin(mode),
   ],
   // the game version, for the daily challenge seed (its major part) and the run summary
