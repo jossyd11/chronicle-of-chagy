@@ -1,0 +1,16 @@
+{
+  "name": "The Neural Port",
+  "description": "A port is wired into his skull. He starts reading MARU's systems.",
+  "image": "https://chronicle-of-chagy.netlify.app/relics/singularity-the-neural-port.svg",
+  "external_url": "https://chronicle-of-chagy.netlify.app/market.html",
+  "attributes": [
+    {
+      "trait_type": "Set",
+      "value": "The Singularity"
+    },
+    {
+      "trait_type": "Rarity",
+      "value": "Common"
+    }
+  ]
+}

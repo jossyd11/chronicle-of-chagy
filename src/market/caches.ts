@@ -1,11 +1,12 @@
 /** Time Caches: pay, MagicBlock VRF rolls, the relic is minted to you. Practice rolls before deployment. */
-import { CACHE_PRICE_SOL, KINDS, RARITIES, REWARD_CACHE_PRICE_SOL, rollRelic } from '../core/market/rules';
+import { MEMORIES, memoryByFile, memoryFile, rollMemory } from '../core/market/memories';
+import { CACHE_PRICE_SOL, RARITIES, REWARD_CACHE_PRICE_SOL } from '../core/market/rules';
 import { PROGRAM_ID, base, decodeHunter, decodeRelic, instructions, pda } from './chain';
 import { $, action, el, sleep, state, toast } from './ui';
 import { send } from './wallet';
 
 function reveal(slug: string, title: string, note: string): void {
-  const rarity = slug.split('-')[1];
+  const rarity = RARITIES[memoryByFile(slug)?.rarity ?? 0].slug;
   const stage = $('cache-stage');
   stage.className = `stage open ${rarity}`;
   const img = el('img');
@@ -23,11 +24,8 @@ const shaking = (label: string): void => {
 async function practice(): Promise<void> {
   shaking('Practice roll…');
   await sleep(1100);
-  const [a, b] = crypto.getRandomValues(new Uint32Array(2));
-  const r = rollRelic(a, b);
-  const kind = KINDS[r.kind];
-  const rarity = RARITIES[r.rarity];
-  reveal(`${kind.slug}-${rarity.slug}`, `${rarity.name} ${kind.name}`, 'Practice roll: made in your browser, nothing minted.');
+  const memory = MEMORIES[rollMemory(crypto.getRandomValues(new Uint8Array(32)))];
+  reveal(memoryFile(memory), memory.name, 'Practice roll: made in your browser, nothing minted.');
 }
 
 async function onchain(reward: boolean): Promise<void> {

@@ -70,15 +70,14 @@ pub mod chagy_market {
         request_relic(ctx, client_seed, REWARD_CACHE_PRICE)
     }
 
-    /// Called by the VRF program only, with proven randomness. Mints the relic.
+    /// Called by the VRF program only, with proven randomness. Mints the Memory.
     pub fn consume_cache(ctx: Context<ConsumeCache>, randomness: [u8; 32], serial: u64) -> Result<()> {
         let hunter = &mut ctx.accounts.hunter;
         require!(hunter.pending && hunter.serial == serial, MarketError::NothingPending);
         hunter.pending = false;
 
-        let (kind, rarity) = rules::roll(&randomness);
-        let (kind_slug, kind_name) = rules::KINDS[kind];
-        let (rarity_slug, rarity_name, _) = rules::RARITIES[rarity];
+        let memory = &rules::MEMORIES[rules::roll_memory(&randomness)];
+        let (rarity_slug, _, _) = rules::RARITIES[memory.rarity];
 
         let player = ctx.accounts.player.key();
         let serial_bytes = serial.to_le_bytes();
@@ -87,6 +86,10 @@ pub mod chagy_market {
         let authority_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[ctx.bumps.authority]];
 
         let attribute = |key: &str, value: &str| Attribute { key: key.into(), value: value.into() };
+        let mut attributes = vec![attribute("rarity", rarity_slug)];
+        if !memory.set.is_empty() {
+            attributes.insert(0, attribute("set", memory.set));
+        }
         CreateV2CpiBuilder::new(&ctx.accounts.mpl_core_program.to_account_info())
             .asset(&ctx.accounts.asset.to_account_info())
             .authority(Some(&ctx.accounts.authority.to_account_info()))
@@ -94,17 +97,17 @@ pub mod chagy_market {
             .owner(Some(&ctx.accounts.player.to_account_info()))
             .update_authority(Some(&ctx.accounts.authority.to_account_info()))
             .system_program(&ctx.accounts.system_program.to_account_info())
-            .name(format!("{rarity_name} {kind_name}"))
-            .uri(format!("{METADATA_BASE}{kind_slug}-{rarity_slug}.json"))
+            .name(memory.name.to_string())
+            .uri(format!("{METADATA_BASE}{}.json", memory.file()))
             .plugins(vec![PluginAuthorityPair {
                 plugin: Plugin::Attributes(Attributes {
-                    attribute_list: vec![attribute("kind", kind_slug), attribute("rarity", rarity_slug)],
+                    attribute_list: attributes,
                 }),
                 authority: Some(PluginAuthority::UpdateAuthority),
             }])
             .invoke_signed(&[asset_seeds, treasury_seeds, authority_seeds])?;
 
-        msg!("relic {} {} {}", ctx.accounts.asset.key(), kind_slug, rarity_slug);
+        msg!("memory {} {} {}", ctx.accounts.asset.key(), memory.file(), rarity_slug);
         Ok(())
     }
 

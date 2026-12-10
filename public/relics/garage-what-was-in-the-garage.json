@@ -1,0 +1,16 @@
+{
+  "name": "What Was In The Garage",
+  "description": "I only wanted to see what was in the garage.",
+  "image": "https://chronicle-of-chagy.netlify.app/relics/garage-what-was-in-the-garage.svg",
+  "external_url": "https://chronicle-of-chagy.netlify.app/market.html",
+  "attributes": [
+    {
+      "trait_type": "Set",
+      "value": "The Garage"
+    },
+    {
+      "trait_type": "Rarity",
+      "value": "Common"
+    }
+  ]
+}

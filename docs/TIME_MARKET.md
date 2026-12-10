@@ -58,3 +58,19 @@ Observed while testing:
 - Guest wallets are devnet keys kept in the browser. No Mobile Wallet Adapter yet.
 - Relics are cosmetic collectibles; they change no gameplay stats (`docs/MASTER_PLAN.md`).
 - Real-money cache sales and price calls may count as gambling in some places. Get advice before mainnet.
+
+## Memories on chain (TM-T4, 2026-12-10)
+`consume_cache` now mints one of the 19 Memories (`rules::roll_memory`) instead of a relic kind. The asset name is the Memory name, its URI is `relics/<set>-<slug>.json` (`relics/the-knot.json` for the Legendary), and its attributes are `set` and `rarity`. The program was upgraded in place at the same address (`solana program deploy`, signature `5GcSPM9gN9MLG2ZpemeYXBYo7QeBz491eSa82AATBKkJh8mH54hXz8hUfPyYjZ7L6H2uZUuivfGVrwBigZoMrPk7`, 431,000 bytes).
+
+Re-run of the crack flow, all `finalized` on devnet:
+
+| Memory minted | Signature |
+|---|---|
+| Lab Ablaze (Rare) | `rVkW8byJNMq5DP2wUbtnCKmxQkF5UizSPN13QdxConzt3F8M2G5bzFdn34ci5QEw84eAVceMcEdhRLV3YAbFQzx` |
+| The Thaw (Epic) | `BvtHsY11GEjBA3npNmQZf6ZJNqhRUR31KBmJPqoeGJuUJK5MgakQMWJSJAHLqBdFtEmif6S5MYvxfzALVtkT1bn` |
+| The Open Cage (Rare) | `2XRRxQkxvbMyyrjnNhQbFrmcRNj7bgDoahkDohbM8WwaJqHKUxuxWqDiMEXcjSpN3v17RAKk54xUpZgUY4NhhSiM` |
+| Bad Spa (Common) | `tNK1TgS2DEfVdc1hRS1W4nvKjLvfUMh7heWBB7azNGgVboVVhgZKrXKXjUrGaDUqSMHpTpydQXsxfU4xJ8syfje` |
+
+- Only the crack flow was re-run after the upgrade. List, buy, cancel, calls and commit did not change.
+- Metadata URLs point at the Netlify site, so the art resolves only after the site is deployed with these files. The relics minted in the TM-T2 run above point to files that no longer exist, which is fine on devnet.
+- The one-line descriptions in each metadata file are drafts for the owner to approve (`scripts/gen-relics.mjs`).

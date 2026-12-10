@@ -1,0 +1,16 @@
+{
+  "name": "Mid-Detonation",
+  "description": "BIGBANG's blast freezes mid-detonation. The light hangs in the air.",
+  "image": "https://chronicle-of-chagy.netlify.app/relics/garage-mid-detonation.svg",
+  "external_url": "https://chronicle-of-chagy.netlify.app/market.html",
+  "attributes": [
+    {
+      "trait_type": "Set",
+      "value": "The Garage"
+    },
+    {
+      "trait_type": "Rarity",
+      "value": "Rare"
+    }
+  ]
+}

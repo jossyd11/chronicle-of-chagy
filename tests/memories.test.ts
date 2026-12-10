@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { MEMORIES, SETS, memoryFile, rollMemory, rollRarity } from '../src/core/market/memories';
+import { MEMORIES, SETS, memoryByFile, memoryFile, rollMemory, rollRarity } from '../src/core/market/memories';
 import { RARITIES } from '../src/core/market/rules';
 
 const bytes = (memoryWord: bigint, ticket: bigint): Uint8Array => {
@@ -26,6 +26,40 @@ describe('memories table', () => {
   it('has unique names and unique metadata file stems', () => {
     expect(new Set(MEMORIES.map((memory) => memory.name)).size).toBe(19);
     expect(new Set(MEMORIES.map(memoryFile)).size).toBe(19);
+  });
+});
+
+describe('art and metadata', () => {
+  const setName = (slug: string): string | undefined => SETS.find((set) => set.slug === slug)?.name;
+
+  it.each(MEMORIES.map((memory) => [memory.name, memory] as const))('%s has art and matching metadata', (_, memory) => {
+    const file = memoryFile(memory);
+    expect(readFileSync(`public/relics/${file}.svg`, 'utf8')).toContain('<svg');
+    const meta = JSON.parse(readFileSync(`public/relics/${file}.json`, 'utf8')) as {
+      name: string;
+      description: string;
+      image: string;
+      attributes: { trait_type: string; value: string }[];
+    };
+    expect(meta.name).toBe(memory.name);
+    expect(meta.image).toBe(`https://chronicle-of-chagy.netlify.app/relics/${file}.svg`);
+    const trait = (type: string) => meta.attributes.find((a) => a.trait_type === type)?.value;
+    expect(trait('Rarity')).toBe(RARITIES[memory.rarity].name);
+    expect(trait('Set')).toBe(memory.set ? setName(memory.set) : undefined);
+    // one present-tense line, at most 90 characters (DRAFT text: the owner approves it)
+    expect(meta.description.length).toBeGreaterThan(0);
+    expect(meta.description.length).toBeLessThanOrEqual(90);
+  });
+
+  it('leaves no stray files in public/relics', () => {
+    const expected = MEMORIES.flatMap((memory) => [`${memoryFile(memory)}.json`, `${memoryFile(memory)}.svg`]).sort();
+    expect(readdirSync('public/relics').sort()).toEqual(expected);
+  });
+
+  it('finds a Memory from its file stem', () => {
+    expect(memoryByFile('garage-the-thaw')?.name).toBe('The Thaw');
+    expect(memoryByFile('the-knot')?.rarity).toBe(3);
+    expect(memoryByFile('echo-rare')).toBeUndefined();
   });
 });
 

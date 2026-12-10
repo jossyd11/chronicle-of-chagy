@@ -1,13 +1,4 @@
-//! Pure game rules: what a cache rolls and how a call is judged.
-
-pub const KINDS: [(&str, &str); 6] = [
-    ("echo", "Echo Lens"),
-    ("dilation", "Dilation Core"),
-    ("overclock", "Overclock Coil"),
-    ("aegis", "Aegis Plate"),
-    ("slipstream", "Slipstream Fin"),
-    ("nova", "Nova Shard"),
-];
+//! Pure game rules: what a bubble rolls and how a call is judged.
 
 /// (slug, name, chance in percent)
 pub const RARITIES: [(&str, &str, u8); 4] = [
@@ -31,11 +22,6 @@ fn rarity_for(randomness: &[u8; 32]) -> usize {
         ticket -= chance;
     }
     0
-}
-
-/// Returns (kind index, rarity index) from the VRF bytes.
-pub fn roll(randomness: &[u8; 32]) -> (usize, usize) {
-    ((word(randomness, 0) % KINDS.len() as u64) as usize, rarity_for(randomness))
 }
 
 /// A Memory. `set` is empty for the Legendary, which sits outside the three sets.
@@ -121,7 +107,7 @@ mod tests {
         for ticket in 0u64..100 {
             let mut r = [0u8; 32];
             r[8..16].copy_from_slice(&ticket.to_le_bytes());
-            seen[roll(&r).1] += 1;
+            seen[rarity_for(&r)] += 1;
         }
         assert_eq!(seen, [60, 28, 10, 2]);
     }

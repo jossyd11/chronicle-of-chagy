@@ -1,0 +1,16 @@
+{
+  "name": "Day One",
+  "description": "Day one in the cage. He rates the snacks first. The jokes come second.",
+  "image": "https://chronicle-of-chagy.netlify.app/relics/singularity-day-one.svg",
+  "external_url": "https://chronicle-of-chagy.netlify.app/market.html",
+  "attributes": [
+    {
+      "trait_type": "Set",
+      "value": "The Singularity"
+    },
+    {
+      "trait_type": "Rarity",
+      "value": "Common"
+    }
+  ]
+}

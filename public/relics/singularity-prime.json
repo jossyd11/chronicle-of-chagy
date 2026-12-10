@@ -1,0 +1,16 @@
+{
+  "name": "Prime",
+  "description": "The original, found in the Cage Chamber. Every copy of him looks to Prime.",
+  "image": "https://chronicle-of-chagy.netlify.app/relics/singularity-prime.svg",
+  "external_url": "https://chronicle-of-chagy.netlify.app/market.html",
+  "attributes": [
+    {
+      "trait_type": "Set",
+      "value": "The Singularity"
+    },
+    {
+      "trait_type": "Rarity",
+      "value": "Epic"
+    }
+  ]
+}

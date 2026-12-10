@@ -1,0 +1,16 @@
+{
+  "name": "Lab Ablaze",
+  "description": "The lab burns and years of research go with it. The visor survives.",
+  "image": "https://chronicle-of-chagy.netlify.app/relics/lab-lab-ablaze.svg",
+  "external_url": "https://chronicle-of-chagy.netlify.app/market.html",
+  "attributes": [
+    {
+      "trait_type": "Set",
+      "value": "The Lab"
+    },
+    {
+      "trait_type": "Rarity",
+      "value": "Rare"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "The Open Cage",
+  "description": "The door swings wide. He is still on the inside, for one long breath.",
+  "image": "https://chronicle-of-chagy.netlify.app/relics/singularity-the-open-cage.svg",
+  "external_url": "https://chronicle-of-chagy.netlify.app/market.html",
+  "attributes": [
+    {
+      "trait_type": "Set",
+      "value": "The Singularity"
+    },
+    {
+      "trait_type": "Rarity",
+      "value": "Rare"
+    }
+  ]
+}

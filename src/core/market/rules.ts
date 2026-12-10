@@ -1,16 +1,7 @@
 /**
- * Time Market rules, pure. The same tables and judging as the on-chain program
- * (`onchain/programs/chagy-market/src/rules.rs`); change both together.
+ * Time Market rules, pure: the rarity table and call judging, the same as the on-chain program
+ * (`onchain/programs/chagy-market/src/rules.rs`); change both together. The Memories and their roll are in `memories.ts`.
  */
-
-export const KINDS = [
-  { slug: 'echo', name: 'Echo Lens', color: '#6ff7ff' },
-  { slug: 'dilation', name: 'Dilation Core', color: '#b18cff' },
-  { slug: 'overclock', name: 'Overclock Coil', color: '#ffb347' },
-  { slug: 'aegis', name: 'Aegis Plate', color: '#4da3ff' },
-  { slug: 'slipstream', name: 'Slipstream Fin', color: '#6dff9c' },
-  { slug: 'nova', name: 'Nova Shard', color: '#ff6a4d' },
-] as const;
 
 export const RARITIES = [
   { slug: 'common', name: 'Common', chance: 60, color: '#9fb6bd' },
@@ -24,22 +15,6 @@ export const REWARD_CACHE_PRICE_SOL = 0.007;
 export const CALL_SECONDS = 30;
 export const SETTLE_WINDOW = 5;
 export const STREAK_PER_REWARD = 3;
-
-export interface Roll {
-  kind: number;
-  rarity: number;
-}
-
-/** Maps two uniform integers to a relic, as the program does with its VRF bytes. */
-export function rollRelic(kindWord: number, rarityWord: number): Roll {
-  const kind = kindWord % KINDS.length;
-  let ticket = rarityWord % 100;
-  for (let rarity = 0; rarity < RARITIES.length; rarity++) {
-    if (ticket < RARITIES[rarity].chance) return { kind, rarity };
-    ticket -= RARITIES[rarity].chance;
-  }
-  return { kind, rarity: 0 };
-}
 
 export type Outcome = 'win' | 'loss' | 'tie';
 

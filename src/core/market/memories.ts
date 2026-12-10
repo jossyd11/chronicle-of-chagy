@@ -55,6 +55,9 @@ export const MEMORIES: readonly Memory[] = [
 /** Metadata and art file stem under `relics/`: `<set>-<slug>`, or `<slug>` outside the sets. */
 export const memoryFile = (memory: Memory): string => (memory.set ? `${memory.set}-${memory.slug}` : memory.slug);
 
+/** The Memory whose file stem (from a metadata address) is `file`. */
+export const memoryByFile = (file: string): Memory | undefined => MEMORIES.find((memory) => memoryFile(memory) === file);
+
 const word = (bytes: Uint8Array, at: number): bigint =>
   new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(at, true);
 

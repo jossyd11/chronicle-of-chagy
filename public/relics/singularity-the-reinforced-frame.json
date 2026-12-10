@@ -1,0 +1,16 @@
+{
+  "name": "The Reinforced Frame",
+  "description": "MARU rebuilds his frame to study him. It only makes him harder to hold.",
+  "image": "https://chronicle-of-chagy.netlify.app/relics/singularity-the-reinforced-frame.svg",
+  "external_url": "https://chronicle-of-chagy.netlify.app/market.html",
+  "attributes": [
+    {
+      "trait_type": "Set",
+      "value": "The Singularity"
+    },
+    {
+      "trait_type": "Rarity",
+      "value": "Rare"
+    }
+  ]
+}

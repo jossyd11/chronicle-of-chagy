@@ -1,0 +1,16 @@
+{
+  "name": "Eleven Seconds",
+  "description": "Eleven seconds of a test that works. Nobody checks what else it did.",
+  "image": "https://chronicle-of-chagy.netlify.app/relics/lab-eleven-seconds.svg",
+  "external_url": "https://chronicle-of-chagy.netlify.app/market.html",
+  "attributes": [
+    {
+      "trait_type": "Set",
+      "value": "The Lab"
+    },
+    {
+      "trait_type": "Rarity",
+      "value": "Common"
+    }
+  ]
+}

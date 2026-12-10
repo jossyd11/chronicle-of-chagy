@@ -1,17 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { Keypair, PublicKey, type TransactionInstruction } from '@solana/web3.js';
 import { describe, expect, it, vi } from 'vitest';
-import { EMPTY_RECORD, KINDS, RARITIES, applyOutcome, judge, rollRelic, type Outcome } from '../src/core/market/rules';
+import { EMPTY_RECORD, applyOutcome, judge, type Outcome } from '../src/core/market/rules';
 
 vi.stubEnv('VITE_MARKET_PROGRAM_ID', 'Vote111111111111111111111111111111111111111');
 const chain = await import('../src/market/chain');
 
 describe('time market rules', () => {
-  it('rolls every rarity at the published odds', () => {
-    const seen = [0, 0, 0, 0];
-    for (let t = 0; t < 100; t++) seen[rollRelic(0, t).rarity]++;
-    expect(seen).toEqual(RARITIES.map((r) => r.chance));
-  });
   it('judges calls, and a late settle is a loss', () => {
     expect(judge(true, 10n, 11n)).toBe('win');
     expect(judge(false, 10n, 11n)).toBe('loss');
@@ -22,15 +17,6 @@ describe('time market rules', () => {
     const play = (list: Outcome[]) => list.reduce(applyOutcome, EMPTY_RECORD);
     expect(play(['win', 'win', 'tie', 'win']).rewards).toBe(1);
     expect(play(['win', 'win', 'loss', 'win']).rewards).toBe(0);
-  });
-  it('has art and metadata for every relic', () => {
-    for (const k of KINDS) {
-      for (const r of RARITIES) {
-        const meta = JSON.parse(readFileSync(`public/relics/${k.slug}-${r.slug}.json`, 'utf8')) as { name: string };
-        expect(meta.name).toBe(`${r.name} ${k.name}`);
-        expect(readFileSync(`public/relics/${k.slug}-${r.slug}.svg`, 'utf8')).toContain('<svg');
-      }
-    }
   });
 });
 

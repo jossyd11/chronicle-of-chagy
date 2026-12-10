@@ -1,0 +1,16 @@
+{
+  "name": "Bad Spa",
+  "description": "The cage is a bad spa. He says it with a straight face.",
+  "image": "https://chronicle-of-chagy.netlify.app/relics/singularity-bad-spa.svg",
+  "external_url": "https://chronicle-of-chagy.netlify.app/market.html",
+  "attributes": [
+    {
+      "trait_type": "Set",
+      "value": "The Singularity"
+    },
+    {
+      "trait_type": "Rarity",
+      "value": "Common"
+    }
+  ]
+}
