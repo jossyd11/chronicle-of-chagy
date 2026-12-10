@@ -110,7 +110,9 @@ export class Lab {
       this.cam.look.copy(this.rigPoint(0, 0, -5));
       up.set(0, 0, 1);
     } else if (view === 'shadow') {
-      this.cam.pos.copy(this.rigPoint(0, 40, -5));
+      // 30 m up: the pole is then inside the band where the far cascade still draws small casters (core/shadow/farCascade.ts);
+      // the game's own camera is about 22 m from the player
+      this.cam.pos.copy(this.rigPoint(0, 30, -5));
       this.cam.look.copy(this.rigPoint(0, 0, -5));
       up.set(0, 0, 1);
     } else {

@@ -506,6 +506,8 @@ export function createForest(variants: TreeVariant[], placements: readonly Place
     const trunkMesh = new THREE.InstancedMesh(v.trunk, trunkMat, list.length);
     const foliageMesh = new THREE.InstancedMesh(v.foliage, foliageMat, list.length);
     trunkMesh.castShadow = true;
+    // a trunk is under a metre wide: past the near cascade its shadow is under a texel, so the far cascade leaves it out
+    trunkMesh.userData.farShadow = false;
     // trunks cast on every tier with a shadow map; the canopy casts on high only (it is drawn again
     // in each cascade, and the shadow does not sway with the wind)
     foliageMesh.castShadow = canopyShadows;
