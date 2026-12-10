@@ -148,6 +148,16 @@ export const S = {
     level: (who: string) => `You are level with ${who}'s Echo.`,
     unknown: (who: string) => `${who} has no record to read right now.`,
   },
+  log: {
+    heading: 'YOUR LOG',
+    blurb: 'Counts kept in this browser only. They are never sent anywhere.',
+    clear: 'CLEAR MY LOG',
+    cracks: 'Bubbles cracked',
+    practiceCracks: 'Practice bubbles',
+    calls: 'Calls made',
+    practiceCalls: 'Practice calls',
+    days: 'Days here',
+  },
   backRoom: {
     heading: 'THE BACK ROOM',
     blurb: 'The Squirrel sells from under the Mend Dome. Your Memories, and what other hunters have on the shelf.',

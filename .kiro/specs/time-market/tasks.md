@@ -27,4 +27,4 @@ Stop and report if a task fails twice. **(demo)** marks the smallest set that ma
 
 ## Phase 4: ship
 - [ ] **TM-T14 (demo)** Real phone pass, first-visit timing (first reveal under 15 s), review TM-R12 line by line, record a 60 s demo.
-- [ ] **TM-T15** Privacy-respecting counters (local only unless the owner approves a backend): cracks, calls, return days.
+- [x] **TM-T15** Privacy-respecting counters (local only unless the owner approves a backend): cracks, calls, return days.

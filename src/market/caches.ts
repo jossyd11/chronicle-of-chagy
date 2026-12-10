@@ -1,4 +1,5 @@
 /** Stasis Bubbles: hold to charge, pay, MagicBlock VRF rolls, the Memory is minted to you. Practice rolls before deployment. */
+import { countCrack } from './log';
 import { BubbleAudio } from '../audio/bubbleAudio';
 import { PAID_CAP_PER_DAY, dailyReady, dayOf, paidLeft } from '../core/market/days';
 import { MEMORIES, PITY_AFTER, memoryFile, rollMemory } from '../core/market/memories';
@@ -128,6 +129,7 @@ export function initCaches(first: boolean): void {
       { el: reward, fire: fire(onchainFire('reward', status)) },
     ],
     onReveal: (out) => {
+      countCrack(out.practice);
       const file = memoryFile(MEMORIES[out.memory]);
       const wasOwned = out.practice && isFirst() ? null : beforeKnown ? before.has(file) : null;
       fillReveal($('reveal'), out, wasOwned, before);

@@ -14,6 +14,7 @@ import { refreshSoon } from './exchange';
 import { dayOf, graceAvailable } from '../core/market/days';
 import { publishFacts } from './bridge';
 import { initDome } from './dome';
+import { initLog } from './log';
 import { initTabs, initWalletChip } from './scene';
 import { onStanding, refreshStanding, refreshStandingSoon } from './standing';
 import { S } from './strings';
@@ -74,6 +75,7 @@ onStanding((s) => {
 });
 
 initFeed();
+initLog();
 initDome();
 initCaches(first);
 initCalls();

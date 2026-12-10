@@ -7,6 +7,7 @@ import {
   DELEGATION_PROGRAM, ER_RPC, PROGRAM_ID, base, decodeDuel, fetchDuels, fetchLeaders, instructions, pda, rollup, type Duel,
 } from './chain';
 import { ChaseView } from './chaseView';
+import { countCall } from './log';
 import { initEcho, onPick, pick, racing, setDuels, setMine } from './echoRace';
 import { current, getHistory, onTick } from './feed';
 import { HOSTS, S } from './strings';
@@ -40,6 +41,7 @@ function result(outcome: string, from: number, to: number): void {
 
 /** Plays a settled call in the chase view. Being caught or escaping sends MARU to the end of the range, then the gap resets to 50. */
 function resolve(outcome: Outcome, event: ChaseEvent, finalGap: number): void {
+  countCall(!PROGRAM_ID);
   if (outcome === 'win') view.play('surge');
   if (outcome === 'loss') view.play('lunge');
   const note = $('chase-note');

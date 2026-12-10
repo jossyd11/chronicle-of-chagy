@@ -272,3 +272,14 @@ The first-visit page asks for 20 files, 212 KB gzipped (budget 600 KB before art
 6. 0:48 Result, then The Hunted and RACE on another player's row (6 s).
 7. 0:54 Open the game's title screen: "BUBBLE READY" on the link and the Collection Book with a set reward (6 s).
 Keep every claim true: devnet, test money, cosmetics only. Do not film a loss followed by the bubbles.
+
+## Your log (TM-T15, 2026-12-10)
+Privacy-respecting counters: local only. No backend was approved, so nothing is sent anywhere.
+- **What is kept** (`chagy.market.stats` in this browser, `core/market/stats.ts`): bubbles cracked, practice bubbles, calls made, practice calls, days visited, and three UTC day numbers (first day, last day, count of days). No wallet address, no id, no time of day. Counts stop at 1,000,000; bad stored values read as empty.
+- **When:** a bubble counts when its reveal shows; a call counts when it settles (a stale call that is thrown out does not count); a day counts once per UTC day when the page opens, and a clock that goes backwards changes nothing. Practice and real are counted apart.
+- **Shown to the player:** "YOUR LOG" in the Back Room, with the line "Counts kept in this browser only. They are never sent anywhere." and a CLEAR MY LOG button (clearing keeps today as one day).
+- **Not used by anything:** the game does not import or read it (a test checks this). It sets no reward, title or streak.
+- **Tests** (`tests/stats.test.ts`, 6): counting, day rules, a round trip over random inputs, clamping, exactly 8 fields, and a static check that the log code has no network, wallet or chain calls.
+- **Browser (practice build):** a first practice bubble gave practice 1, days 1; a reload kept it; CLEAR zeroed the counts; a practice call settled (WIN) and gave practice calls 1. The only hosts the page contacted were its own and the MagicBlock devnet endpoint it already used for the price feed. No console errors or warnings.
+- **Not tested:** a real (on-chain) crack and call raising the real counters (the same hooks run, the flag is the only difference), the log on a phone.
+- **If a backend is wanted later:** this log is the place to build a "send my counts" opt-in on. It needs the owner's approval first, and a privacy note.
