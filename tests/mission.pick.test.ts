@@ -6,7 +6,7 @@ import type { Capabilities, MissionKind } from '../src/core/mission/types';
 import type { Region } from '../src/core/map';
 
 const REGIONS: Region[] = ['campus', 'savanna', 'city', 'coast', 'dome', 'desert', 'industrial', 'winter'];
-const KINDS: MissionKind[] = ['hunt', 'defend', 'survive', 'holdLine', 'escort', 'trackerHunt', 'patrolBreaker'];
+const KINDS: MissionKind[] = ['hunt', 'defend', 'survive', 'holdLine', 'escort', 'trackerHunt', 'patrolBreaker', 'riftDefense', 'salvage', 'demolition', 'bossHunt'];
 const FULL: Capabilities = { navmesh: true, vfx: true, cosmeticPhysics: true };
 const NONE: Capabilities = { navmesh: false, vfx: false, cosmeticPhysics: false };
 
