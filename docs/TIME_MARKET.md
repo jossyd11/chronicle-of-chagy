@@ -236,3 +236,39 @@ Pick a player in The Hunted and run against their gap. Client only: nothing is s
 - **Code:** `core/market/echoRace.ts` (pure; imports only the gap constants, checked by a test) and `market/echoRace.ts` (page). Tests in `tests/echoRace.test.ts`.
 - **Browser (live build, devnet, wallets E and F):** the panel was hidden with no pick; picking F from E's page showed "You are 10 ahead", markers at 70% and 60%, RACING on that row; the pick survived a reload; STOP removed it and the stored value. The row buttons follow a pick and a stop. At 390 px the panel fits without sideways scroll. No console errors or warnings.
 - **Not tested:** a call made while racing (the line follows the same `showRecord` path), a picked player who left the list, a real phone, reduced motion. The Echo moves only when the Hunted list is read again.
+
+## Ship pass (TM-T14, 2026-12-10): partly done
+Two parts of the task need a person and a device and are NOT done: a pass on a real phone, and recording the 60 s demo. What could be done from the sandbox is below, with a script for the person who records.
+
+### First visit timing (target: first reveal under 15 s)
+Practice build, headless Chromium with a 390x844 touch viewport, files served from disk (no network delay), real tap through the touchscreen:
+| | page ready to tap | tap to reveal | total |
+|---|---|---|---|
+| normal CPU | 0.10 s | 1.32 s | 1.4 s |
+| CPU 4x slower | 0.32 s | 1.39 s | 1.7 s |
+
+The first-visit page asks for 20 files, 212 KB gzipped (budget 600 KB before art). On a 4G phone at 1.6 Mbit/s that is about 1.1 s of transfer plus connection setup; I did not measure a real network. The tap-to-reveal time is mostly the crack animation (`MIN_PENDING_MS` 700 ms, a 120 ms freeze, the shatter). The remaining time to 15 s is the player reading the page. No overflow at 390 px, no console errors or warnings.
+
+### TM-R12 review, line by line
+"No fake near-misses, invented countdowns or scarcity, or prompts to buy right after a loss."
+- **Near-misses:** the crack animation reads only the sequence state, never the rarity; the rarity is read only inside `showReveal`, after the result exists. Cracks show for at least 0.7 s even in practice rolls, labelled "Practice roll". Nothing hints at a rarer result than the one rolled.
+- **Countdowns:** the only timers are the 30 s call (the real settle time, `live.endsAt`) with a heartbeat in its last 5 s, and notes that give a real reset ("00:00 UTC", "every Monday at 00:00 UTC"). There is no random timer.
+- **Scarcity:** the figures shown are the program's own: paid bubbles used of 10, Commons since the last Rare, fragments of 6, the Dome count of its weekly goal (the goal is a placeholder and nothing is lost by missing it). Nothing says "limited", "last" or "only N left".
+- **After a loss:** a lost call plays MARU's lunge and a line ("He came for you."). Being caught says "Nothing is taken." No bubble, price or buy button changes, appears or moves after a loss. One soft spot for the owner: "Run again." in MARU's caught line and "The chase starts again." invite another call, not a purchase.
+- **Desktop layout:** the bubble buttons are on screen next to the chase, as they always are. They do not react to a loss.
+- `tests/noPressure.test.ts` keeps this from regressing: banned wording across every string, no buying words in the loss lines, `calls.ts` never references bubbles or caches, the call timer comes from the real end time, and the crack code reads rarity only after the result.
+
+### Not checked
+- A real phone: touch feel, haptics, sound, safe-area insets, the bottom tab bar over a keyboard.
+- In the headless browser the arrows in "← PLAY THE GAME" and "▲ HIGHER" draw as boxes, because the headless fonts have no fallback glyph. A phone's system font should draw them; please look on a real one.
+- First visit over a real network, and with the live program (guest wallet creation happens at "Keep the next one", after the first reveal).
+
+### 60 s demo script (for the person recording; phone, screen recording with sound)
+1. 0:00 Open the market page fresh. One bubble floats. Say nothing; let the title and lead line show (3 s).
+2. 0:03 Tap the bubble. Let it crack and show the Memory and its one-line story (8 s).
+3. 0:12 Tap "KEEP THE NEXT ONE", hold to crack; the Memory rises with its rarity's light (12 s).
+4. 0:25 Back Room tab: the set grid ticking forward, then a duplicate and "sell spare" (8 s).
+5. 0:33 Outrun tab: pick HIGHER, watch the 30 s chase with the price line and the Echo Shadow; speed up the middle in the edit (15 s on screen).
+6. 0:48 Result, then The Hunted and RACE on another player's row (6 s).
+7. 0:54 Open the game's title screen: "BUBBLE READY" on the link and the Collection Book with a set reward (6 s).
+Keep every claim true: devnet, test money, cosmetics only. Do not film a loss followed by the bubbles.
