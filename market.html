@@ -48,15 +48,16 @@
         <p id="call-mode"></p>
         <div class="row"><select id="feed" data-s-aria="chase.feedLabel"></select><span id="feed-status" data-s="chase.connecting">Connecting…</span></div>
         <div id="price">—</div>
-        <canvas id="spark" width="720" height="120"></canvas>
+        <canvas id="chase" class="chase" role="img" data-s-aria="chase.viewLabel"></canvas>
         <div class="row"><button id="call-up" class="up" data-s="chase.higher"></button><button id="call-down" class="down" data-s="chase.lower"></button></div>
         <div id="timer"></div>
         <div id="call-result" aria-live="polite"></div>
+        <p id="chase-note" class="dim note" aria-live="polite"></p>
         <dl>
+          <div><dt data-s="chase.gap"></dt><dd id="rec-gap"></dd></div>
           <div><dt data-s="chase.streak"></dt><dd id="rec-streak"></dd></div>
           <div><dt data-s="chase.best"></dt><dd id="rec-best"></dd></div>
           <div><dt data-s="chase.record"></dt><dd id="rec-wl"></dd></div>
-          <div><dt data-s="chase.toBubble"></dt><dd id="rec-next"></dd></div>
         </dl>
         <div id="leader-panel"><h3 data-s="hunted.heading">THE HUNTED</h3><p class="dim" data-s="hunted.blurb"></p><ol id="leaders"></ol></div>
       </section>

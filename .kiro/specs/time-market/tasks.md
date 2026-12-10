@@ -5,18 +5,18 @@ Status key: [x] done, [~] partial, [ ] not started. One task at a time. After ev
 Stop and report if a task fails twice. **(demo)** marks the smallest set that makes a good submission.
 
 ## Phase 0: prove what exists
-- [ ] **TM-T1 (demo)** Merge `main` into `feature/magicblock-time-market` (P5 economy landed after it). Done when: all tests and all three builds pass.
-- [ ] **TM-T2 (demo)** Deploy with `scripts/deploy-market.sh`; run crack, call, commit, reward, list, buy, cancel on devnet. Done when: `docs/TIME_MARKET.md` records a transaction signature for each. This code has never run on chain: fix what fails before anything else.
+- [x] **TM-T1 (demo)** Merge `main` into `feature/magicblock-time-market` (P5 economy landed after it). Done when: all tests and all three builds pass.
+- [x] **TM-T2 (demo)** Deploy with `scripts/deploy-market.sh`; run crack, call, commit, reward, list, buy, cancel on devnet. Done when: `docs/TIME_MARKET.md` records a transaction signature for each. This code has never run on chain: fix what fails before anything else.
 
 ## Phase 1: make it CHAGY's world
-- [ ] **TM-T3 (demo)** `core/market/memories.ts` + `rules.rs`: 19 Memories, rarity-then-Memory roll. Tests: odds, every Memory reachable, TS/Rust parity. (TM-R1, R2)
-- [ ] **TM-T4 (demo)** Art and metadata: update `scripts/gen-relics.mjs`; record in `docs/ASSETS.md`. Done when: each Memory is distinct at 160 px.
-- [ ] **TM-T5 (demo)** `src/market/strings.ts`, rename UI to the concept table, add the story bible section "The Debt Exchange" as a proposal for the owner. (lore steering)
-- [ ] **TM-T6 (demo)** Scene layout, hosts, no-wallet first visit. Check 390x844 and 1200x900.
+- [x] **TM-T3 (demo)** `core/market/memories.ts` + `rules.rs`: 19 Memories, rarity-then-Memory roll. Tests: odds, every Memory reachable, TS/Rust parity. (TM-R1, R2)
+- [x] **TM-T4 (demo)** Art and metadata: update `scripts/gen-relics.mjs`; record in `docs/ASSETS.md`. Done when: each Memory is distinct at 160 px.
+- [x] **TM-T5 (demo)** `src/market/strings.ts`, rename UI to the concept table, add the story bible section "The Debt Exchange" as a proposal for the owner. (lore steering)
+- [x] **TM-T6 (demo)** Scene layout, hosts, no-wallet first visit. Check 390x844 and 1200x900.
 
 ## Phase 2: make it feel good
-- [ ] **TM-T7 (demo)** Crack sequence: hold, pending, freeze, shatter, reveal; audio and haptics; reduced motion. (TM-R14 to R16)
-- [ ] **TM-T8 (demo)** Chase view for Outrun MARU; gap rules pure in `core/market/chase.ts` + tests; program `Duel.gap`. (TM-R6 to R8)
+- [x] **TM-T7 (demo)** Crack sequence: hold, pending, freeze, shatter, reveal; audio and haptics; reduced motion. (TM-R14 to R16)
+- [x] **TM-T8 (demo)** Chase view for Outrun MARU; gap rules pure in `core/market/chase.ts` + tests; program `Duel.gap`. (TM-R6 to R8)
 - [ ] **TM-T9** Set progress, story cards, "sell spare".
 
 ## Phase 3: reasons to return

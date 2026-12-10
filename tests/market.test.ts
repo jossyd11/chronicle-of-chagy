@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { Keypair, PublicKey, type TransactionInstruction } from '@solana/web3.js';
 import { describe, expect, it, vi } from 'vitest';
-import { EMPTY_RECORD, applyOutcome, judge, type Outcome } from '../src/core/market/rules';
+import { judge } from '../src/core/market/rules';
 
 vi.stubEnv('VITE_MARKET_PROGRAM_ID', 'Vote111111111111111111111111111111111111111');
 const chain = await import('../src/market/chain');
@@ -12,11 +12,6 @@ describe('time market rules', () => {
     expect(judge(false, 10n, 11n)).toBe('loss');
     expect(judge(true, 10n, 10n)).toBe('tie');
     expect(judge(true, 10n, 11n, true)).toBe('loss');
-  });
-  it('earns a reward every third straight win', () => {
-    const play = (list: Outcome[]) => list.reduce(applyOutcome, EMPTY_RECORD);
-    expect(play(['win', 'win', 'tie', 'win']).rewards).toBe(1);
-    expect(play(['win', 'win', 'loss', 'win']).rewards).toBe(0);
   });
 });
 

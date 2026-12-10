@@ -148,6 +148,7 @@ class Reader {
   }
   key(): PublicKey { return new PublicKey(this.d.slice(this.at, (this.at += 32))); }
   bool(): boolean { return this.d[this.at++] === 1; }
+  u8(): number { return this.d[this.at++]; }
   u32(): number { const n = this.v.getUint32(this.at, true); this.at += 4; return n; }
   u64(): bigint { const n = this.v.getBigUint64(this.at, true); this.at += 8; return n; }
   i64(): bigint { const n = this.v.getBigInt64(this.at, true); this.at += 8; return n; }
@@ -169,7 +170,7 @@ export function decodeDuel(data: Uint8Array): Duel {
   return {
     owner: r.key(), feed: r.key(), open: r.bool(), up: r.bool(),
     openPrice: r.i64(), closePrice: r.i64(), openedAt: Number(r.i64()),
-    wins: r.u32(), losses: r.u32(), ties: r.u32(), streak: r.u32(), bestStreak: r.u32(), rewards: r.u32(),
+    wins: r.u32(), losses: r.u32(), ties: r.u32(), streak: r.u32(), bestStreak: r.u32(), rewards: r.u32(), gap: r.u8(),
   };
 }
 
@@ -180,6 +181,23 @@ export function decodeHunter(data: Uint8Array): { serial: bigint; pending: boole
   const pending = r.bool();
   r.u64();
   return { serial, pending, freeUsed: r.u32() };
+}
+
+/** Reward bubbles the player has earned (from the rollup copy of the record, else the Solana one) and not yet redeemed. */
+export async function fetchRewardsLeft(player: PublicKey): Promise<number> {
+  const [live, saved, hunter] = await Promise.all([
+    rollup.getAccountInfo(pda.duel(player)),
+    base.getAccountInfo(pda.duel(player)),
+    base.getAccountInfo(pda.hunter(player)),
+  ]);
+  const record = live ?? saved;
+  try {
+    const earned = record ? decodeDuel(record.data).rewards : 0;
+    const used = hunter ? decodeHunter(hunter.data).freeUsed : 0;
+    return Math.max(0, earned - used);
+  } catch {
+    return 0; // a record from an older layout: nothing to redeem
+  }
 }
 
 export interface Relic {
@@ -237,11 +255,11 @@ export async function fetchListings(): Promise<Listing[]> {
   });
 }
 
-/** Records from the rollup (players still delegated), best streak first. */
+/** Records from the rollup (players still delegated), furthest ahead of MARU first. */
 export async function fetchLeaders(): Promise<Duel[]> {
   const found = await rollup.getProgramAccounts(program(), { filters: [{ memcmp: { offset: 0, bytes: base58Disc('Duel') } }] });
   return found
     .map((a) => decodeDuel(a.account.data))
-    .sort((a, b) => b.bestStreak - a.bestStreak || b.wins - a.wins)
+    .sort((a, b) => b.gap - a.gap || b.bestStreak - a.bestStreak || b.wins - a.wins)
     .slice(0, 10);
 }

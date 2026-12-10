@@ -2,6 +2,7 @@
  * Time Market rules, pure: the rarity table and call judging, the same as the on-chain program
  * (`onchain/programs/chagy-market/src/rules.rs`); change both together. The Memories and their roll are in `memories.ts`.
  */
+import { GAP_START } from './chase';
 
 export const RARITIES = [
   { slug: 'common', name: 'Common', chance: 60, color: '#9fb6bd' },
@@ -14,7 +15,6 @@ export const CACHE_PRICE_SOL = 0.02;
 export const REWARD_CACHE_PRICE_SOL = 0.007;
 export const CALL_SECONDS = 30;
 export const SETTLE_WINDOW = 5;
-export const STREAK_PER_REWARD = 3;
 
 export type Outcome = 'win' | 'loss' | 'tie';
 
@@ -30,20 +30,10 @@ export interface Record_ {
   ties: number;
   streak: number;
   bestStreak: number;
+  /** Reward bubbles earned by outrunning MARU. */
   rewards: number;
+  /** Distance between CHAGY and MARU, 0 to 100 (`chase.ts`). */
+  gap: number;
 }
 
-export const EMPTY_RECORD: Record_ = { wins: 0, losses: 0, ties: 0, streak: 0, bestStreak: 0, rewards: 0 };
-
-export function applyOutcome(r: Record_, outcome: Outcome): Record_ {
-  if (outcome === 'tie') return { ...r, ties: r.ties + 1 };
-  if (outcome === 'loss') return { ...r, losses: r.losses + 1, streak: 0 };
-  const streak = r.streak + 1;
-  return {
-    ...r,
-    wins: r.wins + 1,
-    streak,
-    bestStreak: Math.max(r.bestStreak, streak),
-    rewards: r.rewards + (streak % STREAK_PER_REWARD === 0 ? 1 : 0),
-  };
-}
+export const EMPTY_RECORD: Record_ = { wins: 0, losses: 0, ties: 0, streak: 0, bestStreak: 0, rewards: 0, gap: GAP_START };

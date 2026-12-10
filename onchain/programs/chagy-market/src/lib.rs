@@ -2,7 +2,7 @@
 //!
 //! - Time Caches: pay, MagicBlock VRF rolls, a Metaplex Core relic is minted to the player.
 //! - Relic market: list and buy relics for SOL; the program escrows the asset.
-//! - Market Calls: up or down on a live MagicBlock oracle price, played in an Ephemeral Rollup.
+//! - Outrun MARU: calls on a live MagicBlock oracle price (higher or lower, no stake) move a gap between CHAGY and MARU, played in an Ephemeral Rollup.
 
 #![allow(unexpected_cfgs, deprecated)]
 
@@ -41,7 +41,6 @@ pub const REWARD_CACHE_PRICE: u64 = 7_000_000;
 pub const RETRY_SLOTS: u64 = 600;
 pub const CALL_SECONDS: i64 = 30;
 pub const SETTLE_WINDOW: i64 = 5;
-pub const STREAK_PER_REWARD: u32 = 3;
 pub const METADATA_BASE: &str = "https://chronicle-of-chagy.netlify.app/relics/";
 
 #[ephemeral]
@@ -53,7 +52,7 @@ pub mod chagy_market {
         request_relic(ctx, client_seed, CACHE_PRICE)
     }
 
-    /// A cheaper cache, earned with a Market Call streak.
+    /// A cheaper cache, earned by outrunning MARU (the gap reached 100).
     pub fn open_reward_cache(ctx: Context<OpenCache>, client_seed: u8) -> Result<()> {
         let info = ctx.remaining_accounts.first().ok_or(MarketError::NoReward)?;
         let player = ctx.accounts.player.key();
@@ -161,6 +160,7 @@ pub mod chagy_market {
 
     pub fn init_duel(ctx: Context<InitDuel>) -> Result<()> {
         ctx.accounts.duel.owner = ctx.accounts.player.key();
+        ctx.accounts.duel.gap = rules::GAP_START;
         Ok(())
     }
 
@@ -206,7 +206,7 @@ pub mod chagy_market {
         Ok(())
     }
 
-    /// Writes the record back to Solana so streak rewards can be redeemed there.
+    /// Writes the record back to Solana so reward bubbles can be redeemed there.
     pub fn commit_duel(ctx: Context<CommitDuel>) -> Result<()> {
         MagicIntentBundleBuilder::new(
             ctx.accounts.player.to_account_info(),
@@ -226,15 +226,18 @@ fn record(duel: &mut Duel, outcome: Outcome) {
             duel.wins += 1;
             duel.streak += 1;
             duel.best_streak = duel.best_streak.max(duel.streak);
-            if duel.streak % STREAK_PER_REWARD == 0 {
-                duel.rewards += 1;
-            }
         }
         Outcome::Loss => {
             duel.losses += 1;
             duel.streak = 0;
         }
         Outcome::Tie => duel.ties += 1,
+    }
+    // the chase: escaping earns a reward bubble; being caught takes nothing (TM-R7)
+    let (gap, event) = rules::apply_gap(duel.gap, &outcome);
+    duel.gap = gap;
+    if event == rules::ChaseEvent::Escaped {
+        duel.rewards += 1;
     }
 }
 
@@ -449,7 +452,7 @@ pub enum MarketError {
     CachePending,
     #[msg("No Time Cache is waiting for this result")]
     NothingPending,
-    #[msg("No streak reward to redeem")]
+    #[msg("No reward bubble to redeem")]
     NoReward,
     #[msg("That is not a CHAGY relic you hold")]
     NotARelic,

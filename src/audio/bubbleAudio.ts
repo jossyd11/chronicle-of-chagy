@@ -115,6 +115,12 @@ export class BubbleAudio {
     }
   }
 
+  /** One heartbeat (lub-dub) for the last seconds of a call. */
+  heartbeat(): void {
+    this.tone(70, 42, 0.14, 'sine', 0.42, 0, 0);
+    this.tone(62, 40, 0.16, 'sine', 0.34, 0.17, 0);
+  }
+
   /** The Memory rises. The higher the rarity, the longer and fuller the chime. */
   reveal(rarity: number): void {
     const profile = REVEAL[Math.min(rarity, REVEAL.length - 1)];

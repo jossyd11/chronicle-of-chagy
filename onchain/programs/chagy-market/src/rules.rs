@@ -76,6 +76,35 @@ pub fn roll_memory(randomness: &[u8; 32]) -> usize {
     MEMORIES.iter().enumerate().filter(|(_, m)| m.rarity == rarity).nth(pick).map(|(i, _)| i).unwrap()
 }
 
+/// The gap between CHAGY and MARU runs from 0 to 100 and starts at 50 (TM-R6).
+pub const GAP_START: u8 = 50;
+pub const GAP_MAX: u8 = 100;
+pub const GAP_STEP: u8 = 10;
+
+/// What a call did to the chase.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum ChaseEvent {
+    None,
+    /// The gap reached 100: one reward bubble, and the gap resets to 50.
+    Escaped,
+    /// The gap reached 0: MARU caught CHAGY. The gap resets to 50 and nothing else is taken (TM-R7).
+    Caught,
+}
+
+/// A won call adds a step, a lost call takes one, a tie changes nothing. There is no stake anywhere.
+pub fn apply_gap(gap: u8, outcome: &Outcome) -> (u8, ChaseEvent) {
+    let next = match outcome {
+        Outcome::Win => gap.saturating_add(GAP_STEP).min(GAP_MAX),
+        Outcome::Loss => gap.saturating_sub(GAP_STEP),
+        Outcome::Tie => gap.min(GAP_MAX),
+    };
+    match (outcome, next) {
+        (Outcome::Win, GAP_MAX) => (GAP_START, ChaseEvent::Escaped),
+        (Outcome::Loss, 0) => (GAP_START, ChaseEvent::Caught),
+        _ => (next, ChaseEvent::None),
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
     Win,
@@ -143,6 +172,22 @@ mod tests {
             let pool = MEMORIES.iter().filter(|o| o.rarity == memory.rarity).count() as u32;
             assert_eq!(hits[i], RARITIES[memory.rarity].2 as u32 * 18 / pool, "{}", memory.name);
         }
+    }
+
+    #[test]
+    fn gap_moves_by_ten_and_resets_at_the_ends() {
+        assert_eq!(apply_gap(50, &Outcome::Win), (60, ChaseEvent::None));
+        assert_eq!(apply_gap(50, &Outcome::Loss), (40, ChaseEvent::None));
+        assert_eq!(apply_gap(50, &Outcome::Tie), (50, ChaseEvent::None));
+        assert_eq!(apply_gap(90, &Outcome::Win), (50, ChaseEvent::Escaped));
+        assert_eq!(apply_gap(10, &Outcome::Loss), (50, ChaseEvent::Caught));
+        // a tie never ends the chase, even at the edge of the range
+        assert_eq!(apply_gap(0, &Outcome::Tie), (0, ChaseEvent::None));
+        assert_eq!(apply_gap(100, &Outcome::Tie), (100, ChaseEvent::None));
+        // five net wins in a row from the start escape; five net losses are caught
+        let run = |outcome: Outcome| (0..5).fold((GAP_START, ChaseEvent::None), |(g, _), _| apply_gap(g, &outcome));
+        assert_eq!(run(Outcome::Win).1, ChaseEvent::Escaped);
+        assert_eq!(run(Outcome::Loss).1, ChaseEvent::Caught);
     }
 
     #[test]

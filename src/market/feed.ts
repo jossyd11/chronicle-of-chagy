@@ -1,4 +1,4 @@
-/** The live price, read straight from MagicBlock's oracle accounts on the rollup, with a sparkline. */
+/** The live price, read straight from MagicBlock's oracle accounts on the rollup. */
 import { PublicKey } from '@solana/web3.js';
 import { FEEDS, decodePrice, feedAddress, rollup } from './chain';
 import { S } from './strings';
@@ -20,25 +20,8 @@ let history: number[] = [];
 export const current = (): Tick | null => last;
 export const onTick = (f: (t: Tick) => void): void => void listeners.push(f);
 
-function draw(): void {
-  const canvas = $<HTMLCanvasElement>('spark');
-  const g = canvas.getContext('2d');
-  if (!g || history.length < 2) return;
-  const { width: w, height: h } = canvas;
-  const lo = Math.min(...history);
-  const span = Math.max(...history) - lo || 1;
-  g.clearRect(0, 0, w, h);
-  g.beginPath();
-  history.forEach((p, i) => {
-    const x = (i / (HISTORY - 1)) * w;
-    const y = h - 6 - ((p - lo) / span) * (h - 12);
-    if (i === 0) g.moveTo(x, y);
-    else g.lineTo(x, y);
-  });
-  g.strokeStyle = history[history.length - 1] >= history[0] ? '#6dff9c' : '#ff3b5c';
-  g.lineWidth = 3;
-  g.stroke();
-}
+/** The last prices, oldest first: the ground the chase runs on. */
+export const getHistory = (): readonly number[] => history;
 
 async function poll(): Promise<void> {
   const id = selected;
@@ -52,7 +35,6 @@ async function poll(): Promise<void> {
     $('price').textContent = `$${p.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const age = Math.max(0, Math.round(Date.now() / 1000 - p.publishedAt));
     $('feed-status').textContent = age > 10 ? S.chase.feedOld(age) : S.chase.feedLive;
-    draw();
     listeners.forEach((f) => f(last!));
   } catch {
     $('feed-status').textContent = S.chase.feedDown;

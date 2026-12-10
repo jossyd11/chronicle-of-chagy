@@ -12,7 +12,7 @@ pub struct Hunter {
     pub free_used: u32,
 }
 
-/// One per player. Delegated to an Ephemeral Rollup while Market Calls are played.
+/// One per player. Delegated to an Ephemeral Rollup while the chase (Outrun MARU) is played.
 #[account]
 #[derive(InitSpace)]
 pub struct Duel {
@@ -28,8 +28,10 @@ pub struct Duel {
     pub ties: u32,
     pub streak: u32,
     pub best_streak: u32,
-    /// Discounted caches earned by streaks.
+    /// Reward bubbles earned by outrunning MARU (the gap reached 100).
     pub rewards: u32,
+    /// Distance between CHAGY and MARU, 0 to 100, starting at 50.
+    pub gap: u8,
 }
 
 /// A relic for sale. The program holds the asset until it is bought or withdrawn.

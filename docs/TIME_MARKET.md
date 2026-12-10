@@ -4,7 +4,7 @@ MagicBlock Blitz entry, theme "Play the Market: Entertainment Finance". Web only
 
 ## What a player does
 1. **Crack a Stasis Bubble** (0.02 SOL). MagicBlock VRF rolls a rarity (60 / 28 / 10 / 2%), then one of 19 Memories. The callback mints it as a Metaplex Core asset to the player's wallet.
-2. **Outrun MARU.** Call MARU's signal (a live price) higher or lower in 30 s on SOL, BTC or ETH, priced by MagicBlock's real-time oracle and settled inside an Ephemeral Rollup. No stake. Every third straight win earns a 0.007 SOL streak bubble. (The gap meter from the spec comes in TM-T8.)
+2. **Outrun MARU.** Call MARU's signal (a live price) higher or lower in 30 s on SOL, BTC or ETH, priced by MagicBlock's real-time oracle and settled inside an Ephemeral Rollup. No stake, ever. A won call puts 10 more between CHAGY and MARU, a lost call takes 10 away, a tie changes nothing. The gap runs 0 to 100 from 50. At 100 the player escapes and earns a 0.007 SOL reward bubble. At 0 MARU catches CHAGY, the gap resets to 50 and nothing is taken.
 3. **The Back Room.** List a Memory for SOL; another player buys it. The program holds the asset in between.
 
 ## MagicBlock pieces
@@ -115,3 +115,30 @@ Known limits:
 - The cost button sits at the bottom of a 900 px screen (bottom edge 897 px). On phones it can be under the fold; the bubble itself is the main control.
 - The sounds and the haptics are untested on a phone, and the sound is untested by ear. Only the sound calls were measured.
 - Practice rolls on a returning visit label NEW and DUPLICATE from this visit only. On chain, they use the Memories seen at the last refresh.
+
+## Outrun MARU: the gap (TM-T8, 2026-12-10)
+Rules, pure, in `src/core/market/chase.ts` and mirrored in `rules.rs` (`apply_gap`): start 50, win +10, loss -10, tie 0, reaching 100 is an escape (one reward bubble, gap back to 50), reaching 0 is a catch (gap back to 50, nothing taken). Rules and `Duel` account bytes are checked against fixtures that `cargo test` writes (`market-chase.json`: all 101 gaps x 3 outcomes, and a serialized `Duel`).
+
+- **Program:** `Duel.gap: u8` added (set to 50 in `init_duel`); the "every third win" rule and `STREAK_PER_REWARD` are gone; `rewards` now counts escapes. The upgrade changes the `Duel` layout by one byte, so a `Duel` account created before it no longer decodes. The earlier test wallet's record (TM-T2) is one of these. No real player is affected.
+- **No stake (TM-R8):** `open_call` and `settle_call` take a non-writable signer and no system program, so they cannot move lamports. A test reads that from the layout fixture.
+- **The Hunted** now ranks by gap (furthest ahead), then best streak.
+- **Reward bubble button** shows only while the program would accept it (rewards earned > redeemed).
+- **View:** `src/market/chaseView.ts`. The price line is the ground. CHAGY (sprite rendered from `chagy.glb`) runs on the left with the Echo Shadow half a second behind, MARU's silhouette closes in from the right. A win makes CHAGY surge, a loss makes MARU lunge, the last five seconds of a call have a heartbeat (sound follows the game's mute flag; a red vignette fades in and out). An escape or catch sends MARU to the end of the range and back to 50, with a line of text. Reduced motion: no bobbing, lunging or pulsing, positions change at once.
+
+On chain, devnet, wallet `E6cybH81KsQ1bNtyjqen7K3Qy5vWztw6Abtij6snGL49`, program upgraded with `2kjfy6sG4wYAXdN3EawrSYL6xQgRDdqgEe3k9kpYqvmwErmDEqhRPw9LWqJHaf92APWdiQtXGGBXE8fxfQ2SdaSo`. All finalized.
+
+| What | Signature |
+|---|---|
+| `init_duel` + `delegate_duel` (gap read back as 50) | `4DB7Cgzm1DuAhve2pfAv7aVMPF2EskZuKeRFBteSWoYPgkhwxCVybgjyKX45t8yymTmSGCweqQxpeJgQrVkUZq6G` |
+| Caught: five calls left to expire (a late settle is a loss) took the gap 50, 40, 30, 20, 10, then 50. Fifth call, `open_call` | `5tSTRmzMPAaLov7CnsQxKNQmR16pys3hGSduFynbxDyeLVqsLbq9V8m6dq9NN6JYFgRRhmKHop1L9jzteK2b5c49` |
+| Caught: fifth call, `settle_call` (rewards stayed 0) | `2roJS8NQFzuVZH3AeauLDUihrvwPpWJXCZyApSCxecRoaqVcD8dqTj5UGUyS17tpgTCjjjJEiu8i9U7YwawENS2q` |
+| Escaped: `open_call` at gap 90 | `N4WGDzuMtYAUXpPYZTj1Cz6iVZWwHb6kMZc9Ar7zSPFpMjfbjp1qWJ1egDk5E3BSU3XFhNUTiQ3LJDHdhytG7fD` |
+| Escaped: `settle_call`, a win: gap back to 50, `rewards` 0 to 1 | `5AQ2WZMoCnWPYKZJYEifppSR5iiPdbj1vkBAcNMVDAh8bMhryUYE1isMHGrGGxnVjsmGKTwjjZxdE97p7LbLrNdK` |
+| `commit_duel` (rollup to Solana) | `2UScRugxXGCi4G1rxLaDmZdnTuKL4hB2vuofvAS1jz3iwkij7itqfFRGTAPVjey8RCXPH62N5U6ACouMVzJE8HzP` |
+| `open_reward_cache` redeemed the reward bubble: What Was In The Garage, `free_used` 1 | `iBRwmwdW18humcePpXtXEdTXyLcgkD3Tw6FZYnYSM9t5zPoXPL5wFkJnU3HHZQyCpBHghkGsUpAkXAHDPuC1fE9` |
+
+Over about 60 calls the gap moved by exactly 10 each time (a tie never moved it). The escape took 17 calls in its last run because wins are close to a coin flip: settling at a favourable price inside the 5 s window gave no measurable edge, since the transaction lands after the price read. The window is still a known limit (below).
+
+Browser check (headless Chromium, practice build, a fake clock and a controlled price feed so five wins and five losses run in seconds): the gap went 60, 70, 80, 90, then 50 with "You outran MARU...", and 40, 30, 20, 10, then 50 with "MARU caught you. Nothing is taken...". No console messages or error toasts. In practice mode the escape line says "In the real chase this earns a reward bubble", since practice grants nothing.
+
+Not checked: the chase view under reduced motion, on a phone, or against a real call through the page (the on-chain calls above went through a script). The heartbeat sound was not heard, only its calls and the vignette were seen.

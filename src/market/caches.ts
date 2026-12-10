@@ -2,11 +2,11 @@
 import { BubbleAudio } from '../audio/bubbleAudio';
 import { MEMORIES, memoryFile, rollMemory } from '../core/market/memories';
 import { CACHE_PRICE_SOL, RARITIES, REWARD_CACHE_PRICE_SOL } from '../core/market/rules';
-import { PROGRAM_ID, base, decodeHunter, decodeRelic, instructions, pda } from './chain';
+import { PROGRAM_ID, base, decodeHunter, decodeRelic, fetchRewardsLeft, instructions, pda } from './chain';
 import { createCrack, type Outcome } from './crack';
 import { ownedFiles, ownedKnown } from './exchange';
 import { HOSTS, MEMORY_LINES, S } from './strings';
-import { $, action, el, say, sleep, toast, wallet as currentWallet } from './ui';
+import { $, action, el, say, sleep, state, toast, wallet as currentWallet } from './ui';
 import { leaveFirstVisit } from './visit';
 import { airdrop, send } from './wallet';
 
@@ -65,7 +65,7 @@ export function initCaches(first: boolean): void {
   const status: Status = (text) => crack.setStatus(text);
   open.textContent = PROGRAM_ID ? S.bubbles.crack(CACHE_PRICE_SOL) : S.bubbles.crackPractice;
   reward.textContent = S.bubbles.streak(REWARD_CACHE_PRICE_SOL);
-  reward.hidden = !PROGRAM_ID;
+  reward.hidden = true; // shown only while a reward bubble is owed
   bubble.ariaLabel = first ? S.bubbles.tapLabel : S.bubbles.holdLabel;
   say('host-bubbles', 'pako', HOSTS.pako.idle);
 
@@ -108,6 +108,21 @@ export function initCaches(first: boolean): void {
     onError: (e) => toast(e instanceof Error ? e.message : String(e), true),
   });
   status('');
+
+  // the reward bubble button shows only while the program would accept it (rewards earned > redeemed)
+  const refreshReward = async (): Promise<void> => {
+    if (!PROGRAM_ID || !state.wallet) {
+      reward.hidden = true;
+      return;
+    }
+    try {
+      reward.hidden = (await fetchRewardsLeft(state.wallet.publicKey)) <= 0;
+    } catch {
+      reward.hidden = true;
+    }
+  };
+  for (const type of ['rewards-changed', 'relics-changed']) window.addEventListener(type, () => void refreshReward());
+  void refreshReward();
 
   action($<HTMLButtonElement>('keep'), async () => {
     currentWallet();
