@@ -19,15 +19,15 @@ const STORE_NAME = 'kick-streamer-mode';
  * written). Normally the Functions runtime provides the Blobs context. If it does not (some CLI
  * deploys), NETLIFY_BLOBS_TOKEN plus the site ID configure the store by hand.
  */
-export function blobKV(env: (k: string) => string | undefined): KV {
+export function blobKV(env: (k: string) => string | undefined, name: string = STORE_NAME): KV {
   let store: ReturnType<typeof getStore>;
   try {
-    store = getStore({ name: STORE_NAME, consistency: 'strong' });
+    store = getStore({ name, consistency: 'strong' });
   } catch (err) {
     const siteID = env('NETLIFY_SITE_ID') ?? env('SITE_ID');
     const token = env('NETLIFY_BLOBS_TOKEN');
     if (!siteID || !token) throw err;
-    store = getStore({ name: STORE_NAME, siteID, token });
+    store = getStore({ name, siteID, token });
   }
   return {
     get: async <T>(key: string) => ((await store.get(key, { type: 'json' })) as T | null) ?? null,

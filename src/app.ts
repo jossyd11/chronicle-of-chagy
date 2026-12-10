@@ -6,6 +6,7 @@ import { PlatformShell } from './game/platformShell';
 import { registerServiceWorker } from './game/serviceWorker';
 import { DocPages } from './ui/DocPages';
 import { AdsController } from './ui/ads/AdsController';
+import { SITE_URL } from './config/brand';
 import { HOST } from './game/hostPlatform';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
@@ -103,6 +104,12 @@ export async function boot(hooks: BootHooks = {}): Promise<void> {
       void import('./ui/kick/StreamerController')
         .then((m) => m.startStreamerMode(game.streamHooks(), HOST.externalLinks, androidApp))
         .catch((err) => console.info('[kick] Streamer Mode not started', err));
+    }
+    // Legion Wall (read-only Magic Eden ticker): the same builds as Kick, and only if solana-switch.json says on
+    if (ourWeb || androidApp) {
+      void import('./ui/solana/LegionWall')
+        .then((m) => m.startLegionWall({ platform: androidApp ? 'android' : 'web', base: androidApp ? SITE_URL : '', externalLinks: HOST.externalLinks }))
+        .catch((err) => console.info('[solana] Legion Wall not started', err));
     }
     const query = new URLSearchParams(location.search);
     const lab = query.has('lab');
