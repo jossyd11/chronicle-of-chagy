@@ -146,12 +146,12 @@ describe('TypeScript matches the program', () => {
     expect(d.feed.toBytes()).toEqual(new Uint8Array(32).fill(2));
     expect({ open: d.open, up: d.up, openPrice: Number(d.openPrice), closePrice: Number(d.closePrice), openedAt: d.openedAt }).toEqual({ open: true, up: false, openPrice: -5, closePrice: 7, openedAt: 1700000000 });
     expect({ wins: d.wins, losses: d.losses, ties: d.ties, streak: d.streak, bestStreak: d.bestStreak, rewards: d.rewards, gap: d.gap }).toEqual({ wins: 11, losses: 12, ties: 13, streak: 14, bestStreak: 15, rewards: 16, gap: 70 });
-    expect({ day: d.day, dayStreak: d.dayStreak, graceWeek: d.graceWeek }).toEqual({ day: 19800, dayStreak: 9, graceWeek: 2828 });
+    expect({ day: d.day, dayStreak: d.dayStreak, graceWeek: d.graceWeek, week: d.week, weekCalls: d.weekCalls }).toEqual({ day: 19800, dayStreak: 9, graceWeek: 2828, week: 2971, weekCalls: 23 });
   });
 
   it('skips a record left from an older layout instead of losing the whole list', () => {
     const good = Uint8Array.from(Buffer.from(fixture.duel.hex, 'hex'));
-    const old = good.slice(0, good.length - 9); // before gap, day, dayStreak and graceWeek existed
+    const old = good.slice(0, good.length - 19); // before gap, the day fields and the week fields existed
     const read = chain.readDuels([old, good, new Uint8Array(3), good]);
     expect(read).toHaveLength(2);
     expect(read.every((d) => d.gap === 70)).toBe(true);

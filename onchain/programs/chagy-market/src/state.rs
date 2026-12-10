@@ -43,6 +43,9 @@ pub struct Duel {
     pub day: u32,
     pub day_streak: u16,
     pub grace_week: u32,
+    /// Settled calls in `week`, which Mend the Dome adds up across players (TM-R11).
+    pub week: u32,
+    pub week_calls: u32,
 }
 
 /// A relic for sale. The program holds the asset until it is bought or withdrawn.

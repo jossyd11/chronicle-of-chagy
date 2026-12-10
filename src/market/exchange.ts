@@ -112,9 +112,10 @@ export async function refreshExchange(): Promise<void> {
 
 /**
  * The public RPC can lag a few seconds behind a confirmed transaction, so a read straight after an
- * action may still show the old state. Look now, then again twice.
+ * action may still show the old state. Look now, then again twice. The first look of a page load has
+ * nothing stale to wait out, so it passes `again = false` and does not add to the RPC's load.
  */
-export function refreshSoon(): void {
+export function refreshSoon(again = true): void {
   void readTwice(refreshExchange, S.errors.loadFailed);
-  for (const ms of [2500, 6000]) window.setTimeout(() => void refreshExchange().catch(() => undefined), ms);
+  if (again) for (const ms of [2500, 6000]) window.setTimeout(() => void refreshExchange().catch(() => undefined), ms);
 }

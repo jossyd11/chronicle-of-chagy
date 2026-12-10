@@ -12,8 +12,9 @@ import { PROGRAM_ID } from './chain';
 import { initFeed } from './feed';
 import { refreshSoon } from './exchange';
 import { dayOf, graceAvailable } from '../core/market/days';
+import { initDome } from './dome';
 import { initTabs, initWalletChip } from './scene';
-import { onStanding, refreshStandingSoon } from './standing';
+import { onStanding, refreshStanding, refreshStandingSoon } from './standing';
 import { S } from './strings';
 import { $, action, applyStrings, readTwice, short, state, wallet } from './ui';
 import { applyVisit } from './visit';
@@ -32,9 +33,9 @@ async function showWallet(): Promise<void> {
 
 const quiet = (read: () => Promise<unknown>): void => void readTwice(read, S.errors.loadFailed);
 
-function reload(): void {
+function reload(afterAction = true): void {
   void showWallet();
-  refreshSoon();
+  refreshSoon(afterAction);
   quiet(refreshLeaders);
 }
 
@@ -71,8 +72,10 @@ onStanding((s) => {
 });
 
 initFeed();
+initDome();
 initCaches(first);
 initCalls();
-window.addEventListener('relics-changed', reload);
-refreshStandingSoon(); // from here on, `standing.ts` re-reads on its own when a bubble or reward changes
-reload();
+window.addEventListener('relics-changed', () => reload());
+// the first look of the page load: once each, nothing is stale yet. After this, `standing.ts` re-reads on its own when a bubble or reward changes
+void refreshStanding().catch(() => undefined);
+reload(false);

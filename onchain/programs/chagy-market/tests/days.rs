@@ -1,7 +1,7 @@
 //! Writes day, week and day-streak vectors to `tests/fixtures/market-days.json`.
 //! `tests/days.test.ts` replays them through the TypeScript rules.
 
-use chagy_market::days::{day_of, touch, week_of, Streak};
+use chagy_market::days::{count_call, day_of, touch, week_of, Streak, WeekCalls};
 
 fn splitmix(state: &mut u64) -> u64 {
     *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
@@ -46,7 +46,21 @@ fn write_days() {
         runs.push(format!("    [{}]", steps.join(", ")));
     }
 
+    // runs of calls: each step is [day of the call, week, calls that week]
+    let mut counts = Vec::new();
+    for _ in 0..40 {
+        let mut today = 19_700 + (splitmix(&mut seed) % 900) as u32;
+        let mut w = WeekCalls { week: 0, calls: 0 };
+        let mut steps = Vec::new();
+        for _ in 0..30 {
+            today += (splitmix(&mut seed) % 4) as u32 * ((splitmix(&mut seed) % 3) as u32);
+            w = count_call(w, today);
+            steps.push(format!("[{today}, {}, {}]", w.week, w.calls));
+        }
+        counts.push(format!("    [{}]", steps.join(", ")));
+    }
+
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tests/fixtures/market-days.json");
-    let body = format!("{{\n  \"stamps\": [\n{}\n  ],\n  \"runs\": [\n{}\n  ]\n}}\n", stamps.join(",\n"), runs.join(",\n"));
+    let body = format!("{{\n  \"stamps\": [\n{}\n  ],\n  \"runs\": [\n{}\n  ],\n  \"counts\": [\n{}\n  ]\n}}\n", stamps.join(",\n"), runs.join(",\n"), counts.join(",\n"));
     std::fs::write(path, body).unwrap();
 }

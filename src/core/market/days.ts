@@ -58,3 +58,17 @@ export const dailyReady = (freeDay: number, today: number): boolean => freeDay !
 /** Paid cracks left today (TM-R13): a new day starts the count again. */
 export const paidLeft = (paidDay: number, paidToday: number, today: number): number =>
   Math.max(0, PAID_CAP_PER_DAY - (paidDay === today ? paidToday : 0));
+
+/** A player's settled calls in one week: what Mend the Dome adds up (TM-R11). */
+export interface WeekCalls {
+  week: number;
+  calls: number;
+}
+
+export const NO_CALLS: WeekCalls = { week: 0, calls: 0 };
+
+/** One more settled call on `today`; the count starts again when the week changes (Monday 00:00 UTC). */
+export function countCall(w: WeekCalls, today: number): WeekCalls {
+  const week = weekOf(today);
+  return week === w.week ? { week, calls: Math.min(0xffff_ffff, w.calls + 1) } : { week, calls: 1 };
+}

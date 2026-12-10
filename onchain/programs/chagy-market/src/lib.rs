@@ -237,6 +237,9 @@ fn record(duel: &mut Duel, outcome: Outcome, now: i64) {
     // a settled call is a day played: the day streak, with one free missed day a week (TM-R10)
     let s = days::touch(days::Streak { day: duel.day, streak: duel.day_streak, grace_week: duel.grace_week }, days::day_of(now));
     (duel.day, duel.day_streak, duel.grace_week) = (s.day, s.streak, s.grace_week);
+    // and a call this week, for Mend the Dome (TM-R11)
+    let w = days::count_call(days::WeekCalls { week: duel.week, calls: duel.week_calls }, days::day_of(now));
+    (duel.week, duel.week_calls) = (w.week, w.calls);
     match outcome {
         Outcome::Win => {
             duel.wins += 1;

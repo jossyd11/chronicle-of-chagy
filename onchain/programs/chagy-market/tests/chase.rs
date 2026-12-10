@@ -45,6 +45,8 @@ fn write_chase() {
         day: 19_800,
         day_streak: 9,
         grace_week: 2_828,
+        week: 2_971,
+        week_calls: 23,
     };
     let mut bytes = Vec::new();
     duel.try_serialize(&mut bytes).unwrap();
@@ -63,7 +65,7 @@ fn write_chase() {
     hunter.try_serialize(&mut hunter_bytes).unwrap();
 
     let body = format!(
-        "{{\n  \"start\": {GAP_START},\n  \"rules\": [\n{}\n  ],\n  \"duel\": {{\n    \"hex\": \"{}\",\n    \"owner\": \"01\", \"feed\": \"02\", \"open\": true, \"up\": false, \"openPrice\": -5, \"closePrice\": 7, \"openedAt\": 1700000000,\n    \"wins\": 11, \"losses\": 12, \"ties\": 13, \"streak\": 14, \"bestStreak\": 15, \"rewards\": 16, \"gap\": 70,\n    \"day\": 19800, \"dayStreak\": 9, \"graceWeek\": 2828\n  }},\n  \"hunter\": {{\n    \"hex\": \"{}\",\n    \"serial\": 5, \"pending\": true, \"requestedSlot\": 123456, \"freeUsed\": 2, \"dry\": 7, \"freeDay\": 19800, \"paidDay\": 19801, \"paidToday\": 4\n  }}\n}}\n",
+        "{{\n  \"start\": {GAP_START},\n  \"rules\": [\n{}\n  ],\n  \"duel\": {{\n    \"hex\": \"{}\",\n    \"owner\": \"01\", \"feed\": \"02\", \"open\": true, \"up\": false, \"openPrice\": -5, \"closePrice\": 7, \"openedAt\": 1700000000,\n    \"wins\": 11, \"losses\": 12, \"ties\": 13, \"streak\": 14, \"bestStreak\": 15, \"rewards\": 16, \"gap\": 70,\n    \"day\": 19800, \"dayStreak\": 9, \"graceWeek\": 2828, \"week\": 2971, \"weekCalls\": 23\n  }},\n  \"hunter\": {{\n    \"hex\": \"{}\",\n    \"serial\": 5, \"pending\": true, \"requestedSlot\": 123456, \"freeUsed\": 2, \"dry\": 7, \"freeDay\": 19800, \"paidDay\": 19801, \"paidToday\": 4\n  }}\n}}\n",
         rules.join(",\n"),
         hex(&bytes),
         hex(&hunter_bytes)

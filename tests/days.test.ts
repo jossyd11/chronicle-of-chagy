@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  NO_STREAK, PAID_CAP_PER_DAY, SIGNALS, dailyReady, dailySignal, dayOf, graceAvailable, paidLeft, touchDay, weekOf, type Streak,
+  NO_CALLS, NO_STREAK, PAID_CAP_PER_DAY, SIGNALS, countCall, dailyReady, dailySignal, dayOf, graceAvailable, paidLeft, touchDay, weekOf, type Streak,
 } from '../src/core/market/days';
 
 vi.stubEnv('VITE_MARKET_PROGRAM_ID', 'Vote111111111111111111111111111111111111111');
@@ -103,6 +103,39 @@ describe('day streak with a free missed day (TM-R10)', () => {
   });
 });
 
+describe('calls per week for Mend the Dome (TM-R11)', () => {
+  const calls = (days: number[]) => days.reduce(countCall, NO_CALLS);
+
+  it('counts every settled call, several a day included', () => {
+    expect(calls([MONDAY, MONDAY, MONDAY + 1]).calls).toBe(3);
+  });
+
+  it('starts again at 00:00 UTC on Monday, not on the first call after it', () => {
+    const sunday = calls([MONDAY + 6, MONDAY + 6, MONDAY + 6]);
+    expect(sunday).toEqual({ week: weekOf(MONDAY), calls: 3 });
+    const monday = countCall(sunday, MONDAY + 7);
+    expect(monday).toEqual({ week: weekOf(MONDAY) + 1, calls: 1 });
+    expect(countCall(monday, MONDAY + 7).calls).toBe(2);
+  });
+
+  it('property: the count is the number of calls made in the latest week', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: MONDAY, max: MONDAY + 500 }), fc.array(fc.integer({ min: 0, max: 5 }), { maxLength: 60 }), (start, steps) => {
+        let day = start;
+        let w = NO_CALLS;
+        const days: number[] = [];
+        for (const gap of steps) {
+          day += gap;
+          days.push(day);
+          w = countCall(w, day);
+          expect(w.calls).toBe(days.filter((d) => weekOf(d) === weekOf(day)).length);
+        }
+      }),
+      { numRuns: 200 },
+    );
+  });
+});
+
 describe('the daily bubble and the paid cap (TM-R4, TM-R13)', () => {
   it('offers one daily bubble per UTC day', () => {
     expect(dailyReady(0, MONDAY)).toBe(true);
@@ -146,6 +179,7 @@ describe('TypeScript matches the program', () => {
   const fixture = JSON.parse(readFileSync('tests/fixtures/market-days.json', 'utf8')) as {
     stamps: [number, number, number][];
     runs: [number, number, number, number][][];
+    counts: [number, number, number][][];
   };
 
   it('numbers days and weeks the same at every midnight and Monday', () => {
@@ -153,6 +187,17 @@ describe('TypeScript matches the program', () => {
     for (const [t, day, week] of fixture.stamps) {
       expect(dayOf(t), `day of ${t}`).toBe(day);
       expect(weekOf(dayOf(t)), `week of ${t}`).toBe(week);
+    }
+  });
+
+  it('counts every week the same way', () => {
+    expect(fixture.counts.length).toBeGreaterThanOrEqual(40);
+    for (const run of fixture.counts) {
+      let w = NO_CALLS;
+      for (const [today, week, calls] of run) {
+        w = countCall(w, today);
+        expect(w, `day ${today}`).toEqual({ week, calls });
+      }
     }
   });
 

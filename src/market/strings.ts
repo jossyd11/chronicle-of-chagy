@@ -154,6 +154,13 @@ export const S = {
     sellSpare: (sol: number) => `SELL SPARE · ${sol} SOL`,
     offline: 'Opens when the program is deployed to devnet.',
   },
+  dome: {
+    chip: (calls: number, goal: number) => `DOME ${calls}/${goal}`,
+    label: (calls: number, goal: number) => `Mend the Dome: ${calls} of ${goal} calls this week`,
+    tip: "Everyone's calls mend the Dome. It starts again every Monday at 00:00 UTC.",
+    full: 'The Dome is mended for this week.',
+    yours: (calls: number) => `Your calls this week: ${calls}.`,
+  },
   sets: {
     heading: 'YOUR SETS',
     count: (name: string, have: number, total: number) => `${name} ${have}/${total}`,

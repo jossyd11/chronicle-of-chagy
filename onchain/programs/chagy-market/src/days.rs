@@ -48,6 +48,23 @@ pub fn touch(s: Streak, today: u32) -> Streak {
     }
 }
 
+/// A player's settled calls in one week, for Mend the Dome (TM-R11).
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub struct WeekCalls {
+    pub week: u32,
+    pub calls: u32,
+}
+
+/// One more settled call on `today`: the count restarts when the week changes (Monday 00:00 UTC).
+pub fn count_call(w: WeekCalls, today: u32) -> WeekCalls {
+    let this = week_of(today);
+    if w.week == this {
+        WeekCalls { week: this, calls: w.calls.saturating_add(1) }
+    } else {
+        WeekCalls { week: this, calls: 1 }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,6 +101,19 @@ mod tests {
         assert_eq!(e.streak, 1);
         // two missed days always break it
         assert_eq!(touch(b, MONDAY + 4).streak, 1);
+    }
+
+    #[test]
+    fn calls_are_counted_per_week_and_start_again_on_monday() {
+        let mut w = WeekCalls { week: 0, calls: 0 };
+        for _ in 0..3 {
+            w = count_call(w, MONDAY + 6); // Sunday
+        }
+        assert_eq!((w.week, w.calls), (week_of(MONDAY), 3));
+        w = count_call(w, MONDAY + 7); // Monday 00:00 UTC: a new week
+        assert_eq!((w.week, w.calls), (week_of(MONDAY) + 1, 1));
+        w = count_call(w, MONDAY + 7);
+        assert_eq!(w.calls, 2);
     }
 
     #[test]

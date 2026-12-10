@@ -186,3 +186,18 @@ Also fixed on the way:
 - The program layouts changed twice since TM-T2 (`Duel` for the gap, then for days; `Hunter` for the limits), so earlier test accounts no longer decode.
 
 Not tested on chain: a streak across two real days, the free missed day, and the guaranteed Rare after 20 Commons. None can be waited for or forced on devnet, so they rest on the pure rules, the Rust unit tests and the parity vectors. Also untested: the page on a phone, and the page across a UTC midnight.
+
+## Mend the Dome (TM-T11, 2026-12-10)
+A weekly goal that everyone's calls fill together (TM-R11).
+- **Counting:** every settled call adds one to `Duel.week_calls` for the UTC week it was settled in (`Duel.week`); the count starts again when the week changes, Monday 00:00 UTC (`days::count_call`, mirrored in `core/market/days.ts`, with 40 random runs as parity vectors). A call left to expire and settled as a loss counts too.
+- **The total:** `core/market/dome.ts` adds up `week_calls` over every player whose `week` is the current week. It reads each player's own record (the rollup copy while delegated, else the Solana one) and needs no shared account to write to. The first copy listed wins, so a player is counted once. A record from an earlier week counts for nothing, so the Dome empties by itself on Monday.
+- **The goal:** `DOME_WEEKLY_GOAL = 500` calls, a placeholder for the owner to tune. Reaching it shows "The Dome is mended for this week." and nothing else: no reward, no timer.
+- **On the page:** a "DOME 3/500" chip in the top strip with a fill bar and a tooltip ("Everyone's calls mend the Dome. It starts again every Monday at 00:00 UTC."), the dome backdrop brightening a little as it fills, and "Your calls this week: N." under the chase. It refreshes once a minute while the page is visible, and 3 s and 7 s after a call.
+- **Reads:** The Hunted and the Dome share one read of all records (rollup and Solana), kept for 20 s. Records in an older layout are skipped.
+
+On chain, devnet, program upgraded with `5i1kbcseGfFzrWVa5DiYHAUjKV5cUn5agaX51cDTzMg38Gw6fz8fexnPomfv9ovWJkNW5g6XqytacejrKUKAxRLo` (436,488 bytes). Two fresh wallets played at the same time in week 2971 (the current week): E made 2 calls (`week_calls` 1, then 2; settle `2mBMuoRzx9yMAdFp...`, `4tUYiAFC6XEVKj6i...`), F made 1 (`4DTK9tTgxwgiVB7J...`). Loaded as E and as F, the page showed the same "DOME 3/500" (fill 0.6%), "Your calls this week: 2." and "1.", and The Hunted listed both players.
+
+Fixed on the way: the page's first load repeated every read three times, which with a second page open made the public RPC answer 429 and web3.js log a stream of console errors. Repeat reads now follow actions only; a page load makes 6 requests to the Solana RPC (measured twice in a row: no 429s, no console messages).
+
+- **Layout:** `Duel` grew by 8 bytes again. Earlier test accounts, including wallet C from TM-T10, no longer decode and are skipped. No further `Duel` or `Hunter` change is planned in the spec's remaining tasks.
+- **Not tested:** the Monday rollover on chain (it rests on the parity vectors), a Dome with many players, the page on a phone. There is no per-player cap, as the requirement says everyone's total: one player making 500 calls (about four and a half hours at 30 s each) could fill it alone, and several wallets would fill it faster. It is a goal, not a reward, so nothing is gained by it.

@@ -13,6 +13,7 @@
     <header>
       <a href="./" data-s="page.back">← PLAY THE GAME</a>
       <div class="strip">
+      <span id="dome-chip" class="chip dome" role="meter" aria-valuemin="0" hidden></span>
       <span id="streak-chip" class="chip" hidden></span>
       <div class="wallet">
         <button id="chip" aria-expanded="false" aria-controls="wallet-panel"><span id="address"></span> <b id="balance">…</b></button>
@@ -58,6 +59,7 @@
         <div id="timer"></div>
         <div id="call-result" aria-live="polite"></div>
         <p id="chase-note" class="dim note" aria-live="polite"></p>
+        <p id="week-note" class="dim"></p>
         <dl>
           <div><dt data-s="chase.gap"></dt><dd id="rec-gap"></dd></div>
           <div><dt data-s="chase.streak"></dt><dd id="rec-streak"></dd></div>

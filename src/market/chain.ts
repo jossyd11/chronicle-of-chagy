@@ -170,6 +170,9 @@ export interface Duel extends Record_ {
   day: number;
   dayStreak: number;
   graceWeek: number;
+  /** Settled calls in `week` (Mend the Dome). */
+  week: number;
+  weekCalls: number;
 }
 
 export function decodeDuel(data: Uint8Array): Duel {
@@ -177,7 +180,7 @@ export function decodeDuel(data: Uint8Array): Duel {
   return {
     owner: r.key(), feed: r.key(), open: r.bool(), up: r.bool(),
     openPrice: r.i64(), closePrice: r.i64(), openedAt: Number(r.i64()),
-    wins: r.u32(), losses: r.u32(), ties: r.u32(), streak: r.u32(), bestStreak: r.u32(), rewards: r.u32(), gap: r.u8(), day: r.u32(), dayStreak: r.u16(), graceWeek: r.u32(),
+    wins: r.u32(), losses: r.u32(), ties: r.u32(), streak: r.u32(), bestStreak: r.u32(), rewards: r.u32(), gap: r.u8(), day: r.u32(), dayStreak: r.u16(), graceWeek: r.u32(), week: r.u32(), weekCalls: r.u32(),
   };
 }
 
@@ -295,11 +298,30 @@ export function readDuels(datas: readonly Uint8Array[]): Duel[] {
   });
 }
 
-/** Records from the rollup (players still delegated), furthest ahead of MARU first. */
+const DUEL_FILTER = (): { memcmp: { offset: number; bytes: string } }[] => [{ memcmp: { offset: 0, bytes: base58Disc('Duel') } }];
+let duelsCache: { at: number; read: Promise<Duel[]> } | null = null;
+
+/**
+ * Every player's record: the rollup copy while a player is delegated (it is the newest), else the Solana one.
+ * Shared by The Hunted and Mend the Dome, and kept for 20 s so they do not read the chain twice.
+ */
+export function fetchDuels(fresh = false): Promise<Duel[]> {
+  if (!fresh && duelsCache && Date.now() - duelsCache.at < 20_000) return duelsCache.read;
+  const read = Promise.all([
+    rollup.getProgramAccounts(program(), { filters: DUEL_FILTER() }),
+    base.getProgramAccounts(program(), { filters: DUEL_FILTER() }),
+  ]).then(([live, saved]) => {
+    const merged = readDuels([...live, ...saved].map((a) => a.account.data));
+    const first = new Map<string, Duel>();
+    for (const d of merged) if (!first.has(d.owner.toBase58())) first.set(d.owner.toBase58(), d);
+    return [...first.values()];
+  });
+  duelsCache = { at: Date.now(), read };
+  read.catch(() => { duelsCache = null; });
+  return read;
+}
+
+/** The Hunted: furthest ahead of MARU first. */
 export async function fetchLeaders(): Promise<Duel[]> {
-  const found = await rollup.getProgramAccounts(program(), { filters: [{ memcmp: { offset: 0, bytes: base58Disc('Duel') } }] });
-  const duels = readDuels(found.map((a) => a.account.data));
-  return duels
-    .sort((a, b) => b.gap - a.gap || b.bestStreak - a.bestStreak || b.wins - a.wins)
-    .slice(0, 10);
+  return [...(await fetchDuels())].sort((a, b) => b.gap - a.gap || b.bestStreak - a.bestStreak || b.wins - a.wins).slice(0, 10);
 }
