@@ -45,11 +45,15 @@ const query = process.env.PROBE_QUERY || '?debug';
   for (const tier of tiers) {
     await open(); // a fresh page per tier: spawned enemies and rifts must not pile up from one tier to the next
     await page.evaluate((t) => { const g = window.__chagy.game; g.fpsChecks = 99; g.applyQuality(t); }, tier);
+    if (process.env.SEED) await page.evaluate((s) => { window.__seed = s; }, Number(process.env.SEED));
     await page.evaluate(async () => {
       const c = window.__chagy, g = c.game;
       const fr = () => new Promise((r) => requestAnimationFrame(r));
       g.p.hp = 99999;
-      for (const k of ['scrapper', 'drone', 'brute', 'trooper', 'sentinel', 'tracker', 'scrapper', 'drone']) c.spawn(k, (Math.random() - 0.5) * 16, -6 - Math.random() * 10);
+      // SEED makes the busy scene the same every run (so two builds can be compared); without it the placement is random
+      let sd = Number(window.__seed) || 0;
+      const rnd = sd ? () => { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return sd / 4294967296; } : Math.random;
+      for (const k of ['scrapper', 'drone', 'brute', 'trooper', 'sentinel', 'tracker', 'scrapper', 'drone']) c.spawn(k, (rnd() - 0.5) * 16, -6 - rnd() * 10);
       for (const v of ['prime', 'rookie', 'hacker', 'brawler']) c.joinSquad(v, 3, 2);
       for (let i = 0; i < 3; i++) c.spawnRift(g.p.x + (i - 1) * 7, g.p.z - 8, true);
       c.storm('peak');

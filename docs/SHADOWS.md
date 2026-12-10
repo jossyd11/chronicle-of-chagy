@@ -6,7 +6,7 @@ What each tier does today, how it is checked, and what was left out.
 
 | Feature | Low | Medium | High |
 |---|---|---|---|
-| Sun shadow | none (no shadow map) | one following box, 1024, +-30 m, fades out over its outer 35% | `SunLight`: two cascades (three.js built-in, texel-snapped, blended), 1024 each, to 80 m |
+| Sun shadow | none (no shadow map) | one following box, 1024, +-30 m, fades out over its outer 35% | `SunLight`: two cascades (three.js built-in, texel-snapped, blended), 1024 each, to 80 m; the near one ends at about 23 m, and the far one skips small casters it does not need (see below) |
 | Decals under characters | **blob shadows** (darker, wider; also under trees) | **contact shadows** (small, light) | none |
 | Canopy shadows | no (blobs under trees) | trunks only | trunks and canopies |
 | Sky lighting (`SkyEnv`, PMREM) | off | rebuilt at most every 10 s, only on a large sky change | rebuilt at most every 4 s on a small change |
@@ -26,6 +26,20 @@ All of it is cosmetic. Nothing here reads or writes combat state, Time Debt or D
 | Cloud shadows | `core/noise/cloudNoise.ts`, `render/clouds.ts` | One scrolling 128 x 128 tile, read by the ground, terrain and grass shaders. It darkens the colour of what it covers (a stand-in for darkening only the sun's share). None at night, thinner in rain, slower with reduced motion. **The tile is a placeholder: the owner's FastNoise2 texture replaces `cloudTexture()`.** |
 | Light pool | `core/lights/lightPool.ts` (tested), `render/lightPoolRender.ts`, `Game.feedLights` | Muzzle flash (priority 4), headlight (3), rift (2), CHAGY's lamp (1). Lights fade in and out over 0.12 s; a light that holds a slot keeps it against a near-equal rival. The four old lights are now plain data holders; no effect adds a light to the scene on its own. |
 | Sky light tiers | `render/light/skyEnv.ts` | Throttled per tier. See "Not done" for baked probes. |
+
+## The far cascade draws less (high tier)
+
+three.js splits the view for `SunLight` as the average of a uniform and a logarithmic split, so with an 80 m range the near
+cascade covers only about 0 to 23 m (this document used to say 35 m). The far cascade's box is a sphere round its whole
+slice, so it also caught everything near the player and drew it a second time. `src/core/shadow/farCascade.ts` (pure,
+tested) decides what the far cascade keeps, and `src/render/farCascade.ts` applies it by answering "no" to
+`intersectsFrustum` for the far cascade's own frustum only (three.js asks once per cascade, per mesh), so the near cascade
+and the main view are untouched. The patch exists only while the cascades are on. `?nofarcull` turns it off for an
+A/B comparison. Numbers: `docs/PERF_BUDGET.md`.
+
+Cost to the look: past 36 m, small casters (characters, crates) have no shadow, and tree trunks have none beyond the near
+cascade (their canopies still do). The Lab's `shadow` view camera moved from 40 m to 30 m so its pole stands where the far
+cascade still draws small casters; the check itself is unchanged.
 
 ## Lab checks added
 

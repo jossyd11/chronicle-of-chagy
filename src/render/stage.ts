@@ -1,5 +1,7 @@
 import { RENDER_ORDER } from './layers';
 import { SunLight } from 'three/examples/jsm/lights/SunLight.js';
+import { setFarCascadeFrustum } from './farCascade';
+import { FAR_CULL_OFF } from './flags';
 import { CLOUD_GLSL, cloudUniforms, updateClouds } from './clouds';
 import { ATMOSPHERE, computeAtmosphere } from '../core/atmosphere/atmosphere';
 import * as THREE from 'three';
@@ -187,7 +189,7 @@ export class Stage {
     this.csm.castShadow = true;
     this.csm.name = 'sun-cascades';
     this.csm.shadow.mapSize.set(1024, 1024);
-    // cascade range from the camera: a near cascade of about 35 m and a far one out to this distance
+    // cascade range from the camera: a near cascade out to about 23 m (the three.js split for this range) and a far one out to this distance
     this.csm.shadow.camera.far = CASCADE_RANGE;
     this.csm.shadow.bias = -0.0004;
     this.csm.shadow.normalBias = 0.05;
@@ -608,12 +610,14 @@ export class Stage {
   }
 
   /** High tier: cascaded shadows (near and far) instead of the one following shadow box. */
-  setCascades(on: boolean): void {
+  setCascades(on: boolean, camera: THREE.Camera | null = null): void {
     if (on === this.csmOn) return;
     this.csmOn = on;
     if (on) this.group.add(this.csm);
     else this.group.remove(this.csm);
     this.sun.visible = !on;
+    // the far cascade skips small casters (the near one already draws them); off with the cascades
+    setFarCascadeFrustum(on && !FAR_CULL_OFF ? this.csm.shadow.getFrustum(1) : null, camera);
     this.csm.shadow.map?.dispose();
     this.csm.shadow.map = null;
   }

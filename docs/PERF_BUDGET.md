@@ -137,4 +137,34 @@ tiers). Until then the frame-rate claim for phones is unverified.
 
 The WASM now exists in the build (the P0 note "WASM files: none" no longer holds). Jolt was measured and is not
 in the build (docs/JOLT_SPIKE.md).
+| 2026-12-10 | (perf/high-tier-cascade) | high-tier fix | 204 to 209 / 175 / 133 to 137 (fixed scene, high before: 248 to 252) | 1.16M to 1.19M (high), 626k to 634k (medium), 326k (low) | unchanged within 1 kB | the far shadow cascade no longer redraws what the near one has; see below |
+
+### High-tier fix: the far shadow cascade (2026-12-10)
+
+Cause: the far cascade's box is one big sphere round everything from about 20 m to 80 m, so it redrew every
+character, prop and tree trunk standing near the player, which the near cascade (out to about 23 m) already drew.
+
+Measured with `SEED=7 node scripts/perf-stress.cjs high` (the same busy scene each run; `?nofarcull` is the old
+behaviour, the build is the same), `scripts/shadow-breakdown.cjs` for the split:
+
+| High tier, busy scene | Before (`?nofarcull`) | After |
+|---|---|---|
+| Draw calls, worst spot (2 runs each) | 248, 252 | 204, 209 |
+| Triangles, worst spot | 1.259M, 1.285M | 1.159M, 1.188M |
+| Far cascade at the worst spot (calls / triangles) | 54 / 266k | 10 / 165k |
+| Near cascade (unchanged) | 28 / 207k | 27 / 207k |
+
+What the far cascade still draws: terrain, buildings, tree canopies, instanced sets whose single instance is 2.5 m or
+more, single meshes of 4 m or more, and small things and characters only between 20 m and 36 m from the camera (where
+it is the cascade being sampled, and where CHAGY herself stands in the blend). What it drops: tree trunks (under a
+metre wide), rocks and posts, and small things nearer than 20 m (the near cascade has them) or farther than 36 m
+(a few pixels on a phone). Policy: `src/core/shadow/farCascade.ts` (tested); patch: `src/render/farCascade.ts`.
+
+**Result: triangles are now inside the 1.2M budget. Draw calls are down about 17% but still 4 to 9 over 200 in this
+scene (earlier unseeded runs ranged 198 to 212 from where the random enemies stood).** The rest is not the second
+cascade: the near cascade is 27 calls and the main view is about 165. Medium and low have no cascades and are
+untouched (175 / 133 to 137 with and without the filter; the small differences are the storm and fire in the scene).
+The remaining options, if you want them under 200 on high: drop tree canopies from the far cascade (3 calls, 23k
+triangles, but far trees then cast no shadow), drop the smallest terrain piece from it (1 call, 17k), or draw rocks
+only in the main view on high. Each has a visible cost; I have not applied them.
 

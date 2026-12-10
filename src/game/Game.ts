@@ -809,7 +809,7 @@ export class Game {
     this.riftLight.userData.noGround = true;
     // a wider shadow box where the map is big enough to keep it sharp
     this.stage.setShadowMapSize(cfg.shadowMapSize, q === 'high' ? 34 : 30);
-    this.stage.setCascades(q === 'high' && !SAFE_MODE);
+    this.stage.setCascades(q === 'high' && !SAFE_MODE, this.gr.camera);
     this.stage.setDetailTier(q);
     this.navSvc.setTier(q);
     this.skyEnv.setEnabled(q !== 'low' && !SAFE_MODE);
