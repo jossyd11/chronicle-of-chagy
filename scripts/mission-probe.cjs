@@ -14,7 +14,10 @@ const server = http.createServer((req, res) => {
 });
 const kinds = process.argv.slice(2).length ? process.argv.slice(2) : ['holdLine', 'trackerHunt', 'patrolBreaker', 'escort'];
 // where each contract is offered (savanna for the open ones, campus for the line and the patrol)
-const AT = { patrolFail: [0, 96], holdLine: [0, 96], trackerHunt: [50, 10], patrolBreaker: [0, 96], escort: [50, 10] };
+const AT = { patrolFail: [0, 96], holdLine: [0, 96], trackerHunt: [50, 10], patrolBreaker: [0, 96], escort: [50, 10], riftDefense: [50, 10], salvage: [50, 10], demolition: [50, 10], bossHunt: [50, 10] };
+// the effect contracts are offered on medium and high only (TIER=low shows the fallback)
+const TIER = process.env.TIER || 'low';
+const EFFECT = ['riftDefense', 'salvage', 'demolition', 'bossHunt'];
 
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -22,16 +25,17 @@ const AT = { patrolFail: [0, 96], holdLine: [0, 96], trackerHunt: [50, 10], patr
   const report = [];
   const msgs = new Set();
   for (const kind of kinds) {
-    const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+    const [vw, vh] = (process.env.VIEW || '640x360').split('x').map(Number);
+    const page = await browser.newPage({ viewport: { width: vw, height: vh } });
     page.on('pageerror', (e) => msgs.add(kind + ' PAGEERROR ' + e));
     page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('GL Driver') && !m.text().includes('Failed to load resource')) msgs.add(kind + ' ' + m.type() + ' ' + m.text().slice(0, 200)); });
     await page.goto(`http://127.0.0.1:${server.address().port}/index.html?debug`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__chagy && !document.getElementById('btn-start').disabled, null, { timeout: 90000 });
     await page.click('#btn-start');
     await page.waitForTimeout(1200);
-    const r = await page.evaluate(async ([kind, at]) => {
+    const r = await page.evaluate(async ([kind, at, EFFECT, TIER]) => {
       const c = window.__chagy, g = c.game, fr = () => new Promise((r) => requestAnimationFrame(r));
-      g.fpsChecks = 99; g.applyQuality('low');
+      g.fpsChecks = 99; g.applyQuality(EFFECT.includes(kind) ? TIER === 'low' ? 'medium' : TIER : 'low');
       for (let i = 0; i < 300 && !c.nav().kind; i++) await fr();
       g.p.hp = 99999;
       c.clearEnemies();
@@ -62,6 +66,25 @@ const AT = { patrolFail: [0, 96], holdLine: [0, 96], trackerHunt: [50, 10], patr
         } else if (kind === 'trackerHunt') {
           if (frames === 40 && d) { log.trackerBefore = { x: d.x, z: d.z }; c.teleport(d.x + 12, d.z); }
           if (frames === 120 && d) { log.trackerAfter = { x: d.x, z: d.z, goal: d.goal }; const e = tagged()[0]; if (e) { e.hp = 0; e.dead = true; } }
+        } else if (kind === 'riftDefense') {
+          // the bot stands at the stabilizer and cuts down whatever gets close
+          if (d) {
+            c.teleport(d.point.x + 2, d.point.z);
+            for (const e of tagged()) if (Math.hypot(e.x - d.point.x, e.z - d.point.z) < 9) { e.hp = 0; e.dead = true; }
+            log.pulses = d.pulses; log.integrity = d.integrity;
+          }
+        } else if (kind === 'salvage') {
+          if (d && frames % 20 === 0) { const next = d.crates.find((k) => !k.taken); if (next) c.teleport(next.x, next.z); }
+          if (d) for (const e of tagged()) { e.hp = 0; e.dead = true; }
+        } else if (kind === 'demolition') {
+          if (d && frames > 60 && frames % 40 === 0) { const rig = g.enemies.find((e) => !e.dead && e.tag === 'demolition'); if (rig) { rig.hp = 0; rig.dead = true; } }
+          if (frames === 30 && d) log.rigsAtStart = d.rigs.length;
+        } else if (kind === 'bossHunt') {
+          if (d) {
+            if (d.windup > 0) log.slamSeen = (log.slamSeen || 0) + 1;
+            if (frames === 30) log.bossAtStart = { x: d.x, z: d.z };
+            if (frames > 400) { const b = g.enemies.find((e) => !e.dead && e.tag === 'bossHunt'); if (b) { b.hp = 0; b.dead = true; } }
+          }
         } else if (kind === 'patrolFail') {
           // the clumsy bot: stands in front of a guard until it is seen, three times
           const guard = g.enemies.find((gd) => !gd.dead && gd.tag === 'guard');
@@ -81,9 +104,10 @@ const AT = { patrolFail: [0, 96], holdLine: [0, 96], trackerHunt: [50, 10], patr
       log.last = last && { progress: last.progress, goal: last.goal, complete: last.complete, failed: last.failed, line: last.line };
       log.scoreGain = g.stats.score - score0;
       log.cleanedUp = g.enemies.filter((e) => !e.dead && e.tag).length === 0;
+      log.vfx = g.debugApi().vfx.state().counts;
       log.outcome = last && last.failed ? 'FAILED (as expected for a clumsy run)' : st === null || st.complete ? (log.scoreGain > 0 ? 'COMPLETED AND PAID' : 'ended, no score') : st.failed ? 'FAILED' : 'TIMED OUT';
       return log;
-    }, [kind, AT[kind]]);
+    }, [kind, AT[kind], EFFECT, TIER]);
     report.push(r);
     await page.close();
   }

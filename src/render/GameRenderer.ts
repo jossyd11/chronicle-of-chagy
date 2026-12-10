@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import type { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { FinishPass } from './finish';
 import { HauntPass } from './haunt';
 import { LightPoolRender } from './lightPoolRender';
@@ -27,6 +28,8 @@ export class GameRenderer {
   sceneDepth = false;
   private composer!: EffectComposer;
   private bloom: UnrealBloomPass | null = null;
+  /** The authored-effects pass (render/vfx), when the Effekseer backend is loaded: after the scene, before bloom. */
+  private vfxPass: Pass | null = null;
   private width = 1;
   private height = 1;
 
@@ -82,6 +85,7 @@ export class GameRenderer {
     } else {
       this.composer.addPass(new RenderPass(this.scene, this.camera));
     }
+    if (this.vfxPass) this.composer.addPass(this.vfxPass);
     this.bloom = null;
     if (QUALITY_TIERS[this.quality].bloom) {
       this.bloom = new UnrealBloomPass(new THREE.Vector2(this.width, this.height), BLOOM.strength, BLOOM.radius, BLOOM.threshold);
@@ -90,6 +94,13 @@ export class GameRenderer {
     this.composer.addPass(this.haunt);
     this.finish = new FinishPass();
     this.composer.addPass(this.finish);
+  }
+
+  /** Adds or removes the authored-effects pass (the composer is rebuilt to hold it). */
+  setVfxPass(pass: Pass | null): void {
+    if (this.vfxPass === pass) return;
+    this.vfxPass = pass;
+    if (this.composer) { this.buildComposer(); this.resize(); }
   }
 
   resize(): void {

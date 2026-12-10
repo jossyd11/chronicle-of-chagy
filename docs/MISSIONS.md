@@ -26,6 +26,24 @@ A contract that does not fit (wrong region, too early a tier, or a system that i
 | **Tracker Hunt** | desert, winter, savanna, coast | 2 | Run down one marked tracker with 2.2 times the health. It does not stand in the open: when CHAGY closes in, it picks a reachable spot out of his sight and runs there. 150 s. | A violet ring that follows the tracker |
 | **Patrol Breaker** | industrial, campus, city | 1 | Switch off 3 to 4 beacons (stand within 3 m for 2.2 s) while guards walk loops and see in cones (15 m, 76 degrees; they also hear within 3.5 m). Being in a cone fills a meter in 1.1 s: an alarm turns that guard into a hunter and brings two more. Three alarms fail the contract. | An amber light shaft over each beacon, cyan once off; the cones drawn as lines on the ground |
 
+## The effect contracts (P6)
+
+Offered on the high and medium tiers only (they need the effects player: not low, not under `?safe`; elsewhere they
+become the simpler kind named in the last column). None relieves Time Debt. Each cue is also a built-in ring, burst or
+beam plus a pooled light, so it reads without any authored effect (`docs/VFX.md`).
+
+| Contract | Offered in | From tier | What the player does | Falls back to | Cue |
+|---|---|---|---|---|---|
+| **Rift Defense** | everywhere | 1 | A stabilizer is set where CHAGY stands. It charges while he stays within 14 m (50 to 62 s to full, by tier) and leaks while he is away. Every 9 s two tears at the edge send a pulse of enemies at it; each one within 4 m wears its integrity down (100, 2.6 a second each). | Hold the Camp | A teal ring and light pulse at the stabilizer (red as it fails); a violet burst where each pulse opens; a seal flash at the start and the finish |
+| **Salvage Run** | everywhere | 1 | Gather 4 to 5 crates set 13 to 26 m round the start within 80 s. Each crate adds 10 s. The third (and fifth) wakes an ambush. | Cull | An amber light shaft and ring on each crate, one every half second in turn; a burst on pickup |
+| **Demolition** | savanna, city, industrial, campus, desert | 2 | Bring down 3 marked siege rigs (brutes with 1.8 times the health, dug in 26 to 40 m away until CHAGY comes near) within 150 s. | Cull | A red ring on each living rig in turn; an amber blast where one falls |
+| **Boss Hunt** | everywhere | 3 | Take down one marked colossus (2 times the health) within 140 s. | Cull | A red ring that follows the boss; a light flash at the start of every wind-up of 0.8 s or more, on top of the ground telegraph the colossus already draws |
+
+The rules are pure (`core/mission/riftDefense.ts`, `salvage.ts`, `demolition.ts`, `bossHunt.ts`, `place.ts`), checked by
+`tests/mission.p6.test.ts`. The Boss Hunt telegraph is cosmetic only: the wind-up and the hit are the enemy's own.
+Reward rules: `reward.riftDefense`, `reward.salvage`, `reward.demolition`, `reward.bossHunt` in `core/economy/config.ts`
+(shards and XP chosen by the agent, in line with the other contracts, and not yet confirmed by the owner).
+
 ## Structure
 
 | Layer | Files | Rule |
@@ -52,4 +70,4 @@ Every contract removed its entities on finishing, and the console stayed empty.
 
 ## Not done in P4
 
-Demolition, Rift Defense, Salvage Run, Rescue and Boss Hunt (the plan's later templates) are P6. The plan's `needs` field names `navmesh`; here that means "a route finder is ready", which the grid satisfies, so the contracts also run on low and under `?safe`.
+Rescue (the plan's last template) is not built. The plan's `needs` field names `navmesh`; here that means "a route finder is ready", which the grid satisfies, so the contracts also run on low and under `?safe`.

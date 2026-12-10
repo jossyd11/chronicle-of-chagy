@@ -1,3 +1,4 @@
+import { look } from './cosmetics';
 import { RENDER_ORDER } from './layers';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -407,7 +408,12 @@ export class Character {
   /** Tint the echo toward red as debt climbs. */
   setEchoTint(debt01: number): void {
     if (this.kind !== 'echo') return;
-    for (const m of this.ghostMats) m.color.setRGB(0.3 + debt01 * 1.4, 0.95 - debt01 * 0.55, 1.0 - debt01 * 0.4).multiplyScalar(1.6);
+    // the debt colour, tinted by the equipped Echo skin (the default skin is (1, 1, 1): no change)
+    const r = look.echoRatio;
+    for (const m of this.ghostMats) {
+      m.color.setRGB(0.3 + debt01 * 1.4, 0.95 - debt01 * 0.55, 1.0 - debt01 * 0.4).multiplyScalar(1.6);
+      m.color.r *= r.r; m.color.g *= r.g; m.color.b *= r.b;
+    }
   }
 
   place(x: number, z: number, facing: number, y = 0): void {
