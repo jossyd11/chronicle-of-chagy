@@ -26,7 +26,31 @@ Then set the printed `VITE_MARKET_PROGRAM_ID` in Netlify and redeploy. Optional:
 - `cd onchain && cargo test`: odds and judging; rewrites `tests/fixtures/market-layout.json`.
 - `npm test`: the client's rules, instruction layout against that fixture, relic art.
 
-**Not yet tested:** the program has never run on a chain or a simulator. Run the whole flow on devnet before showing it.
+## Devnet run (TM-T2, 2026-12-10)
+Program: `GuBMwuogGGUSsiwuesBkH7MFRqB64dW9fR6bBrynLeqL` (devnet, 426,776 bytes). Deploy: `2kMZ9xThvxrmKHju9sEwGTLfybfFk3vuyBWc1kKKov3QakxzPmcDmXoxVN4XhHcFbDhaRMnieFgxS3Rep1VXyqCq`.
+Player A is `C4mvqJXSYYWkK4Jtd92kkoVB3FBvWHhHCBfgpRvQuqji`, buyer B is `E6cybH81KsQ1bNtyjqen7K3Qy5vWztw6Abtij6snGL49`. Every signature below was checked as `finalized` on its cluster.
+
+| Flow | Cluster | Signature |
+|---|---|---|
+| crack (`open_cache`, VRF callback minted a Legendary Overclock Coil) | Solana | `4LEudWEmxTYAAZoNqcbfftPUfepgLEmqDtz9zxj5G4cEEUadRXaJJAeFfdTcnYSwNgomsMKEbNmGRgfiU8M2BzHA` |
+| crack (second, Rare Slipstream Fin) | Solana | `49Yhy2ZJFkwXBgNLYWMo3GjAscMpe4CKrSuxmmHPzKhvv51rqxHig9bgGAwgsRJANDDtygSTAY9HvwCKvdpwM9RM` |
+| delegate duel to the rollup | Solana | `5htEJtySFzNHjMRbGoPbNxoHgiNezcFoxgeSyE5Kf5P4VuUXoyRfyBAgh8UUkzjrP93Kf3pwbTJUpmGVkEd1Gip8` |
+| call: `open_call` (SOL feed, up) | Rollup | `2Dm39x2RNy5qPwi7MUuiLn9kRGLjLtAvGWybqsFtVDPTk5h3ZPQbtVy5t23D8WeT6RjLz59XbUxTgQwRaUwpbgQU` |
+| call: `settle_call` (win) | Rollup | `2dHfBkYnrbvMHQQyoQZFhm1METd3jhEud5ddi7Vpkkc4L8eYikKZVhSRqw5kKuMdoWKds6KLd7BoKVFCzf68mwqf` |
+| commit (after 1 win; Solana copy then showed 1 win) | Rollup | `2AcDLpsmmzDDSey8ZRo4sJXYoZxiRmrEX2DjcRYdW8iD9Canj1GejmbDEbUbobdqugqrhThFLBdEU7uVp5RWCCZo` |
+| commit (after the 3-win streak, `rewards = 1`) | Rollup | `459EwUTrqDHp6QMMP3exW6R4KrFeCqnoaCbtathv8kUUG6MDCKQfQDNU2e7GZYmxsxURhbWgc6X4YF3TPsahZoDq` |
+| reward (`open_reward_cache`, minted a Rare Nova Shard) | Solana | `3mw8eQPdv2WvAgNt5aQbKUyC8jLVHz6iAiHkV2LzUXP1z1wDZDybNwmpJSrjcyUXaXCGK9vFHVADHvFBkoSNdBcU` |
+| list (A lists the Legendary for 0.01 SOL) | Solana | `59Zp6bbwYdTN7NPDhWMGfxELdVZcZfqEQtn87ztpxGLH3aakjD28xG8YfwhkEnZXpuJuGyd9vVx2rw7SCGZAjMX7` |
+| buy (B buys it; owner afterwards is B) | Solana | `5UvkNgCrsMytfZqCEvXv8eQVkWy9pfd8TnNVxbBcpCd4XH6Zzsd6x1knsmzoJJVEaQqV4Jp39bSyHDdWQaummGzc` |
+| list (A lists the Rare) | Solana | `5Qf7MiwnBpEvFrQtkLUuuCE85z8SyFwQA3TPbrJCJyxwijLnE9wbd358woR2RteTSnyr4scKqK7FTnk6e32g5qRe` |
+| cancel (the Rare returns to A) | Solana | `5PCJFTGCCmxya7PAyBXJ1jmAkntUFGYL6GDKud7P2iNwGcYYSpXeCm91Ye2UGrg8AvTDEZtJgPsg9gGuJ4518paa` |
+
+The streak reward took 10 calls in total (7 W / 3 L). Calls were driven by a script that reuses `src/market/chain.ts`, not through the page.
+
+Observed while testing:
+- `getProgramAccounts` reads on the public devnet RPC can lag a few seconds behind a confirmed transaction. Right after `list`, `fetchListings()` returned nothing and, after `cancel`, `fetchRelics(owner)` returned nothing, although the accounts were correct. The listing showed up on retry. The UI should retry or poll rather than trust the first read.
+- The market page itself (wallet, UI, the 5 s settle timing in a browser) is **not** tested here, only the program and client instructions.
+- `scripts/deploy-market.sh` expects the build in `onchain/target/deploy`. It fails if `CARGO_TARGET_DIR` points elsewhere.
 
 ## Known limits
 - A player picks the moment inside the 5 s settle window, a small edge. Settle with a crank before any call carries value.

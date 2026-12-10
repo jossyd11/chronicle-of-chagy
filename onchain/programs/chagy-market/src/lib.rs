@@ -24,7 +24,7 @@ pub mod state;
 use rules::Outcome;
 pub use state::{Duel, Hunter, Listing};
 
-declare_id!("11111111111111111111111111111111");
+declare_id!("GuBMwuogGGUSsiwuesBkH7MFRqB64dW9fR6bBrynLeqL");
 
 pub const HUNTER_SEED: &[u8] = b"hunter";
 pub const DUEL_SEED: &[u8] = b"duel";
