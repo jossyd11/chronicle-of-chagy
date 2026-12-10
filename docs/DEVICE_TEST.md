@@ -40,6 +40,42 @@ want to support and one **recent** phone. Install as described in `docs/DAPP_STO
 | | | | | | | | | |
 | | | | | | | | | |
 
+## Per-tier frame time, memory and thermals (P7)
+
+Only you can fill this in: it needs real phones. Run it once per tier on each device (the GRAPHICS button on the
+title screen cycles HIGH, MEDIUM, LOW; the game does not pick HIGH on its own, and its frame-rate watcher steps
+down by itself if the phone struggles, so watch the tier label and note any step-down). Use the FPS readout
+build. Play the same 3 minutes each time: 1 minute in the savanna, 1 minute in the city, then 1 minute of a
+contract (the table below says which).
+
+| Device | Tier | Frame time median (ms) | 95th percentile (ms) | Worst (ms) | Memory after 10 min (MB) | Battery temp start / end (C) | Thermal status at end | Stepped down? |
+|---|---|---|---|---|---|---|---|---|
+| | HIGH | | | | | | | |
+| | MEDIUM | | | | | | | |
+| | LOW | | | | | | | |
+
+How to read the numbers:
+
+- **Frame time**: the readout at the top shows current FPS, frame time and worst frame. Note what it shows during
+  a fight, not on the title screen. 16.7 ms is 60 FPS and 33 ms is 30 FPS.
+- **Thermals** (USB debugging on): `adb shell dumpsys battery | grep temperature` (tenths of a degree, so 380 is
+  38.0 C) at the start and the end, and `adb shell dumpsys thermalservice | grep -i "status"` at the end. Status
+  `NONE` or `LIGHT` is fine; `MODERATE` or worse fails the tier. Without a cable, note whether the back of the
+  phone is too hot to hold.
+- **Memory**: `adb shell dumpsys meminfo app.chronicleofchagy | grep TOTAL` after 10 minutes.
+
+Decisions these numbers feed (record the answer in the Issues table below):
+
+1. **High-tier cascades.** HIGH draws two shadow cascades, which is over the 200 draw-call and 1.2M triangle budget
+   in the busiest scene (docs/PERF_BUDGET.md). If a recent phone holds 45 FPS or better on HIGH, keep both. If not,
+   set `CASCADE_RANGE` and the cascade count lower in `src/render/` (one cascade is the fallback).
+2. **Effects on MEDIUM.** Play each effect contract (the debug hooks are not in the release build; wait for one to
+   come up in a normal run, or use the staging build with `?debug`): Rift Defense, Salvage Run, Demolition, Boss
+   Hunt. These are offered on HIGH and MEDIUM only. Note any frame-time spike when a pulse, a blast or a boss slam
+   lands, and whether the amber crate beams and the stabilizer ring can be seen in daylight.
+3. **Authored effects (once you have made them).** Compare each tier with and without; the cap is 16 live
+   effects on HIGH and 8 on MEDIUM (`src/core/vfx/catalog.ts`, `vfxPolicy`).
+
 ## Pass criteria
 
 A device passes when every box is ticked.

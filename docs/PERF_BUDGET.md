@@ -122,3 +122,19 @@ tiers). Until then the frame-rate claim for phones is unverified.
 | 2026-12-09 | (P3 branch) | P3 | 242 / 178 / 131 | 1.29M (high), 644k (medium), 330k (low) | 394,942 (+3.4%) | fresh page per tier; terrain detail array (placeholders), no new draw calls; high still over 200 calls and 1.2M triangles |
 | 2026-12-09 | (P4 branch) | P4 | 240 / 179 / 125 | 1.23M (high), 624k (medium), 322k (low) | 404,777 (+5.9%) | navigation and missions; lazy navmesh chunk 7.8 KB gzip + 119 KB gzip JSON, no WASM; no new draw calls except the convoy while an escort runs |
 | 2026-12-09 | (P5 branch) | P5 | 252 / 176 / 128 | 1.29M (high), 627k (medium), 334k (low) | 411,833 (+7.8%) | economy; shop and book are their own lazy chunk; the reward light is one pooled request for about a second |
+| 2026-12-10 | (P6 branch) | P6 | 239 / 177 / 127 | 1.29M (high), 635k (medium), 330k (low) | 416,360 (+9.0%) | effects player and four contracts; measured +4,527 B over `main` with the same gzip method (the P5 figure above plus that); Effekseer is not in this number: it is two lazy files (JS 43 kB gzip, WASM 301 kB gzip) that are fetched only when an authored effect exists, so today never; the cues add no draw calls (pooled `Fx` meshes) |
+
+### P6 sizes
+
+| Item | Size |
+|---|---|
+| Effekseer runtime JS (lazy, not in the initial bundle) | 216,603 B raw, about 43 kB gzip |
+| Effekseer WASM (lazy) | 1,201,973 B raw, about 301 kB gzip |
+| Effekseer loader chunk (`effekseerBackend`) | 2.4 kB raw, 1.1 kB gzip |
+| Playgama zip | 9.9 MB zipped (15.6 MB unpacked); the two Effekseer files are in it |
+| Tests | 705 in 76 files |
+| Lab | 127 shots, 0 failures, empty console; `--safe` run: 0 failures |
+
+The WASM now exists in the build (the P0 note "WASM files: none" no longer holds). Jolt was measured and is not
+in the build (docs/JOLT_SPIKE.md).
+
