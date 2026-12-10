@@ -1,15 +1,20 @@
 /** The Back Room: your Memories, and Memories other hunters are selling for SOL. */
 import { LAMPORTS_PER_SOL } from '@solana/web3.js';
 import { PROGRAM_ID, fetchListings, fetchRelics, instructions, type Listing, type Relic } from './chain';
+import { memoryByFile } from '../core/market/memories';
 import { HOSTS, S } from './strings';
 import { $, action, el, say, short, state, toast, wallet as currentWallet } from './ui';
 import { send } from './wallet';
 
 function card(relic: Relic, note: string): HTMLElement {
   const box = el('article', 'relic');
-  const img = el('img');
-  img.src = `relics/${relic.slug}.svg`;
-  img.alt = relic.name;
+  // art exists only for the 19 Memories: anything else (an old devnet relic) gets a plain frame, with no request that would fail
+  const known = !!memoryByFile(relic.slug);
+  const img = known ? el('img') : el('div', 'art-missing', '?');
+  if (img instanceof HTMLImageElement) {
+    img.src = `relics/${relic.slug}.svg`;
+    img.alt = relic.name;
+  }
   const link = el('a', '', note);
   link.href = `https://explorer.solana.com/address/${relic.address.toBase58()}?cluster=devnet`;
   link.target = '_blank';
@@ -57,6 +62,11 @@ function offer(l: Listing): HTMLElement {
   return box;
 }
 
+/** The file stems of the Memories the player owns, from the last refresh. */
+export const ownedFiles = new Set<string>();
+let known = false;
+export const ownedKnown = (): boolean => known;
+
 const empty = (text: string): HTMLElement => el('p', 'empty', text);
 
 export async function refreshExchange(): Promise<void> {
@@ -69,6 +79,9 @@ export async function refreshExchange(): Promise<void> {
     return;
   }
   const [relics, listings] = await Promise.all([state.wallet ? fetchRelics(state.wallet.publicKey) : Promise.resolve([]), fetchListings()]);
+  ownedFiles.clear();
+  for (const r of relics) ownedFiles.add(r.slug);
+  known = !!state.wallet;
   collection.replaceChildren(...(relics.length ? relics.map(mine) : [empty(S.backRoom.noneYet)]));
   market.replaceChildren(...(listings.length ? listings.map(offer) : [empty(S.backRoom.emptyShelf)]));
   if (!listings.length) say('host-back-room', 'squirrel', HOSTS.squirrel.empty);

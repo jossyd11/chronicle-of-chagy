@@ -1,80 +1,114 @@
-/** Stasis Bubbles: pay, MagicBlock VRF rolls, the Memory is minted to you. Practice rolls before deployment. */
-import { MEMORIES, memoryByFile, memoryFile, rollMemory } from '../core/market/memories';
+/** Stasis Bubbles: hold to charge, pay, MagicBlock VRF rolls, the Memory is minted to you. Practice rolls before deployment. */
+import { BubbleAudio } from '../audio/bubbleAudio';
+import { MEMORIES, memoryFile, rollMemory } from '../core/market/memories';
 import { CACHE_PRICE_SOL, RARITIES, REWARD_CACHE_PRICE_SOL } from '../core/market/rules';
 import { PROGRAM_ID, base, decodeHunter, decodeRelic, instructions, pda } from './chain';
+import { createCrack, type Outcome } from './crack';
+import { ownedFiles, ownedKnown } from './exchange';
 import { HOSTS, MEMORY_LINES, S } from './strings';
 import { $, action, el, say, sleep, toast, wallet as currentWallet } from './ui';
 import { leaveFirstVisit } from './visit';
 import { airdrop, send } from './wallet';
 
-function reveal(slug: string, title: string, note: string): void {
-  if (memoryByFile(slug)?.set === 'garage') say('host-bubbles', 'pako', HOSTS.pako.garage);
-  const rarity = RARITIES[memoryByFile(slug)?.rarity ?? 0].slug;
-  const stage = $('cache-stage');
-  stage.className = `stage open ${rarity}`;
-  const img = el('img');
-  img.src = `relics/${slug}.svg`;
-  img.alt = title;
-  stage.replaceChildren(img, el('strong', '', title), el('em', '', MEMORY_LINES[slug] ?? ''), el('span', '', note));
-}
+/** Memories rolled in practice this visit, so a repeat is labelled a duplicate. */
+const practiceSeen = new Set<string>();
 
-const shaking = (label: string): void => {
-  const stage = $('cache-stage');
-  stage.className = 'stage shaking';
-  stage.replaceChildren(el('div', 'cache'), el('span', '', label));
+type Status = (text: string) => void;
+
+const isFirst = (): boolean => document.documentElement.classList.contains('first');
+
+const practiceFire = (status: Status): (() => Promise<Outcome>) => async () => {
+  status(S.bubbles.practiceRoll);
+  const memory = rollMemory(crypto.getRandomValues(new Uint8Array(32)));
+  return { memory, practice: true, note: isFirst() ? S.bubbles.practiceFirst : S.bubbles.practiceNote };
 };
 
-async function practice(note: string): Promise<void> {
-  shaking(S.bubbles.practiceRoll);
-  await sleep(1100);
-  const memory = MEMORIES[rollMemory(crypto.getRandomValues(new Uint8Array(32)))];
-  reveal(memoryFile(memory), memory.name, note);
-}
-
-async function onchain(reward: boolean): Promise<void> {
+/** Pays, waits for the VRF callback and returns once the Memory exists on chain: nothing is revealed before that. */
+const onchainFire = (reward: boolean, status: Status): (() => Promise<Outcome>) => async () => {
   const wallet = currentWallet();
-  shaking(S.bubbles.signature);
-  try {
-    const seed = crypto.getRandomValues(new Uint8Array(1))[0];
-    await send(wallet, [instructions.openCache(wallet.publicKey, seed, reward)]);
-    shaking(S.bubbles.rolling);
-    const hunter = await base.getAccountInfo(pda.hunter(wallet.publicKey));
-    if (!hunter) throw new Error(S.bubbles.noHunter);
-    const asset = pda.relic(wallet.publicKey, decodeHunter(hunter.data).serial);
-    for (let tries = 0; tries < 40; tries++) {
-      const info = await base.getAccountInfo(asset);
-      if (info) {
-        const relic = decodeRelic(asset, info.data);
-        reveal(relic.slug, relic.name, S.bubbles.minted);
-        window.dispatchEvent(new Event('relics-changed'));
-        return;
-      }
-      await sleep(750);
+  status(S.bubbles.signature);
+  const seed = crypto.getRandomValues(new Uint8Array(1))[0];
+  await send(wallet, [instructions.openCache(wallet.publicKey, seed, reward)]);
+  status(S.bubbles.rolling);
+  const hunter = await base.getAccountInfo(pda.hunter(wallet.publicKey));
+  if (!hunter) throw new Error(S.bubbles.noHunter);
+  const asset = pda.relic(wallet.publicKey, decodeHunter(hunter.data).serial);
+  for (let tries = 0; tries < 40; tries++) {
+    const info = await base.getAccountInfo(asset);
+    if (info) {
+      const file = decodeRelic(asset, info.data).slug;
+      const memory = MEMORIES.findIndex((m) => memoryFile(m) === file);
+      if (memory < 0) throw new Error(S.bubbles.unknownMemory);
+      return { memory, practice: false, note: S.bubbles.minted };
     }
-    toast(S.bubbles.slow, true);
-  } finally {
-    const stage = $('cache-stage');
-    if (stage.classList.contains('shaking')) {
-      stage.className = 'stage';
-      stage.replaceChildren(el('div', 'cache'));
-    }
+    await sleep(750);
   }
+  throw new Error(S.bubbles.slow);
+};
+
+function fillReveal(box: HTMLElement, out: Outcome, wasOwned: boolean | null): void {
+  const memory = MEMORIES[out.memory];
+  const file = memoryFile(memory);
+  const img = el('img');
+  img.src = `relics/${file}.svg`;
+  img.alt = memory.name;
+  const tag = wasOwned === null ? [] : [el('span', wasOwned ? 'tag dup' : 'tag new', wasOwned ? S.bubbles.dupTag : S.bubbles.newTag)];
+  box.replaceChildren(img, ...tag, el('strong', '', memory.name), el('em', '', MEMORY_LINES[file] ?? ''), el('span', '', out.note));
+  if (memory.set === 'garage') say('host-bubbles', 'pako', HOSTS.pako.garage);
 }
 
-/** First visit: the floating bubble is the only control. One practice roll, then "keep the next one" makes the guest wallet. */
-function initFirstBubble(): void {
+export function initCaches(first: boolean): void {
+  const open = $<HTMLButtonElement>('cache-open');
+  const reward = $<HTMLButtonElement>('cache-reward');
+  const bubble = $<HTMLButtonElement>('bubble');
   const keepRow = $('keep-row');
-  $('bubble').addEventListener(
-    'click',
-    () => {
-      $('blurb-first').hidden = true;
-      void practice(S.bubbles.practiceFirst).then(() => {
+  const status: Status = (text) => crack.setStatus(text);
+  open.textContent = PROGRAM_ID ? S.bubbles.crack(CACHE_PRICE_SOL) : S.bubbles.crackPractice;
+  reward.textContent = S.bubbles.streak(REWARD_CACHE_PRICE_SOL);
+  reward.hidden = !PROGRAM_ID;
+  bubble.ariaLabel = first ? S.bubbles.tapLabel : S.bubbles.holdLabel;
+  say('host-bubbles', 'pako', HOSTS.pako.idle);
+
+  // what the player owned when this crack started, so a repeat is a duplicate
+  let before = new Set<string>();
+  let beforeKnown = false;
+  const fire = (make: () => Promise<Outcome>): (() => Promise<Outcome>) => () => {
+    before = new Set(PROGRAM_ID ? ownedFiles : practiceSeen);
+    beforeKnown = PROGRAM_ID ? ownedKnown() : true;
+    return make();
+  };
+  const practice = fire(practiceFire(status));
+  const real = fire(onchainFire(false, status));
+
+  const crack = createCrack({
+    stage: $('cache-stage'),
+    bubble,
+    reveal: $('reveal'),
+    status: $('crack-status'),
+    audio: new BubbleAudio(),
+    tap: isFirst,
+    triggers: [
+      // the bubble itself is a practice roll until the first visit is over
+      { el: bubble, fire: () => (PROGRAM_ID && !isFirst() ? real() : practice()) },
+      { el: open, fire: PROGRAM_ID ? real : practice },
+      { el: reward, fire: fire(onchainFire(true, status)) },
+    ],
+    onReveal: (out) => {
+      const file = memoryFile(MEMORIES[out.memory]);
+      fillReveal($('reveal'), out, out.practice && isFirst() ? null : beforeKnown ? before.has(file) : null);
+      if (out.practice) practiceSeen.add(file);
+      if (isFirst()) {
         if (PROGRAM_ID) keepRow.hidden = false;
         else leaveFirstVisit();
-      });
+        $('blurb-first').hidden = true;
+      } else if (!out.practice) {
+        window.dispatchEvent(new Event('relics-changed'));
+      }
     },
-    { once: true },
-  );
+    onError: (e) => toast(e instanceof Error ? e.message : String(e), true),
+  });
+  status('');
+
   action($<HTMLButtonElement>('keep'), async () => {
     currentWallet();
     leaveFirstVisit();
@@ -88,19 +122,7 @@ function initFirstBubble(): void {
     }
     window.dispatchEvent(new Event('relics-changed'));
   });
-}
 
-export function initCaches(first: boolean): void {
-  const open = $<HTMLButtonElement>('cache-open');
-  const reward = $<HTMLButtonElement>('cache-reward');
-  open.textContent = PROGRAM_ID ? S.bubbles.crack(CACHE_PRICE_SOL) : S.bubbles.crackPractice;
-  reward.textContent = S.bubbles.streak(REWARD_CACHE_PRICE_SOL);
-  say('host-bubbles', 'pako', HOSTS.pako.idle);
-  reward.hidden = !PROGRAM_ID;
-  action(open, () => (PROGRAM_ID ? onchain(false) : practice(S.bubbles.practiceNote)));
-  action(reward, () => onchain(true));
-  if (first) initFirstBubble();
-  else $('bubble').replaceWith(el('div', 'cache'));
   const odds = $('odds');
   for (const r of RARITIES) {
     const li = el('li', '', `${r.name} ${r.chance}%`);

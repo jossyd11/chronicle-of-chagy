@@ -89,3 +89,29 @@ Known limits:
 - **A new player's wallet starts with 0 SOL.** The devnet RPC faucet is closed right now (HTTP 410), so the airdrop in "Keep the next one" fails and the player has to fund the address (copied to the clipboard) from faucet.solana.com. A first real crack therefore needs outside help until a rent-only daily bubble or a sponsored first crack exists. This is a product decision for the owner.
 - The practice roll's Memory art loads from `relics/`, which is fine, but the floating bubble is still the placeholder CSS shape. The crack sequence (hold, pending, shatter, reveal) is TM-T7.
 - In headless Chromium the arrows (← ▲ ▼) show as empty boxes: Orbitron has no arrow glyphs and the sandbox has no fallback font. Real devices fall back to a system font. Not verified on a phone.
+
+## The crack sequence (TM-T7, 2026-12-10)
+Hold the bubble or the button to charge (700 ms, six haptic ticks, six rising sound ticks). At full charge the bubble cracks and the roll starts: a new crack every 500 ms while it is pending (at least 700 ms, so the cracks are seen). When the result exists: 120 ms freeze, a 450 ms shatter, then the Memory rises with its rarity's light and chime, tagged NEW or DUPLICATE. A tap is enough on the first visit. Space and Enter hold too. Releasing early cancels and nothing is sent.
+
+- State machine: `src/core/market/crackSequence.ts` (pure). It cannot leave `pending` without a result (TM-R15), checked by a property test over random event sequences.
+- Page: `src/market/crack.ts` and `crack.css`. Sounds: `src/audio/bubbleAudio.ts` (procedural, with the game's half-second echo). All motion is CSS.
+- Sound follows the game's setting: `chagy.muted` is read at every sound, so muting in the game silences the page at once (checked, no reload).
+- Reduced motion: shakes, the flash, flying shards and the pop become fades. Haptics are unchanged.
+
+Measured in headless Chromium on the practice build (1200x900), not on a phone:
+
+| What | Result |
+|---|---|
+| Press to first motion, sound and haptic | 3.8, 2.3 and 3.7 ms (TM-R14 asks for 100 ms) |
+| Hold 900 ms, release | charging to 690 ms, pending from 700 ms, freeze 134 ms, shatter 450 ms, reveal at about 1.98 s |
+| Release after 350 ms | back to idle, nothing pending, no reveal |
+| Muted in the game | 0 oscillators and 0 noise sources through the whole sequence |
+| The crack button after a reveal | does not move (874 to 874 at 1200 px, 968 to 968 at 390 px) |
+| Console messages | none |
+
+On chain, through the page, with the program deployed: holding the button signed `4jqNCwHGn7ZYDjMzYzssriWvEmPR3gubHk1GW6JcDG97JAR4MjYK9foSia5NYDnWMSdwisXaWcDJhfnN4V34SLC7` (`open_cache`). The VRF callback `2DeepLJn2wHFtqD9e3T1UunGePbUuBwGCMgW6oZ7jnJVBMxTkw2fJW5sEVNFcigQt8x7KsoTgkpCjYAGCuUQVDhQ` minted Bad Spa (log: `memory ... singularity-bad-spa common`), and that is what the page revealed, after 1.7 s of pending and not before. The oracle then sent a second fulfilment that failed (`43dvHY2aDf...`, fee payer `vrfkfM4...`, error from the VRF program: the request was already fulfilled). That duplicate belongs to the oracle, not to our program.
+
+Known limits:
+- The cost button sits at the bottom of a 900 px screen (bottom edge 897 px). On phones it can be under the fold; the bubble itself is the main control.
+- The sounds and the haptics are untested on a phone, and the sound is untested by ear. Only the sound calls were measured.
+- Practice rolls on a returning visit label NEW and DUPLICATE from this visit only. On chain, they use the Memories seen at the last refresh.

@@ -4,6 +4,7 @@ import '@fontsource/orbitron/latin-900.css';
 import '@fontsource/rajdhani/latin-500.css';
 import '@fontsource/rajdhani/latin-600.css';
 import './market.css';
+import './crack.css';
 import { initCaches } from './caches';
 import { initCalls, refreshLeaders } from './calls';
 import { PROGRAM_ID } from './chain';
