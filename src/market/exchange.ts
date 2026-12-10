@@ -1,7 +1,8 @@
-/** The Relic Exchange: your collection, and relics other hunters are selling for SOL. */
+/** The Back Room: your Memories, and Memories other hunters are selling for SOL. */
 import { LAMPORTS_PER_SOL } from '@solana/web3.js';
 import { PROGRAM_ID, fetchListings, fetchRelics, instructions, type Listing, type Relic } from './chain';
-import { $, action, el, short, state, toast } from './ui';
+import { HOSTS, S } from './strings';
+import { $, action, el, say, short, state, toast } from './ui';
 import { send } from './wallet';
 
 function card(relic: Relic, note: string): HTMLElement {
@@ -18,19 +19,20 @@ function card(relic: Relic, note: string): HTMLElement {
 }
 
 function mine(relic: Relic): HTMLElement {
-  const box = card(relic, 'View on Explorer');
+  const box = card(relic, S.backRoom.explorer);
   const price = el('input');
   price.type = 'number';
   price.min = '0.001';
   price.step = '0.001';
   price.value = '0.05';
-  price.ariaLabel = `Price in SOL for ${relic.name}`;
-  const sell = el('button', '', 'SELL');
+  price.ariaLabel = S.backRoom.priceLabel(relic.name);
+  const sell = el('button', '', S.backRoom.sell);
   action(sell, async () => {
     const lamports = Math.round(Number(price.value) * LAMPORTS_PER_SOL);
-    if (!(lamports > 0)) throw new Error('Enter a price in SOL.');
+    if (!(lamports > 0)) throw new Error(S.backRoom.enterPrice);
     await send(state.wallet, [instructions.listRelic(state.wallet.publicKey, relic.address, BigInt(lamports))]);
-    toast(`${relic.name} is on sale.`);
+    toast(S.backRoom.onShelf(relic.name));
+    say('host-back-room', 'squirrel', HOSTS.squirrel.selling);
     await refreshExchange();
   });
   box.append(price, sell);
@@ -39,15 +41,15 @@ function mine(relic: Relic): HTMLElement {
 
 function offer(l: Listing): HTMLElement {
   const own = l.seller.equals(state.wallet.publicKey);
-  const box = card(l.relic, own ? 'Your listing' : `Seller ${short(l.seller)}`);
-  const button = el('button', '', own ? 'WITHDRAW' : `BUY · ${Number(l.price) / LAMPORTS_PER_SOL} SOL`);
+  const box = card(l.relic, own ? S.backRoom.yourListing : S.backRoom.seller(short(l.seller)));
+  const button = el('button', '', own ? S.backRoom.withdraw : S.backRoom.buy(Number(l.price) / LAMPORTS_PER_SOL));
   action(button, async () => {
     const wallet = state.wallet.publicKey;
     const instruction = own
       ? instructions.cancelListing(wallet, l.relic.address)
       : instructions.buyRelic(wallet, l.seller, l.relic.address, l.price);
     await send(state.wallet, [instruction]);
-    toast(own ? 'Listing withdrawn.' : `${l.relic.name} is yours.`);
+    toast(own ? S.backRoom.withdrawn : S.backRoom.bought(l.relic.name));
     await refreshExchange();
   });
   box.append(button);
@@ -60,11 +62,14 @@ export async function refreshExchange(): Promise<void> {
   const collection = $('collection');
   const market = $('listings');
   if (!PROGRAM_ID) {
-    collection.replaceChildren(empty('Opens when the program is deployed to devnet.'));
-    market.replaceChildren(empty('Nothing for sale yet.'));
+    collection.replaceChildren(empty(S.backRoom.offline));
+    market.replaceChildren(empty(S.backRoom.emptyShelf));
+    say('host-back-room', 'squirrel', HOSTS.squirrel.terms);
     return;
   }
   const [relics, listings] = await Promise.all([fetchRelics(state.wallet.publicKey), fetchListings()]);
-  collection.replaceChildren(...(relics.length ? relics.map(mine) : [empty('No relics yet. Rip a Time Cache.')]));
-  market.replaceChildren(...(listings.length ? listings.map(offer) : [empty('Nothing for sale yet.')]));
+  collection.replaceChildren(...(relics.length ? relics.map(mine) : [empty(S.backRoom.noneYet)]));
+  market.replaceChildren(...(listings.length ? listings.map(offer) : [empty(S.backRoom.emptyShelf)]));
+  if (!listings.length) say('host-back-room', 'squirrel', HOSTS.squirrel.empty);
+  else say('host-back-room', 'squirrel', HOSTS.squirrel.terms);
 }

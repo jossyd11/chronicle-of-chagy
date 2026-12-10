@@ -1,6 +1,7 @@
 /** Devnet wallets: an instant guest key kept in this browser, or an injected wallet (Phantom, Solflare). */
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, Transaction, TransactionInstruction } from '@solana/web3.js';
 import { base } from './chain';
+import { S } from './strings';
 
 const STORE = 'chagy-market-guest';
 
@@ -47,10 +48,10 @@ export function guestWallet(): Wallet {
 export async function extensionWallet(): Promise<Wallet> {
   const w = window as unknown as { phantom?: { solana?: Injected }; solflare?: Injected; solana?: Injected };
   const provider = w.phantom?.solana ?? w.solflare ?? w.solana;
-  if (!provider) throw new Error('No Solana wallet found in this browser. The guest wallet works without one.');
+  if (!provider) throw new Error(S.wallet.noExtension);
   await provider.connect();
   const publicKey = provider.publicKey;
-  if (!publicKey) throw new Error('The wallet did not share an address.');
+  if (!publicKey) throw new Error(S.wallet.noAddress);
   return { kind: 'extension', publicKey, sign: (tx) => provider.signTransaction(tx) };
 }
 
@@ -61,7 +62,7 @@ export async function send(wallet: Wallet, ixs: TransactionInstruction[], connec
   const signed = await wallet.sign(tx);
   const signature = await connection.sendRawTransaction(signed.serialize(), { skipPreflight: connection !== base });
   const result = await connection.confirmTransaction({ signature, ...latest });
-  if (result.value.err) throw new Error(`Transaction failed: ${JSON.stringify(result.value.err)}`);
+  if (result.value.err) throw new Error(S.wallet.txFailed(JSON.stringify(result.value.err)));
   return signature;
 }
 

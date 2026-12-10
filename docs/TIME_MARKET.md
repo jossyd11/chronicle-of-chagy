@@ -1,11 +1,11 @@
-# CHAGY Time Market
+# The Debt Exchange (the CHAGY Time Market)
 
-MagicBlock Blitz entry, theme "Play the Market: Entertainment Finance". Web only (`/market.html`), Solana devnet.
+MagicBlock Blitz entry, theme "Play the Market: Entertainment Finance". Web only (`/market.html`), Solana devnet. Story and naming: `docs/story-bible.md` ("The Debt Exchange", a proposal), spec in `.kiro/specs/time-market/`. All player-facing text is in `src/market/strings.ts`.
 
 ## What a player does
-1. **Rip a Time Cache** (0.02 SOL). MagicBlock VRF rolls one of 6 relic kinds in 4 rarities (60 / 28 / 10 / 2%). The callback mints it as a Metaplex Core asset to the player's wallet.
-2. **Make a Market Call.** Higher or lower in 30 s on SOL, BTC or ETH, priced by MagicBlock's real-time oracle and settled inside an Ephemeral Rollup. No stake. Every third straight win earns a 0.007 SOL cache.
-3. **Trade.** List a relic for SOL; another player buys it. The program holds the asset in between.
+1. **Crack a Stasis Bubble** (0.02 SOL). MagicBlock VRF rolls a rarity (60 / 28 / 10 / 2%), then one of 19 Memories. The callback mints it as a Metaplex Core asset to the player's wallet.
+2. **Outrun MARU.** Call MARU's signal (a live price) higher or lower in 30 s on SOL, BTC or ETH, priced by MagicBlock's real-time oracle and settled inside an Ephemeral Rollup. No stake. Every third straight win earns a 0.007 SOL streak bubble. (The gap meter from the spec comes in TM-T8.)
+3. **The Back Room.** List a Memory for SOL; another player buys it. The program holds the asset in between.
 
 ## MagicBlock pieces
 | Piece | Where |

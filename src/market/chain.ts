@@ -2,6 +2,7 @@
 import { Buffer } from 'buffer';
 import { Connection, PublicKey, SystemProgram, TransactionInstruction } from '@solana/web3.js';
 import type { Record_ } from '../core/market/rules';
+import { S } from './strings';
 
 const env = import.meta.env as Record<string, string | undefined>;
 
@@ -65,7 +66,7 @@ const u64 = (n: bigint): number[] => {
 };
 
 function program(): PublicKey {
-  if (!PROGRAM_ID) throw new Error('The Time Market program is not deployed yet.');
+  if (!PROGRAM_ID) throw new Error(S.errors.notDeployed);
   return PROGRAM_ID;
 }
 

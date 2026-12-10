@@ -1,18 +1,20 @@
-/** Time Caches: pay, MagicBlock VRF rolls, the relic is minted to you. Practice rolls before deployment. */
+/** Stasis Bubbles: pay, MagicBlock VRF rolls, the Memory is minted to you. Practice rolls before deployment. */
 import { MEMORIES, memoryByFile, memoryFile, rollMemory } from '../core/market/memories';
 import { CACHE_PRICE_SOL, RARITIES, REWARD_CACHE_PRICE_SOL } from '../core/market/rules';
 import { PROGRAM_ID, base, decodeHunter, decodeRelic, instructions, pda } from './chain';
-import { $, action, el, sleep, state, toast } from './ui';
+import { HOSTS, MEMORY_LINES, S } from './strings';
+import { $, action, el, say, sleep, state, toast } from './ui';
 import { send } from './wallet';
 
 function reveal(slug: string, title: string, note: string): void {
+  if (memoryByFile(slug)?.set === 'garage') say('host-bubbles', 'pako', HOSTS.pako.garage);
   const rarity = RARITIES[memoryByFile(slug)?.rarity ?? 0].slug;
   const stage = $('cache-stage');
   stage.className = `stage open ${rarity}`;
   const img = el('img');
   img.src = `relics/${slug}.svg`;
   img.alt = title;
-  stage.replaceChildren(img, el('strong', '', title), el('span', '', note));
+  stage.replaceChildren(img, el('strong', '', title), el('em', '', MEMORY_LINES[slug] ?? ''), el('span', '', note));
 }
 
 const shaking = (label: string): void => {
@@ -22,33 +24,33 @@ const shaking = (label: string): void => {
 };
 
 async function practice(): Promise<void> {
-  shaking('Practice roll…');
+  shaking(S.bubbles.practiceRoll);
   await sleep(1100);
   const memory = MEMORIES[rollMemory(crypto.getRandomValues(new Uint8Array(32)))];
-  reveal(memoryFile(memory), memory.name, 'Practice roll: made in your browser, nothing minted.');
+  reveal(memoryFile(memory), memory.name, S.bubbles.practiceNote);
 }
 
 async function onchain(reward: boolean): Promise<void> {
   const wallet = state.wallet;
-  shaking('Waiting for your signature…');
+  shaking(S.bubbles.signature);
   try {
     const seed = crypto.getRandomValues(new Uint8Array(1))[0];
     await send(wallet, [instructions.openCache(wallet.publicKey, seed, reward)]);
-    shaking('MagicBlock VRF is rolling…');
+    shaking(S.bubbles.rolling);
     const hunter = await base.getAccountInfo(pda.hunter(wallet.publicKey));
-    if (!hunter) throw new Error('Hunter account not found.');
+    if (!hunter) throw new Error(S.bubbles.noHunter);
     const asset = pda.relic(wallet.publicKey, decodeHunter(hunter.data).serial);
     for (let tries = 0; tries < 40; tries++) {
       const info = await base.getAccountInfo(asset);
       if (info) {
         const relic = decodeRelic(asset, info.data);
-        reveal(relic.slug, relic.name, 'Rolled by VRF and minted to your wallet.');
+        reveal(relic.slug, relic.name, S.bubbles.minted);
         window.dispatchEvent(new Event('relics-changed'));
         return;
       }
       await sleep(750);
     }
-    toast('The VRF answer is taking long. The relic will appear in your collection.', true);
+    toast(S.bubbles.slow, true);
   } finally {
     const stage = $('cache-stage');
     if (stage.classList.contains('shaking')) {
@@ -61,8 +63,9 @@ async function onchain(reward: boolean): Promise<void> {
 export function initCaches(): void {
   const open = $<HTMLButtonElement>('cache-open');
   const reward = $<HTMLButtonElement>('cache-reward');
-  open.textContent = PROGRAM_ID ? `RIP A TIME CACHE · ${CACHE_PRICE_SOL} SOL` : 'RIP A PRACTICE CACHE';
-  reward.textContent = `STREAK CACHE · ${REWARD_CACHE_PRICE_SOL} SOL`;
+  open.textContent = PROGRAM_ID ? S.bubbles.crack(CACHE_PRICE_SOL) : S.bubbles.crackPractice;
+  reward.textContent = S.bubbles.streak(REWARD_CACHE_PRICE_SOL);
+  say('host-bubbles', 'pako', HOSTS.pako.idle);
   reward.hidden = !PROGRAM_ID;
   action(open, () => (PROGRAM_ID ? onchain(false) : practice()));
   action(reward, () => onchain(true));

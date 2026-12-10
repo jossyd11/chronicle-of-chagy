@@ -1,4 +1,5 @@
 /** Small DOM helpers and the page's shared state. Text is always set as text, never as HTML. */
+import { HOSTS, lookup } from './strings';
 import type { Wallet } from './wallet';
 import { guestWallet } from './wallet';
 
@@ -36,3 +37,15 @@ export const short = (key: { toBase58(): string }): string => {
 };
 
 export const sleep = (ms: number): Promise<void> => new Promise((r) => window.setTimeout(r, ms));
+
+/** Fills every `data-s` (text) and `data-s-aria` (aria-label) element from `strings.ts`. */
+export function applyStrings(): void {
+  document.title = lookup('page.title') ?? document.title;
+  for (const node of document.querySelectorAll<HTMLElement>('[data-s]')) node.textContent = lookup(node.dataset.s ?? '') ?? node.textContent;
+  for (const node of document.querySelectorAll<HTMLElement>('[data-s-aria]')) node.ariaLabel = lookup(node.dataset.sAria ?? '') ?? null;
+}
+
+/** A host speaks in the `.host` line of a section. */
+export function say(id: string, host: keyof typeof HOSTS, line: string): void {
+  $(id).textContent = `${HOSTS[host].name}: “${line}”`;
+}

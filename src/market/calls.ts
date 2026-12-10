@@ -1,11 +1,12 @@
-/** Market Calls: will the price be higher or lower in 30 s? Played in a MagicBlock Ephemeral Rollup. */
+/** Outrun MARU: will MARU's signal (a live price) be higher or lower in 30 s? Played in a MagicBlock Ephemeral Rollup. */
 import { PublicKey } from '@solana/web3.js';
 import { CALL_SECONDS, EMPTY_RECORD, STREAK_PER_REWARD, applyOutcome, judge, type Record_ } from '../core/market/rules';
 import {
   DELEGATION_PROGRAM, ER_RPC, PROGRAM_ID, base, decodeDuel, fetchLeaders, instructions, pda, rollup, type Duel,
 } from './chain';
 import { current, onTick } from './feed';
-import { $, action, el, short, sleep, state, toast } from './ui';
+import { HOSTS, S } from './strings';
+import { $, action, el, say, short, sleep, state, toast } from './ui';
 import { send } from './wallet';
 
 let practiceRecord: Record_ = EMPTY_RECORD;
@@ -27,7 +28,9 @@ function lock(on: boolean): void {
 function result(outcome: string, from: number, to: number): void {
   const out = $('call-result');
   out.className = outcome;
-  out.textContent = `${outcome.toUpperCase()} · ${from.toFixed(2)} → ${to ? to.toFixed(2) : 'too late'}`;
+  out.textContent = S.chase.result(outcome, from.toFixed(2), to ? to.toFixed(2) : S.chase.tooLate);
+  if (outcome === 'win') say('host-chase', 'maru', HOSTS.maru.win);
+  else if (outcome === 'loss') say('host-chase', 'maru', HOSTS.maru.loss);
 }
 
 async function countdown(entry: number, up: boolean, ms: number): Promise<void> {
@@ -39,10 +42,10 @@ async function countdown(entry: number, up: boolean, ms: number): Promise<void> 
 
 async function practiceCall(up: boolean): Promise<void> {
   const start = current();
-  if (!start) throw new Error('Waiting for the live price.');
+  if (!start) throw new Error(S.chase.waiting);
   await countdown(start.price, up, CALL_SECONDS * 1000);
   const end = current();
-  if (!end || Date.now() / 1000 - end.publishedAt > 10) throw new Error('The price went stale. This call does not count.');
+  if (!end || Date.now() / 1000 - end.publishedAt > 10) throw new Error(S.chase.stale);
   const outcome = judge(up, start.raw, end.raw);
   practiceRecord = applyOutcome(practiceRecord, outcome);
   result(outcome, start.price, end.price);
@@ -55,7 +58,7 @@ async function ensureDelegated(): Promise<void> {
   const address = pda.duel(wallet.publicKey);
   const info = await base.getAccountInfo(address);
   if (info?.owner.equals(DELEGATION_PROGRAM)) return;
-  toast('First call: moving your record into the Ephemeral Rollup…');
+  toast(S.chase.delegating);
   const res = await fetch(ER_RPC, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -69,19 +72,19 @@ async function ensureDelegated(): Promise<void> {
     if (await rollup.getAccountInfo(address)) return;
     await sleep(500);
   }
-  throw new Error('The rollup has not picked up your record yet. Try again.');
+  throw new Error(S.chase.rollupSlow);
 }
 
 async function readDuel(): Promise<Duel> {
   const info = await rollup.getAccountInfo(pda.duel(state.wallet.publicKey));
-  if (!info) throw new Error('Record not found on the rollup.');
+  if (!info) throw new Error(S.chase.noRecord);
   return decodeDuel(info.data);
 }
 
 async function onchainCall(up: boolean): Promise<void> {
   const wallet = state.wallet;
   const feed = current();
-  if (!feed) throw new Error('Waiting for the live price.');
+  if (!feed) throw new Error(S.chase.waiting);
   await ensureDelegated();
   await send(wallet, [instructions.openCall(wallet.publicKey, up, feed.address)], rollup);
   const opened = await readDuel();
@@ -92,7 +95,7 @@ async function onchainCall(up: boolean): Promise<void> {
   result(judge(up, done.openPrice, done.closePrice, late), Number(done.openPrice) / 1e8, Number(done.closePrice) / 1e8);
   showRecord(done);
   if (done.rewards > opened.rewards) {
-    toast('Streak reward earned: saving it to Solana…');
+    toast(S.chase.saving);
     await send(wallet, [instructions.commitDuel(wallet.publicKey)], rollup);
   }
   await refreshLeaders();
@@ -103,24 +106,23 @@ export async function refreshLeaders(): Promise<void> {
   const rows = await fetchLeaders();
   const list = $('leaders');
   list.replaceChildren(
-    ...rows.map((d) => el('li', d.owner.equals(state.wallet.publicKey) ? 'me' : '', `${short(d.owner)} · streak ${d.bestStreak} · ${d.wins}W ${d.losses}L`)),
+    ...rows.map((d) => el('li', d.owner.equals(state.wallet.publicKey) ? 'me' : '', S.hunted.row(short(d.owner), d.bestStreak, d.wins, d.losses))),
   );
-  if (rows.length === 0) list.append(el('li', '', 'No calls yet. Be first.'));
+  if (rows.length === 0) list.append(el('li', '', S.hunted.empty));
   const mine = rows.find((d) => d.owner.equals(state.wallet.publicKey));
   if (mine) showRecord(mine);
 }
 
 export function initCalls(): void {
   showRecord(EMPTY_RECORD);
-  $('call-mode').textContent = PROGRAM_ID
-    ? 'Settled onchain in a MagicBlock Ephemeral Rollup. No stake: you play for streaks.'
-    : 'Practice mode: real MagicBlock oracle prices, judged in your browser.';
+  $('call-mode').textContent = PROGRAM_ID ? S.chase.liveMode : S.chase.practiceMode;
   $('leader-panel').hidden = !PROGRAM_ID;
   for (const [id, up] of [['call-up', true], ['call-down', false]] as const) {
     const button = $<HTMLButtonElement>(id);
     action(button, async () => {
       lock(true);
       $('call-result').textContent = '';
+      say('host-chase', 'maru', HOSTS.maru.start);
       try {
         await (PROGRAM_ID ? onchainCall(up) : practiceCall(up));
       } finally {
@@ -133,6 +135,6 @@ export function initCalls(): void {
     if (!live) return;
     const left = Math.max(0, (live.endsAt - Date.now()) / 1000);
     const ahead = tick.price === live.entry ? 'level' : tick.price > live.entry === live.up ? 'ahead' : 'behind';
-    $('timer').textContent = `${left.toFixed(0)}s · entry ${live.entry.toFixed(2)} · ${ahead}`;
+    $('timer').textContent = S.chase.timer(left.toFixed(0), live.entry.toFixed(2), ahead);
   });
 }

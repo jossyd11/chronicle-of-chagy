@@ -1,6 +1,7 @@
 /** The live price, read straight from MagicBlock's oracle accounts on the rollup, with a sparkline. */
 import { PublicKey } from '@solana/web3.js';
 import { FEEDS, decodePrice, feedAddress, rollup } from './chain';
+import { S } from './strings';
 import { $ } from './ui';
 
 export interface Tick {
@@ -50,11 +51,11 @@ async function poll(): Promise<void> {
     history = [...history.slice(1 - HISTORY), p.price];
     $('price').textContent = `$${p.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const age = Math.max(0, Math.round(Date.now() / 1000 - p.publishedAt));
-    $('feed-status').textContent = age > 10 ? `Price is ${age}s old` : 'Live from the MagicBlock oracle';
+    $('feed-status').textContent = age > 10 ? S.chase.feedOld(age) : S.chase.feedLive;
     draw();
     listeners.forEach((f) => f(last!));
   } catch {
-    $('feed-status').textContent = 'Cannot reach the MagicBlock rollup. Retrying…';
+    $('feed-status').textContent = S.chase.feedDown;
   }
 }
 

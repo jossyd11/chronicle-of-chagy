@@ -8,7 +8,7 @@ header a { font: 700 12px var(--display); letter-spacing: 0.2em; }
 .wallet b { color: var(--amber); }
 main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 60px; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); align-items: start; }
 h1, .lead, .notice, .wide { grid-column: 1 / -1; }
-h1 { font: 900 clamp(28px, 6vw, 52px) var(--display); letter-spacing: 0.12em; text-align: center; text-shadow: 0 0 28px rgba(25, 227, 201, 0.5); }
+h1 { text-transform: uppercase; font: 900 clamp(28px, 6vw, 52px) var(--display); letter-spacing: 0.12em; text-align: center; text-shadow: 0 0 28px rgba(25, 227, 201, 0.5); }
 .lead { text-align: center; color: var(--dim); }
 .notice { border: 1px solid var(--amber); color: var(--amber); padding: 10px 14px; text-align: center; }
 section { background: rgba(8, 18, 26, 0.8); border: 1px solid rgba(25, 227, 201, 0.22); padding: 20px; display: grid; gap: 12px; min-width: 0; }
@@ -43,7 +43,8 @@ ol { padding-left: 22px; } li.me { color: var(--amber); }
 .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 .relic { display: grid; gap: 6px; justify-items: stretch; text-align: center; border: 1px solid rgba(255, 255, 255, 0.12); padding: 12px; }
 .relic img { width: 100%; } .relic input { width: 100%; }
-.empty { color: var(--dim); }
+.empty, .dim { color: var(--dim); }
+.host { color: var(--amber); font-style: italic; min-height: 1.4em; }
 #toast { position: fixed; left: 16px; right: 16px; bottom: 16px; margin: auto; max-width: 520px; padding: 12px 16px; background: #0b2630; border: 1px solid var(--teal); text-align: center; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
 #toast.show { opacity: 1; } #toast.bad { border-color: var(--maru); }
 [hidden] { display: none !important; }
