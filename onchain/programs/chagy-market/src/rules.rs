@@ -17,18 +17,77 @@ pub const RARITIES: [(&str, &str, u8); 4] = [
     ("legendary", "Legendary", 2),
 ];
 
-/// Returns (kind index, rarity index) from the VRF bytes.
-pub fn roll(randomness: &[u8; 32]) -> (usize, usize) {
-    let word = |i: usize| u64::from_le_bytes(randomness[i..i + 8].try_into().unwrap());
-    let kind = (word(0) % KINDS.len() as u64) as usize;
-    let mut ticket = (word(8) % 100) as u8;
+fn word(randomness: &[u8; 32], i: usize) -> u64 {
+    u64::from_le_bytes(randomness[i..i + 8].try_into().unwrap())
+}
+
+/// Rarity index from the VRF bytes: bytes 8..16 pick a ticket from 0 to 99.
+fn rarity_for(randomness: &[u8; 32]) -> usize {
+    let mut ticket = (word(randomness, 8) % 100) as u8;
     for (i, (_, _, chance)) in RARITIES.iter().enumerate() {
         if ticket < *chance {
-            return (kind, i);
+            return i;
         }
         ticket -= chance;
     }
-    (kind, 0)
+    0
+}
+
+/// Returns (kind index, rarity index) from the VRF bytes.
+pub fn roll(randomness: &[u8; 32]) -> (usize, usize) {
+    ((word(randomness, 0) % KINDS.len() as u64) as usize, rarity_for(randomness))
+}
+
+/// A Memory. `set` is empty for the Legendary, which sits outside the three sets.
+pub struct Memory {
+    pub set: &'static str,
+    pub slug: &'static str,
+    pub name: &'static str,
+    /// Index into `RARITIES`.
+    pub rarity: usize,
+}
+
+impl Memory {
+    /// Metadata file stem under `relics/`: `<set>-<slug>`, or just `<slug>` outside the sets.
+    pub fn file(&self) -> String {
+        if self.set.is_empty() { self.slug.to_string() } else { format!("{}-{}", self.set, self.slug) }
+    }
+}
+
+const fn m(set: &'static str, slug: &'static str, name: &'static str, rarity: usize) -> Memory {
+    Memory { set, slug, name, rarity }
+}
+
+/// The 19 Memories. Same order as `src/core/market/memories.ts`; `tests/memories.rs` checks the two agree.
+pub const MEMORIES: [Memory; 19] = [
+    m("lab", "the-reassembled-glass", "The Reassembled Glass", 0),
+    m("lab", "eleven-seconds", "Eleven Seconds", 0),
+    m("lab", "the-hairline-crack", "The Hairline Crack", 0),
+    m("lab", "the-prototype-lens", "The Prototype Lens", 1),
+    m("lab", "lab-ablaze", "Lab Ablaze", 1),
+    m("lab", "maru-arrives", "MARU Arrives", 2),
+    m("singularity", "bad-spa", "Bad Spa", 0),
+    m("singularity", "day-one", "Day One", 0),
+    m("singularity", "the-neural-port", "The Neural Port", 0),
+    m("singularity", "the-reinforced-frame", "The Reinforced Frame", 1),
+    m("singularity", "the-open-cage", "The Open Cage", 1),
+    m("singularity", "prime", "Prime", 2),
+    m("garage", "christmas-eve", "Christmas Eve", 0),
+    m("garage", "the-switch", "The Switch", 0),
+    m("garage", "what-was-in-the-garage", "What Was In The Garage", 0),
+    m("garage", "stasis-shield", "Stasis Shield", 1),
+    m("garage", "mid-detonation", "Mid-Detonation", 1),
+    m("garage", "the-thaw", "The Thaw", 2),
+    m("", "the-knot", "The Knot", 3),
+];
+
+/// Rarity first, then one Memory of that rarity, uniformly. Returns an index into `MEMORIES`.
+/// Bytes 8..16 pick the rarity (as in `roll`), bytes 0..8 pick within it.
+pub fn roll_memory(randomness: &[u8; 32]) -> usize {
+    let rarity = rarity_for(randomness);
+    let pool = MEMORIES.iter().filter(|m| m.rarity == rarity).count() as u64;
+    let pick = (word(randomness, 0) % pool) as usize;
+    MEMORIES.iter().enumerate().filter(|(_, m)| m.rarity == rarity).nth(pick).map(|(i, _)| i).unwrap()
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -65,6 +124,39 @@ mod tests {
             seen[roll(&r).1] += 1;
         }
         assert_eq!(seen, [60, 28, 10, 2]);
+    }
+
+    fn bytes(memory_word: u64, ticket: u64) -> [u8; 32] {
+        let mut r = [0u8; 32];
+        r[..8].copy_from_slice(&memory_word.to_le_bytes());
+        r[8..16].copy_from_slice(&ticket.to_le_bytes());
+        r
+    }
+
+    #[test]
+    fn memories_cover_the_sets() {
+        let count = |rarity: usize| MEMORIES.iter().filter(|m| m.rarity == rarity).count();
+        assert_eq!([count(0), count(1), count(2), count(3)], [9, 6, 3, 1]);
+        assert_eq!(MEMORIES.iter().filter(|m| m.set.is_empty()).count(), 1);
+        let mut files: Vec<String> = MEMORIES.iter().map(|m| m.file()).collect();
+        files.sort();
+        files.dedup();
+        assert_eq!(files.len(), MEMORIES.len());
+    }
+
+    #[test]
+    fn memory_roll_is_rarity_then_uniform() {
+        // 18 words is a multiple of every pool size, so each Memory of a rarity is hit equally often.
+        let mut hits = [0u32; 19];
+        for ticket in 0..100 {
+            for w in 0..18 {
+                hits[roll_memory(&bytes(w, ticket))] += 1;
+            }
+        }
+        for (i, memory) in MEMORIES.iter().enumerate() {
+            let pool = MEMORIES.iter().filter(|o| o.rarity == memory.rarity).count() as u32;
+            assert_eq!(hits[i], RARITIES[memory.rarity].2 as u32 * 18 / pool, "{}", memory.name);
+        }
     }
 
     #[test]
