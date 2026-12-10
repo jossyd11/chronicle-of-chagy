@@ -47,6 +47,8 @@ jobs:
       - run: npm test
         if: steps.secrets.outputs.ok == 'true'
       - run: npm run build
+      # no API key, RPC URL or signing key may be in any client bundle (docs/SOLANA.md)
+      - run: npm run check:secrets
         if: steps.secrets.outputs.ok == 'true'
       - name: Publish dist/ to production
         if: steps.secrets.outputs.ok == 'true' && github.ref_name == 'main'

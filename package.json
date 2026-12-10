@@ -22,6 +22,7 @@
     "gen:blue-noise": "rolldown src/core/noise/blueNoise.ts -f esm -o scripts/.gen/blueNoise.mjs && node scripts/gen-blue-noise.mjs",
     "lab": "node scripts/lab-check.cjs",
     "check:budget": "node scripts/asset-budget.mjs",
+    "check:secrets": "node scripts/check-secrets.mjs",
     "bake:nav": "node scripts/bake-navmesh.mjs"
   },
   "dependencies": {

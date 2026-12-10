@@ -1,0 +1,17 @@
+.legion-wall { position: absolute; right: max(4vw, env(safe-area-inset-right)); bottom: max(3vh, env(safe-area-inset-bottom)); width: min(340px, 34vw); box-sizing: border-box; padding: 8px 12px; background: rgba(5,12,18,0.72); border: 1px solid rgba(255,179,71,0.35); font-family: var(--font-display); z-index: 3; }
+.legion-wall[hidden], .legion-wall.no-room { display: none; }
+.legion-wall .lw-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.legion-wall .lw-title { font-size: 11px; letter-spacing: 0.32em; color: var(--amber, #ffb347); }
+.legion-wall .lw-stats { font-size: 10px; letter-spacing: 0.14em; opacity: 0.8; margin-bottom: 4px; }
+.legion-wall ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.legion-wall li { display: grid; grid-template-columns: 6.4em 1fr auto; gap: 6px; font-size: 10px; letter-spacing: 0.1em; opacity: 0.92; }
+.legion-wall li .lw-k { color: var(--amber, #ffb347); }
+.legion-wall li.list .lw-k { color: #19e3c9; }
+.legion-wall li.delist .lw-k { color: rgba(255,255,255,0.55); }
+.legion-wall li .lw-t { opacity: 0.55; white-space: nowrap; }
+.legion-wall li > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legion-wall .lw-foot { margin-top: 5px; font-size: 9px; letter-spacing: 0.12em; opacity: 0.7; }
+.legion-wall .lw-foot a { color: inherit; text-decoration: underline; }
+.legion-wall.stale { opacity: 0.6; }
+/* a phone held sideways: one line of news, no stats, so it sits under the settings row */
+@media (max-height: 460px) { .legion-wall { padding: 4px 8px; } .legion-wall li:nth-child(n+2) { display: none; } .legion-wall .lw-stats { display: none; } .legion-wall .lw-head { margin-bottom: 2px; } .legion-wall .lw-foot { margin-top: 3px; } }

@@ -19,6 +19,12 @@ Versions are pinned in `package.json`. Licenses read from `node_modules` on 2026
 acceptable for your distribution (LGPL asks for the library to stay replaceable and for notices)
 and record the decision here.
 
+## Services called by the server (no code shipped)
+
+| Service | Use | Terms |
+|---|---|---|
+| Magic Eden public API (`api-mainnet.magiceden.dev/v2`) | read-only collection activity, stats and wallet holdings, cached on the server (`docs/SOLANA.md`) | Free; asks for attribution and a link to the marketplace (done on the Legion Wall). API Terms: <https://magiceden.us/legal-policies/api-terms>, **owner to read**. Off until `ME_ENABLED` and `solana-switch.json` are set. |
+
 ## Server side (Netlify functions)
 
 | Package | Version | License |
