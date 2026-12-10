@@ -86,3 +86,13 @@ html.first .strip, html.first .returning-only, html.first #tabs, html.first #cac
 html:not(.first) .first-only { display: none; }
 
 @media (prefers-reduced-motion: reduce) { #dome, .chip.dome { transition: none; } }
+
+/* Race an Echo (TM-T13): a second marker on the gap track. Cyan is the player's side; MARU's red is not used. */
+.echo-pick { margin-left: 0.4rem; padding: 0.1rem 0.5rem; font-size: 0.75rem; min-height: 28px; }
+.echo-pick.on { border-color: #6ff7ff; color: #6ff7ff; }
+.echo-race { margin-top: 0.8rem; }
+.echo-track { position: relative; height: 26px; margin: 0.6rem 0.5rem 1.2rem; border-bottom: 2px solid #1b2630; }
+.echo-track i { position: absolute; bottom: -5px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #19e3c9; }
+.echo-track i.them { background: #6ff7ff; opacity: 0.6; }
+.echo-track b { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); font-size: 0.6rem; letter-spacing: 0.08em; font-weight: 600; }
+.echo-track i.them b { top: -22px; }

@@ -227,3 +227,12 @@ Tests show a grant changes no shards, Time Debt, Daily score or payout (the isol
 **In the game (browser):** title link showed "BUBBLE READY", "MARU IS 20 BEHIND" and the plain name; fragments counted 1, 3, 5 and capped at 6; the Collection Book showed the finished Lab's two items owned and the rest as "???", and a storage event granted the Singularity items live. Console: only headless WebGL performance warnings.
 
 **Not tested:** a phone, a real run's `chagy:run-end` (events were simulated), reduced motion, an Android or Playgama visual check, fragments in practice mode. Title facts are written by the client and not verified. `Hunter` grew by 4 bytes, so older test accounts no longer decode.
+
+## Race an Echo (TM-T13, 2026-12-10)
+Pick a player in The Hunted and run against their gap. Client only: nothing is sent to the chain, nothing is staked or awarded, and Time Debt is not touched.
+- **Pick:** each row of The Hunted (except your own) has a RACE button. The pick is one wallet address, saved in this browser as `chagy.market.echo` (`{v:1,owner}`, checked when read). STOP RACING or pressing RACING again clears it.
+- **Panel:** a line ("You are 10 ahead of 829z…tHKW's Echo." / "behind" / "level") and a 0 to 100 track with a YOU marker and an ECHO marker. Cyan markers only, no MARU red. It follows your gap after each call and the Hunted list refresh. If the picked player has no readable record, it says so.
+- **"Their best gap":** the chain keeps one gap per player, the one they hold now, so the Echo is that gap as last read (shared read, up to 20 s old). A true best would need a new `Duel` field, which the spec said it would not need; not added.
+- **Code:** `core/market/echoRace.ts` (pure; imports only the gap constants, checked by a test) and `market/echoRace.ts` (page). Tests in `tests/echoRace.test.ts`.
+- **Browser (live build, devnet, wallets E and F):** the panel was hidden with no pick; picking F from E's page showed "You are 10 ahead", markers at 70% and 60%, RACING on that row; the pick survived a reload; STOP removed it and the stored value. The row buttons follow a pick and a stop. At 390 px the panel fits without sideways scroll. No console errors or warnings.
+- **Not tested:** a call made while racing (the line follows the same `showRecord` path), a picked player who left the list, a real phone, reduced motion. The Echo moves only when the Hunted list is read again.

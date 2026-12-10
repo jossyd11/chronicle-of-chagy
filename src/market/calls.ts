@@ -4,9 +4,10 @@ import { BubbleAudio } from '../audio/bubbleAudio';
 import { applyCall, applyGap, heartbeat, type ChaseEvent } from '../core/market/chase';
 import { CALL_SECONDS, EMPTY_RECORD, judge, type Outcome, type Record_ } from '../core/market/rules';
 import {
-  DELEGATION_PROGRAM, ER_RPC, PROGRAM_ID, base, decodeDuel, fetchLeaders, instructions, pda, rollup, type Duel,
+  DELEGATION_PROGRAM, ER_RPC, PROGRAM_ID, base, decodeDuel, fetchDuels, fetchLeaders, instructions, pda, rollup, type Duel,
 } from './chain';
 import { ChaseView } from './chaseView';
+import { initEcho, onPick, pick, racing, setDuels, setMine } from './echoRace';
 import { current, getHistory, onTick } from './feed';
 import { HOSTS, S } from './strings';
 import { $, action, el, say, short, sleep, state, toast, wallet as currentWallet } from './ui';
@@ -19,6 +20,7 @@ const audio = new BubbleAudio();
 
 const showRecord = (r: Record_): void => {
   $('rec-gap').textContent = String(r.gap);
+  setMine(r.gap);
   $('rec-streak').textContent = String(r.streak);
   $('rec-best').textContent = String(r.bestStreak);
   $('rec-wl').textContent = `${r.wins} / ${r.losses}`;
@@ -149,9 +151,23 @@ export async function refreshLeaders(): Promise<void> {
   const list = $('leaders');
   const me = state.wallet?.publicKey;
   list.replaceChildren(
-    ...rows.map((d) => el('li', me && d.owner.equals(me) ? 'me' : '', S.hunted.row(short(d.owner), d.gap, d.wins, d.losses))),
+    ...rows.map((d) => {
+      const id = d.owner.toBase58();
+      const mineRow = !!me && d.owner.equals(me);
+      const li = el('li', mineRow ? 'me' : '', S.hunted.row(short(d.owner), d.gap, d.wins, d.losses));
+      if (!mineRow) {
+        const on = racing() === id;
+        const b = el('button', `echo-pick${on ? ' on' : ''}`, on ? S.echo.racing : S.echo.race);
+        b.ariaLabel = S.echo.raceAria(short(d.owner));
+        b.ariaPressed = String(on);
+        b.addEventListener('click', () => pick(racing() === id ? null : id));
+        li.append(' ', b);
+      }
+      return li;
+    }),
   );
   if (rows.length === 0) list.append(el('li', '', S.hunted.empty));
+  setDuels(await fetchDuels());
   const mine = me ? rows.find((d) => d.owner.equals(me)) : undefined;
   if (mine && !live) {
     showRecord(mine);
@@ -160,6 +176,8 @@ export async function refreshLeaders(): Promise<void> {
 }
 
 export function initCalls(): void {
+  initEcho();
+  onPick(() => void refreshLeaders());
   showRecord(EMPTY_RECORD);
   view = new ChaseView($<HTMLCanvasElement>('chase'), getHistory);
   view.start();
