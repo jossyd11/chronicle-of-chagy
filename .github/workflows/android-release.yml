@@ -41,6 +41,15 @@ jobs:
         with:
           packages: 'platforms;android-37.0 build-tools;37.0.0 platform-tools'
 
+      # names only, never values: shows what this run can see when a secret seems to be missing
+      - name: List the secret and variable names this run can see
+        env:
+          SECRET_NAMES: ${{ toJSON(secrets) }}
+          VAR_NAMES: ${{ toJSON(vars) }}
+        run: |
+          echo "Repository secrets visible to this run:"; echo "$SECRET_NAMES" | jq -r 'keys[] | "  " + .'
+          echo "Repository variables visible to this run:"; echo "$VAR_NAMES" | jq -r 'keys[] | "  " + .'
+
       - name: Check the signing setup
         env:
           KS: ${{ secrets.CHAGY_KEYSTORE_B64 }}
