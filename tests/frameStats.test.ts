@@ -45,3 +45,27 @@ describe('frame stats', () => {
     expect(last!.fps).toBeCloseTo(30, 3);
   });
 });
+
+describe('RollingAverage percentiles', () => {
+  it('reports the median and the 95th percentile of the period', () => {
+    const r = new RollingAverage(1300);
+    let out = null as ReturnType<RollingAverage['push']>;
+    // 90 frames of 10 ms and 10 frames of 40 ms: 1300 ms, so the period closes on the last frame
+    const frames = [...Array(90).fill(10), ...Array(10).fill(40)];
+    for (const f of frames) out = r.push(f) ?? out;
+    expect(out).not.toBeNull();
+    expect(out!.p50Ms).toBeGreaterThanOrEqual(10);
+    expect(out!.p50Ms).toBeLessThanOrEqual(10.5);
+    expect(out!.p95Ms).toBeGreaterThanOrEqual(40);
+    expect(out!.p95Ms).toBeLessThanOrEqual(40.5);
+    expect(out!.worstMs).toBe(40);
+  });
+
+  it('starts each period clean', () => {
+    const r = new RollingAverage(100);
+    for (let i = 0; i < 5; i++) r.push(40); // 200 ms: closes one period of slow frames
+    let out = null as ReturnType<RollingAverage['push']>;
+    for (let i = 0; i < 20; i++) out = r.push(10) ?? out;
+    expect(out!.p95Ms).toBeLessThanOrEqual(10.5);
+  });
+});
