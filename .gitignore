@@ -24,3 +24,5 @@ assets_incoming/
 /dist-playgama
 /chronicle-of-chagy-playgama.zip
 scripts/.gen/
+# signed store APKs made by scripts/build-release.ps1
+/out/
