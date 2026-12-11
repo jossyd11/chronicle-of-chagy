@@ -1,4 +1,5 @@
 import { BACK_EXIT_WINDOW_MS, backAction, detectPlatform, type GamePhase, type PlatformInfo } from '../core/platform/platform';
+import { IOS_BUILD } from '../config/buildMode';
 
 /**
  * Phone and app-shell behaviour around the game, kept out of Game.ts (which only exposes a few
