@@ -409,7 +409,7 @@ export class GoLive {
     btn.addEventListener('click', () => void (this.live ? this.stopNative() : this.startNative()));
     r.appendChild(btn);
     r.appendChild(this.healthEl());
-    r.appendChild(el('p', 'kick-note', 'Hold the phone sideways. Android asks to allow screen capture: choose "Entire screen". Turn on Do Not Disturb so notifications stay off your stream. Close this window and keep playing: the stream follows the game. The overlay (alerts, play card) is drawn only into the stream, never on your screen.'));
+    r.appendChild(el('p', 'kick-note', 'Hold the phone sideways. Android asks to allow screen capture: choose "Entire screen". Whenever you leave the game (home, another app, the notification shade, the lock screen), viewers see a YAWA ZONE "be right back" screen and the sound is muted, so nothing outside the game reaches the stream. Turn on Do Not Disturb so pop-up notifications stay off it too. Close this window and keep playing: the stream follows the game. The overlay (alerts, play card) is drawn only into the stream, never on your screen.'));
   }
 
   /** Refreshes the health line without rebuilding the section (buttons stay put). */
@@ -429,6 +429,7 @@ export class GoLive {
         el('span', '', `${fmtTime(n.durationMs)} · ${n.sendKbps.toLocaleString()} kbps (target ${n.targetKbps.toLocaleString()}) · ${n.width}×${n.height}${n.fps ? ` · ${n.fps} fps` : ''}`),
       );
       if (n.detail) h.appendChild(el('small', '', `${n.detail}${n.overlay ? ' · overlay on' : ''}`));
+      if (n.privacy) h.appendChild(el('small', '', 'Viewers see the BE RIGHT BACK screen'));
       if (low) h.appendChild(el('small', '', 'Your upload is struggling, so the quality was lowered to keep the stream smooth. It climbs back when the connection recovers; Wi-Fi helps.'));
       else if (n.state === 'reconnecting' && n.message) h.appendChild(el('small', '', n.message));
       return h;

@@ -88,6 +88,16 @@ ALLOW TITLE & CATEGORY button instead.
   the game said LIVE. The capture token is released on stop (it is single use since Android 14).
   JVM tests for the size fitting and overlay URL check: `android/app/src/test/java/app/chronicleofchagy/live/KickLimitsTest.kt`
   (`./gradlew testDebugUnitTest`).
+- **Privacy screen (2026-12-11):** while live from the app, viewers only ever see the game. When
+  the streamer leaves it (home, the app switcher, another app, the notification shade, a system
+  dialog, the lock screen), the stream shows a YAWA ZONE "BE RIGHT BACK" card drawn into the video
+  (`live/PrivacyCard.kt`), and the microphone and captured sound are muted (the sound capture
+  records every app that allows it, not only the game). The activity reports pause, resume and
+  window focus to `live/StreamPrivacy.kt`; the card goes up on the next frame and comes down 600 ms
+  after the game is back in front and focused, so the return animation is not streamed. The stream
+  overlay (alerts) stays above the card. JVM tests: `PrivacyGateTest.kt`.
+  Not covered: a heads-up notification drawn over the game does not take its focus, so it can still
+  appear in the stream. The GO LIVE note keeps asking streamers to turn on Do Not Disturb.
 - **Phone browsers**: a notice first (streaming would mean leaving the game), pointing to the
   desktop web version or the Android app (`ANDROID_APP_URL` in `src/config/brand.ts`, null until
   the store listing is public). Chat play still works.

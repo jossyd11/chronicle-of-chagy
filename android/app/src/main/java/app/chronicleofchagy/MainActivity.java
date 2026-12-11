@@ -12,6 +12,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import app.chronicleofchagy.live.KickLivePlugin;
+import app.chronicleofchagy.live.StreamPrivacy;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginLoadException;
@@ -134,8 +135,22 @@ public class MainActivity extends BridgeActivity {
         recreate();
     }
 
+    // a live stream hides the screen whenever the game is not in front (live/StreamPrivacy.kt)
+    @Override
+    public void onResume() {
+        super.onResume();
+        StreamPrivacy.INSTANCE.activity(true);
+    }
+
+    @Override
+    public void onPause() {
+        StreamPrivacy.INSTANCE.activity(false);
+        super.onPause();
+    }
+
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
+        StreamPrivacy.INSTANCE.focus(hasFocus);
         super.onWindowFocusChanged(hasFocus);
         // the bars come back after a system dialog or the app switcher: hide them again
         if (hasFocus) hideSystemBars();

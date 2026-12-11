@@ -20,6 +20,8 @@ data class KickLiveStatus(
     val detail: String? = null,
     /** The stream overlay is drawn into the video. */
     val overlay: Boolean = false,
+    /** The streamer is outside the game: the stream shows the YAWA ZONE card, with the sound muted. */
+    val privacy: Boolean = false,
 ) {
     fun toJs(): JSObject =
         JSObject().apply {
@@ -34,6 +36,7 @@ data class KickLiveStatus(
             put("fps", fps)
             detail?.let { put("detail", it) }
             put("overlay", overlay)
+            put("privacy", privacy)
         }
 }
 

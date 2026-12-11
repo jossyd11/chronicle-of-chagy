@@ -38,6 +38,8 @@ import com.haishinkit.media.source.AudioRecordSource
 import com.haishinkit.media.source.MediaProjectionAudioSource
 import com.haishinkit.media.source.MediaProjectionSource
 import com.haishinkit.rtmp.RtmpStreamSessionFactory
+import com.haishinkit.media.source.AudioSource
+import com.haishinkit.screen.ImageScreenObject
 import com.haishinkit.screen.WebViewScreenObject
 import com.haishinkit.stream.StreamSession
 import kotlinx.coroutines.CoroutineScope
@@ -76,6 +78,10 @@ class KickLiveService : Service() {
     private var overlayUrl: String? = null
     private var overlay: WebViewScreenObject? = null
     private var projection: MediaProjection? = null
+    /** The YAWA ZONE "be right back" card, over the capture while the streamer is outside the game. */
+    private var cover: ImageScreenObject? = null
+    private val sound = mutableListOf<AudioSource>()
+    @Volatile private var hidden = false
 
     /**
      * Android can end screen sharing on its own: the player taps "Stop sharing" in the status bar chip or
@@ -140,13 +146,15 @@ class KickLiveService : Service() {
                     bitRate = KickLimits.AUDIO_KBPS * 1000
                 }
                 m.registerOutput(s.stream)
+                sound.clear()
                 if (mic) {
-                    m.attachAudio(0, AudioRecordSource(applicationContext).apply { sampleRate = KickLimits.SAMPLE_RATE })
-                        .onFailure { Log.w(TAG, "microphone unavailable", it) }
+                    val a = AudioRecordSource(applicationContext).apply { sampleRate = KickLimits.SAMPLE_RATE }
+                    m.attachAudio(0, a).onSuccess { sound.add(a) }.onFailure { Log.w(TAG, "microphone unavailable", it) }
                 }
                 if (gameAudio) {
-                    m.attachAudio(1, MediaProjectionAudioSource(applicationContext, projection))
-                        .onFailure { Log.w(TAG, "game sound capture unavailable", it) }
+                    // this captures every app's sound that allows it, not only the game's: muted while covered
+                    val a = MediaProjectionAudioSource(applicationContext, projection)
+                    m.attachAudio(1, a).onSuccess { sound.add(a) }.onFailure { Log.w(TAG, "game sound capture unavailable", it) }
                 }
                 // The capture is the screen as it is now (the game runs sideways). Its size is
                 // measured here: the source only learns it once the mixer runs, and an unknown
@@ -178,6 +186,8 @@ class KickLiveService : Service() {
                         add(CodecOption(MediaFormat.KEY_MAX_B_FRAMES, 0))
                     }
                 }
+                // under the overlay: alerts stay on screen, the phone's screen never does
+                addCover(m)
                 overlayUrl?.let { url -> addOverlay(m, url) }
                 m.startRunning()
                 connectWithRetry(s)
@@ -271,6 +281,31 @@ class KickLiveService : Service() {
         }.onFailure { Log.w(TAG, "stream overlay unavailable", it) }
     }
 
+    /** Puts the card over the capture (on the main thread) and follows [StreamPrivacy] while live. */
+    private fun addCover(m: MediaMixer) {
+        val card = runCatching { PrivacyCard.draw(applicationContext, size.first, size.second) }
+            .onFailure { Log.w(TAG, "privacy card could not be drawn; a plain one is used", it) }
+            .getOrElse { android.graphics.Bitmap.createBitmap(size.first.coerceAtLeast(2), size.second.coerceAtLeast(2), android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF03060A.toInt()) } }
+        val o = ImageScreenObject().apply {
+            frame = Rect(0, 0, size.first, size.second)
+            bitmap = card
+        }
+        m.screen.addChild(o)
+        cover = o
+        StreamPrivacy.listener = { covered -> applyPrivacy(covered) }
+        applyPrivacy(StreamPrivacy.covered())
+    }
+
+    private fun applyPrivacy(covered: Boolean) {
+        val o = cover ?: return
+        o.isVisible = covered
+        for (a in sound) runCatching { a.isMuted = covered }
+        if (hidden != covered) {
+            hidden = covered
+            if (KickLiveBus.status.state == "live") post("live", null, KickLiveBus.status.sendKbps, KickLiveBus.status.queuedBytes)
+        }
+    }
+
     private fun post(state: String, message: String? = null, sendKbps: Int = 0, queued: Long = 0) {
         KickLiveBus.post(
             KickLiveStatus(
@@ -285,6 +320,7 @@ class KickLiveService : Service() {
                 fps = outFps,
                 detail = detail,
                 overlay = overlay != null,
+                privacy = hidden,
             ),
         )
     }
@@ -300,6 +336,10 @@ class KickLiveService : Service() {
         val s = session
         val m = mixer
         val o = overlay
+        StreamPrivacy.listener = null
+        cover = null
+        sound.clear()
+        hidden = false
         val p = projection
         projection = null
         runCatching { p?.unregisterCallback(projectionStopped) }

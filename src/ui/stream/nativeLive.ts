@@ -24,6 +24,8 @@ export interface NativeLiveStatus {
   detail?: string;
   /** The YAWA ZONE overlay is drawn into the stream. */
   overlay?: boolean;
+  /** The streamer is outside the game: viewers see the YAWA ZONE "be right back" card, sound muted. */
+  privacy?: boolean;
 }
 
 export interface NativeLiveStart {
