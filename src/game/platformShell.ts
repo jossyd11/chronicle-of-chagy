@@ -55,6 +55,17 @@ export class PlatformShell {
     // the plain web build keeps the browser's own back behaviour
     if (this.info.native) void this.bindNativeBack();
     else if (this.info.platform === 'dappstore') this.bindHistoryBack();
+    // iPhone and iPad: no status bar and no home indicator (the Android activity does this natively)
+    if (IOS_BUILD && this.info.native) void this.hideIosBars();
+  }
+
+  private async hideIosBars(): Promise<void> {
+    try {
+      const { SystemBars } = await import('@capacitor/core');
+      await SystemBars.hide();
+    } catch (err) {
+      console.info('[shell] system bars could not be hidden', err);
+    }
   }
 
   /** One press of back, from either the native button or browser history. */

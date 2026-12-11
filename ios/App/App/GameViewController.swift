@@ -2,11 +2,11 @@ import UIKit
 import Capacitor
 
 /// The game's screen on iPhone and iPad: full screen and sideways, like the Android app.
-/// No status bar, the home indicator fades away, the first swipe from an edge goes to the game
-/// (a second swipe reaches the system), and the screen stays on while the game is open.
+/// No status bar, the first swipe from an edge goes to the game (a second swipe reaches the
+/// system), and the screen stays on while the game is open. The home indicator is hidden through
+/// Capacitor's SystemBars plugin, which owns that property (src/game/platformShell.ts calls it).
 class GameViewController: CAPBridgeViewController {
     override var prefersStatusBarHidden: Bool { true }
-    override var prefersHomeIndicatorAutoHidden: Bool { true }
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
     override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation { .landscapeRight }
@@ -25,7 +25,6 @@ class GameViewController: CAPBridgeViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         UIApplication.shared.isIdleTimerDisabled = true
-        setNeedsUpdateOfHomeIndicatorAutoHidden()
         setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
     }
 }
