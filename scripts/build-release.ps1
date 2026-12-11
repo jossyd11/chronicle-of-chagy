@@ -49,11 +49,29 @@ try {
   & npm run build:android; if ($LASTEXITCODE -ne 0) { Fail 'web build failed' }
   & npx cap sync android; if ($LASTEXITCODE -ne 0) { Fail 'cap sync failed' }
   Write-Host "`n== 3/4 building and signing the APK (first time: 10+ minutes)" -ForegroundColor Cyan
+  New-Item -ItemType Directory -Force out | Out-Null
+  $log = (Join-Path (Get-Location) 'out\gradle-release.log')
   Push-Location android
-  & .\gradlew.bat assembleRelease --console=plain
+  # every line is shown and also saved to out\gradle-release.log; Gradle writes some lines to
+  # stderr, which must not stop the script, so errors are judged by the exit code only
+  $ErrorActionPreference = 'Continue'
+  & .\gradlew.bat assembleRelease --console=plain 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log
   $code = $LASTEXITCODE
+  $ErrorActionPreference = 'Stop'
   Pop-Location
-  if ($code -ne 0) { Fail 'Gradle build failed (see the lines above)' }
+  if ($code -ne 0) {
+    $lines = Get-Content $log
+    $start = ($lines | Select-String -SimpleMatch '* What went wrong:' | Select-Object -First 1).LineNumber
+    if ($start) {
+      $end = ($lines | Select-String -SimpleMatch '* Try:' | Where-Object { $_.LineNumber -gt $start } | Select-Object -First 1).LineNumber
+      if (-not $end) { $end = [Math]::Min($lines.Count, $start + 40) }
+      $why = $lines[($start - 1)..($end - 2)]
+      $why | Set-Content out\gradle-error.txt
+      Write-Host "`n---- the reason Gradle gave (also in out\gradle-error.txt) ----" -ForegroundColor Yellow
+      $why | ForEach-Object { Write-Host $_ }
+    }
+    Fail "Gradle build failed. Full log: $log"
+  }
 
   Write-Host "`n== 4/4 checking the APK" -ForegroundColor Cyan
   $apk = 'android\app\build\outputs\apk\release\app-release.apk'
