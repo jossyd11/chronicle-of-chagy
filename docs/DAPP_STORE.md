@@ -223,6 +223,21 @@ which the plugin uses.
   3. Only then install that release APK on that phone.
 - Never tap live ads yourself, and never ask anyone to.
 
+### Test builds and the consent check
+
+Staging and debug builds use Google's sample App ID. Google's consent SDK (UMP) always answers it
+with "Publisher misconfiguration", because that App ID has no consent message. Until 2026-12-11 the
+game read that error as "no consent", so test builds showed no ads at all, including the revive
+offer. Now a test build that gets an SDK error still loads Google's demo ads; a player's "no" still
+means no ads, and release builds still need real consent (publish the consent message in AdMob,
+step 2 under **AdMob account tasks**). Test builds show a line on the title screen, for example
+`TEST ADS · on · revive ad loaded · banner and AGAIN ad after 3 runs (1 done)`.
+
+When each ad can appear (all builds):
+- **Revive:** only on the end screen after CHAGY is defeated by damage, once per run. Not after a
+  Time Debt collapse, END RUN or a win, and never in a Daily Challenge.
+- **Banner and the AGAIN interstitial:** only after the first 3 finished runs on the device.
+
 ### Remote kill switch
 
 `public/ads-switch.json` is published with the web site and read by the app at every launch:
@@ -235,6 +250,9 @@ which the plugin uses.
   dApp Store release approved with ads off, complete the policy check, then set `"release": true`
   and deploy the web site. No new APK is needed. Setting it back to `false` turns ads off again
   within one app launch.
+- **Not live yet (checked 2026-12-11):** that address answers 404, because GitHub Pages does not
+  serve the site. Until it does, release builds stay off and test builds stay on, and turning
+  release ads on from this file will not work.
 - The app reads it from `https://jossyd11.github.io/chronicle-of-chagy/ads-switch.json`
   (`scripts/vite-ads-plugin.mjs`). If it cannot be read, the last answer seen on that phone is
   used; on a phone that has never read it, release builds stay off and staging builds stay on.

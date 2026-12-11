@@ -8,7 +8,7 @@ import {
   RewardAdPluginEvents,
 } from '@capacitor-community/admob';
 import { resolveUnits } from '../../core/ads/adConfig';
-import { CONSENT_START, consentStep, mayRequestAds, type ConsentState } from '../../core/ads/adConsent';
+import { CONSENT_START, adsAllowed, consentStep, type ConsentState } from '../../core/ads/adConsent';
 import { PLACEMENT_FORMAT, type AdFormat, type AdPlacement, type AdProvider, type AdResult } from '../../core/ads/adTypes';
 import type { AdMobHooks, AdMobSession, AdsBuildConfig } from './adsBuild';
 import { noAdsProvider } from './noAdsProvider';
@@ -59,7 +59,14 @@ export async function createAdMobProvider(cfg: AdsBuildConfig, hooks: AdMobHooks
       }
     },
   });
-  if (!mayRequestAds(consent)) return session(noAdsProvider);
+  if (!adsAllowed(consent, cfg.build)) {
+    hooks.onStatus?.('consent not given');
+    return session(noAdsProvider);
+  }
+  if (consent.failed) {
+    console.info('[ads] consent check failed with the sample App ID; demo ads only (test build)');
+    hooks.onStatus?.('consent check skipped (test build)');
+  }
 
   try {
     await AdMob.initialize({
@@ -72,6 +79,7 @@ export async function createAdMobProvider(cfg: AdsBuildConfig, hooks: AdMobHooks
     });
   } catch (err) {
     console.warn('[ads] AdMob did not initialise; no ads this session', err);
+    hooks.onStatus?.('AdMob did not start');
     return session(noAdsProvider);
   }
 
@@ -111,7 +119,7 @@ export async function createAdMobProvider(cfg: AdsBuildConfig, hooks: AdMobHooks
       req.then(
         () => { slots[format] = 'ready'; hooks.onReadyChange(); },
         // no retry loop: the next eligible break asks again (AD10)
-        (err: unknown) => { slots[format] = 'idle'; console.info(`[ads] no ${format} ad right now`, err); hooks.onReadyChange(); },
+        (err: unknown) => { slots[format] = 'idle'; console.info(`[ads] no ${format} ad right now`, err); hooks.onStatus?.(`no ${format} ad: ${String((err as { message?: string })?.message ?? err).slice(0, 60)}`); hooks.onReadyChange(); },
       );
     },
     async show(placement: AdPlacement): Promise<AdResult> {

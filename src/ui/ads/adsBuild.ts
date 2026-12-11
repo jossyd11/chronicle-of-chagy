@@ -12,6 +12,8 @@ export interface AdMobHooks {
   onBannerHeight(px: number): void;
   /** A full-screen ad loaded or was used up (refresh offers). */
   onReadyChange(): void;
+  /** Test builds: a short line about why ads are or are not showing. */
+  onStatus?(text: string): void;
 }
 
 export interface AdMobSession {

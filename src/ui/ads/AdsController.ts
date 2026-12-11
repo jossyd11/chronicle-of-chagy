@@ -1,4 +1,4 @@
-import { V1_FORMATS, canShow, type AdContext, type AdFlags } from '../../core/ads/adPolicy';
+import { AD_POLICY, V1_FORMATS, canShow, type AdContext, type AdFlags } from '../../core/ads/adPolicy';
 import { AD_OFFER_TEXT, rewardFor } from '../../core/ads/adRewards';
 import { parseSwitch, resolveSwitch } from '../../core/ads/adSwitch';
 import type { AdPlacement, AdProvider } from '../../core/ads/adTypes';
@@ -58,11 +58,15 @@ export class AdsController {
   private reviveBtn: HTMLButtonElement | null = null;
   private note: HTMLElement | null = null;
   private noteTimer = 0;
+  /** Test builds only: a line on the title screen saying why ads are or are not showing. */
+  private statusLine: HTMLElement | null = null;
+  private status = 'starting';
 
   constructor(private readonly hooks: AdHooks, platform: PlatformInfo) {
     if (!ADS_BUILD) return;
     // AdMob only exists inside the native Android shell
     if (ADS_BUILD.kind === 'admob' && !platform.native) return;
+    if (ADS_BUILD.kind === 'admob' && ADS_BUILD.build === 'staging') this.addStatusLine();
     window.addEventListener('chagy:run-start', () => this.onRunStart());
     setAdBonusApi({ available: (k) => this.bonusAvailable(k), watch: (k) => this.watchBonus(k) });
     window.addEventListener('chagy:run-end', (e) => this.onRunEnd((e as CustomEvent<RunEnd>).detail));
@@ -76,6 +80,7 @@ export class AdsController {
     const cfg = ADS_BUILD as AdsBuildConfig;
     if (!(await this.readSwitch())) {
       console.info(`[ads] switched off for ${cfg.build} builds (ads-switch.json)`);
+      this.setStatus('switched off (ads-switch.json)');
       return;
     }
     let session: AdMobSession | null = null;
@@ -84,9 +89,11 @@ export class AdsController {
       session = await mod.createAdMobProvider(cfg, {
         onBannerHeight: (px) => document.documentElement.style.setProperty('--ad-banner-h', `${Math.round(px)}px`),
         onReadyChange: () => this.refreshOffers(),
+        onStatus: (text) => this.setStatus(text),
       });
     } catch (err) {
       console.warn('[ads] the ad module failed to load; no ads', err);
+      this.setStatus('ad module failed to load');
     }
     if (!session) return;
     this.provider = session.provider;
@@ -94,9 +101,36 @@ export class AdsController {
     this.flags = { enabled: true, formats: V1_FORMATS };
     if (session.privacyOptionsRequired) this.addPrivacyButtons(session);
     if (!this.consentReady) return;
+    if (this.status === 'starting') this.setStatus('on');
     this.provider.load('rewarded');
     this.provider.load('interstitial');
     await this.refreshBanner();
+  }
+
+  private addStatusLine(): void {
+    const line = document.createElement('div');
+    line.className = 'ad-status';
+    line.setAttribute('aria-hidden', 'true');
+    document.querySelector('#title .menu')?.appendChild(line);
+    this.statusLine = line;
+    this.paintStatus();
+  }
+
+  private setStatus(text: string): void {
+    this.status = text;
+    this.paintStatus();
+  }
+
+  /** e.g. "TEST ADS · on · revive ad loaded · banner and AGAIN ad after 3 runs (1 done)". */
+  private paintStatus(): void {
+    if (!this.statusLine) return;
+    const parts = [`TEST ADS · ${this.status}`];
+    if (this.provider.id !== 'none') {
+      parts.push(`revive ad ${this.provider.isReady('rewarded') ? 'loaded' : 'not loaded'}`);
+      const grace = AD_POLICY.graceRuns;
+      if (this.runs < grace) parts.push(`banner and AGAIN ad after ${grace} runs (${this.runs} done)`);
+    }
+    this.statusLine.textContent = parts.join(' · ');
   }
 
   /** Playgama: the platform handles consent and frequency; the game only chooses the moments. */
@@ -187,6 +221,7 @@ export class AdsController {
 
   private refreshOffers(): void {
     notifyAdBonus();
+    this.paintStatus();
     const want = this.allowed('rewarded-revive') && this.provider.isReady('rewarded');
     if (!want) {
       if (!this.busy) this.removeRevive();

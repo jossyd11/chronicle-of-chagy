@@ -10,6 +10,8 @@ export interface ConsentState {
   canRequestAds: boolean;
   /** A "privacy options" entry point must be offered in settings (UMP says so). */
   privacyOptionsRequired: boolean;
+  /** The flow stopped on an SDK error, not on the player's answer. */
+  failed?: boolean;
 }
 
 export type UmpStatus = 'REQUIRED' | 'NOT_REQUIRED' | 'OBTAINED' | 'UNKNOWN' | string;
@@ -34,10 +36,21 @@ export function consentStep(s: ConsentState, e: ConsentEvent): ConsentState {
       if (s.phase !== 'form') return s;
       return { phase: e.canRequestAds ? 'ready' : 'blocked', canRequestAds: e.canRequestAds, privacyOptionsRequired: e.privacyRequired };
     case 'error':
-      return { phase: 'blocked', canRequestAds: false, privacyOptionsRequired: s.privacyOptionsRequired };
+      return { phase: 'blocked', canRequestAds: false, privacyOptionsRequired: s.privacyOptionsRequired, failed: true };
   }
 }
 
 export function mayRequestAds(s: ConsentState): boolean {
   return s.phase === 'ready' && s.canRequestAds;
+}
+
+/**
+ * Whether this build may load ads after the consent flow. Release builds: only with consent.
+ * Staging and debug builds use Google's sample App ID, for which UMP always fails with "Publisher
+ * misconfiguration" (that App ID has no consent message). Those builds load Google's demo ads anyway
+ * after an SDK error, never after a "no" from the player.
+ */
+export function adsAllowed(s: ConsentState, build: 'release' | 'staging'): boolean {
+  if (mayRequestAds(s)) return true;
+  return build === 'staging' && s.phase === 'blocked' && s.failed === true;
 }

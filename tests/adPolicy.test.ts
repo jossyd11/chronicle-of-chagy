@@ -166,3 +166,19 @@ describe('remote kill switch', () => {
     expect(resolveSwitch(false, true, 'staging')).toBe(false);
   });
 });
+
+describe('consent and the test builds', () => {
+  it('lets staging use demo ads when the consent SDK fails, never after a no, and never in release', async () => {
+    const { adsAllowed, consentStep, CONSENT_START } = await import('../src/core/ads/adConsent');
+    const asked = consentStep(CONSENT_START, { type: 'request' });
+    const failed = consentStep(asked, { type: 'error' });
+    expect(adsAllowed(failed, 'staging')).toBe(true);
+    expect(adsAllowed(failed, 'release')).toBe(false);
+    const form = consentStep(asked, { type: 'info', status: 'REQUIRED', formAvailable: true, canRequestAds: false, privacyRequired: true });
+    const declined = consentStep(form, { type: 'form-done', canRequestAds: false, privacyRequired: true });
+    expect(adsAllowed(declined, 'staging')).toBe(false);
+    expect(adsAllowed(declined, 'release')).toBe(false);
+    const fine = consentStep(asked, { type: 'info', status: 'NOT_REQUIRED', formAvailable: false, canRequestAds: true, privacyRequired: false });
+    expect(adsAllowed(fine, 'release')).toBe(true);
+  });
+});
