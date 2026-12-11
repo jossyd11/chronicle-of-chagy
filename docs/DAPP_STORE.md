@@ -179,7 +179,7 @@ The readout at the top of the screen shows the current FPS, frame time and worst
 
 ## Ads (Google AdMob)
 
-The v1 placements, all through `src/core/ads` (the policy, consent and reward rules, with tests):
+Every placement, its caps and how each follows AdMob's rules: **docs/ADS.md** (the Android and iOS apps share it). The v1 placements, all through `src/core/ads` (the policy, consent and reward rules, with tests):
 
 | Placement | Ad unit | When |
 |---|---|---|
