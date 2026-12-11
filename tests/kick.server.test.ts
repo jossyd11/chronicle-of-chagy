@@ -338,6 +338,22 @@ describe('Kick Streamer Mode functions', () => {
     expect(evil.headers.get('access-control-allow-origin')).toBeNull();
   });
 
+  it('the iPhone app gets its own URL scheme back (Safari has no intent links), and the same one-time handoff', async () => {
+    const s = setup();
+    s.k.setGrant('user:read channel:read channel:rewards:read channel:rewards:write chat:write events:subscribe kicks:read');
+    const login = await s.req('GET', '/api/kick/login?client=app&os=ios&pkg=app.chronicleofchagy');
+    const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
+    const page = await (await s.req('GET', `/kick/callback?code=x&state=${state}`)).text();
+    expect(page).not.toContain('intent://');
+    const link = /id="go" href="([^"]+)"/.exec(page)![1].replace(/&amp;/g, '&');
+    expect(link).toMatch(/^app\.chronicleofchagy:\/\/kick\/callback\?handoff=[\w-]{20,}$/);
+    const handoff = new URL(link.replace('app.chronicleofchagy://', 'https://x/')).searchParams.get('handoff')!;
+    const app = { origin: 'capacitor://localhost' };
+    const tok = await s.req('POST', '/api/kick/app/session', { body: { handoff }, headers: app });
+    expect(tok.status).toBe(200);
+    expect(tok.headers.get('access-control-allow-origin')).toBe('capacitor://localhost');
+  });
+
   it('the Android app signs in with a one-time handoff and a Bearer token, with CORS for its origin only', async () => {
     const s = setup();
     s.k.setGrant('user:read channel:read channel:rewards:read channel:rewards:write chat:write events:subscribe kicks:read streamkey:read');

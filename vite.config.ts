@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import pkg from './package.json' with { type: 'json' };
 import { serviceWorkerPlugin } from './scripts/vite-sw-plugin.mjs';
-import { ANDROID_MODES, adsConfigPlugin } from './scripts/vite-ads-plugin.mjs';
+import { APP_MODES, adsConfigPlugin } from './scripts/vite-ads-plugin.mjs';
 import { playgamaPackagePlugin } from './scripts/vite-playgama-plugin.mjs';
 import playgamaBridge from '@playgama/bridge/vite';
 
@@ -14,8 +14,8 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     ...(mode === 'playgama'
       ? [playgamaBridge({ mode: 'local' }), playgamaPackagePlugin()]
-      : // the Android app never carries the web-only Playgama ad page (/play/) or ads.txt
-        [serviceWorkerPlugin({ version: pkg.version, drop: mode in ANDROID_MODES ? ['play', 'ads.txt', 'streamers', 'relics', 'market'] : [] })]),
+      : // the Android and iOS apps never carry the web-only pages (Playgama ads, ads.txt, the Debt Exchange)
+        [serviceWorkerPlugin({ version: pkg.version, drop: mode in APP_MODES ? ['play', 'ads.txt', 'streamers', 'relics', 'market'] : [] })]),
     adsConfigPlugin(mode),
   ],
   // the game version, for the daily challenge seed (its major part) and the run summary
@@ -29,7 +29,7 @@ export default defineConfig(({ mode }) => ({
     rollupOptions: {
       // the web build also ships the Kick stream overlay for OBS (overlay.html); the Playgama
       // and Android builds do not
-      input: mode === 'playgama' || mode in ANDROID_MODES ? undefined : { main: 'index.html', overlay: 'overlay.html', market: 'market.html' },
+      input: mode === 'playgama' || mode in APP_MODES ? undefined : { main: 'index.html', overlay: 'overlay.html', market: 'market.html' },
       output: {
         // three.js in its own chunk: both chunks stay under the size limit, and a game update
         // does not make returning players download the engine again

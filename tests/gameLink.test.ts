@@ -83,6 +83,10 @@ describe('where the links live', () => {
     const users = ['src/main.ts', 'src/app.ts', 'src/game/Game.ts', 'src/game/marketBridge.ts'].filter((p) => readFileSync(p, 'utf8').includes('showMarketLinks'));
     expect(users).toEqual(['src/game/marketBridge.ts']);
     const main = readFileSync('src/main.ts', 'utf8');
-    expect(main).toMatch(/startsWith\('android'\)/);
+    expect(main).toMatch(/if \(WEB_BUILD\)/);
+    // WEB_BUILD is false for every app build (Android and iOS) and for Playgama
+    const mode = readFileSync('src/config/buildMode.ts', 'utf8');
+    expect(mode).toMatch(/WEB_BUILD = !APP_BUILD && !PLAYGAMA_BUILD/);
+    expect(mode).toMatch(/APP_BUILD = ANDROID_BUILD \|\| IOS_BUILD/);
   });
 });

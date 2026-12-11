@@ -401,14 +401,14 @@ export class StreamerController {
  * Starts Streamer Mode when this host has its server (the Netlify site), or with ?kicksim for a
  * pretend channel. Elsewhere (GitHub Pages, local dev) nothing appears.
  */
-export async function startStreamerMode(hooks: StreamHooks, externalLinks: boolean, native = false): Promise<void> {
+export async function startStreamerMode(hooks: StreamHooks, externalLinks: boolean, native = false, os: 'android' | 'ios' = 'android'): Promise<void> {
   const sim = new URLSearchParams(location.search).has('kicksim');
-  const ctx = streamContext(native);
+  const ctx = streamContext(native, os);
   const backend: KickBackend = sim
     ? new SimBackend()
     : native
       ? new HttpBackend(
-          appAuth({
+          appAuth(os, {
             signedIn: (streaming) => window.dispatchEvent(new CustomEvent('chagy:kick-app-login', { detail: streaming })),
             failed: (reason) => window.dispatchEvent(new CustomEvent('chagy:kick-app-error', { detail: reason })),
           }),

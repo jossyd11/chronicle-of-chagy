@@ -3,15 +3,26 @@
 // - `--mode android`: production IDs from src/config/ads.android.json (release APK).
 // - `--mode android-staging`: Google's sample test IDs from src/config/ads.test.json only
 //   (debug and staging APKs); the production file is not read at all.
+// - `--mode ios`: production iOS IDs from src/config/ads.ios.json. That file does not exist until the
+//   owner creates the iOS app in AdMob; without it the iOS release build has no ads at all.
+// - `--mode ios-staging`: Google's sample iOS IDs from src/config/ads.ios.test.json.
 // - `--mode playgama`: no IDs at all; ads go through the Playgama Bridge (the platform's own).
-// CHAGY_ADMOB_TEST_DEVICES (comma-separated device IDs from logcat) registers test devices.
-import { readFileSync } from 'node:fs';
+// CHAGY_ADMOB_TEST_DEVICES (comma-separated device IDs from logcat or the Xcode console) registers test devices.
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const ID = 'virtual:chagy-ads';
 const RESOLVED = '\0' + ID;
 
 export const ANDROID_MODES = { android: 'release', 'android-staging': 'staging' };
+export const IOS_MODES = { ios: 'release', 'ios-staging': 'staging' };
+/** Every app (Capacitor) build mode: no web-only pages, ads through AdMob. */
+export const APP_MODES = { ...ANDROID_MODES, ...IOS_MODES };
+
+const ADS_FILES = {
+  android: { release: 'ads.android.json', staging: 'ads.test.json' },
+  ios: { release: 'ads.ios.json', staging: 'ads.ios.test.json' },
+};
 
 /** @param {string} mode */
 export function adsConfigPlugin(mode) {
@@ -27,10 +38,15 @@ export function adsConfigPlugin(mode) {
     load(id) {
       if (id !== RESOLVED) return null;
       if (mode === 'playgama') return `export default { kind: 'playgama', loadProvider: () => import('/src/ui/ads/playgamaProvider.ts') };\n`;
-      const build = ANDROID_MODES[mode];
+      const build = APP_MODES[mode];
       if (!build) return 'export default null;\n';
-      const file = build === 'release' ? 'ads.android.json' : 'ads.test.json';
-      const cfg = JSON.parse(readFileSync(resolve(root, 'src/config', file), 'utf8'));
+      const os = mode in IOS_MODES ? 'ios' : 'android';
+      const path = resolve(root, 'src/config', ADS_FILES[os][build]);
+      if (!existsSync(path)) {
+        this.warn(`${ADS_FILES[os][build]} not found: this ${os} ${build} build has no ads`);
+        return 'export default null;\n';
+      }
+      const cfg = JSON.parse(readFileSync(path, 'utf8'));
       const devices = (process.env.CHAGY_ADMOB_TEST_DEVICES ?? '')
         .split(',')
         .map((s) => s.trim())
@@ -38,6 +54,7 @@ export function adsConfigPlugin(mode) {
       return [
         `export default {`,
         `  kind: 'admob',`,
+        `  os: ${JSON.stringify(os)},`,
         `  build: ${JSON.stringify(build)},`,
         `  units: ${JSON.stringify(cfg.units)},`,
         `  testDevices: ${JSON.stringify(devices)},`,

@@ -1,0 +1,12 @@
+{
+  "_source": "Google sample iOS App ID and demo ad units: developers.google.com/admob/ios/quick-start and /ios/test-ads",
+  "appId": "ca-app-pub-3940256099942544~1458002511",
+  "units": {
+    "banner": "ca-app-pub-3940256099942544/2435281174",
+    "interstitial": "ca-app-pub-3940256099942544/4411468910",
+    "native": "ca-app-pub-3940256099942544/3986624511",
+    "rewarded": "ca-app-pub-3940256099942544/1712485313",
+    "rewardedInterstitial": "ca-app-pub-3940256099942544/6978759866",
+    "appOpen": "ca-app-pub-3940256099942544/5575463023"
+  }
+}

@@ -86,15 +86,19 @@ export const APP_RETURN = 'app.chronicleofchagy://kick/callback';
 /** The app builds that may receive a sign-in (store, staging and debug installs). */
 const APP_PACKAGES = ['app.chronicleofchagy', 'app.chronicleofchagy.staging', 'app.chronicleofchagy.debug'];
 
+/** Which phone the app runs on: Android takes an intent link, iOS the app's own URL scheme. */
+export type AppOs = 'android' | 'ios';
+
 /**
  * Sends the phone's browser back into the app. Chrome often ignores a plain redirect to an app
- * scheme, so this page tries an Android intent link (naming the exact app build) at once and also
- * shows a button, which always works because it is a tap.
+ * scheme, so on Android this page tries an intent link (naming the exact app build) at once. iOS
+ * Safari has no intent links: it opens the app's URL scheme (it asks "Open in YAWA ZONE?"). Both
+ * also show a button, which always works because it is a tap.
  */
-function appReturn(query: string, pkg: string): Response {
+function appReturn(query: string, pkg: string, os: AppOs = 'android'): Response {
   const pk = APP_PACKAGES.includes(pkg) ? pkg : APP_PACKAGES[0];
-  const intent = `intent://kick/callback?${query}#Intent;scheme=app.chronicleofchagy;package=${pk};end`;
   const plain = `${APP_RETURN}?${query}`;
+  const intent = os === 'ios' ? plain : `intent://kick/callback?${query}#Intent;scheme=app.chronicleofchagy;package=${pk};end`;
   const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Back to YAWA ZONE</title>
 <style>html,body{margin:0;height:100%;background:#05070d;color:#d8f6f2;font:18px/1.5 system-ui,sans-serif}main{min-height:100%;display:grid;place-content:center;gap:16px;padding:24px;text-align:center}h1{margin:0;font-size:22px;letter-spacing:.12em;color:#19e3c9}a{display:inline-block;padding:16px 26px;font-weight:800;letter-spacing:.14em;color:#05070d;background:#53fc18;text-decoration:none}p{margin:0;color:#7d9aa0;font-size:15px}</style></head>
@@ -247,9 +251,10 @@ async function login(req: Request, d: Deps): Promise<Response> {
   if (!d.app) return client === 'app' ? redirect(`${APP_RETURN}?error=not_configured`) : redirect('/?kick=error&reason=not_configured');
   const streaming = q.get('streaming') === '1';
   const pkg = q.get('pkg') ?? '';
+  const os: AppOs = q.get('os') === 'ios' ? 'ios' : 'android';
   const state = randomToken(24);
   const verifier = randomToken(48);
-  await d.kv.set(`oauth/${state}`, { verifier, at: d.now(), streaming, client, pkg: APP_PACKAGES.includes(pkg) ? pkg : '' });
+  await d.kv.set(`oauth/${state}`, { verifier, at: d.now(), streaming, client, pkg: APP_PACKAGES.includes(pkg) ? pkg : '', os });
   return redirect(authorizeUrl(d.app, state, await pkceChallenge(verifier), streaming ? [...KICK_SCOPES, STREAMING_SCOPE, CHANNEL_WRITE_SCOPE] : KICK_SCOPES));
 }
 
@@ -257,10 +262,10 @@ async function callback(req: Request, d: Deps): Promise<Response> {
   const q = new URL(req.url).searchParams;
   const state = q.get('state');
   const validState = !!state && /^[A-Za-z0-9_-]{16,64}$/.test(state);
-  const pending = validState ? await d.kv.get<{ verifier: string; at: number; streaming?: boolean; client?: string; pkg?: string }>(`oauth/${state}`) : null;
+  const pending = validState ? await d.kv.get<{ verifier: string; at: number; streaming?: boolean; client?: string; pkg?: string; os?: AppOs }>(`oauth/${state}`) : null;
   if (validState) await d.kv.delete(`oauth/${state}`);
   const toApp = pending?.client === 'app';
-  const fail = (reason: string): Response => (toApp ? appReturn(`error=${encodeURIComponent(reason)}`, pending?.pkg ?? '') : redirect(`/?kick=error&reason=${encodeURIComponent(reason)}`));
+  const fail = (reason: string): Response => (toApp ? appReturn(`error=${encodeURIComponent(reason)}`, pending?.pkg ?? '', pending?.os) : redirect(`/?kick=error&reason=${encodeURIComponent(reason)}`));
   if (!d.app) return fail('not_configured');
   if (q.get('error')) return fail('denied');
   const code = q.get('code');
@@ -323,7 +328,7 @@ async function callback(req: Request, d: Deps): Promise<Response> {
     // the app gets a one-time code in its own address, never the session itself
     const handoff = randomToken(24);
     await d.kv.set(`ho/${await sha256Hex(handoff)}`, { sid, at: d.now() });
-    return appReturn(`handoff=${handoff}${pending.streaming ? '&streaming=1' : ''}`, pending.pkg ?? '');
+    return appReturn(`handoff=${handoff}${pending.streaming ? '&streaming=1' : ''}`, pending.pkg ?? '', pending.os);
   }
   return redirect(`/?kick=connected${pending.streaming ? '&streaming=1' : ''}`, sessionCookie(sid));
 }

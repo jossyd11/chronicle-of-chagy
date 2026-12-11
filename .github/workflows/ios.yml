@@ -1,0 +1,144 @@
+name: iOS app (install outside the App Store)
+
+# Builds the iPhone and iPad app (bundle app.chronicleofchagy) on a GitHub macOS runner, unsigned.
+# Players sign and install it with their own Apple ID using Sideloadly or AltStore (docs/IOS.md);
+# no Mac and no paid Apple account are needed. Nothing here holds a key or a certificate.
+#
+# - Every push that touches the game or the iOS project builds the test version (Google's demo ads).
+# - Actions → "iOS app" → Run workflow builds either version on any branch:
+#     staging   Google's demo ads only (safe to tap)
+#     release   production iOS ads from src/config/ads.ios.json; without that file it has no ads
+# The .ipa and its SHA-256 are attached to the run as the artifact "ios-ipa-<version>".
+on:
+  push:
+    branches: [main, 'feature/**']
+    paths:
+      - 'ios/**'
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'capacitor.config.ts'
+      - 'vite.config.ts'
+      - 'scripts/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'staging = Google demo ads; release = production iOS ads (needs src/config/ads.ios.json)'
+        type: choice
+        options: [staging, release]
+        default: staging
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}-${{ inputs.version || 'staging' }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      FLAVOR: ${{ inputs.version || 'staging' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Game build (iOS mode)
+        run: |
+          if [ "$FLAVOR" = release ]; then npm run build:ios; else npm run build:ios-staging; fi
+          # the app never carries the web-only pages
+          for f in market.html market relics play overlay.html; do
+            if [ -e "dist/$f" ]; then echo "::error::dist/$f must not be in the iOS app"; exit 1; fi
+          done
+
+      - name: Copy the game into the iOS project
+        run: npx cap sync ios
+
+      - name: Versions and the AdMob App ID
+        run: |
+          echo "APP_VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+          SAMPLE='ca-app-pub-3940256099942544~1458002511'
+          if [ "$FLAVOR" = release ] && [ -f src/config/ads.ios.json ]; then
+            ID=$(node -p "require('./src/config/ads.ios.json').appId")
+            case "$ID" in
+              ca-app-pub-3940256099942544*) echo "::error::src/config/ads.ios.json holds Google's sample App ID"; exit 1 ;;
+              ca-app-pub-*~*) ;;
+              *) echo "::error::src/config/ads.ios.json has no valid appId"; exit 1 ;;
+            esac
+          else
+            # no production App ID: the sample one keeps the AdMob SDK from stopping the app at launch;
+            # a release build without ads.ios.json requests no ads at all (scripts/vite-ads-plugin.mjs)
+            ID="$SAMPLE"
+          fi
+          echo "ADMOB_APP_ID=$ID" >> "$GITHUB_ENV"
+
+      - name: Xcode
+        run: |
+          xcodebuild -version
+          xcodebuild -list -project ios/App/App.xcodeproj
+
+      - name: Build the app (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            ADMOB_APP_ID="$ADMOB_APP_ID" \
+            MARKETING_VERSION="$APP_VERSION" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            build | tee xcodebuild.log | grep -E "error:|warning: .*(App/App|GameViewController)|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" xcodebuild.log
+
+      - name: Check the app
+        run: |
+          APP=build/Build/Products/Release-iphoneos/App.app
+          test -d "$APP"
+          plutil -extract GADApplicationIdentifier raw "$APP/Info.plist"
+          plutil -extract CFBundleShortVersionString raw "$APP/Info.plist"
+          plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$APP/Info.plist" | grep -qx app.chronicleofchagy
+          test -f "$APP/public/index.html"
+          if [ -e "$APP/public/market.html" ]; then echo "::error::the market page is in the app"; exit 1; fi
+          du -sh "$APP"
+
+      - name: Package the .ipa
+        run: |
+          NAME="YAWA-ZONE-$APP_VERSION-$FLAVOR-${{ github.run_number }}"
+          mkdir -p out/Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app out/Payload/
+          (cd out && zip -qry "$NAME.ipa" Payload && shasum -a 256 "$NAME.ipa" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          echo "IPA_NAME=$NAME" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios-ipa-${{ env.FLAVOR }}
+          path: |
+            out/*.ipa
+            out/SHA256SUMS.txt
+          retention-days: 30
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: xcodebuild-log
+          path: xcodebuild.log
+          if-no-files-found: ignore

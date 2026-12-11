@@ -4,7 +4,7 @@ import { persist } from '../../game/persist';
 import type { HttpAuth } from './backend';
 
 /**
- * Kick sign-in for the Android app. The app cannot use the website's cookie, so:
+ * Kick sign-in for the Android and iPhone apps. The app cannot use the website's cookie, so:
  * 1. it opens Kick sign-in in the phone's browser (/api/kick/login?client=app);
  * 2. the server sends the browser back into this exact app build (an Android intent link naming
  *    its package, so store, staging and debug installs each get their own sign-in) with a one-time
@@ -35,7 +35,8 @@ export function takeAppSignIn(): { streaming: boolean } | null {
   return p;
 }
 
-export function appAuth(events: { signedIn: (streaming: boolean) => void; failed: (reason: string) => void }): HttpAuth {
+/** `os` picks how the sign-in page sends the browser back: an Android intent link, or the iOS URL scheme. */
+export function appAuth(os: 'android' | 'ios', events: { signedIn: (streaming: boolean) => void; failed: (reason: string) => void }): HttpAuth {
   const handle = async (url: string | undefined): Promise<void> => {
     if (!url || !url.startsWith(RETURN)) return;
     const q = new URL(url.replace('app.chronicleofchagy://', 'https://app.invalid/')).searchParams;
@@ -67,7 +68,7 @@ export function appAuth(events: { signedIn: (streaming: boolean) => void; failed
       if (streaming) persist.setItem(WANT_KEY, '1');
       else persist.removeItem(WANT_KEY);
       void appPackage().then((id) => {
-        location.href = `${SITE_URL}/api/kick/login?client=app${streaming ? '&streaming=1' : ''}&pkg=${encodeURIComponent(id)}`;
+        location.href = `${SITE_URL}/api/kick/login?client=app${streaming ? '&streaming=1' : ''}${os === 'ios' ? '&os=ios' : ''}&pkg=${encodeURIComponent(id)}`;
       });
     },
     onLogout: () => persist.removeItem(TOKEN_KEY),

@@ -188,6 +188,10 @@ export class GoLive {
       r.appendChild(mobileWebNotice());
       return;
     }
+    if (this.ctx === 'ios-app') {
+      r.appendChild(iosAppNotice());
+      return;
+    }
     if (!this.me.connected) {
       r.appendChild(el('p', 'kick-note', 'Connect your channel above first.'));
       return;
@@ -684,5 +688,23 @@ export function mobileWebNotice(onContinue?: () => void): HTMLElement {
   }
   box.appendChild(row);
   box.appendChild(el('p', 'kick-note', 'On this phone you can still connect Kick for chat votes, alerts and the leaderboard; your stream just has to come from a computer or the app.'));
+  return box;
+}
+
+/** The iPhone and iPad app: what works here, and where to go live from. */
+export function iosAppNotice(): HTMLElement {
+  const box = el('div', 'kick-mobile');
+  box.appendChild(el('b', 'kick-mobile-title', 'GO LIVE FROM A COMPUTER OR ANDROID'));
+  box.appendChild(el('p', '', 'On iPhone and iPad, Streamer Mode works in full: chat commands and votes, alerts, channel point rewards, chat posts and the streamers leaderboard. Going live straight from the iPhone is not in this version. To stream, use one of these:'));
+  const ul = el('ul');
+  const a = el('li');
+  a.append(el('strong', '', 'The web version on a computer: '), 'open ');
+  const link = el('a', '', SITE_URL.replace('https://', ''));
+  link.href = SITE_URL;
+  a.append(link, ' and go live with OBS in one click (the game sets OBS up for you).');
+  const b = el('li');
+  b.append(el('strong', '', 'The YAWA ZONE Android app: '), 'it goes live straight from the game.');
+  ul.append(a, b);
+  box.appendChild(ul);
   return box;
 }

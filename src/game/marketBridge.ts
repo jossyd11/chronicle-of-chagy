@@ -13,9 +13,10 @@ import { parseEchoLead, ECHO_LEAD_KEY } from '../core/market/echoRace';
 import { parseFacts, titleState, type TitleState } from '../core/market/titleState';
 import { paintEnd, paintHud, showMarketLinks } from './marketScreens';
 import { persist } from './persist';
+import { WEB_BUILD } from '../config/buildMode';
 
 /** The market is on the web only: app stores and portals have their own rules for it. */
-export const MARKET_ON: boolean = import.meta.env.MODE !== 'playgama' && !import.meta.env.MODE.startsWith('android');
+export const MARKET_ON: boolean = WEB_BUILD;
 
 export const FRAGMENTS_KEY = 'chagy.fragments';
 export const FACTS_KEY = 'chagy.market.state';

@@ -1,7 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 /**
- * The Android app for the Solana dApp Store (docs/DAPP_STORE.md).
+ * The Android app for the Solana dApp Store (docs/DAPP_STORE.md) and the iPhone and iPad app,
+ * installed outside the App Store (docs/IOS.md).
  *
  * By default the APK carries the built game (`dist`), so it starts offline and never depends on
  * a web host. To make the app load the live site instead, set CHAGY_LIVE_URL when syncing:
@@ -21,6 +22,14 @@ const config: CapacitorConfig = {
   android: {
     // the game never needs mixed content or WebView debugging in a release build
     allowMixedContent: false,
+    webContentsDebuggingEnabled: false,
+  },
+  // the iPhone and iPad app (docs/IOS.md): the game draws edge to edge and handles the notch itself
+  ios: {
+    contentInset: 'never',
+    scrollEnabled: false,
+    allowsLinkPreview: false,
+    backgroundColor: '#05070d',
     webContentsDebuggingEnabled: false,
   },
   ...(live ? { server: { url: live, cleartext: false } } : {}),

@@ -6,6 +6,7 @@ import { PlatformShell } from './game/platformShell';
 import { registerServiceWorker } from './game/serviceWorker';
 import { DocPages } from './ui/DocPages';
 import { AdsController } from './ui/ads/AdsController';
+import { APP_BUILD, IOS_BUILD, WEB_BUILD } from './config/buildMode';
 import { HOST } from './game/hostPlatform';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
@@ -95,13 +96,14 @@ export async function boot(hooks: BootHooks = {}): Promise<void> {
     registerServiceWorker(shell.info);
     // ads: the Android app (AdMob) and the Playgama build (Bridge); none in the plain web build
     new AdsController(game.adHooks(), shell.info);
-    // Kick Streamer Mode: the web build on our own site, and the Android app (which streams
-    // directly); never in the Playgama build. Its server is the Netlify site.
-    const androidApp = import.meta.env.MODE.startsWith('android') && shell.info.native;
-    const ourWeb = import.meta.env.MODE !== 'playgama' && !import.meta.env.MODE.startsWith('android') && !shell.info.native;
-    if (ourWeb || androidApp) {
+    // Kick Streamer Mode: the web build on our own site, the Android app (which streams directly)
+    // and the iPhone app (chat play; GO LIVE points to a computer or Android); never in the
+    // Playgama build. Its server is the Netlify site.
+    const nativeApp = APP_BUILD && shell.info.native;
+    const ourWeb = WEB_BUILD && !shell.info.native;
+    if (ourWeb || nativeApp) {
       void import('./ui/kick/StreamerController')
-        .then((m) => m.startStreamerMode(game.streamHooks(), HOST.externalLinks, androidApp))
+        .then((m) => m.startStreamerMode(game.streamHooks(), HOST.externalLinks, nativeApp, IOS_BUILD ? 'ios' : 'android'))
         .catch((err) => console.info('[kick] Streamer Mode not started', err));
     }
     const query = new URLSearchParams(location.search);
