@@ -4,11 +4,15 @@ name: iOS app (install outside the App Store)
 # Players sign and install it with their own Apple ID using Sideloadly or AltStore (docs/IOS.md);
 # no Mac and no paid Apple account are needed. Nothing here holds a key or a certificate.
 #
-# - Every push that touches the game or the iOS project builds the test version (Google's demo ads).
-# - Actions → "iOS app" → Run workflow builds either version on any branch:
-#     staging   Google's demo ads only (safe to tap)
+# Two versions:
+#     staging   Google's demo ads only (safe to tap): for testing
 #     release   production iOS ads from src/config/ads.ios.json; without that file it has no ads
-# The .ipa and its SHA-256 are attached to the run as the artifact "ios-ipa-<version>".
+# - Every push that touches the game or the iOS project builds both. Each .ipa and its SHA-256 are
+#   attached to the run as the artifact "ios-ipa-<version>" (a GitHub login is needed to download).
+# - Pushes to the branches in the `publish` job also publish the release version as a public
+#   GitHub Release, at a link that never changes (no login needed):
+#     https://github.com/jossyd11/chronicle-of-chagy/releases/download/ios-latest/YAWA-ZONE-ios.ipa
+# - Actions → "iOS app" → Run workflow builds one version (from the default branch's copy of this file).
 on:
   push:
     branches: [main, 'feature/**']
@@ -35,15 +39,19 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-${{ github.ref }}-${{ inputs.version || 'staging' }}
+  group: ios-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
   ipa:
     runs-on: macos-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: ${{ github.event_name == 'workflow_dispatch' && fromJSON(format('["{0}"]', inputs.version)) || fromJSON('["staging","release"]') }}
     env:
-      FLAVOR: ${{ inputs.version || 'staging' }}
+      FLAVOR: ${{ matrix.flavor }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -139,6 +147,59 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: xcodebuild-log
+          name: xcodebuild-log-${{ matrix.flavor }}
           path: xcodebuild.log
           if-no-files-found: ignore
+
+  # The public download: the release version as the GitHub Release "ios-latest", replaced on every
+  # build so the link always gives the newest app. Only from the branches listed here.
+  publish:
+    needs: ipa
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/magicblock-time-market')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: ios-publish
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ios-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ios-ipa-release
+          path: in
+
+      - name: Name the files
+        run: |
+          IPA=$(ls in/*.ipa)
+          echo "BUILD_NAME=$(basename "$IPA" .ipa)" >> "$GITHUB_ENV"
+          mkdir out
+          cp "$IPA" out/YAWA-ZONE-ios.ipa
+          (cd out && sha256sum YAWA-ZONE-ios.ipa > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          echo "SHA=$(cut -d' ' -f1 out/SHA256SUMS.txt)" >> "$GITHUB_ENV"
+
+      - name: Replace the public release
+        run: |
+          cat > notes.md <<NOTES
+          **YAWA ZONE for iPhone and iPad**, installed outside the App Store.
+
+          Download **YAWA-ZONE-ios.ipa** below, then install it with [Sideloadly](https://sideloadly.io/) (Windows or Mac) or [AltStore](https://altstore.io/) using your own Apple ID. Step-by-step guide: [docs/IOS.md](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/docs/IOS.md).
+
+          - Needs iOS or iPadOS 16 or later.
+          - With a free Apple ID, Apple asks you to reinstall (refresh) the app every 7 days. Your progress is kept.
+          - Build \`${BUILD_NAME}\` from commit ${{ github.sha }}.
+          - SHA-256: \`${SHA}\`
+
+          The app file is unsigned: it gets signed for your own iPhone when you install it.
+          NOTES
+          gh release delete "$TAG" --repo "${{ github.repository }}" --cleanup-tag --yes || true
+          gh release create "$TAG" out/YAWA-ZONE-ios.ipa out/SHA256SUMS.txt \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "YAWA ZONE for iPhone and iPad (latest)" \
+            --notes-file notes.md \
+            --prerelease
+          echo "Public link: https://github.com/${{ github.repository }}/releases/download/$TAG/YAWA-ZONE-ios.ipa"

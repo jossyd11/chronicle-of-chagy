@@ -32,7 +32,20 @@ a paid account handles reliably. It is the one Android feature not ported yet.
 
 ## Get the app file (.ipa)
 
-Every push that changes the game builds the **test version** (Google's demo ads, safe to tap).
+**The public link, for players** (no GitHub account needed; always the newest build):
+
+    https://github.com/jossyd11/chronicle-of-chagy/releases/download/ios-latest/YAWA-ZONE-ios.ipa
+
+It is the **release version** of the app, from the GitHub Release
+[`ios-latest`](https://github.com/jossyd11/chronicle-of-chagy/releases/tag/ios-latest), which also
+lists the file's SHA-256 and the commit it was built from. Every push to `main` or
+`feature/magicblock-time-market` that changes the game replaces it (the `publish` job in
+`.github/workflows/ios.yml`; after the merge, take the feature branch out of that job). The
+release version has no ads until the iOS AdMob app exists (see **Ads**). Players can share the
+link and the file freely: each person installs it with their own Apple ID.
+
+Every push that changes the game also builds the **test version** (Google's demo ads, safe to tap)
+for you, as a workflow artifact:
 
 **In a browser:** the repository → **Actions** → **iOS app (install outside the App Store)** →
 the latest green run → **Artifacts** → `ios-ipa-staging`. It downloads as a .zip; unzip it to get
