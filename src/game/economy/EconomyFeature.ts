@@ -1,6 +1,6 @@
 import {
-  BY_ID, adOffers, applyRun, buy as buyItem, canBuy, claimAdBonus, equip as equipItem, grantMemoryRewards, grantUnlocks, newEconomy, parseEconomy, rankOf, rankProgress, rankUps,
-  serializeEconomy, topUpRun, type AdBonus, type EconomyState, type RankProgress, type RunGrant, type Slot,
+  BY_ID, adOffers, applyRun, buy as buyItem, canBuy, chestOffer, claimAdBonus, claimSupply, supplyOffer, equip as equipItem, grantMemoryRewards, grantUnlocks, newEconomy, parseEconomy, rankOf, rankProgress, rankUps,
+  serializeEconomy, topUpRun, type AdBonus, type SupplyOffer, type EconomyState, type RankProgress, type RunGrant, type Slot,
 } from '../../core/economy';
 import { FEATURES } from '../features';
 import { persist } from '../persist';
@@ -189,6 +189,29 @@ export class EconomyFeature {
     this.last = { ...this.last, offers: adOffers(this.s, this.last.grant, this.last.daily, this.host.now()) };
     this.host.burst(c.shards, false);
     this.ui?.showEnd(this.last);
+    return c.shards;
+  }
+
+  /** What WATCH AN AD offers on the title and shop screens right now. */
+  menuOffers(): { supply: SupplyOffer; chest: number } {
+    const now = this.host.now();
+    if (!this.enabled) return { supply: { shards: 0, left: 0, readyAt: 0 }, chest: 0 };
+    return { supply: supplyOffer(this.s, now), chest: chestOffer(this.s, now) };
+  }
+
+  /** After a menu rewarded ad completed: pay the supply drop or the daily chest. Returns the shards paid (0 if refused). */
+  claimMenu(kind: 'supply' | 'chest'): number {
+    if (!this.enabled) return 0;
+    const now = this.host.now();
+    const c = kind === 'supply' ? claimSupply(this.s, now) : claimAdBonus(this.s, 'chest', null, false, now);
+    if (!c.ok) return 0;
+    this.commit(c.state);
+    // the end screen may show the same chest: it follows
+    if (this.last) {
+      this.last = { ...this.last, offers: adOffers(this.s, this.last.grant, this.last.daily, now) };
+      this.ui?.showEnd(this.last);
+    }
+    this.host.burst(c.shards, false);
     return c.shards;
   }
 

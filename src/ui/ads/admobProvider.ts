@@ -67,6 +67,16 @@ export async function createAdMobProvider(cfg: AdsBuildConfig, hooks: AdMobHooks
     console.info('[ads] consent check failed with the sample App ID; demo ads only (test build)');
     hooks.onStatus?.('consent check skipped (test build)');
   }
+  // iOS: Apple's App Tracking Transparency prompt, after Google's consent message and before the
+  // first ad request (Google's order). Either answer is fine: without it, ads are not personalised.
+  if (cfg.os === 'ios') {
+    try {
+      const { status } = await AdMob.trackingAuthorizationStatus();
+      if (status === 'notDetermined') await AdMob.requestTrackingAuthorization();
+    } catch (err) {
+      console.info('[ads] tracking prompt unavailable', err);
+    }
+  }
 
   try {
     await AdMob.initialize({

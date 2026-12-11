@@ -16,7 +16,7 @@ import { notifyAdBonus, setAdBonusApi, type BonusKind } from './adBonus';
  * - run-end interstitial: when the player leaves the end screen (AGAIN), after the first runs,
  *   at most one per 4 minutes and three per session;
  * - menu banner: title and end screens only, hidden for every moment of a run.
- * Does nothing at all in the web build (no config) or outside the native Android shell.
+ * Does nothing at all in the web build (no config) or outside the native app shell (Android or iOS).
  */
 export interface AdHooks {
   phase(): GamePhase;
@@ -64,7 +64,7 @@ export class AdsController {
 
   constructor(private readonly hooks: AdHooks, platform: PlatformInfo) {
     if (!ADS_BUILD) return;
-    // AdMob only exists inside the native Android shell
+    // AdMob only exists inside the native app shell (Android or iOS)
     if (ADS_BUILD.kind === 'admob' && !platform.native) return;
     if (ADS_BUILD.kind === 'admob' && ADS_BUILD.build === 'staging') this.addStatusLine();
     window.addEventListener('chagy:run-start', () => this.onRunStart());
@@ -153,7 +153,8 @@ export class AdsController {
   /** The remote kill switch, with the last answer cached for offline launches. */
   private async readSwitch(): Promise<boolean> {
     const cfg = ADS_BUILD as AdsBuildConfig;
-    const cacheKey = `chagy.ads.switch.${cfg.build}`;
+    // Android keeps its first key, so phones that already cached an answer keep it
+    const cacheKey = cfg.os === 'ios' ? `chagy.ads.switch.ios.${cfg.build}` : `chagy.ads.switch.${cfg.build}`;
     let cached: boolean | null = null;
     const c = persist.getItem(cacheKey);
     cached = c === '1' ? true : c === '0' ? false : null;
@@ -162,7 +163,7 @@ export class AdsController {
     const t = window.setTimeout(() => ctl.abort(), SWITCH_TIMEOUT_MS);
     try {
       const res = await fetch(cfg.switchUrl, { cache: 'no-store', signal: ctl.signal });
-      if (res.ok) remote = parseSwitch(await res.json(), cfg.build);
+      if (res.ok) remote = parseSwitch(await res.json(), cfg.build, cfg.os);
     } catch {
       remote = null;
     } finally {
@@ -256,6 +257,8 @@ export class AdsController {
     this.hooks.resumeAudio();
     this.busy = false;
     const reward = rewardFor('rewarded-revive', result, this.last?.daily ?? true);
+    // the next offer needs a fresh ad (the revive used this one)
+    if (!this.provider.isReady('rewarded')) this.provider.load('rewarded');
     if (reward?.kind === 'revive' && this.hooks.revive(reward.hpFraction, reward.invulnSec)) {
       if (this.last) this.last.revived = true;
       this.removeRevive();
@@ -266,21 +269,32 @@ export class AdsController {
     void this.refreshBanner();
   }
 
-  /** A rewarded ad for a shard bonus could play now: the same placement, caps and Daily rules as the revive. */
-  private bonusAvailable(_kind: BonusKind): boolean {
-    return !this.busy && this.allowed('rewarded-bonus') && this.provider.isReady('rewarded');
+  /**
+   * Where a bonus's ad plays: the end screen's run bonus (DOUBLE, and the chest offered there), or
+   * the menus (the supply drop, and the chest from the title or shop).
+   */
+  private bonusPlacement(kind: BonusKind): AdPlacement {
+    return kind === 'supply' || this.hooks.phase() !== 'ended' ? 'rewarded-menu' : 'rewarded-bonus';
+  }
+
+  /** A rewarded ad for a shard bonus could play now. */
+  private bonusAvailable(kind: BonusKind): boolean {
+    return !this.busy && this.allowed(this.bonusPlacement(kind)) && this.provider.isReady('rewarded');
   }
 
   /** Play the rewarded ad for a bonus. True only when it completed (a skipped or failed ad pays nothing). */
-  private async watchBonus(_kind: BonusKind): Promise<boolean> {
-    if (!this.bonusAvailable(_kind)) return false;
+  private async watchBonus(kind: BonusKind): Promise<boolean> {
+    if (!this.bonusAvailable(kind)) return false;
+    const placement = this.bonusPlacement(kind);
     this.busy = true;
     await this.provider.hideBanner();
     this.hooks.suspendAudio();
-    const result = await this.provider.show('rewarded-bonus');
+    const result = await this.provider.show(placement);
     this.hooks.resumeAudio();
     this.busy = false;
-    const reward = rewardFor('rewarded-bonus', result, this.last?.daily ?? true);
+    // a menu ad is never part of a run, so the run's Daily rule does not apply to it
+    const daily = placement === 'rewarded-menu' ? false : (this.last?.daily ?? true);
+    const reward = rewardFor(placement, result, daily);
     if (!this.provider.isReady('rewarded')) this.provider.load('rewarded');
     notifyAdBonus();
     void this.refreshBanner();

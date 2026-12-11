@@ -53,6 +53,11 @@ export const ECONOMY = {
     chestShards: 40,
     /** Rewarded-ad payouts a day, doubles and chests together. */
     perDay: 4,
+    /** The supply drop: a rewarded ad on the title and shop screens, whenever the player chooses. */
+    supplyShards: 25,
+    supplyPerDay: 3,
+    /** Time between two supply drops (ms). */
+    supplyGapMs: 10 * 60_000,
   },
 
   caps: {

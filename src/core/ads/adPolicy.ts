@@ -94,6 +94,9 @@ export function canShow(placement: AdPlacement, c: AdContext, flags: AdFlags): V
       // a Time Debt collapse is not revivable: that would change the Time Debt rules
       if (c.win || c.cause !== 'robots') return no('not a defeat by damage');
       return c.revivedThisRun ? no('already revived') : yes;
+    case 'rewarded-menu':
+      // opt-in, from the menus only; what it pays and how often is the economy's (caps and spacing)
+      return c.phase === 'title' || c.phase === 'ended' ? yes : no('not on a menu');
     case 'rewarded-bonus':
     case 'rewarded-interstitial-bonus':
       if (c.phase !== 'ended') return no('not at run end');

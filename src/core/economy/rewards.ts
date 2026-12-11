@@ -164,3 +164,34 @@ export function topUpRun(before: EconomyState, current: EconomyState, r: RunSumm
   s = { ...s, day: { ...s.day, shards: s.day.shards + shards } };
   return { state: s, grant, paid: true };
 }
+
+/** The supply drop right now: what it pays, how many are left today, and when the next one is ready (ms; 0 = now). */
+export interface SupplyOffer {
+  shards: number;
+  left: number;
+  readyAt: number;
+}
+
+export function supplyOffer(state: EconomyState, now: number): SupplyOffer {
+  const s = rollDay(state, now);
+  const left = Math.max(0, ECONOMY.ads.supplyPerDay - s.day.supply);
+  const readyAt = s.day.supplyAt > 0 ? s.day.supplyAt + ECONOMY.ads.supplyGapMs : 0;
+  return { shards: left > 0 ? ECONOMY.ads.supplyShards : 0, left, readyAt: readyAt > now ? readyAt : 0 };
+}
+
+/** Pay a supply drop after its rewarded ad completed. Capped per day, spaced out, idempotent per slot. */
+export function claimSupply(state: EconomyState, now: number): AdClaim {
+  const s = rollDay(state, now);
+  const o = supplyOffer(s, now);
+  if (o.left <= 0) return { state: s, shards: 0, ok: false, reason: 'daily limit' };
+  if (o.readyAt > now) return { state: s, shards: 0, ok: false, reason: 'too soon' };
+  const key = `ad-supply:${dayKey(now)}:${s.day.supply + 1}`;
+  const next = post(s, { k: key, t: 'earn', c: 'shards', n: ECONOMY.ads.supplyShards, why: 'ad supply drop', at: now });
+  if (next === s) return { state: s, shards: 0, ok: false, reason: 'already claimed' };
+  return { state: { ...next, day: { ...next.day, supply: s.day.supply + 1, supplyAt: now } }, shards: ECONOMY.ads.supplyShards, ok: true };
+}
+
+/** The daily chest offered outside a run's end screen (title, shop): the same chest, once a day, inside the shared cap. */
+export function chestOffer(state: EconomyState, now: number): number {
+  return adOffers(state, null, false, now).chest;
+}

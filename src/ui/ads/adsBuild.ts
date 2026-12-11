@@ -24,6 +24,8 @@ export interface AdMobSession {
 
 export interface AdsBuildConfig {
   kind: 'admob';
+  /** Which app: the Android app (dApp Store) or the iPhone and iPad app. */
+  os: 'android' | 'ios';
   build: AdBuild;
   units: AdUnitIds;
   testDevices: string[];

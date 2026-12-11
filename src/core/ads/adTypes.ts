@@ -11,6 +11,8 @@ export type AdPlacement =
   | 'run-end-interstitial'
   | 'rewarded-revive'
   | 'rewarded-bonus'
+  /** WATCH AN AD on the title and shop screens: the supply drop and the daily chest. */
+  | 'rewarded-menu'
   | 'rewarded-interstitial-bonus'
   | 'native-card'
   | 'app-open';
@@ -20,6 +22,7 @@ export const PLACEMENT_FORMAT: Readonly<Record<AdPlacement, AdFormat>> = {
   'run-end-interstitial': 'interstitial',
   'rewarded-revive': 'rewarded',
   'rewarded-bonus': 'rewarded',
+  'rewarded-menu': 'rewarded',
   'rewarded-interstitial-bonus': 'rewardedInterstitial',
   'native-card': 'native',
   'app-open': 'appOpen',

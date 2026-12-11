@@ -14,6 +14,7 @@ export function rewardFor(placement: AdPlacement, result: AdResult, dailyRun: bo
     case 'rewarded-revive':
       return { kind: 'revive', ...AD_REWARDS.revive };
     case 'rewarded-bonus':
+    case 'rewarded-menu':
     case 'rewarded-interstitial-bonus':
       return { kind: 'double-bonus' };
     default:
@@ -25,4 +26,5 @@ export function rewardFor(placement: AdPlacement, result: AdResult, dailyRun: bo
 export const AD_OFFER_TEXT: Partial<Record<AdPlacement, string>> = {
   'rewarded-revive': 'WATCH AN AD · REVIVE WITH HALF HEALTH',
   'rewarded-bonus': 'WATCH AN AD · DOUBLE THIS RUN’S SHARDS',
+  'rewarded-menu': 'WATCH AN AD · SUPPLY DROP',
 };

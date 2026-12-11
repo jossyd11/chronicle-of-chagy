@@ -5,6 +5,7 @@ import { adBonus, onAdBonusChange, type BonusKind } from '../ads/adBonus';
 import { button, el, setText } from '../social/dom';
 import { gem } from './gem';
 import { ShopUi } from './ShopUi';
+import { AdRewardsStrip } from './adRewardsUi';
 
 /**
  * Mounts the economy into the existing screens, with textContent only: a shards and rank row on
@@ -25,6 +26,7 @@ export class EconomyUi implements EconomyUiPort {
   private busy = false;
   private bannerTimer = 0;
   private note = el('div', 'eco-note');
+  private readonly ads: AdRewardsStrip;
 
   constructor(private readonly eco: EconomyFeature, host: { openStudio(on: boolean): void }) {
     this.shop = new ShopUi(eco, host);
@@ -35,6 +37,9 @@ export class EconomyUi implements EconomyUiPort {
     this.row.append(this.shards, info, button('ghost eco-btn', 'SHOP', () => this.shop.openShop()), button('ghost eco-btn', 'BOOK', () => this.shop.openBook()));
     const menu = document.querySelector('#title .menu');
     menu?.insertBefore(this.row, menu.querySelector('.row'));
+    // WATCH AN AD on the title: under the shards row
+    this.ads = new AdRewardsStrip(eco);
+    menu?.insertBefore(this.ads.root, menu.querySelector('.row'));
     // end screen: the reward block right under the verdict, above the long list of stats
     const stats = document.getElementById('end-stats');
     stats?.parentElement?.insertBefore(this.end, stats);
@@ -53,6 +58,7 @@ export class EconomyUi implements EconomyUiPort {
     setText(this.titleText, BY_ID.get(s.equipped.title)?.text ?? '');
     this.barFill.style.width = `${Math.round(p.fraction * 100)}%`;
     this.shop.refresh();
+    this.ads?.render();
   }
 
   hideEnd(): void {
@@ -118,7 +124,7 @@ export class EconomyUi implements EconomyUiPort {
     const ok = await adBonus.watch(kind);
     this.busy = false;
     if (ok) {
-      const paid = this.eco.claimBonus(kind);
+      const paid = kind === 'supply' ? this.eco.claimMenu('supply') : this.eco.claimBonus(kind);
       this.note.replaceChildren(...(paid > 0 ? [gem(`+${paid}`)] : []));
     } else b.disabled = false;
   }

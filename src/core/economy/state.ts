@@ -21,6 +21,9 @@ export interface DayCounters {
   /** Rewarded-ad payouts today (doubles and chests). */
   ads: number;
   chest: boolean;
+  /** Supply drops claimed today, and when the last one was (ms). */
+  supply: number;
+  supplyAt: number;
   dailyPaid: boolean;
 }
 
@@ -45,7 +48,7 @@ export function dayKey(ms: number): string {
 }
 
 export function freshDay(key: string): DayCounters {
-  return { key, missions: {}, shards: 0, ads: 0, chest: false, dailyPaid: false };
+  return { key, missions: {}, shards: 0, ads: 0, chest: false, supply: 0, supplyAt: 0, dailyPaid: false };
 }
 
 export function newEconomy(now = 0): EconomyState {
@@ -113,7 +116,7 @@ export function parseEconomy(raw: string | null | undefined, now = 0): EconomySt
       v: ECONOMY.version, shards: num(j.shards), xp, lifetimeShards: Math.max(num(j.lifetimeShards), num(j.shards)),
       owned, equipped,
       stats: { runs: num(st.runs), kills: num(st.kills), contracts: num(st.contracts), dailies: num(st.dailies), rescues: num(st.rescues) },
-      day: { key: typeof d.key === 'string' ? d.key : base.day.key, missions, shards: num(d.shards), ads: num(d.ads), chest: d.chest === true, dailyPaid: d.dailyPaid === true },
+      day: { key: typeof d.key === 'string' ? d.key : base.day.key, missions, shards: num(d.shards), ads: num(d.ads), chest: d.chest === true, supply: num(d.supply), supplyAt: num(d.supplyAt), dailyPaid: d.dailyPaid === true },
       seenRank: Math.max(1, num(j.seenRank, 1)),
       ledger: Array.isArray(j.ledger) ? (j.ledger as LedgerEntry[]).filter((e) => e && typeof e.k === 'string' && typeof e.n === 'number').slice(-ECONOMY.ledgerKeep) : [],
       keys: Array.isArray(j.keys) ? (j.keys as unknown[]).filter((k): k is string => typeof k === 'string').slice(-ECONOMY.keysKeep) : [],

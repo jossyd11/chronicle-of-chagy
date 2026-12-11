@@ -84,3 +84,12 @@ body.eco-open #title { opacity: 0; pointer-events: none; }
 .gem::before { content: ''; display: inline-block; width: 0.55em; height: 0.55em; margin-right: 0.45em; background: currentColor; transform: rotate(45deg) translateY(-0.08em); box-shadow: 0 0 0.5em currentColor; }
 .eco-linexp { margin-left: 12px; color: var(--echo); }
 .eco-line b .gem { color: var(--amber); }
+
+/* WATCH AN AD on the menus (adRewardsUi.ts): opt-in rewarded offers, labelled AD */
+.eco-adstrip { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin: 4px 0; }
+.eco-adstrip[hidden] { display: none; }
+.eco-adstrip .eco-ad { min-height: 44px; padding: 6px 12px; font-size: 10px; letter-spacing: 0.14em; }
+.eco-adsmall { margin-left: 8px; font-size: 8px; letter-spacing: 0.12em; opacity: 0.75; }
+.eco-adwait { font-family: var(--font-display); font-size: 9px; letter-spacing: 0.16em; color: rgba(255, 179, 71, 0.7); }
+.eco-adpaid:empty { display: none; }
+@media (max-height: 460px) { .eco-adsmall { display: none; } .eco-adstrip .eco-ad { min-height: 40px; padding: 4px 10px; } }

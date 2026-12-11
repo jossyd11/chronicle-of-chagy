@@ -1,4 +1,5 @@
-export type BonusKind = 'double' | 'chest';
+/** double: the run's shards again (end screen). chest: the daily chest. supply: the supply drop (title and shop). */
+export type BonusKind = 'double' | 'chest' | 'supply';
 
 /**
  * The seam between the economy and the ad layer. `AdsController` fills it in once a provider is

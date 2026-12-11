@@ -2,6 +2,7 @@ import { BY_ID, CATALOG, SLOTS, SLOT_NAMES, canBuy, collectionBook, type Cosmeti
 import type { EconomyFeature } from '../../game/economy/EconomyFeature';
 import { button, el, setText } from '../social/dom';
 import { gem } from './gem';
+import { AdRewardsStrip } from './adRewardsUi';
 
 /**
  * The shop and the collection book. The shop is a panel on the right with the 3D view of CHAGY
@@ -19,7 +20,11 @@ export class ShopUi {
   private selected: string | null = null;
   private openNow: 'shop' | 'book' | null = null;
 
+  /** WATCH AN AD in the shop, beside the balance: the same supply drop and chest as the title. */
+  private readonly ads: AdRewardsStrip;
+
   constructor(private readonly eco: EconomyFeature, private readonly host: { openStudio(on: boolean): void }) {
+    this.ads = new AdRewardsStrip(eco);
     this.shop.id = 'shop';
     this.book.id = 'book';
     this.shop.hidden = true;
@@ -32,7 +37,7 @@ export class ShopUi {
       t.dataset.slot = s;
       this.tabs.appendChild(t);
     });
-    panel.append(head, this.tabs, this.list, this.status, button('primary eco-back', 'BACK', () => this.close()));
+    panel.append(head, this.ads.root, this.tabs, this.list, this.status, button('primary eco-back', 'BACK', () => this.close()));
     this.shop.appendChild(panel);
     const bookPanel = el('div', 'panel wide eco-bookpanel');
     bookPanel.id = 'book-panel';
@@ -83,6 +88,7 @@ export class ShopUi {
   private render(): void {
     const s = this.eco.state;
     this.bal.replaceChildren(gem(s.shards), el('span', undefined, `  ·  RANK ${this.eco.progress.rank}`));
+    this.ads.render();
     for (const t of this.tabs.children) (t as HTMLElement).setAttribute('aria-pressed', String((t as HTMLElement).dataset.slot === this.slot));
     this.list.replaceChildren();
     for (const c of CATALOG.filter((x) => x.slot === this.slot && this.shown(x))) this.list.appendChild(this.card(c));

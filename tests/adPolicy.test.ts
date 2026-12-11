@@ -160,6 +160,9 @@ describe('remote kill switch', () => {
     expect(parseSwitch({ v: 1, android: { release: true, staging: false } }, 'release')).toBe(true);
     expect(parseSwitch({ android: { release: 'yes' } }, 'release')).toBeNull();
     expect(parseSwitch('junk', 'release')).toBeNull();
+    // the iPhone app reads its own switch, never Android's
+    expect(parseSwitch({ v: 1, android: { release: true }, ios: { release: false } }, 'release', 'ios')).toBe(false);
+    expect(parseSwitch({ v: 1, android: { release: true } }, 'release', 'ios')).toBeNull();
     expect(resolveSwitch(null, true, 'release')).toBe(true);
     expect(resolveSwitch(null, null, 'release')).toBe(false);
     expect(resolveSwitch(null, null, 'staging')).toBe(true);
