@@ -114,7 +114,7 @@ Currencies: Time Shards (spend), Legion XP (rank, never spent), Relics (collecti
 | P5 | economy E1: shards, shop with first-session purchase, rank, collection book, reward presentation, ad offers | P1 | Done (numbers unconfirmed) |
 | P6 | Effekseer, Rift Defense, Salvage Run, Demolition and Boss Hunt telegraphs, optional Jolt spike | P2, P4 | Done (no effects authored) |
 | P7 | phone verification of every tier; tune; update `docs/DEVICE_TEST.md` | P2 to P6 | Partly done (phone runs are the owner's) |
-| P8 | server ledger, ownership, seasons (owner decisions first) | P5 | Not started |
+| P8 | server ledger, ownership, seasons (owner decisions first) | P5 | Built, switched off (#57 E2, #58 E4, #59 E3; see `ECONOMY.md`) |
 
 **Cut order if time runs short:** Jolt and crater deformation; Demolition and Boss Hunt polish; live PMREM on high (keep baked probes); screen-space AO.
 **Never cut:** P0, the Atmosphere module and finishing pass, shadows for medium and low, navigation, the shop with a first-session purchase, phone verification.
@@ -177,7 +177,7 @@ Owner decisions and work:
 Known technical gaps: high tier is 4 to 9 draw calls over 200 in the stress scene (options in `PERF_BUDGET.md`); the DAS fallback for holdings has never run against a live endpoint;
 the Android build, ads and sound were not exercised in these sessions; the `Fx` particles still run on real time rather than the world time scale.
 
-Not started: P8 (server ledger, ownership, seasons) and Solana W2 to W5 (wallet connection, link flow, Android bridge, Relics).
+P8 is built and switched off until the owner turns it on (`public/economy-switch.json`): E2 server ledger (#57), E4 seasons (#58, season 1 from 2026-12-14), E3 wallet link on the website (#59). Not started: the Android wallet bridge and Relics (the collectibles work).
 
 ## Requirements (EARS)
 
