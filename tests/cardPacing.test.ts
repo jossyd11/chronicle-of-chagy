@@ -42,6 +42,13 @@ describe('card pacing', () => {
     expect(casual.day['ally-pako']).toBeGreaterThan(casual.day['enemy-maru']);
   });
 
+  it('ties the last legendary to Daily Challenges, which cannot be rushed: dedicated players wait for it too', () => {
+    // one Daily a day at most, so even a player who plays every day needs ten days for PAKO
+    expect(dedicated.day['ally-pako']).toBeGreaterThanOrEqual(10);
+    // and the gap between casual and regular is about the gap in days played, not the gap in volume
+    expect(casual.day['ally-pako'] / regular.day['ally-pako']).toBeLessThan(4);
+  });
+
   it('trickles: no more than a handful of cards unlock on any one day after the first', () => {
     for (const r of [casual, regular]) {
       const perDay = new Map<number, number>();

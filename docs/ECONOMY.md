@@ -218,35 +218,35 @@ The unlock thresholds in `src/core/economy/cards.ts` were tuned with a simulator
 | regular | 5 | 2 | 3 | 7 min, 80 kills, score 11,000, 2 contracts, 2 rescues |
 | dedicated | 7 | 3 | 7 | 12 min, 130 kills, score 30,000, a win, 3 contracts, 4 rescues |
 
-Goals: about four cards on the first day (a hook, not the set); common and uncommon cards in the first days; epic and legendary cards behind rank or volume; a new card every few days for a regular player; the last card about 2 to 3 weeks away for a regular player, about 1 to 2 weeks for a dedicated one, and about 2 months for a casual one (the set is a collection to grow into, not a gate). Day numbers below are calendar days, 1 = the first day played.
+Goals: about four cards on the first day (a hook, not the set); common and uncommon cards in the first days; epic and legendary cards behind rank or volume; a new card every few days for a regular player; the last card (PAKO, ten Daily Challenges) about 3 weeks away for a regular player, 10 days for a dedicated one and about 9 weeks for a casual one (the set is a collection to grow into, not a gate). Day numbers below are calendar days, 1 = the first day played.
 
 | # | Card | Rarity | Rule | casual | regular | dedicated |
 |---|---|---|---|---|---|---|
 | 1 | hero-chagy | legendary | start | 1 | 1 | 1 |
 | 2 | ally-prime | legendary | rescues 1 | 1 | 1 | 1 |
-| 3 | ally-pako | legendary | rescues 40 | 66 | 10 | 3 |
+| 3 | ally-pako | legendary | dailies 10 | 64 | 22 | 10 |
 | 4 | ally-rookie | common | rescues 3 | 2 | 1 | 1 |
 | 5 | ally-hacker | uncommon | rescues 15 | 23 | 3 | 1 |
-| 6 | ally-brawler | uncommon | contracts 18 | 38 | 5 | 2 |
-| 7 | ally-overclocked | rare | rescues 28 | 45 | 8 | 2 |
+| 6 | ally-brawler | uncommon | dailies 5 | 29 | 9 | 5 |
+| 7 | ally-overclocked | rare | dailies 8 | 50 | 16 | 8 |
 | 8 | enemy-maru | legendary | rank 12 | 23 | 3 | 1 |
 | 9 | enemy-bigbang | epic | rank 18 | 45 | 8 | 2 |
 | 10 | enemy-hunter-drone | common | kills 60 | 1 | 1 | 1 |
 | 11 | weapon-horizon-rail | epic | runs 6 | 8 | 2 | 2 |
 | 12 | weapon-temporal-lance | rare | kills 600 | 23 | 3 | 2 |
 | 13 | vehicle-robotic-crab | rare | contracts 6 | 10 | 2 | 1 |
-| 14 | region-mend-dome | epic | contracts 28 | 64 | 9 | 4 |
+| 14 | region-mend-dome | epic | dailies 6 | 36 | 10 | 6 |
 | 15 | region-yawa-zone | rare | runs 36 | 59 | 18 | 9 |
 | 16 | moment-unbinding | epic | rescues 10 | 15 | 2 | 1 |
 | 17 | moment-thaw | epic | dailies 4 | 22 | 8 | 4 |
 | 18 | relic-echo-shadow | rare | runs 1 | 1 | 1 | 1 |
-| | Set complete (day) | | | 66 | 18 | 9 |
+| | Set complete (day) | | | 64 | 22 | 10 |
 
-- ✔ rolldown v1.3.4 Finished in 21.60 ms
-- casual: 4 cards on day 1, set complete on day 66
-- regular: 5 cards on day 1, set complete on day 18
-- dedicated: 9 cards on day 1, set complete on day 9
+- ✔ rolldown v1.3.4 Finished in 22.82 ms
+- casual: 4 cards on day 1, set complete on day 64
+- regular: 5 cards on day 1, set complete on day 22
+- dedicated: 9 cards on day 1, set complete on day 10
 
-Per-week rates behind the table: casual 4 runs, 160 kills, 3 contracts, 4 rescues, 1 Daily, about 1.3k XP; regular 13 runs, 1,040 kills, 20 contracts, 26 rescues, 3 Dailies, about 8.9k XP; dedicated 28 runs, 3,640 kills, 63 contracts, 112 rescues, 7 Dailies, about 45k XP. Rank is the fastest stat to grow (a regular player reaches rank 12 in about 3 days), so it gates only MARU (rank 12) and BIGBANG (rank 18). Contracts completed in a Daily Challenge do not count, and Dailies are one a day, so the Daily rule is the least rushable.
+Per-week rates behind the table: casual 4 runs, 160 kills, 3 contracts, 4 rescues, 1 Daily, about 1.3k XP; regular 13 runs, 1,040 kills, 20 contracts, 26 rescues, 3 Dailies, about 8.9k XP; dedicated 28 runs, 3,640 kills, 63 contracts, 112 rescues, 7 Dailies, about 45k XP. Rank is the fastest stat to grow (a regular player reaches rank 12 in about 3 days), so it gates only MARU (rank 12) and BIGBANG (rank 18). Contracts completed in a Daily Challenge do not count. Dailies count once a day, so the Daily rule cannot be rushed: it narrows the gap between a casual player (1 a week) and a dedicated one (7 a week) to about 1 to 7, where rescues, contracts and kills differ by about 1 to 28. Five cards use it: THE THAW (4), BRAWLER (5), MEND DOME (6), OVERCLOCKED (8) and PAKO (10), spread so a regular player gets one every few days.
 
 To retune: edit the rows in `cards.ts`, run `npm run cards:pacing`, read the table, and keep `tests/cardPacing.test.ts` green (its bands are wide on purpose).

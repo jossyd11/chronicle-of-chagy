@@ -85,7 +85,7 @@ describe('cards: unlocking', () => {
 
   it('flags the set complete only when every card is unlocked', () => {
     expect(cardBook(MAX).complete).toBe(true);
-    expect(cardBook(withStats({ runs: 99, kills: 9999, contracts: 99, dailies: 99, rescues: 39 }, 999999)).complete).toBe(false);
+    expect(cardBook(withStats({ runs: 99, kills: 9999, contracts: 99, dailies: 9, rescues: 99 }, 999999)).complete).toBe(false);
   });
 });
 
@@ -101,7 +101,7 @@ describe('cards: the set reward', () => {
   });
 
   it('is granted exactly when the last card unlocks, once, and survives a save', () => {
-    const almost = withStats({ runs: 99, kills: 9999, contracts: 99, dailies: 99, rescues: 39 }, 999999);
+    const almost = withStats({ runs: 99, kills: 9999, contracts: 99, dailies: 9, rescues: 99 }, 999999);
     expect(unlocked(almost, reward)).toBe(false);
     expect(grantUnlocks(almost).granted).not.toContain(reward.id);
     const done = grantUnlocks(MAX);
