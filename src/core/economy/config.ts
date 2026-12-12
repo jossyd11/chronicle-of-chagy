@@ -90,6 +90,8 @@ export const ECONOMY = {
     /** The one-time import of progress made before the server ledger: shards and XP up to these. */
     importShardsMax: 3000,
     importXpMax: 20000,
+    /** Ceilings for imported counters. Far above honest play; they only stop nonsense, and a count cannot exceed what the runs could have produced (see `boundStats`). */
+    importStatsMax: { runs: 1000, kills: 200_000, contracts: 2000, dailies: 400, rescues: 4000 },
     /** A run's length may exceed the time since the server saw it start by this much (clock and network slack). */
     runSlackSeconds: 30,
     /** A run played offline (no start token) counts at most this long. */

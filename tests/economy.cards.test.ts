@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   BY_ID, CARDS, CARD_BY_ID, CARD_LISTINGS, CATALOG, PILOT_SET_SIZE, cardBook, cardUnlocked, grantUnlocks, isPlayerSafe, newEconomy, parseEconomy, ruleProgress, ruleText, safeListing,
-  serializeEconomy, unlockedCardIds, unlocked, type CardRule, type EconomyState,
+  parseSeenCards, serializeEconomy, serializeSeenCards, unlockedCardIds, unlocked, unseenCards, type CardRule, type EconomyState,
 } from '../src/core/economy';
 import { EconomyFeature, type EconomyHost } from '../src/game/economy/EconomyFeature';
 import { CARD_VIEWS } from '../src/ui/economy/cardsData';
@@ -185,5 +185,49 @@ describe('cards: the end-of-run reward', () => {
     eco.beginRun();
     const third = eco.onRunEnd({ score: 500, kills: 12, seconds: 200, win: false, daily: false, rescues: 0, revived: false });
     expect(third?.newCards).toEqual([]);
+  });
+});
+
+describe('cards: telling the player what is new', () => {
+  it('never counts the free first card, and nothing is new on a fresh save', () => {
+    expect(unseenCards(unlockedCardIds(newEconomy(T0)), null)).toEqual([]);
+  });
+
+  it('treats a missing or damaged "seen" list as never opened, and drops unknown ids', () => {
+    expect(parseSeenCards(null)).toBeNull();
+    expect(parseSeenCards('not json')).toBeNull();
+    expect(parseSeenCards('{"a":1}')).toBeNull();
+    expect([...parseSeenCards('["ally-prime","nope",5,null]')!]).toEqual(['ally-prime']);
+    expect(parseSeenCards(serializeSeenCards(['ally-prime', 'ally-prime', 'ghost']))).toEqual(new Set(['ally-prime']));
+  });
+
+  it('lists exactly the unlocked cards that are not seen yet', () => {
+    const unlockedNow = unlockedCardIds(withStats({ rescues: 3, runs: 1 }));
+    expect(unseenCards(unlockedNow, null).sort()).toEqual(['ally-prime', 'ally-rookie', 'relic-echo-shadow']);
+    expect(unseenCards(unlockedNow, new Set(['ally-prime']))).not.toContain('ally-prime');
+    expect(unseenCards(unlockedNow, new Set(unlockedNow))).toEqual([]);
+  });
+
+  const host: EconomyHost = { applyLook: () => undefined, burst: () => undefined, openStudio: () => undefined, now: () => T0 } as unknown as EconomyHost;
+  const probe = new EconomyFeature(host);
+
+  it.skipIf(!probe.enabled)('tracks what was shown: new cards come back after the tab is opened, and erasing progress forgets it', async () => {
+    const eco = new EconomyFeature(host);
+    expect(eco.cardsNeverOpened).toBe(true);
+    expect(eco.unseenCards()).toEqual([]);
+    eco.beginRun();
+    eco.onRunEnd({ score: 500, kills: 70, seconds: 200, win: false, daily: false, rescues: 1, revived: false });
+    // a player who has cards but has never opened the tab: the welcome case
+    expect(eco.cardsNeverOpened).toBe(true);
+    expect(eco.unseenCards().sort()).toEqual(['ally-prime', 'enemy-hunter-drone', 'relic-echo-shadow']);
+    eco.markCardsSeen();
+    expect(eco.cardsNeverOpened).toBe(false);
+    expect(eco.unseenCards()).toEqual([]);
+    eco.beginRun();
+    eco.onRunEnd({ score: 500, kills: 12, seconds: 200, win: false, daily: false, rescues: 2, revived: false });
+    expect(eco.unseenCards()).toEqual(['ally-rookie']); // only what was unlocked since
+    expect(await eco.deleteProgress()).toBe(true);
+    expect(eco.cardsNeverOpened).toBe(true);
+    expect(eco.unseenCards()).toEqual([]);
   });
 });

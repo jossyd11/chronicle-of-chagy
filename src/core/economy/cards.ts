@@ -140,3 +140,27 @@ export function cardBook(s: EconomyState, listings: Readonly<Record<string, stri
   const unlocked = entries.filter((e) => e.unlocked).length;
   return { entries, unlocked, total: entries.length, complete: unlocked === entries.length };
 }
+
+/**
+ * Which unlocked cards the player has not been shown yet (the free first card never counts).
+ * `seen` is null until the Cards tab has been opened once.
+ */
+export function unseenCards(unlocked: readonly string[], seen: ReadonlySet<string> | null): string[] {
+  return unlocked.filter((id) => CARD_BY_ID.get(id)?.unlock.rule !== 'start' && !seen?.has(id));
+}
+
+/** Reads the saved "seen" list: unknown ids dropped, a missing or damaged value is null (never opened). */
+export function parseSeenCards(raw: string | null): Set<string> | null {
+  if (!raw) return null;
+  try {
+    const v: unknown = JSON.parse(raw);
+    if (!Array.isArray(v)) return null;
+    return new Set(v.filter((id): id is string => typeof id === 'string' && CARD_BY_ID.has(id)).slice(0, 500));
+  } catch {
+    return null;
+  }
+}
+
+export function serializeSeenCards(ids: Iterable<string>): string {
+  return JSON.stringify([...new Set(ids)].filter((id) => CARD_BY_ID.has(id)).sort());
+}

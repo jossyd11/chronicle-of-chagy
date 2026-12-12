@@ -12,6 +12,24 @@ import { newEconomy, post, type EconomyState } from './state';
 const whole = (v: unknown, max = Number.MAX_SAFE_INTEGER): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0);
 
 /**
+ * Imported counters, made plausible: under the ceilings in `ECONOMY.sync.importStatsMax`, and no
+ * count larger than the runs could have produced (a Daily is a run, a run frees at most 5 cages and
+ * finishes at most 12 contracts). Honest saves are untouched; this does not stop a determined
+ * cheat, it stops nonsense (and what it could unlock is only cosmetic).
+ */
+export function boundStats(st: Partial<EconomyState['stats']> | undefined): EconomyState['stats'] {
+  const max = ECONOMY.sync.importStatsMax;
+  const runs = whole(st?.runs, max.runs);
+  return {
+    runs,
+    kills: whole(st?.kills, max.kills),
+    contracts: whole(st?.contracts, Math.min(max.contracts, runs * ECONOMY.sync.contractsPerRun)),
+    dailies: whole(st?.dailies, Math.min(max.dailies, runs)),
+    rescues: whole(st?.rescues, Math.min(max.rescues, runs * ECONOMY.rescue.maxPerRun)),
+  };
+}
+
+/**
  * Take progress made before the server ledger existed, once. Items are kept in full (unknown ones
  * dropped); shards and XP are kept up to the import limits; stats and the equipped look carry over.
  */
@@ -28,10 +46,9 @@ export function importLocal(local: EconomyState, now: number): EconomyState {
     const id = local.equipped?.[slot];
     if (typeof id === 'string' && owned.includes(id) && BY_ID.get(id)?.slot === slot) equipped[slot] = id;
   }
-  const st = local.stats ?? s.stats;
   s = {
     ...s, owned, equipped,
-    stats: { runs: whole(st.runs), kills: whole(st.kills), contracts: whole(st.contracts), dailies: whole(st.dailies), rescues: whole(st.rescues) },
+    stats: boundStats(local.stats ?? s.stats),
     seenRank: Math.max(1, whole(local.seenRank)),
   };
   // earned items (titles) are re-earned from the stats, and season items only on the track: never taken on trust

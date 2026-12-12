@@ -77,7 +77,7 @@ import { SquadManager, type RosterMember } from '../core/squad/squadManager';
 import { RiftCage } from '../core/rift/riftCage';
 import { SpawnDirector, type Anchor } from '../core/rift/spawnDirector';
 import { DissolveMaterialize, createWeaponMesh, type MaterializeEffect } from '../render/materialize';
-import { disposeWeapon } from '../render/weaponModels';
+import { buildWeapon, disposeWeapon, weaponMuzzle } from '../render/weaponModels';
 import { VisorBeams, VisorLens } from '../render/visorBeam';
 import { PowerUps, DropDirector, POWERUPS, SHIELD_HP, type PowerUpId } from '../core/powerups';
 import { Flow } from '../core/flow';
@@ -429,6 +429,13 @@ export class Game {
   private rideHitIn = -1;
   private rideHitSide: 1 | -1 = 1;
   private muzzleT = 0;
+  /** Where the last shot's flash light sits (the weapon's real tip), when the model was in hand. Visual only: shots still start where they always did. */
+  private readonly muzzleAt = new THREE.Vector3();
+  private muzzleAtOk = false;
+  private readonly tipTmp = new THREE.Vector3();
+  private weaponsWarm = false;
+  /** Kept alive on purpose: three.js drops a program nothing uses, so disposing this would undo the warm-up. Four small materials. */
+  private weaponWarmProbe: THREE.Group | null = null;
   private readonly muzzle = new THREE.PointLight(0xffffff, 0, 12, 1.8);
   /** Soft decals under characters: blobs on low, contact shadows on medium, none on high. */
   private readonly blobShadows = new BlobShadows();
@@ -924,6 +931,8 @@ export class Game {
     b.disabled = false;
     b.textContent = 'ENTER YAWA ZONE';
     $('title-best').textContent = this.best > 0 ? `BEST SCORE ${this.best.toLocaleString()}` : '';
+    // once the title has had a moment to settle, warm the weapon shader (idle, non-blocking)
+    window.setTimeout(() => this.warmWeaponShaders(), 1500);
   }
 
   private showTitle(): void {
@@ -2246,10 +2255,15 @@ export class Game {
       this.kickX -= Math.sin(dir) * k;
       this.kickZ -= Math.cos(dir) * k;
     }
-    if (!fromEyes) this.fx.burst(ox, 1.2, oz, echo ? look.echoShotHex : def.color, id === 'laser' ? 1 : 5, 4, 0.18, 0.14, 0, 0.1);
+    // The flash, its light and the sniper's trace leave the weapon's real tip when the model is in hand.
+    // Only looks move: the shots below still start at (ox, oz), so range, hits and the Daily Challenge are unchanged.
+    const tip = !echo && !fromEyes && this.muzzleTipWorld(id, this.tipTmp) ? this.tipTmp : null;
+    if (!fromEyes) this.fx.burst(tip ? tip.x : ox, tip ? tip.y : 1.2, tip ? tip.z : oz, echo ? look.echoShotHex : def.color, id === 'laser' ? 1 : 5, 4, 0.18, 0.14, 0, 0.1);
     if (!echo) {
       // muzzle flash lights the ground, a shell spins out, the camera kicks, nearby civilians bolt
       this.muzzleT = 1;
+      this.muzzleAtOk = tip !== null;
+      if (tip) this.muzzleAt.copy(tip);
       this.muzzle.color.setHex(def.color);
       if (id !== 'laser') this.fx.burst(x + Math.cos(dir) * 0.35, 1.15, z - Math.sin(dir) * 0.35, 0xffd27a, 1, 3.2, 0.7, 0.07, 14, 1.4);
       this.shakeAmt = Math.max(this.shakeAmt, id === 'scatter' ? 0.2 : id === 'lance' ? 0.28 : id === 'pistol' ? 0.05 : id === 'hammer' ? 0.45 : id === 'sniper' ? 0.34 : 0.02);
@@ -2270,7 +2284,7 @@ export class Game {
       this.fireBeam(def.color, ox, oz, dir, def.damage * mult, def.range, echo, oy, slope, fromEyes);
       return;
     }
-    if (id === 'sniper') this.sniperTracer(ox, oy, oz, dir, slope, reach, echo);
+    if (id === 'sniper') this.sniperTracer(ox, oy, oz, dir, slope, reach, echo, tip);
     for (let i = 0; i < def.pellets; i++) {
       const a = dir + (def.pellets > 1 ? lerp(-def.spread / 2, def.spread / 2, i / (def.pellets - 1)) + (this.rng.next() - 0.5) * 0.06 : (this.rng.next() - 0.5) * def.spread * 2);
       const mesh = this.acquireBullet(def.color, echo, id === 'lance' ? 1.6 : id === 'scatter' ? 0.7 : id === 'seeker' ? 1.3 : id === 'sniper' ? 1.5 : 1);
@@ -2344,15 +2358,49 @@ export class Game {
   }
 
   /** The Horizon Rail's tracer: a hot white line to wherever the round will stop, that fades. */
-  private sniperTracer(ox: number, oy: number, oz: number, dir: number, slope: number, reach: number, echo: boolean): void {
+  private sniperTracer(ox: number, oy: number, oz: number, dir: number, slope: number, reach: number, echo: boolean, tip: THREE.Vector3 | null = null): void {
     const dx = Math.sin(dir);
     const dz = Math.cos(dir);
     const len = this.traceShot(ox, oy, oz, dir, slope, reach).len;
     const ex = ox + dx * len;
     const ez = oz + dz * len;
     const ey = oy + slope * len;
-    this.fx.beam(ox, oz, ex, ez, echo ? look.echoShotHex : 0xfff6d0, 0.05, 0.4, 1.2, oy, ey);
-    this.fx.beam(ox, oz, ex, ez, echo ? look.echoShotHex : 0xffc860, 0.16, 0.22, 1.2, oy, ey);
+    // the trace starts at the rifle's tip, unless the target is closer than that (then it starts where the shot does)
+    const along = tip ? (tip.x - ox) * dx + (tip.z - oz) * dz : 0;
+    const fromTip = tip !== null && along > -0.2 && along < len - 0.3;
+    const sx = fromTip ? tip!.x : ox, sz = fromTip ? tip!.z : oz, sy = fromTip ? tip!.y : oy;
+    this.fx.beam(sx, sz, ex, ez, echo ? look.echoShotHex : 0xfff6d0, 0.05, 0.4, 1.2, sy, ey);
+    this.fx.beam(sx, sz, ex, ez, echo ? look.echoShotHex : 0xffc860, 0.16, 0.22, 1.2, sy, ey);
+  }
+
+  /**
+   * Where the held weapon's barrel ends, in the world, for the shot's flash and trace. Null when no
+   * model is in hand yet (still materializing) or the tip is somewhere implausible (a half-built
+   * pose), so the old fixed spot is used instead.
+   */
+  private muzzleTipWorld(id: WeaponId, out: THREE.Vector3): boolean {
+    const h = this.held;
+    if (!h || !h.visible || h.name !== `weapon-${id}`) return false;
+    h.updateWorldMatrix(true, false);
+    out.copy(weaponMuzzle(id)).applyMatrix4(h.matrixWorld);
+    return Math.hypot(out.x - this.p.x, out.z - this.p.z) < 3.2 && out.y > 0.3 && out.y < 4;
+  }
+
+  /**
+   * Compiles the weapon shader once while the title screen is idle, so the first weapon drawn in a
+   * run does not stall a frame on a slow phone. Every weapon material shares one program (same
+   * parameters and cache key), so a single model covers all six.
+   */
+  private warmWeaponShaders(): void {
+    if (this.weaponsWarm || this.weaponWarmProbe || this.phase !== 'title') return;
+    this.weaponsWarm = true;
+    const probe = buildWeapon('pistol', false);
+    probe.position.set(0, -200, 0);
+    this.weaponWarmProbe = probe;
+    this.gr.scene.add(probe);
+    try { this.gr.warmCompile(); } catch { /* a failed warm-up only means the first weapon compiles when it is drawn, as before */ }
+    // out of the scene again once compiled, but never disposed (see weaponWarmProbe)
+    this.gr.scene.remove(probe);
   }
 
   /** Rift Seeker: bend velocity gently toward the nearest live enemy within range, each tick. */
@@ -5347,7 +5395,8 @@ export class Game {
     // the muzzle flash is a real light pulse
     this.muzzleT = Math.max(0, this.muzzleT - raw * 13);
     this.muzzle.intensity = this.muzzleT * 26;
-    this.muzzle.position.set(p.x + Math.sin(p.aim) * 1.2, 1.3, p.z + Math.cos(p.aim) * 1.2);
+    if (this.muzzleAtOk && this.muzzleT > 0) this.muzzle.position.set(this.muzzleAt.x, 1.3, this.muzzleAt.z);
+    else this.muzzle.position.set(p.x + Math.sin(p.aim) * 1.2, 1.3, p.z + Math.cos(p.aim) * 1.2);
     this.feedLights(raw);
     gr.setBloom(0.38 + this.displayDebt * 0.45 + this.backlashFx * 1.2 + this.stage.pulseAmount * 0.5 + night * 0.15);
     const glitch = [0, 0.02, 0.1, 0.26][stage] + this.glitchSpike * 0.7 + (Math.random() < 0.004 * stage ? 0.5 : 0);

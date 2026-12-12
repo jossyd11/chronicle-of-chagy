@@ -146,14 +146,15 @@ export class ShopUi {
     this.openNow = 'book';
     this.book.hidden = false;
     document.body.classList.add('eco-open');
-    this.renderBook();
+    if (this.bookTab === 'cards') this.enterCards();
+    else this.renderBook();
   }
 
   close(): void {
     if (!this.openNow) return;
     if (this.openNow === 'shop') this.host.openStudio(false);
     this.openNow = null;
-    this.cards.stepBack();
+    this.cards.leave();
     this.shop.hidden = true;
     this.book.hidden = true;
     this.seasonScreen.hidden = true;
@@ -213,6 +214,16 @@ export class ShopUi {
     return card;
   }
 
+  /** The Cards tab is opened: show what is new for this visit, then count it all as seen. */
+  private enterCards(): void {
+    const unseen = this.eco.unseenCards();
+    // a player who already has cards gets one welcome instead of a pill on every card
+    const welcome = this.eco.cardsNeverOpened;
+    this.cards.enter(welcome ? [] : unseen, welcome ? unseen.length : 0);
+    this.eco.markCardsSeen();
+    this.renderBook();
+  }
+
   private renderBook(): void {
     const panel = this.book.querySelector('#book-panel') as HTMLElement;
     // the panel is rebuilt on every change, so remember which control had focus and give it back
@@ -224,10 +235,20 @@ export class ShopUi {
     const cardBookView = cardBook(this.eco.state);
     panel.append(el('div', 'kicker', 'COLLECTION BOOK'), el('h2', undefined, this.bookTab === 'cards' ? `${cardBookView.unlocked} / ${cardBookView.total} CARDS` : `${owned} / ${total} COLLECTED`));
     const tabs = el('div', 'eco-tabs eco-booktabs');
+    const unseen = this.eco.unseenCards().length;
     for (const [id, label] of [['items', 'COSMETICS'], ['cards', 'CARDS']] as const) {
-      const t = button('ghost eco-tab', label, () => { this.bookTab = id; this.cards.stepBack(); this.renderBook(); });
+      const t = button('ghost eco-tab', label, () => {
+        const was = this.bookTab;
+        this.bookTab = id;
+        if (id === 'cards' && was !== 'cards') this.enterCards();
+        else { if (was === 'cards') this.cards.leave(); this.renderBook(); }
+      });
       t.setAttribute('aria-pressed', String(this.bookTab === id));
       t.dataset.fk = `tab-${id}`;
+      if (id === 'cards' && unseen > 0 && this.bookTab !== 'cards') {
+        t.appendChild(el('i', 'eco-dot'));
+        t.setAttribute('aria-label', `CARDS, ${unseen} new`);
+      }
       tabs.appendChild(t);
     }
     panel.appendChild(tabs);

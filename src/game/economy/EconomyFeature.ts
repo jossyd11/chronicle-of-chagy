@@ -1,6 +1,6 @@
 import {
   BY_ID, adOffers, applyRun, buy as buyItem, canBuy, claimAdBonus, equip as equipItem, grantUnlocks, newEconomy, parseEconomy, rankOf, rankProgress, rankUps,
-  rollSeason, seasonAt, seasonTier, serializeEconomy, topUpRun, unlockedCardIds, type AdBonus, type EconomyState, type RankProgress, type RunGrant, type SeasonInfo, type Slot, type TierReward,
+  rollSeason, seasonAt, seasonTier, serializeEconomy, topUpRun, unlockedCardIds, parseSeenCards, serializeSeenCards, unseenCards, type AdBonus, type EconomyState, type RankProgress, type RunGrant, type SeasonInfo, type Slot, type TierReward,
 } from '../../core/economy';
 import { FEATURES } from '../features';
 import { persist } from '../persist';
@@ -8,6 +8,7 @@ import { setRewardSsvSource, takeRewardNonce } from '../../ui/ads/ssv';
 import { LedgerSync, type LedgerOptions, type SeasonBoard } from './ledgerSync';
 
 const KEY = 'chagy.economy';
+const SEEN_KEY = 'chagy.cards.seen';
 
 /** The run's numbers at the moment it ends, as `Game` has them. */
 export interface EconomyRunEnd {
@@ -82,11 +83,14 @@ export class EconomyFeature {
   private last: EndReward | null = null;
   private preview: Partial<Record<Slot, string>> = {};
   private ledger: LedgerSync | null = null;
+  /** Cards the player has been shown. Kept apart from the economy save on purpose: the server may replace that, and this is only about what the player has looked at. */
+  private seen: Set<string> | null;
   private equips = 0;
 
   constructor(private readonly host: EconomyHost) {
     this.s = this.enabled ? parseEconomy(persist.getItem(KEY), host.now()) : newEconomy(host.now());
     this.s = grantUnlocks(this.s).state;
+    this.seen = this.enabled ? parseSeenCards(persist.getItem(SEEN_KEY)) : null;
     if (this.enabled) this.host.applyLook(this.s.equipped, {});
   }
 
@@ -185,9 +189,29 @@ export class EconomyFeature {
     this.ledger = null;
     setRewardSsvSource(null);
     this.last = null;
+    this.seen = null;
+    persist.removeItem(SEEN_KEY);
     this.commit(grantUnlocks(newEconomy(this.host.now())).state);
     this.host.applyLook(this.s.equipped, {});
     return true;
+  }
+
+  /** Cards unlocked but not yet shown in the Cards tab. */
+  unseenCards(): string[] {
+    return this.enabled ? unseenCards(unlockedCardIds(this.s), this.seen) : [];
+  }
+
+  /** True until the Cards tab has been opened once (the intro for a player who already has cards). */
+  get cardsNeverOpened(): boolean {
+    return this.enabled && this.seen === null;
+  }
+
+  /** The Cards tab has been shown: everything unlocked so far counts as seen. */
+  markCardsSeen(): void {
+    if (!this.enabled) return;
+    this.seen = new Set([...(this.seen ?? []), ...unlockedCardIds(this.s)]);
+    persist.setItem(SEEN_KEY, serializeSeenCards(this.seen));
+    this.ui?.refreshTitle();
   }
 
   beginRun(): void {

@@ -14,9 +14,26 @@ import { CARD_VIEWS } from './cardsData';
 export class CardsTab {
   private openId: string | null = null;
   private back = false;
+  /** Cards unlocked since the tab was last shown, for this visit only (a NEW pill each). */
+  private fresh = new Set<string>();
+  /** How many cards an existing player already holds, for the one-time welcome (0: no welcome). */
+  private intro = 0;
 
   /** `changed` re-draws the book; `focusKey` names the control that should keep keyboard focus afterwards. */
   constructor(private readonly changed: (focusKey?: string) => void) {}
+
+  /** The tab is being shown: remember what is new, for this visit. */
+  enter(fresh: readonly string[], intro: number): void {
+    this.fresh = new Set(fresh);
+    this.intro = intro;
+  }
+
+  /** The tab is left (or the book closed): the NEW pills and the welcome go. */
+  leave(): void {
+    this.fresh.clear();
+    this.intro = 0;
+    this.stepBack();
+  }
 
   /** True if a card was open (and is now closed), so Escape can step back before closing the book. */
   stepBack(): boolean {
@@ -49,6 +66,7 @@ export class CardsTab {
     const root = el('div', 'eco-cards');
     const head = el('div', 'eco-cardhead');
     head.append(el('h3', undefined, `SERIES 1 · PILOT SET  ${book.unlocked}/${book.total}`));
+    if (this.intro > 0) head.appendChild(el('p', 'eco-cardintro', `Trading cards are here. Your progress has already unlocked ${this.intro} of the ${book.total}. Play to find the rest.`));
     const bar = el('span', 'eco-bar wide');
     const fill = el('i');
     fill.style.width = `${Math.round((book.unlocked / book.total) * 100)}%`;
@@ -72,7 +90,8 @@ export class CardsTab {
     const face = e.unlocked
       ? button('eco-cardface', '', () => { this.openId = e.card.id; this.back = false; this.changed('flip'); })
       : el('div', 'eco-cardface');
-    if (e.unlocked) face.setAttribute('aria-label', `${v?.name ?? e.card.id}, ${v?.rarityLabel.toLowerCase()} ${v?.typeLabel.toLowerCase()} card. Open it.`);
+    const isNew = e.unlocked && this.fresh.has(e.card.id);
+    if (e.unlocked) face.setAttribute('aria-label', `${isNew ? 'New. ' : ''}${v?.name ?? e.card.id}, ${v?.rarityLabel.toLowerCase()} ${v?.typeLabel.toLowerCase()} card. Open it.`);
     else face.setAttribute('role', 'img'), face.setAttribute('aria-label', `Card ${num}, locked. ${e.how}.`);
     if (e.unlocked) {
       face.dataset.fk = `card-${e.card.id}`;
@@ -82,6 +101,7 @@ export class CardsTab {
       face.appendChild(el('div', 'eco-cardimg eco-cardblank', num));
     }
     wrap.appendChild(face);
+    if (isNew) wrap.appendChild(el('i', 'eco-cardnew', 'NEW'));
     wrap.append(
       el('b', undefined, e.unlocked ? (v?.name ?? e.card.id) : '???'),
       el('span', undefined, e.unlocked ? (v?.rarityLabel ?? '') : `${e.how} · ${e.have}/${e.need}`),

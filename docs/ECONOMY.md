@@ -205,6 +205,8 @@ The Collection Book has a **Cards** tab beside the cosmetics: the 18 Series 1 pi
 - **Offline (CS-R8):** the pictures are one 520 px WebP per card plus the back in `src/assets/cards`, bundled with every build and precached by the offline worker. The tab makes no requests.
 - **Find this card:** locked cards can show a link from `CARD_LISTINGS` in `cards.ts`. It is empty now. Only plain https links are shown, and never on a host that blocks external links.
 - **Flag:** the tab lives in the economy UI, so `?economy=0` removes it with the rest of the Book.
+- **Telling the player (no motion, no nagging):** a small amber dot on BOOK (and on the CARDS tab) while there are unlocked cards the player has not been shown. Opening the Cards tab shows a NEW pill on each of those cards for that visit only, then counts them as seen, so the dot goes. A player who already has cards when this ships and has never opened the tab gets one short welcome ("Your progress has already unlocked N of the 18") instead of a pill on every card. What was shown is stored apart from the economy save (`chagy.cards.seen`), so a server correction cannot touch it, and DELETE MY PROGRESS erases it.
+- **Importing old progress:** the one-time import now bounds the counters (`ECONOMY.sync.importStatsMax`): no count can exceed what the runs could have produced (a Daily is a run; a run frees at most 5 cages and finishes at most 12 contracts). Honest saves are copied unchanged. It stops nonsense, not a determined cheat; the cards it could unlock are cosmetic.
 - **Regenerating:** `npm run cards:gallery` rewrites `src/assets/cards` and `src/ui/economy/cardsData.ts`. A test fails if they drift from `cards/series1.json`.
 
 

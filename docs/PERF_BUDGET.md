@@ -169,3 +169,7 @@ The remaining options, if you want them under 200 on high: drop tree canopies fr
 triangles, but far trees then cast no shadow), drop the smallest terrain piece from it (1 call, 17k), or draw rocks
 only in the main view on high. Each has a visible cost; I have not applied them.
 
+
+### Weapon shader warm-up (cards branch)
+
+Every held weapon uses one shader program (all four material roles share a cache key). It is compiled once on the idle title screen (`GameRenderer.warmCompile`, against a throwaway half-float target like the composer's, so the program matches the one the frame asks for), 1.5 s after the title is ready, and the probe model is kept out of the scene but alive so three.js does not free the program. Checked in a browser: 1 weapon program on the title screen, still 1 after the first weapon is drawn. If the quality tier changes after the warm-up the lighting setup differs and the first weapon compiles when drawn, as it would have without the warm-up.
