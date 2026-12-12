@@ -1,0 +1,637 @@
+{
+  "series": "YAWA ZONE: Chronicles, Series 1",
+  "title": "The Night the Sky Cracked",
+  "setSize": 72,
+  "cards": [
+    {
+      "id": "hero-chagy",
+      "number": 1,
+      "setSize": 72,
+      "name": "CHAGY",
+      "nameRef": "doc:docs/story-bible.md",
+      "subtitle": "the Time Debtor",
+      "subtitleRef": "doc:docs/ECONOMY.md",
+      "type": "hero",
+      "rarity": "legendary",
+      "gameRef": "player:chagy",
+      "source": {
+        "kind": "model",
+        "ref": "src/assets/chagy.glb"
+      },
+      "background": "biochemical-campus",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "100",
+          "ref": "player.maxHp"
+        },
+        {
+          "label": "Speed",
+          "value": "6.4",
+          "ref": "player.speed"
+        },
+        {
+          "label": "Echo delay",
+          "value": "0.5",
+          "ref": "echo.delay"
+        }
+      ],
+      "flavour": {
+        "text": "Time is not a tool. It is a debt.",
+        "source": "docs/story-bible.md"
+      },
+      "todos": [
+        "CHAGY has no hero record in game data; stats come from src/game/constants.ts.",
+        "Model generated in Meshy AI (docs/ASSETS.md): record tool and terms in docs/CARDS_RIGHTS.md.",
+        "\"the Time Debtor\" is the default player title (docs/ECONOMY.md); owner to confirm it as the card subtitle."
+      ]
+    },
+    {
+      "id": "ally-prime",
+      "number": 2,
+      "setSize": 72,
+      "name": "The Hedonistic Squirrel (Prime)",
+      "nameRef": "game:ally.prime.label",
+      "type": "ally",
+      "rarity": "legendary",
+      "gameRef": "ally:prime",
+      "source": {
+        "kind": "model",
+        "ref": "src/assets/squirrel.glb"
+      },
+      "background": "burrow-labs",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "80",
+          "ref": "ally.prime.maxHealth"
+        },
+        {
+          "label": "Speed",
+          "value": "5.4",
+          "ref": "ally.prime.moveSpeed"
+        },
+        {
+          "label": "Zap",
+          "value": "16",
+          "ref": "ally.prime.zapDamage"
+        },
+        {
+          "label": "Melee",
+          "value": "20",
+          "ref": "ally.prime.meleeDamage"
+        }
+      ],
+      "flavour": {
+        "text": "Took you long enough.",
+        "source": "docs/blueprint-squirrel-arc.md"
+      },
+      "todos": [
+        "Squirrel variants share src/assets/squirrel.glb and differ by tint and glow in ALLIES; art direction (ghost echoes) is a studio decision.",
+        "\"Took you long enough.\" is in docs/blueprint-squirrel-arc.md (Squirrel through the cage speaker), not in docs/story-bible.md. Owner to confirm it as Prime's card line.",
+        "Squirrel model source: IPFS via Pinata, rights confirmed by owner (docs/ASSETS.md); no written proof yet."
+      ]
+    },
+    {
+      "id": "ally-pako",
+      "number": 3,
+      "setSize": 72,
+      "name": "PAKO",
+      "nameRef": "game:ally.pako.label",
+      "type": "ally",
+      "rarity": "legendary",
+      "gameRef": "ally:pako",
+      "source": {
+        "kind": "model",
+        "ref": "src/assets/pako.glb"
+      },
+      "background": "yawa-zone",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "140",
+          "ref": "ally.pako.maxHealth"
+        },
+        {
+          "label": "Speed",
+          "value": "4.2",
+          "ref": "ally.pako.moveSpeed"
+        },
+        {
+          "label": "Zap",
+          "value": "9",
+          "ref": "ally.pako.zapDamage"
+        }
+      ],
+      "flavour": {
+        "text": "...I only wanted to see what was in the garage.",
+        "source": "docs/story-bible.md"
+      },
+      "todos": [
+        "PAKO model: original source and rights are TODO in docs/ASSETS.md (supplied by owner, December 2026).",
+        "\"the Thawed\" appears nowhere in the repo, so no subtitle is set. Owner to supply or approve one.",
+        "The blueprint asks for a frozen Christmas Eve background; the game has no such region. Using yawa-zone until the studio builds it."
+      ]
+    },
+    {
+      "id": "ally-rookie",
+      "number": 4,
+      "setSize": 72,
+      "name": "Rookie (Day 1)",
+      "nameRef": "game:ally.rookie.label",
+      "type": "ally",
+      "rarity": "common",
+      "gameRef": "ally:rookie",
+      "source": {
+        "kind": "model",
+        "ref": "src/assets/squirrel.glb"
+      },
+      "background": "burrow-labs",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "40",
+          "ref": "ally.rookie.maxHealth"
+        },
+        {
+          "label": "Speed",
+          "value": "5.8",
+          "ref": "ally.rookie.moveSpeed"
+        },
+        {
+          "label": "Melee",
+          "value": "14",
+          "ref": "ally.rookie.meleeDamage"
+        }
+      ],
+      "todos": [
+        "Squirrel variants share src/assets/squirrel.glb and differ by tint and glow in ALLIES; art direction (ghost echoes) is a studio decision."
+      ]
+    },
+    {
+      "id": "ally-hacker",
+      "number": 5,
+      "setSize": 72,
+      "name": "Hacker (Day 40)",
+      "nameRef": "game:ally.hacker.label",
+      "type": "ally",
+      "rarity": "uncommon",
+      "gameRef": "ally:hacker",
+      "source": {
+        "kind": "model",
+        "ref": "src/assets/squirrel.glb"
+      },
+      "background": "burrow-labs",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "50",
+          "ref": "ally.hacker.maxHealth"
+        },
+        {
+          "label": "Speed",
+          "value": "5.2",
+          "ref": "ally.hacker.moveSpeed"
+        },
+        {
+          "label": "Zap",
+          "value": "13",
+          "ref": "ally.hacker.zapDamage"
+        }
+      ],
+      "todos": [
+        "Squirrel variants share src/assets/squirrel.glb and differ by tint and glow in ALLIES; art direction (ghost echoes) is a studio decision."
+      ]
+    },
+    {
+      "id": "ally-brawler",
+      "number": 6,
+      "setSize": 72,
+      "name": "Brawler (Day 90)",
+      "nameRef": "game:ally.brawler.label",
+      "type": "ally",
+      "rarity": "uncommon",
+      "gameRef": "ally:brawler",
+      "source": {
+        "kind": "model",
+        "ref": "src/assets/squirrel.glb"
+      },
+      "background": "burrow-labs",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "70",
+          "ref": "ally.brawler.maxHealth"
+        },
+        {
+          "label": "Speed",
+          "value": "5",
+          "ref": "ally.brawler.moveSpeed"
+        },
+        {
+          "label": "Melee",
+          "value": "24",
+          "ref": "ally.brawler.meleeDamage"
+        }
+      ],
+      "todos": [
+        "Squirrel variants share src/assets/squirrel.glb and differ by tint and glow in ALLIES; art direction (ghost echoes) is a studio decision."
+      ]
+    },
+    {
+      "id": "ally-overclocked",
+      "number": 7,
+      "setSize": 72,
+      "name": "Overclocked (Day 150)",
+      "nameRef": "game:ally.overclocked.label",
+      "type": "ally",
+      "rarity": "rare",
+      "gameRef": "ally:overclocked",
+      "source": {
+        "kind": "model",
+        "ref": "src/assets/squirrel.glb"
+      },
+      "background": "burrow-labs",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "65",
+          "ref": "ally.overclocked.maxHealth"
+        },
+        {
+          "label": "Speed",
+          "value": "5.6",
+          "ref": "ally.overclocked.moveSpeed"
+        },
+        {
+          "label": "Zap",
+          "value": "18",
+          "ref": "ally.overclocked.zapDamage"
+        }
+      ],
+      "todos": [
+        "Squirrel variants share src/assets/squirrel.glb and differ by tint and glow in ALLIES; art direction (ghost echoes) is a studio decision."
+      ]
+    },
+    {
+      "id": "enemy-maru",
+      "number": 8,
+      "setSize": 72,
+      "name": "MARU",
+      "nameRef": "game:enemyName.maru",
+      "type": "enemy",
+      "rarity": "legendary",
+      "gameRef": "enemy:maru",
+      "source": {
+        "kind": "pending",
+        "ref": "enemy:maru",
+        "todo": "No MARU-specific 3D model was found in the repo (MARU reuses generic enemy models). Owner to supply or approve a model."
+      },
+      "background": "maru-foundry",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "1100",
+          "ref": "enemy.maru.hp"
+        },
+        {
+          "label": "Speed",
+          "value": "3",
+          "ref": "enemy.maru.speed"
+        },
+        {
+          "label": "Score",
+          "value": "5000",
+          "ref": "enemy.maru.score"
+        }
+      ],
+      "todos": [
+        "No quoted MARU line chosen. Owner to pick one from the story bible Hook Bank if wanted."
+      ]
+    },
+    {
+      "id": "enemy-bigbang",
+      "number": 9,
+      "setSize": 72,
+      "name": "BIGBANG",
+      "nameRef": "doc:docs/story-bible.md",
+      "type": "enemy",
+      "rarity": "epic",
+      "gameRef": "boss:bigbang",
+      "source": {
+        "kind": "pending",
+        "ref": "boss:bigbang",
+        "todo": "BIGBANG has no 3D model in the repo. Owner to supply or approve one."
+      },
+      "background": "yawa-zone",
+      "stats": [
+        {
+          "label": "Countdown (s)",
+          "value": "24",
+          "ref": "bigbang.countdownSeconds"
+        },
+        {
+          "label": "Pauses needed",
+          "value": "2",
+          "ref": "bigbang.pausesNeeded"
+        },
+        {
+          "label": "Damage per pause",
+          "value": "220",
+          "ref": "bigbang.damagePerPause"
+        }
+      ],
+      "todos": [
+        "BIGBANG is a rules state machine (src/core/boss/bigBang.ts) with no hp or speed; stats here are its real constants."
+      ]
+    },
+    {
+      "id": "enemy-hunter-drone",
+      "number": 10,
+      "setSize": 72,
+      "name": "Hunter Drone",
+      "nameRef": "game:enemyName.drone",
+      "type": "enemy",
+      "rarity": "common",
+      "gameRef": "enemy:drone",
+      "source": {
+        "kind": "pending",
+        "ref": "enemy:drone",
+        "todo": "No drone-specific model confirmed in src/assets/world. Check src/render/enemyModels.ts."
+      },
+      "background": "golden-savanna",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "22",
+          "ref": "enemy.drone.hp"
+        },
+        {
+          "label": "Speed",
+          "value": "4.4",
+          "ref": "enemy.drone.speed"
+        },
+        {
+          "label": "Score",
+          "value": "150",
+          "ref": "enemy.drone.score"
+        }
+      ],
+      "todos": [
+        "The blueprint says \"Hunter (enemy)\". The game has no hunter enemy kind; the closest is HUNTER DRONE (drone). Game wins; owner to confirm."
+      ]
+    },
+    {
+      "id": "weapon-horizon-rail",
+      "number": 11,
+      "setSize": 72,
+      "name": "Horizon Rail",
+      "nameRef": "game:weapon.sniper.name",
+      "type": "weapon",
+      "rarity": "epic",
+      "gameRef": "weapon:sniper",
+      "source": {
+        "kind": "pending",
+        "ref": "weapon:sniper",
+        "todo": "The game has no weapon 3D models. The studio needs a built or sourced model."
+      },
+      "background": "golden-savanna",
+      "stats": [
+        {
+          "label": "Damage",
+          "value": "85",
+          "ref": "weapon.sniper.damage"
+        },
+        {
+          "label": "Ammo",
+          "value": "8",
+          "ref": "weapon.sniper.maxAmmo"
+        },
+        {
+          "label": "Fire interval (s)",
+          "value": "1.15",
+          "ref": "weapon.sniper.fireInterval"
+        }
+      ],
+      "todos": [
+        "Weapon id in code is \"sniper\"; display name is HORIZON RAIL."
+      ]
+    },
+    {
+      "id": "weapon-temporal-lance",
+      "number": 12,
+      "setSize": 72,
+      "name": "Temporal Lance",
+      "nameRef": "game:weapon.lance.name",
+      "type": "weapon",
+      "rarity": "rare",
+      "gameRef": "weapon:lance",
+      "source": {
+        "kind": "pending",
+        "ref": "weapon:lance",
+        "todo": "The game has no weapon 3D models. The studio needs a built or sourced model."
+      },
+      "background": "burrow-labs",
+      "stats": [
+        {
+          "label": "Damage",
+          "value": "60",
+          "ref": "weapon.lance.damage"
+        },
+        {
+          "label": "Ammo",
+          "value": "7",
+          "ref": "weapon.lance.maxAmmo"
+        },
+        {
+          "label": "Fire interval (s)",
+          "value": "0.8",
+          "ref": "weapon.lance.fireInterval"
+        }
+      ],
+      "todos": [
+        "The blueprint leaves the second signature weapon open. Proposed: Temporal Lance (violet, matches the palette). Owner to confirm or swap (Fracture Hammer, Rift Seeker)."
+      ]
+    },
+    {
+      "id": "vehicle-robotic-crab",
+      "number": 13,
+      "setSize": 72,
+      "name": "Robotic Crab",
+      "nameRef": "doc:docs/winter_weather_crab.md",
+      "type": "vehicle",
+      "rarity": "rare",
+      "gameRef": "vehicle:crab",
+      "source": {
+        "kind": "model",
+        "ref": "src/assets/world/veh_shared_crab_red_a_lod0.glb"
+      },
+      "background": "biochemical-campus",
+      "stats": [
+        {
+          "label": "Top speed",
+          "value": "17",
+          "ref": "vehicle.maxSpeed"
+        },
+        {
+          "label": "Boost speed",
+          "value": "26",
+          "ref": "vehicle.boostSpeed"
+        },
+        {
+          "label": "Gatling rate",
+          "value": "11",
+          "ref": "crabWeapon.rate"
+        }
+      ],
+      "todos": [
+        "The crab has no hp or speed record of its own; speeds are the shared vehicle constants.",
+        "Model source: loose/Robotic_Crab_Vehicle_Red_20261204_animate.glb, \"owner confirmed rights to use\" in docs/asset_manifest.csv."
+      ]
+    },
+    {
+      "id": "region-mend-dome",
+      "number": 14,
+      "setSize": 72,
+      "name": "The Mend Dome",
+      "nameRef": "doc:docs/story-bible.md#the Mend Dome",
+      "type": "region",
+      "rarity": "epic",
+      "gameRef": "region:mend-dome",
+      "source": {
+        "kind": "scene",
+        "ref": "region:mend-dome"
+      },
+      "background": "mend-dome",
+      "stats": [
+        {
+          "label": "Role",
+          "value": "hub",
+          "ref": "region.mend-dome.dominance"
+        },
+        {
+          "label": "Defend (s)",
+          "value": "120",
+          "ref": "mission.city-defend-dome.objectives.0.params.seconds"
+        }
+      ],
+      "todos": [
+        "Game display name is \"Mend Dome District\"; the card uses the story bible name \"The Mend Dome\". Owner to confirm."
+      ]
+    },
+    {
+      "id": "region-yawa-zone",
+      "number": 15,
+      "setSize": 72,
+      "name": "The Yawa Zone",
+      "nameRef": "game:region.yawa-zone.name",
+      "type": "region",
+      "rarity": "rare",
+      "gameRef": "region:yawa-zone",
+      "source": {
+        "kind": "scene",
+        "ref": "region:yawa-zone"
+      },
+      "background": "yawa-zone",
+      "stats": [
+        {
+          "label": "Held by",
+          "value": "pako",
+          "ref": "region.yawa-zone.dominance"
+        },
+        {
+          "label": "Temporal anchors",
+          "value": "4",
+          "ref": "mission.yawa-thaw.objectives.0.params.count"
+        }
+      ],
+      "todos": [
+        "In code, world-map id \"city\" is displayed as YAWA ZONE while the region-graph id \"yawa-zone\" is the PAKO region. The card uses the region graph."
+      ]
+    },
+    {
+      "id": "moment-unbinding",
+      "number": 16,
+      "setSize": 72,
+      "name": "The Unbinding",
+      "nameRef": "doc:docs/blueprint-squirrel-arc.md#The Unbinding",
+      "type": "moment",
+      "rarity": "epic",
+      "gameRef": "intro:unbinding",
+      "source": {
+        "kind": "scene",
+        "ref": "intro:unbinding"
+      },
+      "background": "burrow-labs",
+      "stats": [],
+      "todos": [
+        "No moment record exists; \"unbinding\" is an intro-sequence id. Cage hold times are inline literals in src/game/Game.ts (2.4 s for Prime), not config, so no stat is printed.",
+        "Owner decision: add a moment record to game data if moments should carry stats."
+      ]
+    },
+    {
+      "id": "moment-thaw",
+      "number": 17,
+      "setSize": 72,
+      "name": "The Thaw",
+      "nameRef": "doc:docs/story-bible.md#thaws",
+      "type": "moment",
+      "rarity": "epic",
+      "gameRef": "intro:thaw",
+      "source": {
+        "kind": "scene",
+        "ref": "intro:thaw"
+      },
+      "background": "yawa-zone",
+      "stats": [
+        {
+          "label": "Hold (s)",
+          "value": "3",
+          "ref": "thaw.holdSeconds"
+        },
+        {
+          "label": "Join at (s)",
+          "value": "1.1",
+          "ref": "thaw.joinAt"
+        }
+      ],
+      "flavour": {
+        "text": "You owe me a very expensive Christmas.",
+        "source": "docs/story-bible.md"
+      },
+      "todos": [
+        "\"The Thaw\" is a blueprint title; the game has the thaw intro sequence and the mission \"Thaw the Night\"."
+      ]
+    },
+    {
+      "id": "relic-echo-shadow",
+      "number": 18,
+      "setSize": 72,
+      "name": "Echo Shadow",
+      "nameRef": "game:powerup.echo.name",
+      "type": "relic",
+      "rarity": "rare",
+      "gameRef": "powerup:echo",
+      "source": {
+        "kind": "model",
+        "ref": "src/assets/chagy.glb"
+      },
+      "background": "biochemical-campus",
+      "stats": [
+        {
+          "label": "Duration (s)",
+          "value": "24",
+          "ref": "powerup.echo.duration"
+        },
+        {
+          "label": "Delay (s)",
+          "value": "0.5",
+          "ref": "echo.delay"
+        }
+      ],
+      "todos": [
+        "Art is CHAGY with a delayed cyan afterimage; the afterimage is a studio effect to build."
+      ]
+    }
+  ]
+}
