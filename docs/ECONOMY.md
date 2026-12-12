@@ -218,35 +218,35 @@ The unlock thresholds in `src/core/economy/cards.ts` were tuned with a simulator
 | regular | 5 | 2 | 3 | 7 min, 80 kills, score 11,000, 2 contracts, 2 rescues |
 | dedicated | 7 | 3 | 7 | 12 min, 130 kills, score 30,000, a win, 3 contracts, 4 rescues |
 
-Goals: about four cards on the first day (a hook, not the set); common and uncommon cards in the first days; epic and legendary cards behind rank or volume; a new card every few days for a regular player; the last card about 3 to 4 weeks away for a regular player, about 2 weeks for a dedicated one, and about 3 to 4 months for a casual one (the set is a long collection, not a gate). Day numbers below are calendar days, 1 = the first day played.
+Goals: about four cards on the first day (a hook, not the set); common and uncommon cards in the first days; epic and legendary cards behind rank or volume; a new card every few days for a regular player; the last card about 2 to 3 weeks away for a regular player, about 1 to 2 weeks for a dedicated one, and about 2 months for a casual one (the set is a collection to grow into, not a gate). Day numbers below are calendar days, 1 = the first day played.
 
 | # | Card | Rarity | Rule | casual | regular | dedicated |
 |---|---|---|---|---|---|---|
 | 1 | hero-chagy | legendary | start | 1 | 1 | 1 |
 | 2 | ally-prime | legendary | rescues 1 | 1 | 1 | 1 |
-| 3 | ally-pako | legendary | rescues 60 | 101 | 16 | 4 |
+| 3 | ally-pako | legendary | rescues 40 | 66 | 10 | 3 |
 | 4 | ally-rookie | common | rescues 3 | 2 | 1 | 1 |
-| 5 | ally-hacker | uncommon | rescues 20 | 31 | 4 | 2 |
-| 6 | ally-brawler | uncommon | contracts 25 | 57 | 9 | 3 |
-| 7 | ally-overclocked | rare | rescues 40 | 66 | 10 | 3 |
+| 5 | ally-hacker | uncommon | rescues 15 | 23 | 3 | 1 |
+| 6 | ally-brawler | uncommon | contracts 18 | 38 | 5 | 2 |
+| 7 | ally-overclocked | rare | rescues 28 | 45 | 8 | 2 |
 | 8 | enemy-maru | legendary | rank 12 | 23 | 3 | 1 |
-| 9 | enemy-bigbang | epic | rank 20 | 58 | 9 | 2 |
+| 9 | enemy-bigbang | epic | rank 18 | 45 | 8 | 2 |
 | 10 | enemy-hunter-drone | common | kills 60 | 1 | 1 | 1 |
 | 11 | weapon-horizon-rail | epic | runs 6 | 8 | 2 | 2 |
-| 12 | weapon-temporal-lance | rare | kills 800 | 31 | 4 | 2 |
+| 12 | weapon-temporal-lance | rare | kills 600 | 23 | 3 | 2 |
 | 13 | vehicle-robotic-crab | rare | contracts 6 | 10 | 2 | 1 |
-| 14 | region-mend-dome | epic | contracts 40 | 92 | 12 | 5 |
-| 15 | region-yawa-zone | rare | runs 50 | 85 | 25 | 13 |
+| 14 | region-mend-dome | epic | contracts 28 | 64 | 9 | 4 |
+| 15 | region-yawa-zone | rare | runs 36 | 59 | 18 | 9 |
 | 16 | moment-unbinding | epic | rescues 10 | 15 | 2 | 1 |
 | 17 | moment-thaw | epic | dailies 4 | 22 | 8 | 4 |
 | 18 | relic-echo-shadow | rare | runs 1 | 1 | 1 | 1 |
-| | Set complete (day) | | | 101 | 25 | 13 |
+| | Set complete (day) | | | 66 | 18 | 9 |
 
-- ✔ rolldown v1.3.4 Finished in 22.99 ms
-- casual: 4 cards on day 1, set complete on day 101
-- regular: 5 cards on day 1, set complete on day 25
-- dedicated: 8 cards on day 1, set complete on day 13
+- ✔ rolldown v1.3.4 Finished in 21.60 ms
+- casual: 4 cards on day 1, set complete on day 66
+- regular: 5 cards on day 1, set complete on day 18
+- dedicated: 9 cards on day 1, set complete on day 9
 
-Per-week rates behind the table: casual 4 runs, 160 kills, 3 contracts, 4 rescues, 1 Daily, about 1.3k XP; regular 13 runs, 1,040 kills, 20 contracts, 26 rescues, 3 Dailies, about 8.9k XP; dedicated 28 runs, 3,640 kills, 63 contracts, 112 rescues, 7 Dailies, about 45k XP. Rank is the fastest stat to grow (a regular player reaches rank 12 in about 3 days), so it gates only MARU (rank 12) and BIGBANG (rank 20). Contracts completed in a Daily Challenge do not count, and Dailies are one a day, so the Daily rule is the least rushable.
+Per-week rates behind the table: casual 4 runs, 160 kills, 3 contracts, 4 rescues, 1 Daily, about 1.3k XP; regular 13 runs, 1,040 kills, 20 contracts, 26 rescues, 3 Dailies, about 8.9k XP; dedicated 28 runs, 3,640 kills, 63 contracts, 112 rescues, 7 Dailies, about 45k XP. Rank is the fastest stat to grow (a regular player reaches rank 12 in about 3 days), so it gates only MARU (rank 12) and BIGBANG (rank 18). Contracts completed in a Daily Challenge do not count, and Dailies are one a day, so the Daily rule is the least rushable.
 
 To retune: edit the rows in `cards.ts`, run `npm run cards:pacing`, read the table, and keep `tests/cardPacing.test.ts` green (its bands are wide on purpose).

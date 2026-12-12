@@ -77,15 +77,15 @@ describe('cards: unlocking', () => {
   it('reports progress, capped at the need, and the unlock in words', () => {
     const view = cardBook(withStats({ rescues: 2 }));
     const hacker = view.entries.find((e) => e.card.id === 'ally-hacker')!;
-    expect([hacker.unlocked, hacker.have, hacker.need, hacker.how]).toEqual([false, 2, 20, 'Free 20 allies from the rift']);
+    expect([hacker.unlocked, hacker.have, hacker.need, hacker.how]).toEqual([false, 2, 15, 'Free 15 allies from the rift']);
     const maxed = cardBook(MAX).entries.find((e) => e.card.id === 'ally-hacker')!;
-    expect([maxed.unlocked, maxed.have]).toEqual([true, 20]);
+    expect([maxed.unlocked, maxed.have]).toEqual([true, 15]);
     for (const r of [{ rule: 'runs', n: 1 }, { rule: 'dailies', n: 3 }, { rule: 'rank', n: 5 }, { rule: 'start' }] as CardRule[]) expect(ruleText(r)).toMatch(/\S/);
   });
 
   it('flags the set complete only when every card is unlocked', () => {
     expect(cardBook(MAX).complete).toBe(true);
-    expect(cardBook(withStats({ runs: 99, kills: 9999, contracts: 99, dailies: 99, rescues: 59 }, 999999)).complete).toBe(false);
+    expect(cardBook(withStats({ runs: 99, kills: 9999, contracts: 99, dailies: 99, rescues: 39 }, 999999)).complete).toBe(false);
   });
 });
 
@@ -101,7 +101,7 @@ describe('cards: the set reward', () => {
   });
 
   it('is granted exactly when the last card unlocks, once, and survives a save', () => {
-    const almost = withStats({ runs: 99, kills: 9999, contracts: 99, dailies: 99, rescues: 59 }, 999999);
+    const almost = withStats({ runs: 99, kills: 9999, contracts: 99, dailies: 99, rescues: 39 }, 999999);
     expect(unlocked(almost, reward)).toBe(false);
     expect(grantUnlocks(almost).granted).not.toContain(reward.id);
     const done = grantUnlocks(MAX);

@@ -22,22 +22,22 @@ describe('card pacing', () => {
     expect(casual.firstDay).toBeLessThanOrEqual(5);
     expect(regular.firstDay).toBeGreaterThanOrEqual(4);
     expect(regular.firstDay).toBeLessThanOrEqual(6);
-    expect(dedicated.firstDay).toBeLessThanOrEqual(9);
+    expect(dedicated.firstDay).toBeLessThanOrEqual(10);
   });
 
   it('lets every profile finish the set, in a sensible time', () => {
     expect(casual.completeDay).not.toBeNull();
-    expect(casual.completeDay!).toBeGreaterThanOrEqual(60);
-    expect(casual.completeDay!).toBeLessThanOrEqual(150);
-    expect(regular.completeDay!).toBeGreaterThanOrEqual(14);
-    expect(regular.completeDay!).toBeLessThanOrEqual(35);
-    expect(dedicated.completeDay!).toBeGreaterThanOrEqual(8);
-    expect(dedicated.completeDay!).toBeLessThanOrEqual(21);
+    expect(casual.completeDay!).toBeGreaterThanOrEqual(45);
+    expect(casual.completeDay!).toBeLessThanOrEqual(90);
+    expect(regular.completeDay!).toBeGreaterThanOrEqual(12);
+    expect(regular.completeDay!).toBeLessThanOrEqual(30);
+    expect(dedicated.completeDay!).toBeGreaterThanOrEqual(6);
+    expect(dedicated.completeDay!).toBeLessThanOrEqual(16);
   });
 
   it('keeps the big names for later and the common cards for the start', () => {
     for (const c of CARDS.filter((x) => x.rarity === 'common')) expect(regular.day[c.id], c.id).toBeLessThanOrEqual(3);
-    expect(regular.day['ally-pako']).toBeGreaterThanOrEqual(7);
+    expect(regular.day['ally-pako']).toBeGreaterThanOrEqual(6);
     expect(regular.day['enemy-bigbang']).toBeGreaterThanOrEqual(5);
     expect(casual.day['ally-pako']).toBeGreaterThan(casual.day['enemy-maru']);
   });
