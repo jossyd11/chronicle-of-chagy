@@ -126,18 +126,19 @@ describe('card proof: text, art, rights and data', () => {
 });
 
 describe('card proof: PDF and PNG', () => {
-  const pdf = (w: number, h: number, font = true, pages = 1): Buffer =>
-    Buffer.from(`%PDF-1.4\n${('1 0 obj\n<< /Type /Page /MediaBox [0 0 ' + w + ' ' + h + '] >>\nendobj\n').repeat(pages)}${font ? '/FontFile2 7 0 R' : ''}`);
+  const pdf = (w: number, h: number, image: [number, number] | null = [1650, 2250], pages = 1): Buffer =>
+    Buffer.from(`%PDF-1.4\n${('1 0 obj\n<< /Type /Page /MediaBox [0 0 ' + w + ' ' + h + '] >>\nendobj\n').repeat(pages)}${image ? `5 0 obj\n<< /Type /XObject /Subtype /Image /Width ${image[0]} /Height ${image[1]} /ColorSpace /DeviceRGB >>\n` : ''}`);
 
-  it('accepts a 198 x 270 pt page with an embedded font', () => {
+  it('accepts a 198 x 270 pt page that carries the full-resolution face', () => {
     expect(pxToPt(FULL_W)).toBe(198);
     expect(checkPdf('c', pdf(198, 270))).toEqual([]);
   });
 
-  it('rejects the wrong page size, a missing font and extra pages', () => {
+  it('rejects the wrong page size, a missing or low-resolution image and extra pages', () => {
     expect(checkPdf('c', pdf(180, 252))[0].message).toMatch(/expected 198.00x270.00 pt/);
-    expect(checkPdf('c', pdf(198, 270, false)).map((f) => f.message).join()).toMatch(/no embedded font/);
-    expect(checkPdf('c', pdf(198, 270, true, 2)).map((f) => f.message).join()).toMatch(/exactly one page/);
+    expect(checkPdf('c', pdf(198, 270, null)).map((f) => f.message).join()).toMatch(/no image found/);
+    expect(checkPdf('c', pdf(198, 270, [825, 1125])).map((f) => f.message).join()).toMatch(/under 600 dpi/);
+    expect(checkPdf('c', pdf(198, 270, [1650, 2250], 2)).map((f) => f.message).join()).toMatch(/exactly one page/);
   });
 
   it('pins PDF dates without changing the file length', () => {

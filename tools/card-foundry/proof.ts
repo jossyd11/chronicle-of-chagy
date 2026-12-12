@@ -161,7 +161,11 @@ export function checkPdf(id: string, pdf: Uint8Array): Finding[] {
   if (Math.abs(box[0] - w) > 0.6 || Math.abs(box[1] - h) > 0.6) out.push(f('error', 'pdf', id, `PDF page is ${box[0].toFixed(2)}x${box[1].toFixed(2)} pt, expected ${w.toFixed(2)}x${h.toFixed(2)} pt`));
   const text = Buffer.from(pdf).toString('latin1');
   if ((text.match(/\/Type\s*\/Page[^s]/g) ?? []).length !== 1) out.push(f('error', 'pdf', id, 'PDF must have exactly one page'));
-  if (!/\/FontFile2|\/FontFile3|\/FontFile/.test(text)) out.push(f('error', 'pdf', id, 'no embedded font found in the PDF'));
+  // the print PDF carries the 600 dpi face as an image, so no effect is rasterised at screen resolution
+  const img = /\/Subtype\s*\/Image[\s\S]{0,200}?\/Width\s+(\d+)[\s\S]{0,60}?\/Height\s+(\d+)|\/Width\s+(\d+)[\s\S]{0,60}?\/Height\s+(\d+)[\s\S]{0,200}?\/Subtype\s*\/Image/.exec(text);
+  const iw = img ? Number(img[1] ?? img[3]) : 0, ih = img ? Number(img[2] ?? img[4]) : 0;
+  if (!img) out.push(f('error', 'pdf', id, 'no image found in the PDF; the print PDF must carry the 600 dpi face'));
+  else if (iw < FULL_W || ih < FULL_H) out.push(f('error', 'pdf', id, `PDF image is ${iw}x${ih}px, below the ${FULL_W}x${FULL_H}px face (under 600 dpi)`));
   return out;
 }
 

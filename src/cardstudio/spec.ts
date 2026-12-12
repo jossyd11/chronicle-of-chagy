@@ -52,7 +52,7 @@ export const POSES: Record<string, PoseDef> = {
   'boss-loom': { yaw: 18, pitch: -12, dist: 2.5, fov: 30, target: 0.52, turn: -12 },
   'enemy-hover': { yaw: 24, pitch: -4, dist: 2.7, fov: 30, target: 0.5, turn: -20 },
   // hardware
-  'product-hero': { yaw: 36, pitch: 8, dist: 1.75, fov: 28, target: 0.5, turn: 0 },
+  'product-hero': { yaw: 36, pitch: 8, dist: 1.5, fov: 28, target: 0.5, turn: 0 },
   'vehicle-hero': { yaw: 32, pitch: 2, dist: 2.5, fov: 30, target: 0.46, turn: 0 },
   // scenes and moments
   'scene-wide': { yaw: 14, pitch: 0, dist: 2.6, fov: 32, target: 0.5, turn: 0 },

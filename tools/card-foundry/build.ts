@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { BLEED, DPI, FULL_H, FULL_W } from './geometry';
+import { hashSeed } from './decor';
 import { backHtml, frontHtml } from './layout';
 import { regionPalette } from './palette';
 import type { CardDeck } from './schema';
@@ -45,6 +46,11 @@ async function renderFace(page: PwPage, base: string, name: string, html: string
   const layout: FaceLayout = { face, id, boxes: m.boxes as TextBox[], fonts: [...new Set((m.boxes as TextBox[]).map((b) => b.family))].sort(), qrPending: m.qrPending, artSrc: m.artSrc };
   fs.writeFileSync(path.join(OUT, 'layout', `${name}.json`), JSON.stringify(layout, null, 1));
   fs.writeFileSync(path.join(OUT, 'png', `${name}.png`), await page.screenshot({ clip: { x: 0, y: 0, width: FULL_W, height: FULL_H }, type: 'png' }));
+  // The print PDF carries the 600 dpi face as one image. Filters and blend modes in the layout would
+  // otherwise be rasterised at screen resolution when Chromium prints the page.
+  fs.writeFileSync(path.join(htmlDir, `${name}-print.html`), `<!doctype html><meta charset="utf-8"><style>@page{size:${FULL_W / DPI}in ${FULL_H / DPI}in;margin:0}*{margin:0;padding:0}html,body{width:${FULL_W}px;height:${FULL_H}px}img{display:block;width:${FULL_W}px;height:${FULL_H}px}</style><img src="../png/${name}.png">`);
+  await page.goto(`${base}html/${name}-print.html`);
+  await page.evaluate(async () => { await Promise.all(Array.from(document.images).map((i) => i.decode())); });
   fs.writeFileSync(path.join(OUT, 'pdf', `${name}.pdf`), normalisePdf(await page.pdf({
     width: `${FULL_W / DPI}in`, height: `${FULL_H / DPI}in`, scale: 96 / DPI, printBackground: true, margin: { top: 0, right: 0, bottom: 0, left: 0 }, pageRanges: '1',
   })));
@@ -60,7 +66,7 @@ export async function buildFaces(deck: CardDeck, log: (s: string) => void): Prom
     const page = await browser.newPage({ viewport: { width: FULL_W, height: FULL_H }, deviceScaleFactor: 1 });
     for (const c of deck.cards) {
       const palette = regionPalette(c.background ?? 'biochemical-campus');
-      await renderFace(page, server.url, `${c.id}-front`, frontHtml(c, { fontCss, artSrc: `../art/${c.id}.png`, palette }), 'front', c.id, log);
+      await renderFace(page, server.url, `${c.id}-front`, frontHtml(c, { fontCss, artSrc: `../art/${c.id}.png`, palette, rim: c.studio.rim, seed: hashSeed(c.id) }), 'front', c.id, log);
     }
     await renderFace(page, server.url, 'back', backHtml(deck, { fontCss }), 'back', 'back', log);
   } finally {

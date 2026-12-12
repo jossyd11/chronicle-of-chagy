@@ -48,6 +48,7 @@ const FRAME: Record<string, { span: number; y: number }> = {
   'scene:thaw': { span: 6.2, y: 1.5 },
   'scene:unbinding': { span: 4.2, y: 1.2 },
   'ally:prime': { span: 3.6, y: 1.0 },
+  'ally:pako': { span: 3.2, y: 0.95 },
   'enemy:maru': { span: 4.8, y: 2.1 },
   'echo:chagy': { span: 3.4, y: 1.0 },
 };

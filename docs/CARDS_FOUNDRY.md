@@ -24,6 +24,10 @@ npm run cards:proof     # C4: data check under vitest, then every proof check; f
 
 Add `--only=hero-chagy,ally-prime` to `capture`, `build` and `contact` for a subset (run the CLI directly after `npm run cards:cli`).
 
+## Look
+
+Each face is built from layers: a region-coloured sky, an aura in the card's rim colour, light shafts, region silhouettes (campus crystal towers, savanna acacias, burrow stalactites, foundry chimneys, the Mend Dome, Yawa Zone pillars and bubble), dust and bokeh, the studio render with a soft bloom copy, rarity sparkles, grain and a vignette. Decoration is generated from the card id, so a card always looks the same. The print PDF holds the 600 dpi face as one image, so filters and blend modes are never re-rasterised at screen resolution. The outer frame band stays one flat colour; all decoration sits inside it.
+
 ## What the numbers are
 
 - Trim 1500 x 2100 px (2.5 x 3.5 in at 600 dpi). Bleed 75 px (3.175 mm). Face 1650 x 2250 px, which is exactly 198 x 270 pt, so the PDF page needs no rounding.
@@ -33,6 +37,6 @@ Add `--only=hero-chagy,ally-prime` to `capture`, `build` and `contact` for a sub
 
 ## Proof checks
 
-Size, centering, bleed, die-cut corner arc, safe area, art resolution, colour range (warning), name, number, line and stat text against the card data, rights ledger rows for every model and font, PDF page size, one page, embedded font. Names, stats and ids against the game run in `tests/cardFoundry.test.ts`. Each check has passing and failing tests in `tests/cardProof.test.ts`.
+Size, centering, bleed, die-cut corner arc, safe area, art resolution, colour range (warning), name, number, line and stat text against the card data, rights ledger rows for every model and font, PDF page size, one page, and a full-resolution face image inside the PDF. Names, stats and ids against the game run in `tests/cardFoundry.test.ts`. Each check has passing and failing tests in `tests/cardProof.test.ts`.
 
 Outputs are deterministic: art and face PNGs are byte-identical across runs, and PDF dates are pinned.
