@@ -1,6 +1,6 @@
 import {
   BY_ID, adOffers, applyRun, buy as buyItem, canBuy, claimAdBonus, equip as equipItem, grantUnlocks, newEconomy, parseEconomy, rankOf, rankProgress, rankUps,
-  rollSeason, seasonAt, seasonTier, serializeEconomy, topUpRun, type AdBonus, type EconomyState, type RankProgress, type RunGrant, type SeasonInfo, type Slot, type TierReward,
+  rollSeason, seasonAt, seasonTier, serializeEconomy, topUpRun, unlockedCardIds, type AdBonus, type EconomyState, type RankProgress, type RunGrant, type SeasonInfo, type Slot, type TierReward,
 } from '../../core/economy';
 import { FEATURES } from '../features';
 import { persist } from '../persist';
@@ -27,6 +27,8 @@ export interface EndReward {
   after: RankProgress;
   ranks: number[];
   newItems: string[];
+  /** Cards this run unlocked (ids). Shown on the end screen; nothing about them reaches play. */
+  newCards: string[];
   offers: { double: number; chest: number };
   daily: boolean;
   /** The season track after this run, and the tiers it reached (P8 E4). */
@@ -210,6 +212,7 @@ export class EconomyFeature {
     const now = this.host.now();
     const summary = { runId: this.runId, score: r.score, kills: r.kills, seconds: r.seconds, win: r.win, daily: r.daily, contracts: this.contracts, rescues: r.rescues, now };
     const beforeXp = this.s.xp;
+    const cardsBefore = new Set(unlockedCardIds(this.s));
     let applied;
     if (r.revived && this.pre && this.paid) {
       applied = topUpRun(this.pre, this.s, summary, this.paid);
@@ -229,7 +232,7 @@ export class EconomyFeature {
     }
     const ranks = rankUps(beforeXp, this.s.xp);
     const reward: EndReward = {
-      grant: applied.grant, before: rankProgress(beforeXp), after: rankProgress(this.s.xp), ranks, newItems: unlocked.granted,
+      grant: applied.grant, before: rankProgress(beforeXp), after: rankProgress(this.s.xp), ranks, newItems: unlocked.granted, newCards: unlockedCardIds(unlocked.state).filter((id) => !cardsBefore.has(id)),
       offers: adOffers(this.s, applied.grant, r.daily, now), daily: r.daily,
       season: { ...this.season, reached: applied.season },
     };

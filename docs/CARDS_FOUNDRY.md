@@ -44,7 +44,7 @@ Outputs are deterministic: art and face PNGs are byte-identical across runs, and
 
 ## Card Vault (C6)
 
-`npm run cards:gallery` (after `cards:build`) writes `public/vault/`, which ships at `/vault/` in the web build only (the Android and Playgama builds drop it). It holds `index.html`, `vault.css`, `vault.js`, `cards.json` (the card data the game's Cards tab will read), `og.jpg` and 36 small WebP files (about 1.4 MB).
+`npm run cards:gallery` (after `cards:build`) also writes the game's own card pictures (`src/assets/cards`, one 520 px WebP each) and `src/ui/economy/cardsData.ts` for the Collection Book's Cards tab. It writes `public/vault/`, which ships at `/vault/` in the web build only (the Android and Playgama builds drop it). It holds `index.html`, `vault.css`, `vault.js`, `cards.json` (the card data the game's Cards tab will read), `og.jpg` and 36 small WebP files (about 1.4 MB).
 
 - Only public fields leave the deck: name, number, type, rarity, stats, the story line and image paths. Studio specs, source paths and todos never do.
 - The page has rarity and type filters, name search, a viewer with front and back, previous and next, copy link and `#card-id` deep links. It makes no network calls, stores nothing, and respects reduced motion.

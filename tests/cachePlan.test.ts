@@ -10,8 +10,8 @@ describe('service worker cache plan', () => {
   });
 
   it('precaches the shell and the models, never the worker, maps, 404 page or social image', () => {
-    for (const p of ['index.html', 'assets/index-abc.js', 'assets/index-abc.css', 'assets/chagy-x1.glb', 'assets/orbitron-latin-700.woff2', 'manifest.webmanifest', 'icon-192.png', 'icon.svg']) expect(shouldPrecache(p)).toBe(true);
-    for (const p of ['sw.js', '404.html', 'og.png', 'assets/index-abc.js.map', '', 'README.md']) expect(shouldPrecache(p)).toBe(false);
+    for (const p of ['index.html', 'assets/index-abc.js', 'assets/index-abc.css', 'assets/chagy-x1.glb', 'assets/orbitron-latin-700.woff2', 'manifest.webmanifest', 'icon-192.png', 'icon.svg', 'assets/ally-pako-9f2c1.webp']) expect(shouldPrecache(p)).toBe(true);
+    for (const p of ['sw.js', '404.html', 'og.png', 'assets/index-abc.js.map', 'vault/cards/ally-pako-800.webp', '', 'README.md']) expect(shouldPrecache(p)).toBe(false);
   });
 
   it('builds a sorted, de-duplicated list relative to the scope', () => {

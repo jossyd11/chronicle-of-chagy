@@ -9,9 +9,11 @@ import { BLEED, CORNER_R, TRIM_H, TRIM_W } from './geometry';
 import { RARITY } from './layout';
 import type { CardDeck } from './schema';
 import { OUT, ROOT, launchBrowser, mkdirs, readFonts, serve } from './runtime';
-import { VAULT_CSS, VAULT_JS, VAULT_SIZES, vaultData, vaultHtml } from './vault';
+import { GAME_SIZE, VAULT_CSS, VAULT_JS, VAULT_SIZES, gameDataTs, vaultData, vaultHtml } from './vault';
 
 export const VAULT_DIR = path.join(ROOT, 'public', 'vault');
+export const GAME_CARDS_DIR = path.join(ROOT, 'src', 'assets', 'cards');
+export const GAME_DATA_FILE = path.join(ROOT, 'src', 'ui', 'economy', 'cardsData.ts');
 /** The cards shown on the social image, in order. */
 const FEATURED = ['hero-chagy', 'ally-prime', 'enemy-maru', 'ally-pako', 'weapon-horizon-rail'];
 
@@ -68,7 +70,7 @@ h1 em{font-style:normal;color:#6ff7ff}
 export async function buildGallery(deck: CardDeck, log: (s: string) => void): Promise<void> {
   const data = vaultData(deck);
   const stage = path.join(OUT, 'vault');
-  mkdirs(path.join(stage, 'cards'));
+  mkdirs(path.join(stage, 'cards'), path.join(OUT, 'game-cards'));
   const server = await serve(OUT);
   const browser = await launchBrowser();
   try {
@@ -81,6 +83,8 @@ export async function buildGallery(deck: CardDeck, log: (s: string) => void): Pr
         const b64 = await page.evaluate(toWebp, { url: `${server.url}${f.src}`, width, bleed: BLEED, trimW: TRIM_W, trimH: TRIM_H, radius: CORNER_R, quality: 0.84 });
         fs.writeFileSync(path.join(stage, 'cards', `${f.key}-${width}.webp`), Buffer.from(b64, 'base64'));
       }
+      const g64 = await page.evaluate(toWebp, { url: `${server.url}${f.src}`, width: GAME_SIZE, bleed: BLEED, trimW: TRIM_W, trimH: TRIM_H, radius: CORNER_R, quality: 0.8 });
+      fs.writeFileSync(path.join(OUT, 'game-cards', `${f.key}.webp`), Buffer.from(g64, 'base64'));
       log(`webp ${f.key}`);
     }
     fs.writeFileSync(path.join(stage, 'social.html'), socialHtml(deck, readFonts()));
@@ -98,6 +102,10 @@ export async function buildGallery(deck: CardDeck, log: (s: string) => void): Pr
   fs.writeFileSync(path.join(stage, 'index.html'), vaultHtml(data));
   fs.rmSync(VAULT_DIR, { recursive: true, force: true });
   fs.cpSync(stage, VAULT_DIR, { recursive: true });
+  // the game's own copy: one size, every build
+  fs.rmSync(GAME_CARDS_DIR, { recursive: true, force: true });
+  fs.cpSync(path.join(OUT, 'game-cards'), GAME_CARDS_DIR, { recursive: true });
+  fs.writeFileSync(GAME_DATA_FILE, gameDataTs(data));
   const bytes = fs.readdirSync(path.join(VAULT_DIR, 'cards')).reduce((n, f) => n + fs.statSync(path.join(VAULT_DIR, 'cards', f)).size, 0);
   log(`vault: public/vault (${data.cards.length} cards, ${(bytes / 1048576).toFixed(1)} MB of WebP)`);
 }

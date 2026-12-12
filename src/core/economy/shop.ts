@@ -1,3 +1,4 @@
+import { unlockedCardIds } from './cards';
 import { BY_ID, CATALOG, SLOTS, type Cosmetic, type Slot } from './catalog';
 import { post, type EconomyState } from './state';
 import { rankOf } from './rank';
@@ -41,6 +42,7 @@ export function unlocked(s: EconomyState, c: Cosmetic): boolean {
     case 'contracts': return s.stats.contracts >= src.n;
     case 'runs': return s.stats.runs >= src.n;
     case 'daily': return s.stats.dailies >= src.n;
+    case 'cards': return unlockedCardIds(s).length >= src.n;
   }
 }
 

@@ -1,10 +1,11 @@
+import { CARDS } from './cards';
 import { ECONOMY } from './config';
 
 /** Where a cosmetic comes from. `default` items are owned from the start. */
 export type Source =
   | { kind: 'default' }
   | { kind: 'shop'; price: number; minRank?: number }
-  | { kind: 'earn'; rule: 'rank' | 'contracts' | 'runs' | 'daily'; n: number }
+  | { kind: 'earn'; rule: 'rank' | 'contracts' | 'runs' | 'daily' | 'cards'; n: number }
   /** A season track reward: owned when the player reaches this tier in this season. */
   | { kind: 'season'; season: number; tier: number };
 
@@ -54,6 +55,8 @@ export const CATALOG: readonly Cosmetic[] = [
   title('contract', 'CONTRACT BREAKER', 'CONTRACT BREAKER', 'Complete 5 contracts.', { kind: 'earn', rule: 'contracts', n: 5 }),
   title('daily', 'DAILY RUNNER', 'DAILY RUNNER', 'Complete 3 Daily Challenges.', { kind: 'earn', rule: 'daily', n: 3 }),
   title('keeper', 'TIME KEEPER', 'TIME KEEPER', 'Reach rank 5.', { kind: 'earn', rule: 'rank', n: 5 }),
+  // the card set's reward (D2): a title, cosmetic only. Earned by unlocking every card (core/economy/cards.ts)
+  title('chronicler', 'CHRONICLER', 'CHRONICLER', 'Unlock every card of the Series 1 pilot set.', { kind: 'earn', rule: 'cards', n: CARDS.length }),
   title('captain', 'LEGION CAPTAIN', 'LEGION CAPTAIN', 'Reach rank 10.', { kind: 'earn', rule: 'rank', n: 10 }),
 
   // Season 1 track (P8 E4): earned on the free season track, never sold

@@ -4,6 +4,7 @@ import type { EconomyFeature, EconomyUiPort, EndReward } from '../../game/econom
 import { adBonus, onAdBonusChange, type BonusKind } from '../ads/adBonus';
 import { button, el, setText } from '../social/dom';
 import { gem } from './gem';
+import { CARD_VIEWS } from './cardsData';
 import { ShopUi } from './ShopUi';
 
 /**
@@ -97,6 +98,9 @@ export class EconomyUi implements EconomyUiPort {
     box.appendChild(rb);
     fill.style.width = `${Math.round((r.ranks.length ? 0 : r.before.fraction) * 100)}%`;
     requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = `${Math.round(r.after.fraction * 100)}%`; }));
+    if (r.newCards.length) {
+      box.appendChild(el('div', 'eco-new', `NEW CARD: ${r.newCards.map((id) => CARD_VIEWS[id]?.name ?? id).join(' · ')}`));
+    }
     if (r.newItems.length) {
       box.appendChild(el('div', 'eco-new', `NEW: ${r.newItems.map((id) => this.shop.nameOf(id)).join(' · ')}`));
     }

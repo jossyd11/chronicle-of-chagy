@@ -192,3 +192,17 @@ Checked: one test in `tests/player.server.test.ts` covers all of this with a rea
 - restore on a new device (its empty account dropped, its new token reaching the old player);
 - an expired message refused;
 - unlink and delete freeing the wallet.
+
+
+## Cards (C7, `docs/CARDS_BLUEPRINT.md` D1 and D2)
+
+The Collection Book has a **Cards** tab beside the cosmetics: the 18 Series 1 pilot cards. A card you have shows its art, stats and story line (with a flip to the shared back); one you have not is a silhouette that says how to get it and how far you are ("Free 8 allies from the rift, 5/8").
+
+- **Unlocks are derived, not saved.** A card is unlocked when your existing numbers (rescues, contracts, runs, kills, Daily Challenges, rank) meet its rule in `src/core/economy/cards.ts`. Nothing new is stored, so cards work offline, survive the server ledger and the one-time import, and cannot be gained or lost by anything but play. CHAGY is free; the rest are tuning rows in that file.
+- **Set reward:** unlocking all 18 grants the **CHRONICLER** title through `grantUnlocks`, like the other earned titles. It is a title: no glow, no stats.
+- **End of run:** the reward block adds "NEW CARD: ..." for the cards that run unlocked.
+- **Fairness (CS-R9):** cards and the reward are cosmetic. The card rules import only from the economy folder, nothing outside the economy refers to them (a test scans `src`), and `grantUnlocks` is tested to change only `owned`.
+- **Offline (CS-R8):** the pictures are one 520 px WebP per card plus the back in `src/assets/cards`, bundled with every build and precached by the offline worker. The tab makes no requests.
+- **Find this card:** locked cards can show a link from `CARD_LISTINGS` in `cards.ts`. It is empty now. Only plain https links are shown, and never on a host that blocks external links.
+- **Flag:** the tab lives in the economy UI, so `?economy=0` removes it with the rest of the Book.
+- **Regenerating:** `npm run cards:gallery` rewrites `src/assets/cards` and `src/ui/economy/cardsData.ts`. A test fails if they drift from `cards/series1.json`.

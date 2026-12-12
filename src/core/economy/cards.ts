@@ -1,0 +1,134 @@
+import { rankOf } from './rank';
+import type { EconomyState } from './state';
+
+/**
+ * The trading cards of Series 1 as the game sees them (docs/CARDS_BLUEPRINT.md, D1 and D2): which
+ * milestone unlocks each card, and what completing the set earns.
+ *
+ * Nothing here is saved. A card is unlocked when the player's existing, synced numbers (rescues,
+ * contracts, runs, kills, Daily Challenges, rank) meet its rule, so cards work offline, survive the
+ * server ledger and the one-time import, and can never be gained or lost by anything but play.
+ * Owning a card, or the set reward, is cosmetic only: it never touches combat, Time Debt or the
+ * Daily Challenge (this module imports nothing from them, and a test keeps it that way).
+ *
+ * Names, stats and art live in the UI chunk (`ui/economy/cardsData.ts`, generated from
+ * `cards/series1.json`); this file keeps only what the rules need. `tests/economy.cards.test.ts`
+ * checks the two against the card data.
+ */
+export type CardRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+
+export type CardRule =
+  | { rule: 'start' }
+  | { rule: 'rescues' | 'contracts' | 'runs' | 'kills' | 'dailies' | 'rank'; n: number };
+
+export interface CardEntry {
+  id: string;
+  number: number;
+  rarity: CardRarity;
+  unlock: CardRule;
+}
+
+/** The size of the full series. The pilot set below is the first 18 of them. */
+export const CARD_SERIES_SIZE = 72;
+
+const at = (id: string, number: number, rarity: CardRarity, unlock: CardRule): CardEntry => ({ id, number, rarity, unlock });
+
+/** Pilot set. Thresholds are tuning, kept small so a few days of play shows most of the set. */
+export const CARDS: readonly CardEntry[] = [
+  at('hero-chagy', 1, 'legendary', { rule: 'start' }),
+  at('ally-prime', 2, 'legendary', { rule: 'rescues', n: 1 }),
+  at('ally-pako', 3, 'legendary', { rule: 'rescues', n: 8 }),
+  at('ally-rookie', 4, 'common', { rule: 'rescues', n: 2 }),
+  at('ally-hacker', 5, 'uncommon', { rule: 'rescues', n: 4 }),
+  at('ally-brawler', 6, 'uncommon', { rule: 'rescues', n: 6 }),
+  at('ally-overclocked', 7, 'rare', { rule: 'rescues', n: 12 }),
+  at('enemy-maru', 8, 'legendary', { rule: 'rank', n: 3 }),
+  at('enemy-bigbang', 9, 'epic', { rule: 'rank', n: 8 }),
+  at('enemy-hunter-drone', 10, 'common', { rule: 'kills', n: 50 }),
+  at('weapon-horizon-rail', 11, 'epic', { rule: 'runs', n: 2 }),
+  at('weapon-temporal-lance', 12, 'rare', { rule: 'kills', n: 300 }),
+  at('vehicle-robotic-crab', 13, 'rare', { rule: 'contracts', n: 3 }),
+  at('region-mend-dome', 14, 'epic', { rule: 'contracts', n: 8 }),
+  at('region-yawa-zone', 15, 'rare', { rule: 'runs', n: 8 }),
+  at('moment-unbinding', 16, 'epic', { rule: 'rescues', n: 3 }),
+  at('moment-thaw', 17, 'epic', { rule: 'dailies', n: 1 }),
+  at('relic-echo-shadow', 18, 'rare', { rule: 'runs', n: 1 }),
+];
+
+export const CARD_BY_ID: ReadonlyMap<string, CardEntry> = new Map(CARDS.map((c) => [c.id, c]));
+
+/** Where each listed card can be found, by card id. Empty until real listings exist (docs/CARDS_BLUEPRINT.md, Addendum A). */
+export const CARD_LISTINGS: Readonly<Record<string, string>> = {};
+
+/** A listing link is shown only if it is a plain https address. */
+export function safeListing(url: string | undefined): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && !u.username && !u.password ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** How far a rule is: what the player has and what it needs. */
+export function ruleProgress(s: EconomyState, r: CardRule): { have: number; need: number } {
+  switch (r.rule) {
+    case 'start': return { have: 1, need: 1 };
+    case 'rescues': return { have: s.stats.rescues, need: r.n };
+    case 'contracts': return { have: s.stats.contracts, need: r.n };
+    case 'runs': return { have: s.stats.runs, need: r.n };
+    case 'kills': return { have: s.stats.kills, need: r.n };
+    case 'dailies': return { have: s.stats.dailies, need: r.n };
+    case 'rank': return { have: rankOf(s.xp), need: r.n };
+  }
+}
+
+/** The unlock condition in words, for a card the player does not have yet. */
+export function ruleText(r: CardRule): string {
+  switch (r.rule) {
+    case 'start': return 'Yours from the start';
+    case 'rescues': return `Free ${r.n} ${r.n === 1 ? 'ally' : 'allies'} from the rift`;
+    case 'contracts': return `Complete ${r.n} contracts`;
+    case 'runs': return `Finish ${r.n} ${r.n === 1 ? 'run' : 'runs'}`;
+    case 'kills': return `Defeat ${r.n} enemies`;
+    case 'dailies': return `Finish ${r.n} Daily ${r.n === 1 ? 'Challenge' : 'Challenges'}`;
+    case 'rank': return `Reach rank ${r.n}`;
+  }
+}
+
+export function cardUnlocked(s: EconomyState, c: CardEntry): boolean {
+  const p = ruleProgress(s, c.unlock);
+  return p.have >= p.need;
+}
+
+export function unlockedCardIds(s: EconomyState): string[] {
+  return CARDS.filter((c) => cardUnlocked(s, c)).map((c) => c.id);
+}
+
+export interface CardBookEntry {
+  card: CardEntry;
+  unlocked: boolean;
+  /** Progress toward the unlock, capped at the need. */
+  have: number;
+  need: number;
+  how: string;
+  /** A safe https listing link, or null. */
+  find: string | null;
+}
+
+export interface CardBookView {
+  entries: CardBookEntry[];
+  unlocked: number;
+  total: number;
+  complete: boolean;
+}
+
+export function cardBook(s: EconomyState, listings: Readonly<Record<string, string>> = CARD_LISTINGS): CardBookView {
+  const entries = CARDS.map((card) => {
+    const p = ruleProgress(s, card.unlock);
+    return { card, unlocked: p.have >= p.need, have: Math.min(p.have, p.need), need: p.need, how: ruleText(card.unlock), find: safeListing(listings[card.id]) };
+  });
+  const unlocked = entries.filter((e) => e.unlocked).length;
+  return { entries, unlocked, total: entries.length, complete: unlocked === entries.length };
+}

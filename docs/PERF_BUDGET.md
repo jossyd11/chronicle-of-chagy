@@ -123,6 +123,7 @@ tiers). Until then the frame-rate claim for phones is unverified.
 | 2026-12-09 | (P4 branch) | P4 | 240 / 179 / 125 | 1.23M (high), 624k (medium), 322k (low) | 404,777 (+5.9%) | navigation and missions; lazy navmesh chunk 7.8 KB gzip + 119 KB gzip JSON, no WASM; no new draw calls except the convoy while an escort runs |
 | 2026-12-09 | (P5 branch) | P5 | 252 / 176 / 128 | 1.29M (high), 627k (medium), 334k (low) | 411,833 (+7.8%) | economy; shop and book are their own lazy chunk; the reward light is one pooled request for about a second |
 | 2026-12-10 | (P6 branch) | P6 | 239 / 177 / 127 | 1.29M (high), 635k (medium), 330k (low) | 416,360 (+9.0%) | effects player and four contracts; measured +4,527 B over `main` with the same gzip method (the P5 figure above plus that); Effekseer is not in this number: it is two lazy files (JS 43 kB gzip, WASM 301 kB gzip) that are fetched only when an authored effect exists, so today never; the cues add no draw calls (pooled `Fx` meshes) |
+| 2026-12-12 | (cards branch) | C7 | not re-measured: the Cards tab is DOM only, and each held weapon is now at most 4 draws (was 3 to 6) | unchanged | about 428,700 (about +12%), from the Vite gzip sizes: app 240.8 kB + three 186.6 kB + index | lit weapon models and card unlock rules in the main chunk (+5 kB gzip over `main`); the Cards tab and its data are in the lazy EconomyUi chunk (8.4 kB gzip); 19 card WebPs (0.56 MB) ship in every build and are precached (13.2 MB total, was 12.7); Playgama zip 10.0 to 10.5 MB. Headroom to the limit is about 10.7 kB gzip |
 
 ### P6 sizes
 

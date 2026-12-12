@@ -1,6 +1,7 @@
-import { BY_ID, CATALOG, ECONOMY, SLOTS, SLOT_NAMES, canBuy, collectionBook, seasonTrack, tierCost, type Cosmetic, type Slot } from '../../core/economy';
+import { BY_ID, CATALOG, ECONOMY, SLOTS, SLOT_NAMES, canBuy, cardBook, collectionBook, seasonTrack, tierCost, type Cosmetic, type Slot } from '../../core/economy';
 import type { EconomyFeature } from '../../game/economy/EconomyFeature';
 import { button, el, setText } from '../social/dom';
+import { CardsTab } from './CardsTab';
 import { gem } from './gem';
 
 /**
@@ -19,6 +20,8 @@ export class ShopUi {
   private slot: Slot = 'echo';
   private selected: string | null = null;
   private openNow: 'shop' | 'book' | 'season' | null = null;
+  private bookTab: 'items' | 'cards' = 'items';
+  private readonly cards = new CardsTab(() => this.renderBook());
 
   constructor(private readonly eco: EconomyFeature, private readonly host: { openStudio(on: boolean): void }) {
     this.shop.id = 'shop';
@@ -47,7 +50,11 @@ export class ShopUi {
     if (!this.shop.parentElement) document.body.append(this.shop, this.book, this.seasonScreen);
     // starting a run closes the shop (the studio hands the scene back first)
     window.addEventListener('chagy:run-start', () => this.close());
-    window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && this.openNow) this.close(); });
+    window.addEventListener('keydown', (e) => {
+      if (e.code !== 'Escape' || !this.openNow) return;
+      if (this.openNow === 'book' && this.bookTab === 'cards' && this.cards.stepBack()) { this.renderBook(); return; }
+      this.close();
+    });
   }
 
   nameOf(id: string): string {
@@ -145,6 +152,7 @@ export class ShopUi {
     if (!this.openNow) return;
     if (this.openNow === 'shop') this.host.openStudio(false);
     this.openNow = null;
+    this.cards.stepBack();
     this.shop.hidden = true;
     this.book.hidden = true;
     this.seasonScreen.hidden = true;
@@ -209,8 +217,17 @@ export class ShopUi {
     panel.replaceChildren();
     const total = CATALOG.length;
     const owned = this.eco.state.owned.length;
-    panel.append(el('div', 'kicker', 'COLLECTION BOOK'), el('h2', undefined, `${owned} / ${total} COLLECTED`));
-    for (const set of collectionBook(this.eco.state)) {
+    const cardBookView = cardBook(this.eco.state);
+    panel.append(el('div', 'kicker', 'COLLECTION BOOK'), el('h2', undefined, this.bookTab === 'cards' ? `${cardBookView.unlocked} / ${cardBookView.total} CARDS` : `${owned} / ${total} COLLECTED`));
+    const tabs = el('div', 'eco-tabs eco-booktabs');
+    for (const [id, label] of [['items', 'COSMETICS'], ['cards', 'CARDS']] as const) {
+      const t = button('ghost eco-tab', label, () => { this.bookTab = id; this.cards.stepBack(); this.renderBook(); });
+      t.setAttribute('aria-pressed', String(this.bookTab === id));
+      tabs.appendChild(t);
+    }
+    panel.appendChild(tabs);
+    if (this.bookTab === 'cards') this.cards.render(panel, this.eco.state);
+    else for (const set of collectionBook(this.eco.state)) {
       const sec = el('div', 'eco-set');
       sec.appendChild(el('h3', undefined, `${SLOT_NAMES[set.slot]}  ${set.owned}/${set.entries.length}`));
       const grid = el('div', 'eco-grid');

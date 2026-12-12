@@ -100,3 +100,41 @@ body.eco-open #title { opacity: 0; pointer-events: none; }
 
 .eco-account { margin-top: 18px; padding-top: 12px; border-top: 1px solid rgba(25, 227, 201, 0.2); }
 .eco-account .eco-status { color: var(--echo, #6ff7ff); }
+
+/* cards tab (C7): silhouettes until unlocked; the picture is bundled, so it works offline */
+.eco-booktabs { margin: 2px 0 6px; }
+.eco-tab[aria-pressed='true'] { color: var(--void, #05070d); background: var(--echo, #6ff7ff); }
+.eco-cardhead h3 { font-family: var(--font-display); font-size: 12px; letter-spacing: 0.3em; color: var(--teal); margin: 6px 0; }
+.eco-cardnote { margin: 6px 0 10px; font-size: 12px; line-height: 1.5; color: var(--dim); }
+.eco-cardgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 12px 10px; }
+.eco-cardcell { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.eco-cardcell b { font-family: var(--font-display); font-size: 11px; letter-spacing: 0.1em; color: #fff; overflow-wrap: anywhere; }
+.eco-cardcell span { font-size: 11px; line-height: 1.35; color: var(--dim); }
+.eco-cardcell.own span { color: var(--glow); letter-spacing: 0.14em; }
+.eco-cardface { display: block; width: 100%; aspect-ratio: 5 / 7; padding: 0; border: 0; border-radius: 5.6%; background: none; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,0.5); }
+div.eco-cardface { cursor: default; }
+.eco-cardcell.own .eco-cardface:hover, .eco-cardcell.own .eco-cardface:focus-visible { box-shadow: 0 6px 20px rgba(0,0,0,0.6), 0 0 18px var(--glow); outline: none; }
+.eco-cardface:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.eco-cardimg { display: block; width: 100%; height: 100%; border-radius: 5.6%; }
+.eco-cardcell.locked .eco-cardface { outline: 1px dashed rgba(111,247,255,0.28); outline-offset: -1px; background: rgba(255,255,255,0.02); }
+.eco-cardcell.locked .eco-cardimg { filter: brightness(0) invert(0.85); opacity: 0.12; }
+.eco-cardblank { background: #101a22; border: 1px solid rgba(255,255,255,0.1); }
+.eco-cardfind { font-size: 10px; letter-spacing: 0.16em; color: var(--echo); }
+.eco-carddetail { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.eco-flip { position: relative; aspect-ratio: 5 / 7; perspective: 900px; transform-style: preserve-3d; }
+.eco-flip .eco-cardimg { position: absolute; inset: 0; backface-visibility: hidden; transition: transform 0.5s; box-shadow: 0 0 22px var(--glow); }
+.eco-flip .front { transform: rotateY(0); }
+.eco-flip .rear { transform: rotateY(180deg); }
+.eco-flip.back .front { transform: rotateY(180deg); }
+.eco-flip.back .rear { transform: rotateY(360deg); }
+.eco-cardinfo h3 { margin: 0; font-family: var(--font-display); font-size: 18px; letter-spacing: 0.12em; color: #fff; }
+.eco-cardsub { margin: 2px 0 0; font-size: 13px; color: var(--dim); }
+.eco-cardtags { margin: 8px 0; font-size: 11px; letter-spacing: 0.18em; color: var(--glow); }
+.eco-cardstats { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; margin: 10px 0; }
+.eco-cardstats div { padding: 6px 8px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); }
+.eco-cardstats span { display: block; font-size: 9px; letter-spacing: 0.16em; color: var(--dim); text-transform: uppercase; }
+.eco-cardstats b { font-family: var(--font-display); font-size: 16px; color: var(--glow); }
+.eco-cardquote { margin: 10px 0; padding-left: 10px; border-left: 3px solid var(--glow); font-style: italic; color: var(--ink, #d8f6f2); }
+.eco-cardrow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+@media (max-width: 560px) { .eco-carddetail { grid-template-columns: 1fr; } .eco-flip { max-width: 240px; margin: 0 auto; } }
+@media (prefers-reduced-motion: reduce) { .eco-flip .eco-cardimg { transition: none; } }

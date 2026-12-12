@@ -1,0 +1,118 @@
+import { CARD_SERIES_SIZE, cardBook, type CardBookEntry, type EconomyState } from '../../core/economy';
+import { HOST } from '../../game/hostPlatform';
+import { button, el } from '../social/dom';
+import { CARD_BACK, cardImage } from './cardImages';
+import { CARD_VIEWS } from './cardsData';
+
+/**
+ * The Cards tab of the Collection Book: the Series 1 pilot cards, unlocked by play. A card you have
+ * shows its art; one you have not is a silhouette with how to get it. Everything is built from the
+ * player's saved numbers (core/economy/cards.ts) and bundled pictures, so it works offline. Cards
+ * are cosmetic: nothing here reads or changes anything that touches play. Text goes in through
+ * textContent only.
+ */
+export class CardsTab {
+  private openId: string | null = null;
+  private back = false;
+
+  constructor(private readonly changed: () => void) {}
+
+  /** True if a card was open (and is now closed), so Escape can step back before closing the book. */
+  stepBack(): boolean {
+    const was = this.openId !== null;
+    this.openId = null;
+    this.back = false;
+    return was;
+  }
+
+  render(host: HTMLElement, state: EconomyState): void {
+    const book = cardBook(state);
+    if (this.openId && !book.entries.find((e) => e.card.id === this.openId)?.unlocked) this.openId = null;
+    host.appendChild(this.openId ? this.detail(book.entries.find((e) => e.card.id === this.openId)!) : this.grid(book));
+  }
+
+  private picture(id: string, cls: string, alt: string): HTMLElement {
+    const src = cardImage(id);
+    if (!src) return el('div', `${cls} eco-cardblank`);
+    const img = el('img', cls);
+    img.src = src;
+    img.alt = alt;
+    img.width = 520;
+    img.height = 728;
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    return img;
+  }
+
+  private grid(book: ReturnType<typeof cardBook>): HTMLElement {
+    const root = el('div', 'eco-cards');
+    const head = el('div', 'eco-cardhead');
+    head.append(el('h3', undefined, `SERIES 1 · PILOT SET  ${book.unlocked}/${book.total}`));
+    const bar = el('span', 'eco-bar wide');
+    const fill = el('i');
+    fill.style.width = `${Math.round((book.unlocked / book.total) * 100)}%`;
+    bar.appendChild(fill);
+    head.appendChild(bar);
+    head.appendChild(el('p', 'eco-cardnote', book.complete
+      ? 'SET COMPLETE · CHRONICLER TITLE EARNED. Wear it in the shop.'
+      : `Unlock all ${book.total} cards to earn the CHRONICLER title. Cards are collectibles: they never change how the game plays. The full series is planned at ${CARD_SERIES_SIZE}.`));
+    root.appendChild(head);
+    const grid = el('div', 'eco-cardgrid');
+    for (const e of book.entries) grid.appendChild(this.cell(e));
+    root.appendChild(grid);
+    return root;
+  }
+
+  private cell(e: CardBookEntry): HTMLElement {
+    const v = CARD_VIEWS[e.card.id];
+    const num = String(e.card.number).padStart(3, '0');
+    const wrap = el('div', `eco-cardcell ${e.unlocked ? 'own' : 'locked'}`);
+    wrap.style.setProperty('--glow', v?.glow ?? '#6ff7ff');
+    const face = e.unlocked
+      ? button('eco-cardface', '', () => { this.openId = e.card.id; this.back = false; this.changed(); })
+      : el('div', 'eco-cardface');
+    if (e.unlocked) face.setAttribute('aria-label', `${v?.name ?? e.card.id}, ${v?.rarityLabel.toLowerCase()} ${v?.typeLabel.toLowerCase()} card. Open it.`);
+    else face.setAttribute('role', 'img'), face.setAttribute('aria-label', `Card ${num}, locked. ${e.how}.`);
+    face.appendChild(this.picture(e.card.id, 'eco-cardimg', e.unlocked ? (v?.alt ?? '') : ''));
+    wrap.appendChild(face);
+    wrap.append(
+      el('b', undefined, e.unlocked ? (v?.name ?? e.card.id) : `${num} · ???`),
+      el('span', undefined, e.unlocked ? (v?.rarityLabel ?? '') : `${e.how} · ${e.have}/${e.need}`),
+    );
+    // Addendum A: a locked card can point to where it can be found. Empty until real listings exist, and never on a host that blocks links.
+    if (!e.unlocked && e.find && HOST.externalLinks) {
+      const a = el('a', 'eco-cardfind', 'FIND THIS CARD');
+      a.href = e.find;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      wrap.appendChild(a);
+    }
+    return wrap;
+  }
+
+  private detail(e: CardBookEntry): HTMLElement {
+    const v = CARD_VIEWS[e.card.id];
+    const root = el('div', 'eco-carddetail');
+    root.style.setProperty('--glow', v?.glow ?? '#6ff7ff');
+    const flip = el('div', `eco-flip${this.back ? ' back' : ''}`);
+    flip.append(this.picture(e.card.id, 'eco-cardimg front', v?.alt ?? ''), this.picture(CARD_BACK, 'eco-cardimg rear', 'The back of every card: the YAWA ZONE rift emblem.'));
+    const info = el('div', 'eco-cardinfo');
+    info.append(el('h3', undefined, v?.name ?? e.card.id));
+    if (v?.subtitle) info.appendChild(el('p', 'eco-cardsub', v.subtitle));
+    info.appendChild(el('p', 'eco-cardtags', `${v?.rarityLabel ?? ''} · ${v?.typeLabel ?? ''} · ${v?.mark ?? ''}`));
+    const stats = el('div', 'eco-cardstats');
+    for (const s of v?.stats ?? []) {
+      const c = el('div');
+      c.append(el('span', undefined, s.label), el('b', undefined, s.value));
+      stats.appendChild(c);
+    }
+    info.appendChild(stats);
+    if (v?.flavour) info.appendChild(el('p', 'eco-cardquote', `“${v.flavour}”`));
+    const row = el('div', 'eco-cardrow');
+    const flipBtn = button('ghost', this.back ? 'SHOW FRONT' : 'SHOW BACK', () => { this.back = !this.back; this.changed(); });
+    row.append(flipBtn, button('ghost', 'ALL CARDS', () => { this.openId = null; this.back = false; this.changed(); }));
+    info.appendChild(row);
+    root.append(flip, info);
+    return root;
+  }
+}
