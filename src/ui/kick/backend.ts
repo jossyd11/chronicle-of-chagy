@@ -66,10 +66,13 @@ export interface KickBackend {
   rewards(action: 'install' | 'remove'): Promise<boolean | null>;
   redemptions(accept: string[], reject: string[]): Promise<void>;
   resetOverlay(): Promise<string | null>;
-  leaderboard(liveOnly: boolean): Promise<{ week: string; rows: BoardRow[] } | null>;
+  /** 'live': streamers in the game now; 'week': this week's bests; 'season': this season's bests (P8 E4). */
+  leaderboard(scope: BoardScope): Promise<{ week: string; rows: BoardRow[]; season?: { id: number; daysLeft: number } } | null>;
 }
 
 export class NotConnected extends Error {}
+
+export type BoardScope = 'live' | 'week' | 'season';
 
 const TIMEOUT_MS = 8000;
 
@@ -242,9 +245,9 @@ export class HttpBackend implements KickBackend {
     }
   }
 
-  async leaderboard(liveOnly: boolean): Promise<{ week: string; rows: BoardRow[] } | null> {
+  async leaderboard(scope: BoardScope): Promise<{ week: string; rows: BoardRow[]; season?: { id: number; daysLeft: number } } | null> {
     try {
-      return await jsonOrNull(await this.call('GET', `/api/leaderboard${liveOnly ? '?scope=live' : ''}`));
+      return await jsonOrNull(await this.call('GET', `/api/leaderboard${scope === 'week' ? '' : `?scope=${scope}`}`));
     } catch {
       return null;
     }

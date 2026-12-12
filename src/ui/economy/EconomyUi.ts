@@ -18,6 +18,7 @@ export class EconomyUi implements EconomyUiPort {
   private readonly titleText = el('span', 'eco-title');
   private readonly bar = el('span', 'eco-bar');
   private readonly barFill = el('i');
+  private readonly seasonText = el('span', 'eco-season');
   private readonly end = el('div', 'eco-end');
   private readonly banner = el('div', 'eco-rankup');
   private readonly shop: ShopUi;
@@ -31,8 +32,8 @@ export class EconomyUi implements EconomyUiPort {
     // title: shards, rank, SHOP, BOOK
     this.bar.appendChild(this.barFill);
     const info = el('div', 'eco-info');
-    info.append(this.rank, this.titleText, this.bar);
-    this.row.append(this.shards, info, button('ghost eco-btn', 'SHOP', () => this.shop.openShop()), button('ghost eco-btn', 'BOOK', () => this.shop.openBook()));
+    info.append(this.rank, this.titleText, this.bar, this.seasonText);
+    this.row.append(this.shards, info, button('ghost eco-btn', 'SHOP', () => this.shop.openShop()), button('ghost eco-btn', 'SEASON', () => this.shop.openSeason()), button('ghost eco-btn', 'BOOK', () => this.shop.openBook()));
     const menu = document.querySelector('#title .menu');
     menu?.insertBefore(this.row, menu.querySelector('.row'));
     // end screen: the reward block right under the verdict, above the long list of stats
@@ -52,6 +53,8 @@ export class EconomyUi implements EconomyUiPort {
     setText(this.rank, `RANK ${p.rank} · ${p.name}`);
     setText(this.titleText, BY_ID.get(s.equipped.title)?.text ?? '');
     this.barFill.style.width = `${Math.round(p.fraction * 100)}%`;
+    const se = this.eco.season;
+    setText(this.seasonText, se.info.id > 0 ? `SEASON ${se.info.id} · TIER ${se.tier} · ${se.info.daysLeft} DAY${se.info.daysLeft === 1 ? '' : 'S'} LEFT` : `SEASON 1 STARTS IN ${se.info.daysLeft} DAY${se.info.daysLeft === 1 ? '' : 'S'}`);
     this.shop.refresh();
   }
 
@@ -96,6 +99,16 @@ export class EconomyUi implements EconomyUiPort {
     requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = `${Math.round(r.after.fraction * 100)}%`; }));
     if (r.newItems.length) {
       box.appendChild(el('div', 'eco-new', `NEW: ${r.newItems.map((id) => this.shop.nameOf(id)).join(' · ')}`));
+    }
+    // the season track: the tier now, and anything this run reached on it
+    if (r.season.info.id > 0) {
+      const items = r.season.reached.filter((t) => t.item).map((t) => t.item!.name);
+      const shards = r.season.reached.reduce((a, t) => a + t.shards, 0);
+      const parts = [`SEASON ${r.season.info.id} · TIER ${r.season.tier}`];
+      if (r.season.reached.length) parts.push(`${r.season.reached.length} NEW TIER${r.season.reached.length > 1 ? 'S' : ''}`);
+      if (items.length) parts.push(items.join(' · '));
+      if (shards) parts.push(`+${shards} SHARDS`);
+      box.appendChild(el('div', `eco-seasonline${r.season.reached.length ? ' up' : ''}`, parts.join('  ·  ')));
     }
     // ads (only where a provider is ready and the policy allows it: never in a Daily Challenge)
     const actions = el('div', 'eco-actions');

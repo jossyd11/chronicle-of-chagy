@@ -111,7 +111,7 @@ const ok = (name, pass, detail) => { checks.push({ name, pass: !!pass, detail })
   ok('the saved skin is on at start-up', lk.echoRatio[2] < 0.7, JSON.stringify(lk.echoRatio));
   await page.locator('.eco-row .eco-btn', { hasText: 'BOOK' }).click();
   await frames(page, 10);
-  ok('the collection book lists every cosmetic', (await page.locator('.eco-cell').count()) === 16 && (await page.locator('.eco-cell.own').count()) >= 4, `${await page.locator('.eco-cell').count()} cells, ${await page.locator('.eco-cell.own').count()} owned`);
+  ok('the collection book lists every cosmetic', (await page.locator('#book-panel .eco-cell').count()) === 22 && (await page.locator('.eco-cell.own').count()) >= 4, `${await page.locator('.eco-cell').count()} cells, ${await page.locator('.eco-cell.own').count()} owned`);
   await shot(page, 'eco-6-book');
   await page.locator('.eco-back').last().click();
   await page.close();

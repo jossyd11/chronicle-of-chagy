@@ -235,6 +235,26 @@ describe('Kick Streamer Mode functions', () => {
     expect((await (await s.req('GET', '/api/leaderboard')).json()).rows).toEqual([]);
   });
 
+  it('the season board keeps each streamer\'s best of the whole season (P8 E4)', async () => {
+    const s = setup(Date.UTC(2026, 11, 16, 12));
+    const cookie = await connect(s);
+    const run = { score: 5100, tier: 5, region: 'City', kills: 30, seconds: 300, chatEffects: 0 };
+    await s.req('POST', '/api/kick/run', { body: run, cookie });
+    // two weeks later the weekly board is empty, the season board still has the run
+    s.clock.t += 14 * 86_400_000;
+    resetCaches();
+    expect((await (await s.req('GET', '/api/leaderboard')).json()).rows).toEqual([]);
+    const season = await (await s.req('GET', '/api/leaderboard?scope=season')).json();
+    expect(season.season).toMatchObject({ id: 1 });
+    expect(season.rows[0]).toMatchObject({ name: 'ZoneQueen', best: 5100 });
+    // before season 1 there is no season board
+    const pre = setup(Date.UTC(2026, 11, 2, 12));
+    resetCaches();
+    const p = await (await pre.req('GET', '/api/leaderboard?scope=season')).json();
+    expect(p.season.id).toBe(0);
+    expect(p.rows).toEqual([]);
+  });
+
   it('chat posts only the game\'s fixed messages, rate-limited', async () => {
     const s = setup();
     const cookie = await connect(s);

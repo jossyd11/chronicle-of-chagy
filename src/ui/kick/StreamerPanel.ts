@@ -52,7 +52,7 @@ export class StreamerPanel {
   private readonly card: HTMLElement;
   private opener: HTMLElement | null = null;
   private me: KickMe = { connected: false };
-  private liveOnly = false;
+  private scope: 'live' | 'week' | 'season' = 'week';
   private boardTimer = 0;
   private readonly goLive: GoLive;
   private gateDismissed = false;
@@ -101,6 +101,7 @@ export class StreamerPanel {
             <div class="kick-tabs" role="tablist">
               <button type="button" class="ghost" data-k="tab-live" role="tab">LIVE NOW</button>
               <button type="button" class="ghost" data-k="tab-week" role="tab">THIS WEEK</button>
+              <button type="button" class="ghost" data-k="tab-season" role="tab">SEASON</button>
             </div>
           </div>
           <ol class="kick-rows"><li class="kick-empty">Loading…</li></ol>
@@ -230,7 +231,7 @@ export class StreamerPanel {
     if (!t) return;
     const title = document.getElementById('title');
     if (title?.hidden) return;
-    const b = await this.backend.leaderboard(true);
+    const b = await this.backend.leaderboard('live');
     const live = b?.rows.filter((r) => r.live || r.active) ?? [];
     t.hidden = live.length === 0;
     if (!live.length) return;
@@ -282,8 +283,7 @@ export class StreamerPanel {
         this.btn('copy').textContent = 'NEW LINK READY · COPY';
       }
     });
-    this.btn('tab-live').addEventListener('click', () => { this.liveOnly = true; void this.loadBoard(); this.render(); });
-    this.btn('tab-week').addEventListener('click', () => { this.liveOnly = false; void this.loadBoard(); this.render(); });
+    for (const sc of ['live', 'week', 'season'] as const) this.btn(`tab-${sc}`).addEventListener('click', () => { this.scope = sc; void this.loadBoard(); this.render(); });
     const chips = this.root.querySelector('[data-k="show"]')!;
     for (const [k, label] of SHOW_LABELS) {
       const c = document.createElement('button');
@@ -384,22 +384,22 @@ export class StreamerPanel {
     this.note('rewards-note', me.rewardsInstalled ? 'Swarm · Heal · Supply drop are on your channel. Refunded outside a run.' : 'Adds Swarm (500) · Heal (300) · Supply drop (400).');
     this.btn('copy').disabled = !me.overlayUrl;
     this.root.querySelectorAll<HTMLElement>('.kick-chip').forEach((c) => c.classList.toggle('on', !!s.show[c.dataset.show as keyof OverlayShow]));
-    this.btn('tab-live').classList.toggle('on', this.liveOnly);
-    this.btn('tab-week').classList.toggle('on', !this.liveOnly);
-    this.btn('tab-live').setAttribute('aria-selected', String(this.liveOnly));
-    this.btn('tab-week').setAttribute('aria-selected', String(!this.liveOnly));
+    for (const sc of ['live', 'week', 'season'] as const) {
+      this.btn(`tab-${sc}`).classList.toggle('on', this.scope === sc);
+      this.btn(`tab-${sc}`).setAttribute('aria-selected', String(this.scope === sc));
+    }
   }
 
   private async loadBoard(): Promise<void> {
     const list = this.root.querySelector('.kick-rows') as HTMLElement;
-    const b = await this.backend.leaderboard(this.liveOnly);
+    const b = await this.backend.leaderboard(this.scope);
     list.textContent = '';
     const rows = b?.rows ?? [];
     if (!b) list.appendChild(this.empty('The leaderboard is not reachable right now.'));
-    else if (!rows.length) list.appendChild(this.empty(this.liveOnly ? 'No streamers in the zone right now. Be the first.' : 'No streamer runs this week yet. Set the first record.'));
+    else if (!rows.length) list.appendChild(this.empty(this.scope === 'live' ? 'No streamers in the zone right now. Be the first.' : this.scope === 'season' ? (b.season?.id ? 'No streamer runs this season yet. Set the first record.' : 'Season 1 has not started yet.') : 'No streamer runs this week yet. Set the first record.'));
     for (const r of rows) list.appendChild(this.row(r));
     const week = this.root.querySelector('.kick-week') as HTMLElement;
-    week.textContent = b ? `Week ${b.week.split('-W')[1]} · resets Monday 00:00 UTC · streamer-reported scores` : '';
+    week.textContent = !b ? '' : this.scope === 'season' && b.season ? (b.season.id ? `Season ${b.season.id} · ${b.season.daysLeft} days left · best run of the season · streamer-reported scores` : 'Season 1 has not started yet') : `Week ${b.week.split('-W')[1]} · resets Monday 00:00 UTC · streamer-reported scores`;
     this.card.classList.toggle('kick-has-board', rows.length > 0);
   }
 

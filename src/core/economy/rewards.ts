@@ -1,4 +1,5 @@
 import { ECONOMY } from './config';
+import { addSeasonXp, type TierReward } from './season';
 import { dayKey, hasKey, post, rollDay, type EconomyState } from './state';
 
 /** What the game tells the economy when a run ends. Plain numbers: nothing here can reach back into the game. */
@@ -86,13 +87,15 @@ export interface Applied {
   grant: RunGrant;
   /** False if this run had already been paid (the state is unchanged). */
   paid: boolean;
+  /** Season track tiers this run reached (P8 E4). */
+  season: TierReward[];
 }
 
 /** Pay a run once. A second call with the same `runId` changes nothing. */
 export function applyRun(state: EconomyState, r: RunSummary): Applied {
   const s0 = rollDay(state, r.now);
   const grant = computeRunGrant(s0, r);
-  if (hasKey(s0, `run:${r.runId}`)) return { state: s0, grant, paid: false };
+  if (hasKey(s0, `run:${r.runId}`)) return { state: s0, grant, paid: false, season: [] };
   let s = post(s0, { k: `run:${r.runId}`, t: 'earn', c: 'shards', n: grant.shards, why: 'run', at: r.now });
   s = post(s, { k: `run-xp:${r.runId}`, t: 'earn', c: 'xp', n: grant.xp, why: 'run', at: r.now });
   // a zero-shard grant posts no ledger line; remember the run anyway so it cannot be paid twice
@@ -104,7 +107,8 @@ export function applyRun(state: EconomyState, r: RunSummary): Applied {
     stats: { runs: s.stats.runs + 1, kills: s.stats.kills + floor0(r.kills), contracts: s.stats.contracts + (r.daily ? 0 : r.contracts.length), dailies: s.stats.dailies + (r.daily && !s.day.dailyPaid ? 1 : 0), rescues: s.stats.rescues + floor0(r.rescues) },
     day: { ...s.day, missions, shards: s.day.shards + grant.shards, dailyPaid: s.day.dailyPaid || r.daily },
   };
-  return { state: s, grant, paid: true };
+  const season = addSeasonXp(s, grant.xp, r.now);
+  return { state: season.state, grant, paid: true, season: season.rewards };
 }
 
 export type AdBonus = 'double' | 'chest';
@@ -157,10 +161,11 @@ export function topUpRun(before: EconomyState, current: EconomyState, r: RunSumm
     runId: r.runId, shards, xp, capped: whole.capped, doublable: r.daily ? 0 : Math.min(ECONOMY.ads.doubleMax, shards),
     lines: shards + xp > 0 ? [{ label: 'AFTER THE REVIVE', shards, xp }] : [],
   };
-  if (hasKey(current, topKey)) return { state: current, grant, paid: false };
+  if (hasKey(current, topKey)) return { state: current, grant, paid: false, season: [] };
   let s = post(current, { k: topKey, t: 'earn', c: 'shards', n: shards, why: 'run top-up', at: r.now });
   s = post(s, { k: `${topKey}:xp`, t: 'earn', c: 'xp', n: xp, why: 'run top-up', at: r.now });
   if (!hasKey(s, topKey)) s = { ...s, keys: [...s.keys, topKey].slice(-ECONOMY.keysKeep) };
   s = { ...s, day: { ...s.day, shards: s.day.shards + shards } };
-  return { state: s, grant, paid: true };
+  const season = addSeasonXp(s, xp, r.now);
+  return { state: season.state, grant, paid: true, season: season.rewards };
 }

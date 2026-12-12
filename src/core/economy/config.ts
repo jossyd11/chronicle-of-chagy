@@ -67,6 +67,22 @@ export const ECONOMY = {
   cosmeticEmissiveCap: 1.6,
 
   /**
+   * Seasons (P8 E4): a free track of tiers filled by the same Legion XP a run earns. Legion rank
+   * never falls; the season track starts again every season. Its rewards are cosmetics and titles
+   * (earned, never sold) and a few shards on the tiers between them. Nothing touches play.
+   */
+  season: {
+    /** Season 1 starts at 00:00 UTC on this day; each season follows the last. */
+    firstStart: '2026-12-14',
+    lengthDays: 42,
+    tiers: 30,
+    /** XP per tier: tiers 1-10, 11-20, 21-30. */
+    tierXp: [400, 500, 600] as readonly number[],
+    /** Shards on a tier that has no item. */
+    tierShards: 20,
+  },
+
+  /**
    * The server ledger (P8 E2). The server runs these same rules; these numbers only bound what
    * the server accepts from a client it cannot fully trust.
    */

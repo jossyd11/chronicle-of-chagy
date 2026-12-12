@@ -127,3 +127,34 @@ forged one is refused; a nonce is spent once), three parallel syncs losing nothi
 the sign-up limit, CORS and the off switch. `tests/ledgerSync.test.ts` (5) runs the client against
 the real handler: the switch, registration and import once, the offline queue surviving a restart,
 an unconfirmed ad not blocking the queue, and deletion.
+
+
+# Seasons (P8 E4)
+
+All numbers in `ECONOMY.season` (`config.ts`); the rules are pure (`src/core/economy/season.ts`).
+
+- **Calendar:** season 1 starts 2026-12-14 00:00 UTC (a Monday, so a season is exactly six ISO
+  weeks, like the weekly streamers board); each season lasts 42 days and the next follows at once.
+  Before season 1 the title screen counts down and nothing accrues. Change `firstStart` before
+  launch if you want another date (never after a season has started).
+- **Track:** 30 tiers filled by the same Legion XP a run pays (tiers 1-10 cost 400 XP each, 11-20
+  500, 21-30 600: 15,000 in all, about 50 runs). Rank never falls; the track starts again each
+  season. Shards, items and titles never reset.
+- **Rewards** (paid once per tier, ledger keys `season:<id>:<tier>`): season 1 has six items,
+  earned and never sold: RIFT RUNNER title (5), TIDE TEAL echo (10), SEASON VANGUARD title (15),
+  VERDANT visor (20), HALO GOLD echo (25), SEASON LEGEND title (30). Every other tier pays 20
+  shards (480 a season). A season with no items defined pays shards on every tier: **add the next
+  season's items to `catalog.ts`** (`{ kind: 'season', season: 2, tier: n }`) before it starts.
+- **Boards:** the player season board (top 100 by season XP, shown with automatic call signs made
+  from the anonymous player id; `GET /api/player/season`) needs the server ledger; the streamers
+  board has a SEASON tab with each streamer's best run of the season (`/api/leaderboard?scope=season`).
+- **Where it shows:** a season line under the rank bar on the title screen, a SEASON screen (the
+  track, the tier bar, the board), a season line on the end screen with any tiers and items reached.
+- **Old saves** without season data start at the beginning of the track; season items are never
+  imported (only earned on the track), and an equipped item that was not kept falls back to the default.
+
+Checked: `tests/season.test.ts` (7: calendar, tier prices, the full track paying 30 tiers once with
+six items and 480 shards, a new season resetting only the track, nothing before season 1, season
+items unsellable and never imported, old saves loading, call signs), a season-board test in
+`tests/player.server.test.ts` (no player id in public, the player's own place, deletion removes the
+row), and a season streamers-board test in `tests/kick.server.test.ts`. Economy probe 20/20.

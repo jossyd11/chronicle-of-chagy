@@ -1,4 +1,4 @@
-import { BY_ID, CATALOG, SLOTS, SLOT_NAMES, canBuy, collectionBook, type Cosmetic, type Slot } from '../../core/economy';
+import { BY_ID, CATALOG, ECONOMY, SLOTS, SLOT_NAMES, canBuy, collectionBook, seasonTrack, tierCost, type Cosmetic, type Slot } from '../../core/economy';
 import type { EconomyFeature } from '../../game/economy/EconomyFeature';
 import { button, el, setText } from '../social/dom';
 import { gem } from './gem';
@@ -11,19 +11,25 @@ import { gem } from './gem';
 export class ShopUi {
   private readonly shop = el('section', 'screen eco-screen');
   private readonly book = el('section', 'screen dim eco-screen eco-book');
+  private readonly seasonScreen = el('section', 'screen dim eco-screen eco-book eco-seasonscreen');
   private readonly list = el('div', 'eco-list');
   private readonly tabs = el('div', 'eco-tabs');
   private readonly bal = el('span', 'eco-bal');
   private readonly status = el('div', 'eco-status');
   private slot: Slot = 'echo';
   private selected: string | null = null;
-  private openNow: 'shop' | 'book' | null = null;
+  private openNow: 'shop' | 'book' | 'season' | null = null;
 
   constructor(private readonly eco: EconomyFeature, private readonly host: { openStudio(on: boolean): void }) {
     this.shop.id = 'shop';
     this.book.id = 'book';
     this.shop.hidden = true;
     this.book.hidden = true;
+    this.seasonScreen.id = 'season';
+    this.seasonScreen.hidden = true;
+    const seasonPanel = el('div', 'panel wide eco-bookpanel');
+    seasonPanel.id = 'season-panel';
+    this.seasonScreen.appendChild(seasonPanel);
     const panel = el('div', 'eco-panel');
     const head = el('div', 'eco-panel-head');
     head.append(el('h2', undefined, 'SHOP'), this.bal);
@@ -37,8 +43,8 @@ export class ShopUi {
     const bookPanel = el('div', 'panel wide eco-bookpanel');
     bookPanel.id = 'book-panel';
     this.book.appendChild(bookPanel);
-    document.getElementById('app')?.append(this.shop, this.book);
-    if (!this.shop.parentElement) document.body.append(this.shop, this.book);
+    document.getElementById('app')?.append(this.shop, this.book, this.seasonScreen);
+    if (!this.shop.parentElement) document.body.append(this.shop, this.book, this.seasonScreen);
     // starting a run closes the shop (the studio hands the scene back first)
     window.addEventListener('chagy:run-start', () => this.close());
     window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && this.openNow) this.close(); });
@@ -51,6 +57,70 @@ export class ShopUi {
   refresh(): void {
     if (this.openNow === 'shop') this.render();
     if (this.openNow === 'book') this.renderBook();
+    if (this.openNow === 'season') this.renderSeason();
+  }
+
+  openSeason(): void {
+    this.close();
+    this.openNow = 'season';
+    this.seasonScreen.hidden = false;
+    document.body.classList.add('eco-open');
+    this.renderSeason();
+    void this.loadBoard();
+  }
+
+  private renderSeason(): void {
+    const panel = this.seasonScreen.querySelector('#season-panel') as HTMLElement;
+    panel.replaceChildren();
+    const se = this.eco.season;
+    if (se.info.id === 0) {
+      panel.append(el('div', 'kicker', 'SEASONS'), el('h2', undefined, `SEASON 1 STARTS IN ${se.info.daysLeft} DAY${se.info.daysLeft === 1 ? '' : 'S'}`), el('p', 'eco-blurb', 'A free track of 30 tiers, filled by the Legion XP your runs earn. Season cosmetics and titles are earned, never sold. Your rank, shards and items never reset.'));
+    } else {
+      panel.append(el('div', 'kicker', `SEASON ${se.info.id} · ${se.info.daysLeft} DAY${se.info.daysLeft === 1 ? '' : 'S'} LEFT`), el('h2', undefined, se.tier >= ECONOMY.season.tiers ? 'TRACK COMPLETE' : `TIER ${se.tier} OF ${ECONOMY.season.tiers}`));
+      const bar = el('span', 'eco-bar wide');
+      const fill = el('i');
+      fill.style.width = `${Math.round(se.fraction * 100)}%`;
+      bar.appendChild(fill);
+      panel.append(bar);
+      if (se.need > 0) panel.appendChild(el('small', 'eco-dim', `${se.into} / ${se.need} XP TO TIER ${se.tier + 1}`));
+    }
+    const grid = el('div', 'eco-grid eco-track');
+    for (const t of seasonTrack(Math.max(1, se.info.id))) {
+      const got = se.info.id > 0 && t.tier <= se.tier;
+      const cell = el('div', `eco-cell${got ? ' own' : ''}${t.item ? ' item' : ''}`);
+      if (t.item?.color) {
+        const sw = el('i', 'eco-swatch');
+        const m = Math.max(1, ...t.item.color);
+        sw.style.background = `rgb(${t.item.color.map((v) => Math.round(Math.pow(v / m, 1 / 2.2) * 255)).join(',')})`;
+        cell.appendChild(sw);
+      }
+      cell.append(el('b', undefined, `TIER ${t.tier}`), el('span', undefined, t.item ? t.item.name : `+${t.shards} SHARDS`), el('small', undefined, got ? 'EARNED' : `${tierCost(t.tier)} XP`));
+      grid.appendChild(cell);
+    }
+    panel.appendChild(grid);
+    const board = el('div', 'eco-board');
+    board.id = 'season-board';
+    board.appendChild(el('h3', undefined, 'SEASON BOARD'));
+    board.appendChild(el('p', 'eco-dim', this.eco.serverLedger ? 'Loading…' : 'The season board is kept on our server: it appears when your progress is saved there.'));
+    panel.appendChild(board);
+    panel.appendChild(button('primary eco-back', 'BACK', () => this.close()));
+  }
+
+  private async loadBoard(): Promise<void> {
+    const b = await this.eco.seasonBoard();
+    const box = this.seasonScreen.querySelector('#season-board');
+    if (!box || this.openNow !== 'season' || !this.eco.serverLedger) return;
+    box.replaceChildren(el('h3', undefined, 'SEASON BOARD'));
+    if (!b) { box.appendChild(el('p', 'eco-dim', 'Could not reach the season board. Try again later.')); return; }
+    if (!b.rows.length) box.appendChild(el('p', 'eco-dim', 'No one on the board yet. Finish a run to be first.'));
+    const ol = el('ol', 'eco-boardrows');
+    for (const r of b.rows.slice(0, 20)) {
+      const li = el('li', r.me ? 'me' : undefined);
+      li.append(el('span', undefined, `${r.rank}. ${r.sign}`), el('b', undefined, `TIER ${r.tier}`));
+      ol.appendChild(li);
+    }
+    box.appendChild(ol);
+    if (b.me) box.appendChild(el('p', 'eco-dim', b.me.rank ? `YOU ARE ${b.me.sign} · #${b.me.rank}` : `YOU ARE ${b.me.sign} · NOT ON THE BOARD YET`));
   }
 
   openShop(): void {
@@ -77,6 +147,7 @@ export class ShopUi {
     this.openNow = null;
     this.shop.hidden = true;
     this.book.hidden = true;
+    this.seasonScreen.hidden = true;
     document.body.classList.remove('eco-open');
   }
 
