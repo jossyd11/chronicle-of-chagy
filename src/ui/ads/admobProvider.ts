@@ -12,6 +12,7 @@ import { CONSENT_START, consentStep, mayRequestAds, type ConsentState } from '..
 import { PLACEMENT_FORMAT, type AdFormat, type AdPlacement, type AdProvider, type AdResult } from '../../core/ads/adTypes';
 import type { AdMobHooks, AdMobSession, AdsBuildConfig } from './adsBuild';
 import { noAdsProvider } from './noAdsProvider';
+import { nextRewardSsv, noteRewardEarned } from './ssv';
 
 /**
  * Google AdMob through @capacitor-community/admob 9 (Google Mobile Ads Next-Gen SDK on Android).
@@ -78,6 +79,8 @@ export async function createAdMobProvider(cfg: AdsBuildConfig, hooks: AdMobHooks
   const isTesting = cfg.build === 'staging';
   const slots: Record<'rewarded' | 'interstitial', Slot> = { rewarded: 'idle', interstitial: 'idle' };
   let earned = false;
+  /** The SSV nonce the loaded rewarded ad carries (server ledger on), else null. */
+  let rewardNonce: string | null = null;
   let finish: ((r: AdResult) => void) | null = null;
   const settle = (r: AdResult): void => {
     const f = finish;
@@ -88,7 +91,7 @@ export async function createAdMobProvider(cfg: AdsBuildConfig, hooks: AdMobHooks
   let bannerH = 0;
 
   try {
-    await AdMob.addListener(RewardAdPluginEvents.Rewarded, () => { earned = true; });
+    await AdMob.addListener(RewardAdPluginEvents.Rewarded, () => { earned = true; noteRewardEarned(rewardNonce); });
     await AdMob.addListener(RewardAdPluginEvents.Dismissed, () => settle(earned ? 'completed' : 'skipped'));
     await AdMob.addListener(RewardAdPluginEvents.FailedToShow, () => settle('error'));
     await AdMob.addListener(InterstitialAdPluginEvents.Dismissed, () => settle('completed'));
@@ -107,7 +110,9 @@ export async function createAdMobProvider(cfg: AdsBuildConfig, hooks: AdMobHooks
       if (format !== 'rewarded' && format !== 'interstitial') return;
       if (slots[format] !== 'idle') return;
       slots[format] = 'loading';
-      const req = format === 'rewarded' ? AdMob.prepareRewardVideoAd({ adId: units.rewarded, isTesting, immersiveMode: true }) : AdMob.prepareInterstitial({ adId: units.interstitial, isTesting, immersiveMode: true });
+      const ssv = format === 'rewarded' ? nextRewardSsv() : null;
+      if (format === 'rewarded') rewardNonce = ssv?.customData ?? null;
+      const req = format === 'rewarded' ? AdMob.prepareRewardVideoAd({ adId: units.rewarded, isTesting, immersiveMode: true, ...(ssv ? { ssv } : {}) }) : AdMob.prepareInterstitial({ adId: units.interstitial, isTesting, immersiveMode: true });
       req.then(
         () => { slots[format] = 'ready'; hooks.onReadyChange(); },
         // no retry loop: the next eligible break asks again (AD10)

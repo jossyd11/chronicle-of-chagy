@@ -111,7 +111,9 @@ export class ShopUi {
       const src = c.source;
       if (src.kind === 'shop') {
         const b = button('ghost eco-btn eco-buy', '', () => {
-          if (this.eco.buy(c.id)) { this.selected = null; this.render(); setText(this.status, `${c.name} IS YOURS`); }
+          const blocked = this.eco.buyBlocked();
+          if (blocked) setText(this.status, blocked);
+          else if (this.eco.buy(c.id)) { this.selected = null; this.render(); setText(this.status, `${c.name} IS YOURS`); }
         });
         b.appendChild(gem(src.price));
         b.disabled = !verdict.ok;
@@ -156,5 +158,18 @@ export class ShopUi {
       panel.appendChild(sec);
     }
     panel.appendChild(button('primary eco-back', 'BACK', () => this.close()));
+    // the store's rule, and the player's right: erase everything the game keeps about them
+    const del = button('ghost eco-delete', 'DELETE MY PROGRESS', () => void this.deleteProgress(del));
+    panel.appendChild(del);
+  }
+
+  private async deleteProgress(b: HTMLButtonElement): Promise<void> {
+    const where = this.eco.serverLedger ? 'on this device and on our server' : 'on this device';
+    if (!window.confirm(`Delete all your shards, rank, items and titles ${where}? This cannot be undone.`)) return;
+    b.disabled = true;
+    const ok = await this.eco.deleteProgress();
+    b.disabled = false;
+    b.textContent = ok ? 'PROGRESS DELETED' : 'COULD NOT REACH THE SERVER · TRY AGAIN';
+    if (ok) this.renderBook();
   }
 }

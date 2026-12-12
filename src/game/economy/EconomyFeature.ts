@@ -4,6 +4,8 @@ import {
 } from '../../core/economy';
 import { FEATURES } from '../features';
 import { persist } from '../persist';
+import { setRewardSsvSource, takeRewardNonce } from '../../ui/ads/ssv';
+import { LedgerSync, type LedgerOptions } from './ledgerSync';
 
 const KEY = 'chagy.economy';
 
@@ -52,6 +54,10 @@ export interface EconomyUiPort {
  * The economy's single entry point for `Game` (Economy E1). It owns the saved state and the end-of-run
  * payment; `Game` calls it at four points (run start, contract claimed, run end, equip) and reads
  * nothing back that could touch play. With the flag off every method is neutral and nothing is stored.
+ *
+ * With the server ledger on (P8 E2, `startLedger`), the server is the authority: every payment is
+ * still shown at once from the local rules, then queued for the server, whose answer replaces the
+ * local copy. Buying needs a connection; everything else waits in the queue when offline.
  */
 export class EconomyFeature {
   readonly enabled = FEATURES.economy;
@@ -63,6 +69,8 @@ export class EconomyFeature {
   private paid: RunGrant | null = null;
   private last: EndReward | null = null;
   private preview: Partial<Record<Slot, string>> = {};
+  private ledger: LedgerSync | null = null;
+  private equips = 0;
 
   constructor(private readonly host: EconomyHost) {
     this.s = this.enabled ? parseEconomy(persist.getItem(KEY), host.now()) : newEconomy(host.now());
@@ -95,9 +103,61 @@ export class EconomyFeature {
     this.ui?.refreshTitle();
   }
 
+  /** Turn on the server ledger for this build (our website or the Android app). Never throws. */
+  async startLedger(opt: LedgerOptions): Promise<boolean> {
+    if (!this.enabled || this.ledger) return false;
+    const l = new LedgerSync(opt);
+    if (!(await l.available())) return false;
+    const st = await l.start(this.s);
+    if (!st) return false;
+    this.ledger = l;
+    // rewarded ads carry the player id and a one-time nonce, so Google can confirm them to the server
+    setRewardSsvSource(() => (l.playerId ? { userId: l.playerId, customData: `n${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}` } : null));
+    this.adopt(st);
+    window.addEventListener('online', () => void this.sync());
+    return true;
+  }
+
+  /** The server ledger is on for this player. */
+  get serverLedger(): boolean {
+    return !!this.ledger;
+  }
+
+  /** Why buying is not possible right now (null: it is). */
+  buyBlocked(): string | null {
+    if (this.ledger && (!this.ledger.online || (typeof navigator !== 'undefined' && navigator.onLine === false))) return 'CONNECT TO THE INTERNET TO BUY';
+    return null;
+  }
+
+  /** Take the server's state as the truth (unless local payments are still on their way). */
+  private adopt(st: EconomyState): void {
+    if (!this.ledger || this.ledger.unsent > 0) return;
+    const next: EconomyState = { ...st, seenRank: Math.max(st.seenRank, this.s.seenRank) };
+    this.commit(next);
+    this.host.applyLook(this.s.equipped, this.preview);
+  }
+
+  private async sync(): Promise<void> {
+    if (!this.ledger) return;
+    const st = await this.ledger.flush();
+    if (st) this.adopt(st);
+  }
+
+  /** Erase this player's progress: on the server (if the ledger is on) and on this device. */
+  async deleteProgress(): Promise<boolean> {
+    if (this.ledger && !(await this.ledger.deleteAccount())) return false;
+    this.ledger = null;
+    setRewardSsvSource(null);
+    this.last = null;
+    this.commit(grantUnlocks(newEconomy(this.host.now())).state);
+    this.host.applyLook(this.s.equipped, {});
+    return true;
+  }
+
   beginRun(): void {
     if (!this.enabled) return;
     this.runId = `${this.host.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    void this.ledger?.runStart(this.runId);
     this.contracts = [];
     this.pre = null;
     this.paid = null;
@@ -126,6 +186,13 @@ export class EconomyFeature {
     }
     const unlocked = grantUnlocks(applied.state);
     this.commit(unlocked.state);
+    if (this.ledger) {
+      this.ledger.enqueue({
+        id: `run-${this.runId}${r.revived ? '-r' : ''}`, type: 'run', runToken: this.ledger.runToken(this.runId), clientRunId: this.runId, at: now,
+        claim: { score: r.score, kills: r.kills, seconds: r.seconds, win: r.win, daily: r.daily, contracts: [...this.contracts], rescues: r.rescues }, revived: r.revived,
+      });
+      void this.sync();
+    }
     const ranks = rankUps(beforeXp, this.s.xp);
     const reward: EndReward = {
       grant: applied.grant, before: rankProgress(beforeXp), after: rankProgress(this.s.xp), ranks, newItems: unlocked.granted,
@@ -148,9 +215,16 @@ export class EconomyFeature {
   /** After a rewarded ad completed: pay the bonus. Returns the shards paid (0 if refused). */
   claimBonus(kind: AdBonus): number {
     if (!this.enabled || !this.last) return 0;
+    // with the server ledger, a bonus is paid only for an ad Google can confirm
+    const nonce = this.ledger ? takeRewardNonce() : null;
+    if (this.ledger && !nonce) return 0;
     const c = claimAdBonus(this.s, kind, this.last.grant, this.last.daily, this.host.now());
     if (!c.ok) return 0;
     this.commit(c.state);
+    if (this.ledger && nonce) {
+      this.ledger.enqueue({ id: `ad-${kind}-${this.runId}`, type: 'ad', kind, nonce, runToken: this.ledger.runToken(this.runId), clientRunId: this.runId, at: this.host.now() });
+      void this.sync();
+    }
     this.last = { ...this.last, offers: adOffers(this.s, this.last.grant, this.last.daily, this.host.now()) };
     this.host.burst(c.shards, false);
     this.ui?.showEnd(this.last);
@@ -158,11 +232,15 @@ export class EconomyFeature {
   }
 
   buy(id: string): boolean {
-    if (!canBuy(this.s, id).ok) return false;
+    if (this.buyBlocked() || !canBuy(this.s, id).ok) return false;
     const next = buyItem(this.s, id, this.host.now());
     if (next === this.s) return false;
     // what you buy you wear: the preview becomes the equipped item
     this.commit(equipItem(next, id));
+    if (this.ledger) {
+      this.ledger.enqueue({ id: `buy-${id}`, type: 'buy', item: id, at: this.host.now() });
+      void this.sync();
+    }
     this.preview = {};
     this.host.applyLook(this.s.equipped, this.preview);
     return true;
@@ -170,6 +248,10 @@ export class EconomyFeature {
 
   equip(id: string): void {
     this.commit(equipItem(this.s, id));
+    if (this.ledger && this.s.owned.includes(id)) {
+      this.ledger.enqueue({ id: `eq-${id}-${Date.now().toString(36)}${++this.equips}`, type: 'equip', item: id, at: this.host.now() });
+      void this.sync();
+    }
     this.preview = {};
     this.host.applyLook(this.s.equipped, this.preview);
   }

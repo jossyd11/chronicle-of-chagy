@@ -5779,6 +5779,11 @@ export class Game {
    * The hooks Kick Streamer Mode needs (ui/kick/StreamerController.ts). Every effect acts only
    * mid-run, never in a Daily Challenge, and reports false when it could not happen.
    */
+  /** The economy's server ledger (P8 E2), on our website and in the Android app. */
+  startLedger(opt: { base: string; platform: 'web' | 'android' }): Promise<boolean> {
+    return this.economy.startLedger(opt);
+  }
+
   streamHooks(): StreamHooks {
     const midRun = (): boolean => this.phase === 'playing' && !this.ending && !this.p.dead && !this.social.daily;
     return {

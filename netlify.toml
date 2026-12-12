@@ -54,3 +54,10 @@
   [headers.values]
     Cache-Control = "no-cache"
 
+
+# the economy's server-ledger switch: re-read on every launch, and readable by the Android app's web view
+[[headers]]
+  for = "/economy-switch.json"
+  [headers.values]
+    Cache-Control = "no-cache"
+    Access-Control-Allow-Origin = "*"
