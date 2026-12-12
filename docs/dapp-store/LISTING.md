@@ -12,7 +12,7 @@ the [Publisher Policy](https://legal.solanamobile.com/publisher-policy-web).
 
 | | Item | Status |
 |---|---|---|
-| 🔴 | **Legal pages still have placeholders** (About 3, Terms 8, Privacy 7). Broken or unfinished legal pages are a common rejection reason. Needs: developer/company name, country or address, support email, governing law, credits. | open |
+| 🔴 | **Legal pages: 5 placeholders left.** Developer name (PARDESCO SYNC PLAYABLE PRODUCTS), dates, credits, liability, Playgama and consent wording are filled in. Still needed: country or address, governing law, support email. | open |
 | 🔴 | **Support email**: a real inbox, used in the portal and on the legal pages. | open |
 | 🟠 | **Legion Wall (Magic Eden ticker) is switched on** in `public/solana-switch.json`, but the `YAWAZ` collection has no listings yet, so the title screen shows an empty NFT panel linking to an empty marketplace page. Recommended: set `"enabled": false` for the review, turn it on once the collection is live (no new APK needed). | your decision |
 | 🟢 | Kick Streamer Mode configured on the live site (`/api/kick/status` → `configured: true`). | done |
@@ -27,7 +27,7 @@ the [Publisher Policy](https://legal.solanamobile.com/publisher-policy-web).
 | Field | Value |
 |---|---|
 | Publishing as | Individual or Organization (must match your KYC/KYB) |
-| Publisher name | _your legal name or studio name, the same as on the legal pages_ |
+| Publisher name | PARDESCO SYNC PLAYABLE PRODUCTS (must match your KYC/KYB documents) |
 | Website | https://yawazoneera.netlify.app |
 
 ## 2. dApp details
