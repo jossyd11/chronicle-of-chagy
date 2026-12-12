@@ -44,7 +44,14 @@
         "CHAGY has no hero record in game data; stats come from src/game/constants.ts.",
         "Model generated in Meshy AI (docs/ASSETS.md): record tool and terms in docs/CARDS_RIGHTS.md.",
         "\"the Time Debtor\" is the default player title (docs/ECONOMY.md); owner to confirm it as the card subtitle."
-      ]
+      ],
+      "studio": {
+        "subject": "chagy",
+        "ref": "chagy",
+        "camera": "hero-aim",
+        "rim": "#6ff7ff",
+        "weapon": "pistol"
+      }
     },
     {
       "id": "ally-prime",
@@ -90,7 +97,14 @@
         "Squirrel variants share src/assets/squirrel.glb and differ by tint and glow in ALLIES; art direction (ghost echoes) is a studio decision.",
         "\"Took you long enough.\" is in docs/blueprint-squirrel-arc.md (Squirrel through the cage speaker), not in docs/story-bible.md. Owner to confirm it as Prime's card line.",
         "Squirrel model source: IPFS via Pinata, rights confirmed by owner (docs/ASSETS.md); no written proof yet."
-      ]
+      ],
+      "studio": {
+        "subject": "ally",
+        "ref": "prime",
+        "camera": "ally-strike",
+        "rim": "#b24ae0",
+        "action": "strike"
+      }
     },
     {
       "id": "ally-pako",
@@ -131,7 +145,14 @@
         "PAKO model: original source and rights are TODO in docs/ASSETS.md (supplied by owner, December 2026).",
         "\"the Thawed\" appears nowhere in the repo, so no subtitle is set. Owner to supply or approve one.",
         "The blueprint asks for a frozen Christmas Eve background; the game has no such region. Using yawa-zone until the studio builds it."
-      ]
+      ],
+      "studio": {
+        "subject": "ally",
+        "ref": "pako",
+        "camera": "ally-guard",
+        "rim": "#3ee08a",
+        "action": "guard"
+      }
     },
     {
       "id": "ally-rookie",
@@ -166,7 +187,14 @@
       ],
       "todos": [
         "Squirrel variants share src/assets/squirrel.glb and differ by tint and glow in ALLIES; art direction (ghost echoes) is a studio decision."
-      ]
+      ],
+      "studio": {
+        "subject": "ally",
+        "ref": "rookie",
+        "camera": "ally-idle",
+        "rim": "#ff9a5a",
+        "action": "idle"
+      }
     },
     {
       "id": "ally-hacker",
@@ -201,7 +229,14 @@
       ],
       "todos": [
         "Squirrel variants share src/assets/squirrel.glb and differ by tint and glow in ALLIES; art direction (ghost echoes) is a studio decision."
-      ]
+      ],
+      "studio": {
+        "subject": "ally",
+        "ref": "hacker",
+        "camera": "ally-strike",
+        "rim": "#9a5be0",
+        "action": "hack"
+      }
     },
     {
       "id": "ally-brawler",
@@ -236,7 +271,14 @@
       ],
       "todos": [
         "Squirrel variants share src/assets/squirrel.glb and differ by tint and glow in ALLIES; art direction (ghost echoes) is a studio decision."
-      ]
+      ],
+      "studio": {
+        "subject": "ally",
+        "ref": "brawler",
+        "camera": "ally-strike",
+        "rim": "#e04ab2",
+        "action": "strike"
+      }
     },
     {
       "id": "ally-overclocked",
@@ -271,7 +313,14 @@
       ],
       "todos": [
         "Squirrel variants share src/assets/squirrel.glb and differ by tint and glow in ALLIES; art direction (ghost echoes) is a studio decision."
-      ]
+      ],
+      "studio": {
+        "subject": "ally",
+        "ref": "overclocked",
+        "camera": "ally-strike",
+        "rim": "#ffd9a8",
+        "action": "zap"
+      }
     },
     {
       "id": "enemy-maru",
@@ -283,9 +332,8 @@
       "rarity": "legendary",
       "gameRef": "enemy:maru",
       "source": {
-        "kind": "pending",
-        "ref": "enemy:maru",
-        "todo": "No MARU-specific 3D model was found in the repo (MARU reuses generic enemy models). Owner to supply or approve a model."
+        "kind": "procedural",
+        "ref": "enemy:maru"
       },
       "background": "maru-foundry",
       "stats": [
@@ -306,8 +354,14 @@
         }
       ],
       "todos": [
-        "No quoted MARU line chosen. Owner to pick one from the story bible Hook Bank if wanted."
-      ]
+        "MARU has no GLB; the game draws it procedurally (src/render/enemyModels.ts, an obsidian octahedron with red halos) and the card uses that exact model. Owner to confirm that look is final for a printed card."
+      ],
+      "studio": {
+        "subject": "enemy",
+        "ref": "maru",
+        "camera": "boss-loom",
+        "rim": "#ff3b5c"
+      }
     },
     {
       "id": "enemy-bigbang",
@@ -319,9 +373,9 @@
       "rarity": "epic",
       "gameRef": "boss:bigbang",
       "source": {
-        "kind": "pending",
+        "kind": "procedural",
         "ref": "boss:bigbang",
-        "todo": "BIGBANG has no 3D model in the repo. Owner to supply or approve one."
+        "todo": "Card-art proposal only: the game has no BIGBANG model. src/cardstudio/props.ts builds a demolition robot from the story bible description. Owner to approve the design, or supply a model."
       },
       "background": "yawa-zone",
       "stats": [
@@ -343,7 +397,13 @@
       ],
       "todos": [
         "BIGBANG is a rules state machine (src/core/boss/bigBang.ts) with no hp or speed; stats here are its real constants."
-      ]
+      ],
+      "studio": {
+        "subject": "enemy",
+        "ref": "bigbang",
+        "camera": "boss-loom",
+        "rim": "#ffa733"
+      }
     },
     {
       "id": "enemy-hunter-drone",
@@ -355,9 +415,8 @@
       "rarity": "common",
       "gameRef": "enemy:drone",
       "source": {
-        "kind": "pending",
-        "ref": "enemy:drone",
-        "todo": "No drone-specific model confirmed in src/assets/world. Check src/render/enemyModels.ts."
+        "kind": "procedural",
+        "ref": "enemy:drone"
       },
       "background": "golden-savanna",
       "stats": [
@@ -378,8 +437,15 @@
         }
       ],
       "todos": [
-        "The blueprint says \"Hunter (enemy)\". The game has no hunter enemy kind; the closest is HUNTER DRONE (drone). Game wins; owner to confirm."
-      ]
+        "The blueprint says \"Hunter (enemy)\". The game has no hunter enemy kind; the closest is HUNTER DRONE (drone). Game wins; owner to confirm.",
+        "The drone has no GLB; the game draws it procedurally (src/render/enemyModels.ts) and the card uses that model."
+      ],
+      "studio": {
+        "subject": "enemy",
+        "ref": "drone",
+        "camera": "enemy-hover",
+        "rim": "#ff3b5c"
+      }
     },
     {
       "id": "weapon-horizon-rail",
@@ -391,9 +457,8 @@
       "rarity": "epic",
       "gameRef": "weapon:sniper",
       "source": {
-        "kind": "pending",
-        "ref": "weapon:sniper",
-        "todo": "The game has no weapon 3D models. The studio needs a built or sourced model."
+        "kind": "procedural",
+        "ref": "weapon:sniper"
       },
       "background": "golden-savanna",
       "stats": [
@@ -414,8 +479,15 @@
         }
       ],
       "todos": [
-        "Weapon id in code is \"sniper\"; display name is HORIZON RAIL."
-      ]
+        "Weapon id in code is \"sniper\"; display name is HORIZON RAIL.",
+        "Weapon model is built in code (src/render/weaponModels.ts), upgraded for the cards; it is the same model the game shows in CHAGY's hand."
+      ],
+      "studio": {
+        "subject": "weapon",
+        "ref": "sniper",
+        "camera": "product-hero",
+        "rim": "#fff1a8"
+      }
     },
     {
       "id": "weapon-temporal-lance",
@@ -427,9 +499,8 @@
       "rarity": "rare",
       "gameRef": "weapon:lance",
       "source": {
-        "kind": "pending",
-        "ref": "weapon:lance",
-        "todo": "The game has no weapon 3D models. The studio needs a built or sourced model."
+        "kind": "procedural",
+        "ref": "weapon:lance"
       },
       "background": "burrow-labs",
       "stats": [
@@ -450,8 +521,15 @@
         }
       ],
       "todos": [
-        "The blueprint leaves the second signature weapon open. Proposed: Temporal Lance (violet, matches the palette). Owner to confirm or swap (Fracture Hammer, Rift Seeker)."
-      ]
+        "The blueprint leaves the second signature weapon open. Proposed: Temporal Lance (violet, matches the palette). Owner to confirm or swap (Fracture Hammer, Rift Seeker).",
+        "Weapon model is built in code (src/render/weaponModels.ts), upgraded for the cards; it is the same model the game shows in CHAGY's hand."
+      ],
+      "studio": {
+        "subject": "weapon",
+        "ref": "lance",
+        "camera": "product-hero",
+        "rim": "#b18cff"
+      }
     },
     {
       "id": "vehicle-robotic-crab",
@@ -487,7 +565,13 @@
       "todos": [
         "The crab has no hp or speed record of its own; speeds are the shared vehicle constants.",
         "Model source: loose/Robotic_Crab_Vehicle_Red_20261204_animate.glb, \"owner confirmed rights to use\" in docs/asset_manifest.csv."
-      ]
+      ],
+      "studio": {
+        "subject": "vehicle",
+        "ref": "crab",
+        "camera": "vehicle-hero",
+        "rim": "#ff8a6b"
+      }
     },
     {
       "id": "region-mend-dome",
@@ -517,7 +601,13 @@
       ],
       "todos": [
         "Game display name is \"Mend Dome District\"; the card uses the story bible name \"The Mend Dome\". Owner to confirm."
-      ]
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "mend-dome",
+        "camera": "scene-wide",
+        "rim": "#ffc060"
+      }
     },
     {
       "id": "region-yawa-zone",
@@ -547,7 +637,13 @@
       ],
       "todos": [
         "In code, world-map id \"city\" is displayed as YAWA ZONE while the region-graph id \"yawa-zone\" is the PAKO region. The card uses the region graph."
-      ]
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "yawa-zone",
+        "camera": "scene-low",
+        "rim": "#3ee08a"
+      }
     },
     {
       "id": "moment-unbinding",
@@ -567,7 +663,13 @@
       "todos": [
         "No moment record exists; \"unbinding\" is an intro-sequence id. Cage hold times are inline literals in src/game/Game.ts (2.4 s for Prime), not config, so no stat is printed.",
         "Owner decision: add a moment record to game data if moments should carry stats."
-      ]
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "unbinding",
+        "camera": "scene-wide",
+        "rim": "#b24ae0"
+      }
     },
     {
       "id": "moment-thaw",
@@ -601,7 +703,13 @@
       },
       "todos": [
         "\"The Thaw\" is a blueprint title; the game has the thaw intro sequence and the mission \"Thaw the Night\"."
-      ]
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "thaw",
+        "camera": "scene-low",
+        "rim": "#ffc857"
+      }
     },
     {
       "id": "relic-echo-shadow",
@@ -631,7 +739,14 @@
       ],
       "todos": [
         "Art is CHAGY with a delayed cyan afterimage; the afterimage is a studio effect to build."
-      ]
+      ],
+      "studio": {
+        "subject": "echo",
+        "ref": "chagy",
+        "camera": "echo-ghosts",
+        "rim": "#6ff7ff",
+        "weapon": "pistol"
+      }
     }
   ]
 }

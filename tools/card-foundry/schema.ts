@@ -5,7 +5,7 @@
  */
 export const CARD_TYPES = ['hero', 'ally', 'enemy', 'weapon', 'vehicle', 'region', 'moment', 'relic'] as const;
 export const CARD_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
-export const ART_KINDS = ['model', 'scene', 'pending'] as const;
+export const ART_KINDS = ['model', 'scene', 'procedural', 'pending'] as const;
 
 export type CardType = (typeof CARD_TYPES)[number];
 export type CardRarity = (typeof CARD_RARITIES)[number];
@@ -14,10 +14,23 @@ export type ArtKind = (typeof ART_KINDS)[number];
 /** Where the card's art comes from. `ref` is a repo path (model) or a typed game id (scene). */
 export interface CardArtSource {
   kind: ArtKind;
-  /** model: repo-relative .glb path. scene/pending: `region:<id>`, `weapon:<id>`, `enemy:<id>`, `intro:<id>`. */
+  /** model: repo-relative .glb path. scene, procedural, pending: a typed game id such as `region:<id>`, `weapon:<id>`, `enemy:<id>`, `intro:<id>`. */
   ref: string;
   /** Required when kind is 'pending' or the art needs owner action. */
   todo?: string;
+}
+
+/** How the capture studio renders this card (see src/cardstudio). */
+export interface CardStudio {
+  subject: 'chagy' | 'echo' | 'ally' | 'enemy' | 'weapon' | 'vehicle' | 'scene';
+  /** ally id, enemy kind (or `bigbang`), weapon id, `crab`, `chagy`, or scene id. */
+  ref: string;
+  action?: string;
+  weapon?: string;
+  /** Key of POSES in src/cardstudio/spec.ts. */
+  camera: string;
+  /** Rim light colour, `#rrggbb`. */
+  rim: string;
 }
 
 export interface CardStat {
@@ -58,6 +71,7 @@ export interface CardDef {
   gameRef: string;
   source: CardArtSource;
   pose?: string;
+  studio: CardStudio;
   /** Region id from the game's region graph. */
   background?: string;
   stats: CardStat[];
@@ -110,6 +124,7 @@ export function validateShape(input: unknown): string[] {
       if (!isStr(c.source.ref)) e('source.ref missing');
       if (c.source.kind === 'pending' && !isStr(c.source.todo)) e('pending art needs source.todo');
     }
+    if (!isObj(c.studio) || !isStr(c.studio.subject) || !isStr(c.studio.ref) || !isStr(c.studio.camera) || !/^#[0-9a-f]{6}$/i.test(String(c.studio.rim))) e('studio needs subject, ref, camera and a #rrggbb rim');
     if (!Array.isArray(c.stats)) e('stats must be an array');
     else c.stats.forEach((s: unknown, j) => {
       if (!isObj(s) || !isStr(s.label) || !isStr(s.value) || !isStr(s.ref)) e(`stats[${j}] needs label, value, ref (strings)`);

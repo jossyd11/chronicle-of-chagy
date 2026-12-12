@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { normalisePdf, type FaceLayout } from '../tools/card-foundry/build';
+import { BLEED, BORDER, FULL_H, FULL_W, TRIM_H, TRIM_W, pxToPt } from '../tools/card-foundry/geometry';
+import { numberMark } from '../tools/card-foundry/layout';
+import { decodePng, encodePng, fillRect, newImage, type Image } from '../tools/card-foundry/png';
+import {
+  artDpi, checkBleedAndCorners, checkCentering, checkColourRange, checkConsistency, checkPdf, checkResolution, checkRights, checkSafeArea, checkSize, measureBorders,
+} from '../tools/card-foundry/proof';
+import type { CardDeck } from '../tools/card-foundry/schema';
+
+const FRAME: [number, number, number, number] = [232, 163, 23, 255];
+const PANEL: [number, number, number, number] = [10, 13, 21, 255];
+
+/** A face with a flat frame band of `l, r, t, b` px inside the trim, frame colour through the bleed. */
+function face(l = BORDER, r = BORDER, t = BORDER, b = BORDER): Image {
+  const img = newImage(FULL_W, FULL_H, FRAME);
+  fillRect(img, BLEED + l, BLEED + t, TRIM_W - l - r, TRIM_H - t - b, PANEL);
+  return img;
+}
+const deck = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../cards/series1.json'), 'utf8')) as CardDeck;
+const chagy = deck.cards[0];
+const layoutFor = (boxes: FaceLayout['boxes'], fonts = ['Orbitron', 'Rajdhani']): FaceLayout => ({ face: 'front', id: 'x', boxes, fonts, qrPending: false, artSrc: null });
+const box = (role: string, text: string, x = 200, y = 200, w = 300, h = 60) => ({ role, text, x, y, w, h, family: 'Orbitron', size: 40 });
+
+describe('card proof: geometry', () => {
+  it('accepts a face of exactly trim plus bleed', () => {
+    expect(checkSize('c', face())).toEqual([]);
+    expect(FULL_W / 600 * 72).toBe(198); // the face is a whole number of points, so the PDF needs no rounding
+    expect(FULL_H / 600 * 72).toBe(270);
+  });
+
+  it('rejects a face of the wrong size', () => {
+    expect(checkSize('c', newImage(1642, 2242))[0].message).toMatch(/expected 1650x2250/);
+  });
+
+  it('measures every border as 64 px on a symmetric face and passes centering', () => {
+    const b = measureBorders(face());
+    expect([b.left, b.right, b.top, b.bottom]).toEqual([BORDER, BORDER, BORDER, BORDER]);
+    expect(checkCentering('c', face())).toEqual([]);
+  });
+
+  it('fails centering when the art is shifted off centre', () => {
+    const out = checkCentering('c', face(BORDER + 12, BORDER - 12, BORDER, BORDER));
+    expect(out.map((f) => f.message).join('\n')).toMatch(/left border is 76px/);
+    expect(out.every((f) => f.severity === 'error')).toBe(true);
+  });
+
+  it('allows a one pixel difference inside the tolerance and fails three', () => {
+    expect(checkCentering('c', face(BORDER + 1, BORDER, BORDER, BORDER))).toEqual([]);
+    expect(checkCentering('c', face(BORDER, BORDER, BORDER, BORDER + 3)).length).toBeGreaterThan(0);
+  });
+
+  it('passes bleed and corners on a clean face', () => {
+    expect(checkBleedAndCorners('c', face())).toEqual([]);
+  });
+
+  it('fails when art spills into the bleed', () => {
+    const img = face();
+    fillRect(img, 0, 600, 40, 800, PANEL);
+    expect(checkBleedAndCorners('c', img).map((f) => f.check)).toContain('bleed');
+  });
+
+  it('fails when something sits outside the die-cut corner arc', () => {
+    const img = face();
+    fillRect(img, BLEED + 2, BLEED + 2, 6, 6, PANEL); // the very corner, outside the radius
+    expect(checkBleedAndCorners('c', img).map((f) => f.check)).toContain('corners');
+  });
+
+  it('ignores the panel corner that sits inside the arc', () => {
+    expect(checkBleedAndCorners('c', face())).toEqual([]); // the panel starts at 64 px, inside the 71 px radius
+  });
+});
+
+describe('card proof: text, art, rights and data', () => {
+  it('passes text inside the safe area and fails text outside it', () => {
+    expect(checkSafeArea('c', layoutFor([box('name', 'CHAGY', 130, 104)]))).toEqual([]);
+    const bad = checkSafeArea('c', layoutFor([box('name', 'CHAGY', 40, 104), box('number', 'n', 400, 2040)]));
+    expect(bad).toHaveLength(2);
+    expect(bad[0].message).toMatch(/outside the safe area/);
+  });
+
+  it('computes effective dpi and blocks art under 600 dpi', () => {
+    expect(artDpi(3000, 4200)).toBeGreaterThan(1000);
+    expect(checkResolution('c', { width: 3000, height: 4200 })).toEqual([]);
+    const low = checkResolution('c', { width: 700, height: 980 });
+    expect(low[0].message).toMatch(/only \d+ dpi/);
+    expect(checkResolution('c', null)[0].message).toMatch(/missing/);
+  });
+
+  it('warns, not fails, on clipped whites', () => {
+    const img = face();
+    fillRect(img, BLEED + 100, BLEED + 100, 1300, 1000, [255, 255, 255, 255]);
+    const out = checkColourRange('c', img);
+    expect(out).toHaveLength(1);
+    expect(out[0].severity).toBe('warn');
+    expect(checkColourRange('c', face())).toEqual([]);
+  });
+
+  const good = layoutFor([
+    box('name', chagy.name), box('number', numberMark(chagy)), box('flavour', `“${chagy.flavour!.text}”`),
+    ...chagy.stats.map((s) => box('stat-value', s.value)),
+  ]);
+
+  it('passes when the face text equals the card data', () => {
+    expect(checkConsistency(chagy, good)).toEqual([]);
+  });
+
+  it('fails when the name, number, line or a stat differs from the data', () => {
+    const wrong = layoutFor(good.boxes.map((b) => (b.role === 'name' ? { ...b, text: 'CHAGI' } : b.role === 'stat-value' && b.text === '100' ? { ...b, text: '101' } : b)));
+    const msg = checkConsistency(chagy, wrong).map((f) => f.message).join('\n');
+    expect(msg).toMatch(/"name" reads "CHAGI"/);
+    expect(msg).toMatch(/stat values on the face/);
+  });
+
+  const ledger = fs.readFileSync(path.resolve(__dirname, '../docs/CARDS_RIGHTS.md'), 'utf8');
+
+  it('passes with the real ledger and fails on an unlisted model or font', () => {
+    expect(checkRights(deck, ledger, [good])).toEqual([]);
+    const sneaky = structuredClone(deck);
+    sneaky.cards[0].source = { kind: 'model', ref: 'src/assets/mystery.glb' };
+    expect(checkRights(sneaky, ledger, [good]).map((f) => f.message).join('\n')).toMatch(/mystery.glb has no row/);
+    expect(checkRights(deck, ledger, [layoutFor([], ['Comic Sans'])])[0].message).toMatch(/not in the allowed font list/);
+  });
+});
+
+describe('card proof: PDF and PNG', () => {
+  const pdf = (w: number, h: number, font = true, pages = 1): Buffer =>
+    Buffer.from(`%PDF-1.4\n${('1 0 obj\n<< /Type /Page /MediaBox [0 0 ' + w + ' ' + h + '] >>\nendobj\n').repeat(pages)}${font ? '/FontFile2 7 0 R' : ''}`);
+
+  it('accepts a 198 x 270 pt page with an embedded font', () => {
+    expect(pxToPt(FULL_W)).toBe(198);
+    expect(checkPdf('c', pdf(198, 270))).toEqual([]);
+  });
+
+  it('rejects the wrong page size, a missing font and extra pages', () => {
+    expect(checkPdf('c', pdf(180, 252))[0].message).toMatch(/expected 198.00x270.00 pt/);
+    expect(checkPdf('c', pdf(198, 270, false)).map((f) => f.message).join()).toMatch(/no embedded font/);
+    expect(checkPdf('c', pdf(198, 270, true, 2)).map((f) => f.message).join()).toMatch(/exactly one page/);
+  });
+
+  it('pins PDF dates without changing the file length', () => {
+    const src = Buffer.from("%PDF-1.4\n<</CreationDate (D:20261212151900+00'00')/ModDate (D:20261212151901+00'00')>>");
+    const out = normalisePdf(src);
+    expect(out.length).toBe(src.length);
+    expect(out.toString()).toContain('D:20260101000000');
+  });
+
+  it('round-trips a PNG exactly', () => {
+    const img = face();
+    const back = decodePng(encodePng(img));
+    expect(back.width).toBe(FULL_W);
+    expect(Buffer.compare(Buffer.from(back.data), Buffer.from(img.data))).toBe(0);
+  });
+});
+
+describe('card proof: output sizes', () => {
+  it('keeps the trim at 2.5 x 3.5 in at 600 dpi and the bleed at least 3 mm', () => {
+    expect(TRIM_W / 600).toBe(2.5);
+    expect(TRIM_H / 600).toBe(3.5);
+    expect((BLEED / 600) * 25.4).toBeGreaterThanOrEqual(3);
+  });
+});

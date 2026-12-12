@@ -17,13 +17,15 @@ Record every written answer here with the date and who answered. Nothing is prin
 | --- | --- | --- | --- |
 | TODO | | | |
 
-## Open owner decisions from the C0/C1 audit
+## Open owner decisions from the C0 to C4 work
 
 See `todos` on each card in `cards/series1.json` and the TODO rows in `docs/CARDS_RIGHTS.md`. Main ones:
 
-1. MARU, BIGBANG and Hunter Drone have no dedicated 3D models. Weapons have none at all.
-2. The Hunter card maps to HUNTER DRONE (`drone`), the only hunter in game data.
-3. Second weapon proposed: Temporal Lance.
-4. "The Thawed" (PAKO subtitle) and a frozen Christmas Eve background do not exist in the repo.
-5. Prime's line comes from the squirrel blueprint, not the story bible.
-6. Moments (The Unbinding, The Thaw) have no records in game data.
+1. BIGBANG has no model in the game. The card uses a studio-only design built from the story bible. Approve it or supply a model.
+2. MARU and the Hunter Drone are the game's procedural models. Confirm they are final enough for print.
+3. The Hunter card maps to HUNTER DRONE (`drone`), the only hunter in game data.
+4. Second weapon proposed: Temporal Lance.
+5. "The Thawed" (PAKO subtitle) and a frozen Christmas Eve background do not exist in the repo.
+6. Prime's line comes from the squirrel blueprint, not the story bible.
+7. Moments (The Unbinding, The Thaw) and the two region cards are composed studio scenes (real models, props and posed actors on a region-palette backdrop), not captures of the live world.
+8. The back has an empty QR slot until the digital twin page has a URL.

@@ -9,7 +9,10 @@ import './style.css';
  * (Vite mode `playgama`) first initialises the Playgama Bridge, before any game code or asset is
  * loaded, as Playgama requires, then starts the game with the Bridge's loading and ready hooks.
  */
-if (import.meta.env.MODE === 'playgama') {
+if (import.meta.env.MODE === 'cards') {
+  // the Card Foundry's capture studio (`vite build --mode cards`); this branch is removed from every other build
+  void import('./cardstudio/studio').then((m) => m.installCardStudio());
+} else if (import.meta.env.MODE === 'playgama') {
   void (async () => {
     const { startPlaygama } = await import('./game/playgama');
     const hooks = await startPlaygama();

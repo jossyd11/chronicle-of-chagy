@@ -2,6 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { GAME_ID_SPACES, gameIdResolves, resolveRef } from './gameData';
+import { POSES } from '../../src/cardstudio/spec';
+import { WEAPONS } from '../../src/core/weapons';
 import { validateShape, type CardDef, type CardDeck } from './schema';
 
 /** Wording that must never appear on a card, export or tool screen (CS-R10). */
@@ -52,6 +54,17 @@ function checkCard(c: CardDef, deck: CardDeck, root: string): string[] {
   } else if (!gameIdResolves(c.source.ref)) e(`source ref ${c.source.ref} does not resolve in the game`);
 
   if (c.background && !GAME_ID_SPACES.region.includes(c.background)) e(`background ${c.background} is not a region id`);
+
+  // capture studio spec must point at things the studio can really render
+  const st = c.studio;
+  const subjectRefs: Record<string, readonly string[]> = {
+    chagy: ['chagy'], echo: ['chagy'], ally: GAME_ID_SPACES.ally, enemy: [...GAME_ID_SPACES.enemy, 'bigbang'], weapon: GAME_ID_SPACES.weapon,
+    vehicle: ['crab'], scene: ['mend-dome', 'yawa-zone', 'unbinding', 'thaw'],
+  };
+  if (!subjectRefs[st.subject]) e(`studio.subject ${st.subject} is not a studio subject`);
+  else if (!subjectRefs[st.subject].includes(st.ref)) e(`studio.ref ${st.ref} is not a ${st.subject} the studio can build`);
+  if (!(st.camera in POSES)) e(`studio.camera ${st.camera} is not a pose`);
+  if (st.weapon && !(st.weapon in WEAPONS)) e(`studio.weapon ${st.weapon} is not a weapon`);
 
   for (const s of c.stats) {
     const v = resolveRef(s.ref);

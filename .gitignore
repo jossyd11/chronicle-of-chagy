@@ -26,3 +26,8 @@ assets_incoming/
 scripts/.gen/
 # signed store APKs made by scripts/build-release.ps1
 /out/
+
+# Card Foundry: heavy outputs and local builds (never part of the game bundle)
+cards/out/
+tools/card-foundry/.gen/
+tools/card-foundry/.studio/

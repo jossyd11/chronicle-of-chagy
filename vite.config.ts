@@ -11,7 +11,9 @@ export default defineConfig(({ mode }) => ({
   // web and Android: the offline service worker. Playgama (`--mode playgama`): the Bridge first in
   // <head> (a local copy, nothing loaded from outside), its config, and the zipped archive; no
   // service worker (the portal hosts and caches the files). Ads config per mode: vite-ads-plugin.
-  plugins: [
+  // `--mode cards` is the Card Foundry's capture studio (tools/card-foundry): no service worker, no
+  // ads config, built into its own folder, and never part of the web, Android or Playgama builds.
+  plugins: mode === 'cards' ? [] : [
     ...(mode === 'playgama'
       ? [playgamaBridge({ mode: 'local' }), playgamaPackagePlugin()]
       : // the Android app never carries the web-only Playgama ad page (/play/) or ads.txt
@@ -23,13 +25,13 @@ export default defineConfig(({ mode }) => ({
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
   build: {
-    outDir: mode === 'playgama' ? 'dist-playgama' : 'dist',
+    outDir: mode === 'playgama' ? 'dist-playgama' : mode === 'cards' ? 'tools/card-foundry/.studio' : 'dist',
     target: 'es2022',
     chunkSizeWarningLimit: 1200,
     rollupOptions: {
       // the web build also ships the Kick stream overlay for OBS (overlay.html); the Playgama
       // and Android builds do not
-      input: mode === 'playgama' || mode in ANDROID_MODES ? undefined : { main: 'index.html', overlay: 'overlay.html' },
+      input: mode === 'playgama' || mode === 'cards' || mode in ANDROID_MODES ? undefined : { main: 'index.html', overlay: 'overlay.html' },
       output: {
         // three.js in its own chunk: both chunks stay under the size limit, and a game update
         // does not make returning players download the engine again

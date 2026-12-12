@@ -91,7 +91,8 @@ describe('card foundry: validation catches mismatches', () => {
 
   it('fails on pending art without a todo, and on bad enums', () => {
     const d = clone();
-    delete card(d, 'enemy-maru').source.todo;
+    const maru = card(d, 'enemy-maru');
+    maru.source = { kind: 'pending', ref: 'enemy:maru' };
     (card(d, 'hero-chagy') as { rarity: string }).rarity = 'mythic';
     const out = validateDeck(d, ROOT).join('\n');
     expect(out).toMatch(/pending art needs source.todo/);
@@ -112,13 +113,29 @@ describe('card foundry: isolation and safety', () => {
 
   it('keeps the tool out of the game bundle (CS-R7)', () => {
     for (const f of walk(path.join(ROOT, 'src')).filter((p) => /\.(ts|js|css|html)$/.test(p))) {
-      expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/card-foundry|cards\/series1/);
+      expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/(from|import)\s*\(?\s*['"][^'"]*(tools\/|card-foundry|cards\/series1)/);
+    }
+  });
+
+  it('loads the capture studio only in the cards build mode, so no other build carries it', () => {
+    const main = fs.readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8');
+    expect(main).toMatch(/MODE === 'cards'[\s\S]*cardstudio\/studio/);
+    for (const f of walk(path.join(ROOT, 'src')).filter((p) => /\.ts$/.test(p) && !p.includes('cardstudio') && !p.endsWith('main.ts'))) {
+      expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/cardstudio/);
     }
   });
 
   it('makes no network calls and has no wallet code in the tool (CS-R11)', () => {
-    for (const f of walk(path.join(ROOT, 'tools/card-foundry')).filter((p) => p.endsWith('.ts'))) {
-      expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/\bfetch\(|XMLHttpRequest|node:https?|WebSocket|wallet|process\.env/i);
+    const files = walk(path.join(ROOT, 'tools/card-foundry')).filter((p) => p.endsWith('.ts'));
+    for (const f of files) {
+      expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/\bfetch\(|XMLHttpRequest|node:https|WebSocket|wallet/i);
     }
+    // the only socket is the loopback file server for the studio build, and the only settings read are the two browser paths
+    for (const f of files.filter((p) => !p.endsWith('runtime.ts'))) {
+      expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/node:http|process\.env/);
+    }
+    const runtime = fs.readFileSync(path.join(ROOT, 'tools/card-foundry/runtime.ts'), 'utf8');
+    expect(runtime).toMatch(/listen\(0, '127\.0\.0\.1'/);
+    expect([...runtime.matchAll(/process\.env\.(\w+)/g)].map((m) => m[1]).sort()).toEqual(['CHROMIUM_PATH', 'PLAYWRIGHT_DIR']);
   });
 });

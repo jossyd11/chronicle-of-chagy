@@ -23,7 +23,14 @@
     "lab": "node scripts/lab-check.cjs",
     "check:budget": "node scripts/asset-budget.mjs",
     "check:secrets": "node scripts/check-secrets.mjs",
-    "bake:nav": "node scripts/bake-navmesh.mjs"
+    "bake:nav": "node scripts/bake-navmesh.mjs",
+    "cards:studio": "vite build --mode cards",
+    "cards:cli": "rolldown tools/card-foundry/cli.ts -f esm --platform node -o tools/card-foundry/.gen/cli.mjs",
+    "cards:validate": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs validate",
+    "cards:capture": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs capture",
+    "cards:build": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs build",
+    "cards:proof": "vitest --run tests/cardFoundry.test.ts && npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs proof",
+    "cards:contact": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs contact"
   },
   "dependencies": {
     "@capacitor-community/admob": "9.0.0",
