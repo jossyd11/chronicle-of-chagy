@@ -23,7 +23,7 @@ npm run cards:gallery   # C6: WebP cards (400 and 800 px, trimmed, rounded), soc
 npm run cards:proof     # C4: data check under vitest, then every proof check; fails on any error
 ```
 
-Add `--only=hero-chagy,ally-prime` to `capture`, `build` and `contact` for a subset (run the CLI directly after `npm run cards:cli`).
+Add `--only=hero-chagy,ally-prime` to `capture`, `build` and `proof` for a subset (run the CLI directly after `npm run cards:cli`). `gallery` and `contact` always use the whole deck and refuse `--only`: they replace the Vault and the game's card files, and a partial deck would delete the rest. `proof` refuses to run without `--data-checked` (the npm script passes it after the names, stats and ids have been checked against the game); `--skip-data` skips that on purpose.
 
 ## Look
 
@@ -46,6 +46,7 @@ Outputs are deterministic: art and face PNGs are byte-identical across runs, and
 
 `npm run cards:gallery` (after `cards:build`) also writes the game's own card pictures (`src/assets/cards`, one 520 px WebP each) and `src/ui/economy/cardsData.ts` for the Collection Book's Cards tab. It writes `public/vault/`, which ships at `/vault/` in the web build only (the Android and Playgama builds drop it). It holds `index.html`, `vault.css`, `vault.js`, `cards.json` (the card data the game's Cards tab will read), `og.jpg` and 36 small WebP files (about 1.4 MB).
 
+- The page repairs a missing trailing slash (`/vault` becomes `/vault/`), ignores unknown `#links` and follows the browser's back and forward buttons.
 - Only public fields leave the deck: name, number, type, rarity, stats, the story line and image paths. Studio specs, source paths and todos never do.
 - The page has rarity and type filters, name search, a viewer with front and back, previous and next, copy link and `#card-id` deep links. It makes no network calls, stores nothing, and respects reduced motion.
 - "Not listed yet" is a disabled placeholder for the later Find this card link.

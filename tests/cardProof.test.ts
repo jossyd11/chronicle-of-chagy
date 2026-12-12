@@ -6,7 +6,7 @@ import { BLEED, BORDER, FULL_H, FULL_W, TRIM_H, TRIM_W, pxToPt } from '../tools/
 import { numberMark } from '../tools/card-foundry/layout';
 import { decodePng, encodePng, fillRect, newImage, type Image } from '../tools/card-foundry/png';
 import {
-  artDpi, checkBleedAndCorners, checkCentering, checkColourRange, checkConsistency, checkPdf, checkResolution, checkRights, checkSafeArea, checkSize, measureBorders,
+  artDpi, checkBleedAndCorners, checkCentering, checkColourRange, checkConsistency, checkPdf, checkResolution, checkRights, checkSafeArea, checkSize, decodeHeader, measureBorders,
 } from '../tools/card-foundry/proof';
 import type { CardDeck } from '../tools/card-foundry/schema';
 
@@ -52,6 +52,20 @@ describe('card proof: geometry', () => {
     expect(checkCentering('c', face(BORDER, BORDER, BORDER, BORDER + 3)).length).toBeGreaterThan(0);
   });
 
+  it('catches a speck in the bleed corner and one near the very edge, not just on the sampled middle line', () => {
+    const corner = face();
+    fillRect(corner, 2, 2, 5, 5, PANEL);
+    expect(checkBleedAndCorners('c', corner).map((f) => f.check)).toContain('bleed');
+    const edge = face();
+    fillRect(edge, 700, 1, 6, 4, PANEL);
+    expect(checkBleedAndCorners('c', edge).map((f) => f.check)).toContain('bleed');
+  });
+
+  it('judges centering in pixels on both axes, the same limit as the border width', () => {
+    expect(checkCentering('c', face(BORDER + 2, BORDER - 2, BORDER, BORDER)).length).toBeGreaterThan(0); // 4 px apart
+    expect(checkCentering('c', face(BORDER + 1, BORDER - 1, BORDER, BORDER))).toEqual([]);              // 2 px apart
+  });
+
   it('passes bleed and corners on a clean face', () => {
     expect(checkBleedAndCorners('c', face())).toEqual([]);
   });
@@ -66,10 +80,6 @@ describe('card proof: geometry', () => {
     const img = face();
     fillRect(img, BLEED + 2, BLEED + 2, 6, 6, PANEL); // the very corner, outside the radius
     expect(checkBleedAndCorners('c', img).map((f) => f.check)).toContain('corners');
-  });
-
-  it('ignores the panel corner that sits inside the arc', () => {
-    expect(checkBleedAndCorners('c', face())).toEqual([]); // the panel starts at 64 px, inside the 71 px radius
   });
 });
 
@@ -100,6 +110,7 @@ describe('card proof: text, art, rights and data', () => {
 
   const good = layoutFor([
     box('name', chagy.name), box('number', numberMark(chagy)), box('flavour', `“${chagy.flavour!.text}”`),
+    ...chagy.stats.map((s) => box('stat-label', s.label)),
     ...chagy.stats.map((s) => box('stat-value', s.value)),
   ]);
 
@@ -107,14 +118,33 @@ describe('card proof: text, art, rights and data', () => {
     expect(checkConsistency(chagy, good)).toEqual([]);
   });
 
+  it('fails on extra text, a swapped stat label or a duplicate line', () => {
+    const noLine = { ...chagy, flavour: undefined };
+    expect(checkConsistency(noLine, good).map((f) => f.message).join()).toMatch(/"flavour" on the face reads/);
+    const labels = chagy.stats.map((s) => box('stat-label', s.label));
+    const base = good.boxes.filter((b) => b.role !== 'stat-label');
+    const full = layoutFor([...base, ...labels]);
+    expect(checkConsistency(chagy, full)).toEqual([]);
+    const swapped = layoutFor(full.boxes.map((b, i) => (b.role === 'stat-label' && i === full.boxes.length - 1 ? { ...b, text: 'Wrong' } : b)));
+    expect(checkConsistency(chagy, swapped).map((f) => f.message).join()).toMatch(/"stat-label"/);
+    expect(checkConsistency(chagy, layoutFor([...full.boxes, box('name', chagy.name)])).map((f) => f.message).join()).toMatch(/"name" on the face reads/);
+  });
+
   it('fails when the name, number, line or a stat differs from the data', () => {
     const wrong = layoutFor(good.boxes.map((b) => (b.role === 'name' ? { ...b, text: 'CHAGI' } : b.role === 'stat-value' && b.text === '100' ? { ...b, text: '101' } : b)));
     const msg = checkConsistency(chagy, wrong).map((f) => f.message).join('\n');
-    expect(msg).toMatch(/"name" reads "CHAGI"/);
-    expect(msg).toMatch(/stat values on the face/);
+    expect(msg).toMatch(/"name" on the face reads \[CHAGI\], data says \[CHAGY\]/);
+    expect(msg).toMatch(/"stat-value" on the face reads \[101/);
   });
 
   const ledger = fs.readFileSync(path.resolve(__dirname, '../docs/CARDS_RIGHTS.md'), 'utf8');
+
+  it('counts only table rows in the ledger, not a mention in prose', () => {
+    const prose = 'The file chagy.glb is not licensed. Orbitron and Rajdhani are discussed here.\n\n| Asset | Status |\n|---|---|\n| other.glb | TODO |';
+    const msgs = checkRights(deck, prose, [good]).map((f) => f.message).join('\n');
+    expect(msgs).toMatch(/chagy.glb has no row/);
+    expect(msgs).toMatch(/font "Orbitron" has no row/);
+  });
 
   it('passes with the real ledger and fails on an unlisted model or font', () => {
     expect(checkRights(deck, ledger, [good])).toEqual([]);
@@ -139,6 +169,23 @@ describe('card proof: PDF and PNG', () => {
     expect(checkPdf('c', pdf(198, 270, null)).map((f) => f.message).join()).toMatch(/no image found/);
     expect(checkPdf('c', pdf(198, 270, [825, 1125])).map((f) => f.message).join()).toMatch(/under 600 dpi/);
     expect(checkPdf('c', pdf(198, 270, [1650, 2250], 2)).map((f) => f.message).join()).toMatch(/exactly one page/);
+  });
+
+  it('judges the largest image in the PDF, not the first', () => {
+    const two = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Page /MediaBox [0 0 198 270] >>\nendobj\n5 0 obj\n<< /Type /XObject /Subtype /Image /Width 40 /Height 40 >>\n6 0 obj\n<< /Type /XObject /Subtype /Image /Width 1650 /Height 2250 >>\n');
+    expect(checkPdf('c', two)).toEqual([]);
+    const small = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Page /MediaBox [0 0 198 270] >>\n5 0 obj\n<< /Subtype /Image /Width 40 /Height 40 >>\n');
+    expect(checkPdf('c', small).map((f) => f.message).join()).toMatch(/largest PDF image is 40x40/);
+  });
+
+  it('refuses to change the file length when pinning dates', () => {
+    expect(() => normalisePdf(Buffer.from('/CreationDate (D:2026)'))).toThrow(/shorter than the fixed one/);
+  });
+
+  it('reads only real PNG headers', () => {
+    expect(decodeHeader(encodePng(newImage(7, 9)))).toEqual({ width: 7, height: 9 });
+    expect(decodeHeader(Buffer.from('not a png at all, just text of some length'))).toBeNull();
+    expect(decodeHeader(Buffer.alloc(8))).toBeNull();
   });
 
   it('pins PDF dates without changing the file length', () => {

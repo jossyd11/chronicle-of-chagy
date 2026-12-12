@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  BY_ID, CARDS, CARD_BY_ID, CARD_LISTINGS, CATALOG, cardBook, cardUnlocked, grantUnlocks, isPlayerSafe, newEconomy, parseEconomy, ruleProgress, ruleText, safeListing,
+  BY_ID, CARDS, CARD_BY_ID, CARD_LISTINGS, CATALOG, PILOT_SET_SIZE, cardBook, cardUnlocked, grantUnlocks, isPlayerSafe, newEconomy, parseEconomy, ruleProgress, ruleText, safeListing,
   serializeEconomy, unlockedCardIds, unlocked, type CardRule, type EconomyState,
 } from '../src/core/economy';
 import { EconomyFeature, type EconomyHost } from '../src/game/economy/EconomyFeature';
@@ -30,6 +30,8 @@ describe('cards: the table matches the card data', () => {
     expect(CARDS[0].unlock.rule).toBe('start');
     for (const c of CARDS) if (c.unlock.rule !== 'start') expect(Number.isInteger(c.unlock.n) && c.unlock.n > 0 && c.unlock.n <= 1000, c.id).toBe(true);
     expect(unlockedCardIds(MAX)).toHaveLength(CARDS.length);
+    // the CHRONICLER title is tied to the pilot size; if the set grows, decide what the title should mean before changing this
+    expect(CARDS.length).toBe(PILOT_SET_SIZE);
   });
 
   it('gives the UI a view for every card, in sync with the generator', () => {
@@ -68,9 +70,8 @@ describe('cards: unlocking', () => {
     fc.assert(fc.property(num, num, num, num, num, num, (a, b, c, d, e, xp) => {
       const lo = withStats({ runs: a, kills: b, contracts: c, dailies: d, rescues: e }, xp);
       const hi = withStats({ runs: a + 5, kills: b + 5, contracts: c + 5, dailies: d + 5, rescues: e + 5 }, xp + 500);
-      const before = new Set(unlockedCardIds(lo));
-      for (const id of unlockedCardIds(hi).length ? before : []) expect(unlockedCardIds(hi)).toContain(id);
-      expect(unlockedCardIds(hi).length).toBeGreaterThanOrEqual(before.size);
+      const after = new Set(unlockedCardIds(hi));
+      for (const id of unlockedCardIds(lo)) expect(after.has(id), id).toBe(true);
     }));
   });
 
@@ -81,6 +82,9 @@ describe('cards: unlocking', () => {
     const maxed = cardBook(MAX).entries.find((e) => e.card.id === 'ally-hacker')!;
     expect([maxed.unlocked, maxed.have]).toEqual([true, 15]);
     for (const r of [{ rule: 'runs', n: 1 }, { rule: 'dailies', n: 3 }, { rule: 'rank', n: 5 }, { rule: 'start' }] as CardRule[]) expect(ruleText(r)).toMatch(/\S/);
+    // a Daily counts once a day, and the words say so
+    expect(ruleText({ rule: 'dailies', n: 10 })).toBe('Play the Daily Challenge on 10 different days');
+    expect(ruleText({ rule: 'dailies', n: 1 })).toBe('Play the Daily Challenge on 1 day');
   });
 
   it('flags the set complete only when every card is unlocked', () => {
@@ -168,9 +172,10 @@ describe('cards: listing links (Addendum A, prepared and empty)', () => {
 describe('cards: the end-of-run reward', () => {
   const host: EconomyHost = { applyLook: () => undefined, burst: () => undefined, openStudio: () => undefined, now: () => T0 } as unknown as EconomyHost;
 
-  it('names the cards a run unlocked, once', () => {
+  const probe = new EconomyFeature(host);
+  // with the economy switched off nothing is paid, so there is nothing to check; say so instead of passing silently
+  it.skipIf(!probe.enabled)('names the cards a run unlocked, once', () => {
     const eco = new EconomyFeature(host);
-    if (!eco.enabled) return;
     eco.beginRun();
     const first = eco.onRunEnd({ score: 500, kills: 70, seconds: 200, win: false, daily: false, rescues: 1, revived: false });
     expect(first?.newCards.sort()).toEqual(['ally-prime', 'enemy-hunter-drone', 'relic-echo-shadow']);

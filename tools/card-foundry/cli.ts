@@ -20,10 +20,11 @@ const args = process.argv.slice(2);
 const cmd = args[0];
 const only = (args.find((a) => a.startsWith('--only=')) ?? '').slice(7).split(',').filter(Boolean);
 
-function loadDeck(): CardDeck {
+function loadDeck(all = false): CardDeck {
   const deck = JSON.parse(fs.readFileSync(path.join(ROOT, 'cards', 'series1.json'), 'utf8')) as CardDeck;
   const errs = validateShape(deck);
   if (errs.length) { console.error(`cards/series1.json is invalid:\n${errs.map((e) => ' - ' + e).join('\n')}`); process.exit(1); }
+  if (all && only.length) { console.error("--only does not apply to this command: it writes the whole Vault and the game's card files, and a partial deck would delete the rest."); process.exit(2); }
   return only.length ? { ...deck, cards: deck.cards.filter((c) => only.includes(c.id)) } : deck;
 }
 
@@ -51,7 +52,7 @@ async function contactSheet(deck: CardDeck): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const deck = loadDeck();
+  const deck = loadDeck(cmd === 'gallery' || cmd === 'contact');
   if (cmd === 'validate') { log(`ok: ${deck.cards.length} cards have a valid shape (names, stats and ids are checked against the game by tests/cardFoundry.test.ts)`); return; }
   if (cmd === 'capture') { await captureArt(deck.cards, log); return; }
   if (cmd === 'build') { await buildFaces(deck, log); return; }
@@ -64,6 +65,10 @@ async function main(): Promise<void> {
   if (cmd === 'gallery') { await buildGallery(deck, log); return; }
   if (cmd === 'contact') { await contactSheet(deck); return; }
   if (cmd === 'proof') {
+    if (!args.includes('--data-checked') && !args.includes('--skip-data')) {
+      console.error('proof needs the names, stats and ids checked against the game first. Run `npm run cards:proof` (it does that), or pass --skip-data to skip it on purpose.');
+      process.exit(2);
+    }
     const findings = runProof({ deck, root: ROOT, out: OUT });
     for (const f of findings) console.log(`${f.severity.toUpperCase().padEnd(5)} ${f.check.padEnd(12)} ${f.id}: ${f.message}`);
     const errors = findings.filter((f) => f.severity === 'error').length;

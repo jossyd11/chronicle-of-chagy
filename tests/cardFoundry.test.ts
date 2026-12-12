@@ -139,3 +139,26 @@ describe('card foundry: isolation and safety', () => {
     expect([...runtime.matchAll(/process\.env\.(\w+)/g)].map((m) => m[1]).sort()).toEqual(['CHROMIUM_PATH', 'PLAYWRIGHT_DIR']);
   });
 });
+
+describe('card foundry: local file server', () => {
+  it('serves only inside its folder, even next to a folder whose name starts the same', async () => {
+    const { default: http } = await import('node:http');
+    const os = await import('node:os');
+    const { serve } = await import('../tools/card-foundry/runtime');
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'serve-'));
+    fs.mkdirSync(path.join(base, 'out'));
+    fs.mkdirSync(path.join(base, 'out-x'));
+    fs.writeFileSync(path.join(base, 'out', 'a.txt'), 'inside');
+    fs.writeFileSync(path.join(base, 'out-x', 'secret.txt'), 'outside');
+    const server = await serve(path.join(base, 'out'));
+    const get = (p: string): Promise<number> => new Promise((res) => http.get(server.url + p, (r) => { r.resume(); res(r.statusCode ?? 0); }));
+    try {
+      expect(await get('a.txt')).toBe(200);
+      expect(await get('../out-x/secret.txt')).toBe(404);
+      expect(await get('..%2Fout-x%2Fsecret.txt')).toBe(404);
+    } finally {
+      server.close();
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+});

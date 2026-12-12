@@ -69,6 +69,23 @@ describe('card vault: page', () => {
     expect(html).toMatch(/never changes how the game plays/);
   });
 
+  it('survives odd links: no prototype keys, back and forward work, a missing slash is repaired', () => {
+    expect(VAULT_JS).toMatch(/var by = Object\.create\(null\)/);
+    expect(VAULT_JS).not.toMatch(/var by = \{\}/);
+    expect(VAULT_JS).toMatch(/addEventListener\('hashchange'/);
+    expect(VAULT_JS).toMatch(/clipboard\.writeText\(url\)\.then\(function \(\) \{ done\('Link copied'\); \}, function/); // a refused copy is handled
+    expect(html).toMatch(/location\.replace\(p \+ '\/' \+ location\.search/);
+  });
+
+  it('ships scripts that parse: a stray backslash in a template literal once turned a regex into a comment', () => {
+    // compile only (new Function does not run it)
+    expect(() => new Function(VAULT_JS)).not.toThrow();
+    const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    expect(inline.length).toBeGreaterThan(0);
+    for (const code of inline) expect(() => new Function(code), code.slice(0, 60)).not.toThrow();
+    expect(read('vault.js')).toBe(VAULT_JS.trimStart());
+  });
+
   it('keeps the card data in the page safe to embed', () => {
     const embedded = html.match(/<script type="application\/json" id="card-data">([\s\S]*?)<\/script>/)![1];
     expect(embedded).not.toContain('<');

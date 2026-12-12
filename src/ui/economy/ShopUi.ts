@@ -21,7 +21,8 @@ export class ShopUi {
   private selected: string | null = null;
   private openNow: 'shop' | 'book' | 'season' | null = null;
   private bookTab: 'items' | 'cards' = 'items';
-  private readonly cards = new CardsTab(() => this.renderBook());
+  private pendingFocus: string | null = null;
+  private readonly cards = new CardsTab((focusKey) => { this.pendingFocus = focusKey ?? null; this.renderBook(); });
 
   constructor(private readonly eco: EconomyFeature, private readonly host: { openStudio(on: boolean): void }) {
     this.shop.id = 'shop';
@@ -214,6 +215,9 @@ export class ShopUi {
 
   private renderBook(): void {
     const panel = this.book.querySelector('#book-panel') as HTMLElement;
+    // the panel is rebuilt on every change, so remember which control had focus and give it back
+    const focusKey = this.pendingFocus ?? (document.activeElement as HTMLElement | null)?.dataset?.fk ?? null;
+    this.pendingFocus = null;
     panel.replaceChildren();
     const total = CATALOG.length;
     const owned = this.eco.state.owned.length;
@@ -223,6 +227,7 @@ export class ShopUi {
     for (const [id, label] of [['items', 'COSMETICS'], ['cards', 'CARDS']] as const) {
       const t = button('ghost eco-tab', label, () => { this.bookTab = id; this.cards.stepBack(); this.renderBook(); });
       t.setAttribute('aria-pressed', String(this.bookTab === id));
+      t.dataset.fk = `tab-${id}`;
       tabs.appendChild(t);
     }
     panel.appendChild(tabs);
@@ -255,6 +260,7 @@ export class ShopUi {
     // the store's rule, and the player's right: erase everything the game keeps about them
     const del = button('ghost eco-delete', 'DELETE MY PROGRESS', () => void this.deleteProgress(del));
     panel.appendChild(del);
+    if (focusKey) panel.querySelector<HTMLElement>(`[data-fk="${focusKey}"]`)?.focus({ preventScroll: true });
   }
 
   /** Your player and its wallet (P8 E3): link one to restore your progress on another device. */

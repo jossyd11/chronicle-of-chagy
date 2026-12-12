@@ -29,7 +29,7 @@
     "cards:validate": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs validate",
     "cards:capture": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs capture",
     "cards:build": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs build",
-    "cards:proof": "vitest --run tests/cardFoundry.test.ts && npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs proof",
+    "cards:proof": "vitest --run tests/cardFoundry.test.ts && npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs proof --data-checked",
     "cards:contact": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs contact",
     "cards:gallery": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs gallery",
     "cards:pacing": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs pacing"

@@ -22,8 +22,8 @@ export function cacheName(version: string, build: string): string {
 
 /** Files of a build to precache: the shell (HTML, scripts, styles, fonts, icons, manifest), the GLB models and the card pictures (WebP). */
 const PRECACHE_EXT = /\.(html|js|css|glb|woff2?|webmanifest|png|svg|webp)$/i;
-/** Never precached: the worker itself, source maps, the static-host 404 page, the social card image and the web-only Card Vault pictures (the game has its own copies). */
-const PRECACHE_SKIP = /(^|\/)(sw\.js|404\.html|og\.png)$|\.map$|^vault\/.*\.webp$/i;
+/** Never precached: the worker itself, source maps, the static-host 404 page, the social card image and the whole web-only Card Vault (a page without its pictures offline is worse than none; the game has its own card copies). */
+const PRECACHE_SKIP = /(^|\/)(sw\.js|404\.html|og\.png)$|\.map$|^vault\//i;
 
 export function shouldPrecache(path: string): boolean {
   const p = path.replace(/^\.?\//, '');

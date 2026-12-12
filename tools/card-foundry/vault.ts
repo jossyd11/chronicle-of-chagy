@@ -132,7 +132,7 @@ footer{margin-top:44px;padding-top:16px;font-size:14px;color:var(--dim);border-t
 export const VAULT_JS = `
 (function () {
   var data = JSON.parse(document.getElementById('card-data').textContent);
-  var by = {}; data.cards.forEach(function (c) { by[c.id] = c; });
+  var by = Object.create(null); data.cards.forEach(function (c) { by[c.id] = c; });
   var items = Array.prototype.slice.call(document.querySelectorAll('.grid li'));
   var dlg = document.getElementById('viewer');
   var state = { rarity: 'all', type: 'all', q: '' };
@@ -190,19 +190,32 @@ export const VAULT_JS = `
     if (open && !dlg.open) { dlg.showModal(); el('flipbtn').focus({ preventScroll: true }); dlg.scrollTop = 0; }
     history.replaceState(null, '', '#' + id);
   }
-  function step(d) { var ids = visibleIds(), i = ids.indexOf(cur); if (!ids.length) return; show(ids[(i + d + ids.length) % ids.length], false); }
+  function step(d) {
+    var ids = visibleIds(), i = ids.indexOf(cur);
+    if (!ids.length) return;
+    // the open card may be hidden by a filter: start from the first or last visible one
+    show(i < 0 ? ids[d > 0 ? 0 : ids.length - 1] : ids[(i + d + ids.length) % ids.length], false);
+  }
   el('prev').addEventListener('click', function () { step(-1); });
   el('next').addEventListener('click', function () { step(1); });
   el('close').addEventListener('click', function () { dlg.close(); });
   el('flipbtn').addEventListener('click', function () { var f = el('flip'); f.classList.toggle('back'); el('flipbtn').textContent = f.classList.contains('back') ? 'Show front' : 'Show back'; });
   el('copy').addEventListener('click', function () {
     var url = location.href.split('#')[0] + '#' + cur, b = el('copy');
-    if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { b.textContent = 'Link copied'; setTimeout(function () { b.textContent = 'Copy link'; }, 1600); });
+    var done = function (t) { b.textContent = t; setTimeout(function () { b.textContent = 'Copy link'; }, 1800); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(function () { done('Link copied'); }, function () { done('Copy from the address bar'); });
+    else done('Copy from the address bar');
   });
   dlg.addEventListener('close', function () { history.replaceState(null, '', location.pathname + location.search); });
   dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
   dlg.addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); });
-  if (location.hash.length > 1 && by[location.hash.slice(1)]) show(location.hash.slice(1), true);
+  // deep links, and the browser's back and forward buttons
+  function fromHash() {
+    var id = decodeURIComponent(location.hash.slice(1));
+    if (id && by[id]) show(id, true); else if (dlg.open) dlg.close();
+  }
+  window.addEventListener('hashchange', fromHash);
+  if (location.hash.length > 1) fromHash();
 })();
 `;
 
@@ -224,6 +237,7 @@ export function vaultHtml(v: VaultData): string {
   <meta property="og:image" content="${SITE_URL}/vault/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <script>var p = location.pathname; if (p.charAt(p.length - 1) !== '/' && p.slice(-5) !== '.html') location.replace(p + '/' + location.search + location.hash);</script>
   <link rel="stylesheet" href="vault.css">
 </head>
 <body>

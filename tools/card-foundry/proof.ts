@@ -49,9 +49,9 @@ export function checkCentering(id: string, img: Image, tol = CENTERING_TOLERANCE
   for (const side of ['left', 'right', 'top', 'bottom'] as const) {
     if (Math.abs(b[side] - BORDER) > tol) out.push(f('error', 'centering', id, `${side} border is ${b[side]}px, target ${BORDER}px (tolerance ${tol}px)`));
   }
-  if (!out.length) {
+  if (!out.length && (Math.abs(b.left - b.right) > tol || Math.abs(b.top - b.bottom) > tol)) {
     const lr = b.left / (b.left + b.right), tb = b.top / (b.top + b.bottom);
-    if (Math.abs(lr - 0.5) > 0.005 || Math.abs(tb - 0.5) > 0.005) out.push(f('error', 'centering', id, `centering ${(lr * 100).toFixed(1)}/${((1 - lr) * 100).toFixed(1)} left/right, ${(tb * 100).toFixed(1)}/${((1 - tb) * 100).toFixed(1)} top/bottom`));
+    out.push(f('error', 'centering', id, `centering ${(lr * 100).toFixed(1)}/${((1 - lr) * 100).toFixed(1)} left/right, ${(tb * 100).toFixed(1)}/${((1 - tb) * 100).toFixed(1)} top/bottom`));
   }
   return out;
 }
@@ -65,10 +65,13 @@ export function checkBleedAndCorners(id: string, img: Image): Finding[] {
   const frame = px(img, BLEED + 4, BLEED + TRIM_H / 2);
   const out: Finding[] = [];
   const bad = (x: number, y: number): boolean => !near(px(img, x, y), frame);
-  // bleed ring: along every side, midway through the bleed
-  const mid = Math.floor(BLEED / 2);
-  for (let t = BLEED; t < FULL_W - BLEED; t += 37) if (bad(t, mid) || bad(t, FULL_H - 1 - mid)) { out.push(f('error', 'bleed', id, 'bleed is not solid frame colour along the top or bottom')); break; }
-  for (let t = BLEED; t < FULL_H - BLEED; t += 37) if (bad(mid, t) || bad(FULL_W - 1 - mid, t)) { out.push(f('error', 'bleed', id, 'bleed is not solid frame colour along the left or right')); break; }
+  // the whole bleed ring, near the trim, midway and near the edge, corners included
+  for (const depth of [3, Math.floor(BLEED / 2), BLEED - 3]) {
+    let hit = false;
+    for (let t = 0; t < FULL_W && !hit; t += 3) hit = bad(t, depth) || bad(t, FULL_H - 1 - depth);
+    for (let t = 0; t < FULL_H && !hit; t += 3) hit = bad(depth, t) || bad(FULL_W - 1 - depth, t);
+    if (hit) { out.push(f('error', 'bleed', id, `bleed is not solid frame colour (found something ${depth}px from the edge)`)); break; }
+  }
   // The die rounds each corner with radius CORNER_R. Everything outside that arc is cut away or
   // sits in the white corner, so it must be frame colour: no art or panel may reach past the arc.
   const corners: [number, number, number, number][] = [[BLEED, BLEED, 1, 1], [FULL_W - BLEED - 1, BLEED, -1, 1], [BLEED, FULL_H - BLEED - 1, 1, -1], [FULL_W - BLEED - 1, FULL_H - BLEED - 1, -1, -1]];
@@ -116,33 +119,36 @@ export function checkColourRange(id: string, img: Image): Finding[] {
   return out;
 }
 
-/** CS-R1: text on the face must equal what the game data says. */
+/** CS-R1: text on the face must equal what the game data says: every box of a role, no extra lines, labels as well as values. */
 export function checkConsistency(card: CardDef, layout: FaceLayout): Finding[] {
-  const want: Record<string, string> = { name: card.name, number: numberMark(card) };
-  if (card.flavour) want.flavour = `“${card.flavour.text}”`;
   const out: Finding[] = [];
-  for (const [role, text] of Object.entries(want)) {
-    const got = layout.boxes.find((b) => b.role === role);
-    if (!got) out.push(f('error', 'consistency', card.id, `no "${role}" text on the face`));
-    else if (got.text.replace(/\s+/g, ' ') !== text) out.push(f('error', 'consistency', card.id, `"${role}" reads "${got.text}", data says "${text}"`));
+  const norm = (t: string): string => t.replace(/\s+/g, ' ');
+  const want: [string, string[]][] = [
+    ['name', [card.name]],
+    ['number', [numberMark(card)]],
+    ['flavour', card.flavour ? [`“${card.flavour.text}”`] : []],
+    ['stat-label', card.stats.map((x) => x.label)],
+    ['stat-value', card.stats.map((x) => x.value)],
+  ];
+  for (const [role, texts] of want) {
+    const got = layout.boxes.filter((b) => b.role === role).map((b) => norm(b.text));
+    if (got.join('\u0001') !== texts.join('\u0001')) out.push(f('error', 'consistency', card.id, `"${role}" on the face reads [${got.join(' | ')}], data says [${texts.join(' | ')}]`));
   }
-  const stats = layout.boxes.filter((b) => b.role === 'stat-value').map((b) => b.text);
-  const wantStats = card.stats.map((s) => s.value);
-  if (stats.join('|') !== wantStats.join('|')) out.push(f('error', 'consistency', card.id, `stat values on the face (${stats.join(', ')}) differ from the data (${wantStats.join(', ')})`));
   return out;
 }
 
 /** CS-R6: only fonts and models listed in the rights ledger may be used. */
 export function checkRights(deck: CardDeck, ledger: string, layouts: FaceLayout[]): Finding[] {
   const out: Finding[] = [];
-  const text = ledger.toLowerCase();
+  // a ledger row is a table line; a mention in prose does not count
+  const rows = ledger.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('|') && !/^\|[\s|:-]*$/.test(l)).map((l) => l.toLowerCase());
+  const listed = (needle: string): boolean => rows.some((r) => r.includes(needle.toLowerCase()));
   for (const c of deck.cards) {
-    if (c.source.kind === 'model' && !text.includes(path.basename(c.source.ref).toLowerCase())) out.push(f('error', 'rights', c.id, `model ${c.source.ref} has no row in docs/CARDS_RIGHTS.md`));
+    if (c.source.kind === 'model' && !listed(path.basename(c.source.ref))) out.push(f('error', 'rights', c.id, `model ${c.source.ref} has no row in docs/CARDS_RIGHTS.md`));
   }
-  const used = new Set(layouts.flatMap((l) => l.fonts));
-  for (const fam of used) {
+  for (const fam of new Set(layouts.flatMap((l) => l.fonts))) {
     if (!(FONT_FAMILIES as readonly string[]).includes(fam)) out.push(f('error', 'rights', fam, `font "${fam}" is not in the allowed font list`));
-    if (!text.includes(fam.toLowerCase())) out.push(f('error', 'rights', fam, `font "${fam}" has no row in docs/CARDS_RIGHTS.md`));
+    else if (!listed(fam)) out.push(f('error', 'rights', fam, `font "${fam}" has no row in docs/CARDS_RIGHTS.md`));
   }
   return out;
 }
@@ -162,10 +168,14 @@ export function checkPdf(id: string, pdf: Uint8Array): Finding[] {
   const text = Buffer.from(pdf).toString('latin1');
   if ((text.match(/\/Type\s*\/Page[^s]/g) ?? []).length !== 1) out.push(f('error', 'pdf', id, 'PDF must have exactly one page'));
   // the print PDF carries the 600 dpi face as an image, so no effect is rasterised at screen resolution
-  const img = /\/Subtype\s*\/Image[\s\S]{0,200}?\/Width\s+(\d+)[\s\S]{0,60}?\/Height\s+(\d+)|\/Width\s+(\d+)[\s\S]{0,60}?\/Height\s+(\d+)[\s\S]{0,200}?\/Subtype\s*\/Image/.exec(text);
-  const iw = img ? Number(img[1] ?? img[3]) : 0, ih = img ? Number(img[2] ?? img[4]) : 0;
-  if (!img) out.push(f('error', 'pdf', id, 'no image found in the PDF; the print PDF must carry the 600 dpi face'));
-  else if (iw < FULL_W || ih < FULL_H) out.push(f('error', 'pdf', id, `PDF image is ${iw}x${ih}px, below the ${FULL_W}x${FULL_H}px face (under 600 dpi)`));
+  let iw = 0, ih = 0, images = 0;
+  for (const m of text.matchAll(/\/Subtype\s*\/Image[^>]*?\/Width\s+(\d+)[^>]*?\/Height\s+(\d+)|\/Width\s+(\d+)[^>]*?\/Height\s+(\d+)[^>]*?\/Subtype\s*\/Image/g)) {
+    images++;
+    const w = Number(m[1] ?? m[3]), h = Number(m[2] ?? m[4]);
+    if (w * h > iw * ih) { iw = w; ih = h; }
+  }
+  if (!images) out.push(f('error', 'pdf', id, 'no image found in the PDF; the print PDF must carry the 600 dpi face'));
+  else if (iw < FULL_W || ih < FULL_H) out.push(f('error', 'pdf', id, `largest PDF image is ${iw}x${ih}px, below the ${FULL_W}x${FULL_H}px face (under 600 dpi)`));
   return out;
 }
 
@@ -185,7 +195,9 @@ export function runProof({ deck, root, out, dataErrors = [] }: ProofInput): Find
     layouts.push(layout);
     findings.push(...checkSize(c.id, img), ...checkCentering(c.id, img), ...checkBleedAndCorners(c.id, img), ...checkSafeArea(c.id, layout),
       ...checkColourRange(c.id, img), ...checkConsistency(c, layout), ...checkPdf(c.id, pdf));
-    if (art) { const a = decodeHeader(art); findings.push(...checkResolution(c.id, a)); } else findings.push(...checkResolution(c.id, null));
+    const header = art ? decodeHeader(art) : null;
+    if (art && !header) findings.push(f('error', 'resolution', c.id, 'art file is not a valid PNG'));
+    else findings.push(...checkResolution(c.id, header));
   }
   const backPng = read('png/back.png'), backLayout = read('layout/back.json'), backPdf = read('pdf/back.pdf');
   if (backPng && backLayout && backPdf) {
@@ -200,9 +212,10 @@ export function runProof({ deck, root, out, dataErrors = [] }: ProofInput): Find
   return findings;
 }
 
-/** Reads width and height from a PNG header without decoding the pixels (art files are 3000 x 4200). */
-export function decodeHeader(buf: Uint8Array): { width: number; height: number } {
+/** Reads width and height from a PNG header without decoding the pixels (art files are 3000 x 4200). Null if it is not a PNG. */
+export function decodeHeader(buf: Uint8Array): { width: number; height: number } | null {
   const b = Buffer.from(buf);
+  if (b.length < 24 || b.readUInt32BE(0) !== 0x89504e47 || b.toString('latin1', 12, 16) !== 'IHDR') return null;
   return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
 }
 

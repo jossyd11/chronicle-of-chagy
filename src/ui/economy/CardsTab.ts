@@ -15,7 +15,8 @@ export class CardsTab {
   private openId: string | null = null;
   private back = false;
 
-  constructor(private readonly changed: () => void) {}
+  /** `changed` re-draws the book; `focusKey` names the control that should keep keyboard focus afterwards. */
+  constructor(private readonly changed: (focusKey?: string) => void) {}
 
   /** True if a card was open (and is now closed), so Escape can step back before closing the book. */
   stepBack(): boolean {
@@ -69,14 +70,20 @@ export class CardsTab {
     const wrap = el('div', `eco-cardcell ${e.unlocked ? 'own' : 'locked'}`);
     wrap.style.setProperty('--glow', v?.glow ?? '#6ff7ff');
     const face = e.unlocked
-      ? button('eco-cardface', '', () => { this.openId = e.card.id; this.back = false; this.changed(); })
+      ? button('eco-cardface', '', () => { this.openId = e.card.id; this.back = false; this.changed('flip'); })
       : el('div', 'eco-cardface');
     if (e.unlocked) face.setAttribute('aria-label', `${v?.name ?? e.card.id}, ${v?.rarityLabel.toLowerCase()} ${v?.typeLabel.toLowerCase()} card. Open it.`);
     else face.setAttribute('role', 'img'), face.setAttribute('aria-label', `Card ${num}, locked. ${e.how}.`);
-    face.appendChild(this.picture(e.card.id, 'eco-cardimg', e.unlocked ? (v?.alt ?? '') : ''));
+    if (e.unlocked) {
+      face.dataset.fk = `card-${e.card.id}`;
+      face.appendChild(this.picture(e.card.id, 'eco-cardimg', v?.alt ?? ''));
+    } else {
+      // a locked card is a plain tile: its picture is never loaded or shown
+      face.appendChild(el('div', 'eco-cardimg eco-cardblank', num));
+    }
     wrap.appendChild(face);
     wrap.append(
-      el('b', undefined, e.unlocked ? (v?.name ?? e.card.id) : `${num} · ???`),
+      el('b', undefined, e.unlocked ? (v?.name ?? e.card.id) : '???'),
       el('span', undefined, e.unlocked ? (v?.rarityLabel ?? '') : `${e.how} · ${e.have}/${e.need}`),
     );
     // Addendum A: a locked card can point to where it can be found. Empty until real listings exist, and never on a host that blocks links.
@@ -109,8 +116,16 @@ export class CardsTab {
     info.appendChild(stats);
     if (v?.flavour) info.appendChild(el('p', 'eco-cardquote', `“${v.flavour}”`));
     const row = el('div', 'eco-cardrow');
-    const flipBtn = button('ghost', this.back ? 'SHOW FRONT' : 'SHOW BACK', () => { this.back = !this.back; this.changed(); });
-    row.append(flipBtn, button('ghost', 'ALL CARDS', () => { this.openId = null; this.back = false; this.changed(); }));
+    // the flip changes a class on the card that is already on screen, so the turn animates and focus stays on the button
+    const flipBtn = button('ghost', this.back ? 'SHOW FRONT' : 'SHOW BACK', () => {
+      this.back = !this.back;
+      flip.classList.toggle('back', this.back);
+      flipBtn.textContent = this.back ? 'SHOW FRONT' : 'SHOW BACK';
+    });
+    flipBtn.dataset.fk = 'flip';
+    const all = button('ghost', 'ALL CARDS', () => { const id = this.openId; this.openId = null; this.back = false; this.changed(id ? `card-${id}` : undefined); });
+    all.dataset.fk = 'all';
+    row.append(flipBtn, all);
     info.appendChild(row);
     root.append(flip, info);
     return root;

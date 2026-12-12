@@ -30,6 +30,8 @@ export interface CardEntry {
 
 /** The size of the full series. The pilot set below is the first 18 of them. */
 export const CARD_SERIES_SIZE = 72;
+/** The pilot set the CHRONICLER title is tied to. It stays 18 if the series later grows, so the title's rule never moves under players who earned it. */
+export const PILOT_SET_SIZE = 18;
 
 const at = (id: string, number: number, rarity: CardRarity, unlock: CardRule): CardEntry => ({ id, number, rarity, unlock });
 
@@ -98,7 +100,7 @@ export function ruleText(r: CardRule): string {
     case 'contracts': return `Complete ${r.n} contracts`;
     case 'runs': return `Finish ${r.n} ${r.n === 1 ? 'run' : 'runs'}`;
     case 'kills': return `Defeat ${r.n} enemies`;
-    case 'dailies': return `Finish ${r.n} Daily ${r.n === 1 ? 'Challenge' : 'Challenges'}`;
+    case 'dailies': return `Play the Daily Challenge on ${r.n} ${r.n === 1 ? 'day' : 'different days'}`;
     case 'rank': return `Reach rank ${r.n}`;
   }
 }

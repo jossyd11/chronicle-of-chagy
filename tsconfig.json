@@ -15,5 +15,6 @@
     "resolveJsonModule": true,
     "noEmit": true
   },
-  "include": ["src", "tests", "tools", "netlify", "vite.config.ts"]
+  "include": ["src", "tests", "tools", "netlify", "vite.config.ts"],
+  "exclude": ["tools/card-foundry/.gen", "tools/card-foundry/.studio", "node_modules"]
 }

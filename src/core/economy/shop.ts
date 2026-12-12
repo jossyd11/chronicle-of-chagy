@@ -42,7 +42,7 @@ export function unlocked(s: EconomyState, c: Cosmetic): boolean {
     case 'contracts': return s.stats.contracts >= src.n;
     case 'runs': return s.stats.runs >= src.n;
     case 'daily': return s.stats.dailies >= src.n;
-    case 'cards': return unlockedCardIds(s).length >= src.n;
+    case 'cards': return unlockedCardIds(s).length >= src.n; // the pilot set: every card, while the pilot is the whole set
   }
 }
 

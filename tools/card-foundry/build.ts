@@ -32,8 +32,14 @@ const MEASURE = (bleed: number) => {
 
 /** Pins the PDF's creation and modification dates (same length, so the file offsets stay valid), so two builds are byte-identical. */
 export function normalisePdf(pdf: Buffer): Buffer {
-  const text = pdf.toString('latin1').replace(/\/(CreationDate|ModDate) \(D:[^)]*\)/g, (_m, k: string) => `/${k} (D:20260101000000+00'00')`.padEnd(_m.length, ' '));
-  return Buffer.from(text, 'latin1');
+  const text = pdf.toString('latin1');
+  const out = text.replace(/\/(CreationDate|ModDate) \(D:[^)]*\)/g, (m, k: string) => {
+    const fixed = `/${k} (D:20260101000000+00'00')`;
+    if (fixed.length > m.length) throw new Error(`PDF date field is shorter than the fixed one (${m}); cannot pin it without breaking the file offsets`);
+    return fixed.padEnd(m.length, ' ');
+  });
+  if (out.length !== text.length) throw new Error('normalisePdf changed the file length');
+  return Buffer.from(out, 'latin1');
 }
 
 async function renderFace(page: PwPage, base: string, name: string, html: string, face: 'front' | 'back', id: string, log: (s: string) => void): Promise<void> {
