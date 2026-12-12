@@ -12,8 +12,8 @@ the [Publisher Policy](https://legal.solanamobile.com/publisher-policy-web).
 
 | | Item | Status |
 |---|---|---|
-| 🔴 | **Legal pages: 5 placeholders left.** Developer name (PARDESCO SYNC PLAYABLE PRODUCTS), dates, credits, liability, Playgama and consent wording are filled in. Still needed: country or address, governing law, support email. | open |
-| 🔴 | **Support email**: a real inbox, used in the portal and on the legal pages. | open |
+| 🟢 | Legal pages complete: PARDESCO SYNC PLAYABLE PRODUCTS, Oyo State, Nigeria; Nigerian law; support email. Live after the next Netlify deploy. | done |
+| 🟢 | Support email: pardescosyncplayableproducts@gmail.com | done |
 | 🟠 | **Legion Wall (Magic Eden ticker) is switched on** in `public/solana-switch.json`, but the `YAWAZ` collection has no listings yet, so the title screen shows an empty NFT panel linking to an empty marketplace page. Recommended: set `"enabled": false` for the review, turn it on once the collection is live (no new APK needed). | your decision |
 | 🟢 | Kick Streamer Mode configured on the live site (`/api/kick/status` → `configured: true`). | done |
 | 🟢 | Signed release APK, `app.chronicleofchagy` 1.0.0 (versionCode 1), arm64-v8a, min Android 8 / target API 37. Check: `apksigner verify --print-certs` shows your name, not "TEST ONLY". | done |
@@ -42,8 +42,8 @@ the [Publisher Policy](https://legal.solanamobile.com/publisher-policy-web).
 | App website | https://yawazoneera.netlify.app |
 | Terms of use | https://yawazoneera.netlify.app/terms.html |
 | Privacy policy | https://yawazoneera.netlify.app/privacy.html |
-| Support email | _your support inbox_ |
-| Contact email | _the same, or your own_ |
+| Support email | pardescosyncplayableproducts@gmail.com |
+| Contact email | pardescosyncplayableproducts@gmail.com |
 | Age guidance (if asked) | 13+ · stylised, non-graphic combat against robots and creatures; no blood or gore; no gambling; no purchases |
 
 Alternative short descriptions, if you prefer another angle:
