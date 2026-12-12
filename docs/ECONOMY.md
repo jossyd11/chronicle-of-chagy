@@ -158,3 +158,37 @@ six items and 480 shards, a new season resetting only the track, nothing before 
 items unsellable and never imported, old saves loading, call signs), a season-board test in
 `tests/player.server.test.ts` (no player id in public, the player's own place, deletion removes the
 row), and a season streamers-board test in `tests/kick.server.test.ts`. Economy probe 20/20.
+
+
+# Wallet link (P8 E3)
+
+A Solana wallet can be linked to the anonymous player, so the progress survives a new device. It
+only signs a message (Ed25519, the wallet's signMessage): no transaction, no fee, nothing on chain.
+
+- **Server** (`netlify/lib/player/wallet.ts`, routes in `ledger.ts`):
+  - `POST /api/player/wallet/nonce { purpose }` stores a one-time plain-text message (10 minutes).
+  - `/wallet/link` checks the signature against the base58 address and claims `w/<address>` for
+    the player with compare-and-set: one wallet, one player.
+  - `/wallet/restore` (on a new device) issues the linked player's token to this device and drops
+    the device's own account if it never played.
+  - `/wallet/unlink` and DELETE MY PROGRESS free the wallet.
+
+  Every message is used once.
+- **Client:** BOOK → YOUR PLAYER shows the call sign and the linked wallet, with LINK WALLET,
+  RESTORE WITH WALLET and UNLINK WALLET (`ShopUi`). Wallets are found through the Wallet Standard
+  (`src/ui/economy/walletConnect.ts`): browser wallets register themselves, and on Android browsers
+  the Mobile Wallet Adapter (`@solana-mobile/wallet-standard-mobile`, lazy) offers the phone's
+  wallet app.
+- **Not yet:** linking inside the Android app. Its web view does not route the Mobile Wallet
+  Adapter's intents; the collectibles work adds the native wallet bridge. Until then the app says
+  linking comes with the next update.
+- **Relics/NFTs** are not part of this: the collectibles work (wallet sign-in, devnet minting, the
+  NFT page) uses this link as the player's wallet.
+
+Checked: one test in `tests/player.server.test.ts` covers all of this with a real Ed25519 key:
+- wrong text or wrong wallet refused;
+- a message used once;
+- one wallet per player;
+- restore on a new device (its empty account dropped, its new token reaching the old player);
+- an expired message refused;
+- unlink and delete freeing the wallet.

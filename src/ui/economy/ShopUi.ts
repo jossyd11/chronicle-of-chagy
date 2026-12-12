@@ -229,9 +229,71 @@ export class ShopUi {
       panel.appendChild(sec);
     }
     panel.appendChild(button('primary eco-back', 'BACK', () => this.close()));
+    if (this.eco.serverLedger) {
+      const acct = el('div', 'eco-account');
+      acct.id = 'eco-account';
+      panel.appendChild(acct);
+      void this.renderAccount(acct);
+    }
     // the store's rule, and the player's right: erase everything the game keeps about them
     const del = button('ghost eco-delete', 'DELETE MY PROGRESS', () => void this.deleteProgress(del));
     panel.appendChild(del);
+  }
+
+  /** Your player and its wallet (P8 E3): link one to restore your progress on another device. */
+  private async renderAccount(box: HTMLElement, msg = ''): Promise<void> {
+    const l = this.eco.account;
+    if (!l) return;
+    box.replaceChildren(el('h3', undefined, 'YOUR PLAYER'), el('p', 'eco-dim', 'Loading…'));
+    const a = await l.account();
+    box.replaceChildren(el('h3', undefined, 'YOUR PLAYER'));
+    if (!a) { box.appendChild(el('p', 'eco-dim', 'Could not reach the server.')); return; }
+    box.appendChild(el('p', 'eco-blurb', `${a.sign} · progress saved on our server`));
+    const native = !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+    if (a.wallet) {
+      box.appendChild(el('p', 'eco-dim', `WALLET ${a.wallet.slice(0, 4)}…${a.wallet.slice(-4)} · restores this progress on another device`));
+      box.appendChild(button('ghost eco-btn', 'UNLINK WALLET', async () => { await l.unlinkWallet(); void this.renderAccount(box, 'Wallet unlinked.'); }));
+    } else if (native) {
+      box.appendChild(el('p', 'eco-dim', 'Linking a Solana wallet in the app comes with the next update.'));
+    } else {
+      box.appendChild(el('p', 'eco-dim', 'Link a Solana wallet to keep this progress if you change device. It only signs a message: no transaction, no fee.'));
+      const row = el('div', 'eco-actions');
+      row.append(button('ghost eco-btn', 'LINK WALLET', () => void this.walletFlow(box, 'link')), button('ghost eco-btn', 'RESTORE WITH WALLET', () => void this.walletFlow(box, 'restore')));
+      box.appendChild(row);
+    }
+    if (msg) box.appendChild(el('p', 'eco-status', msg));
+  }
+
+  private async walletFlow(box: HTMLElement, purpose: 'link' | 'restore'): Promise<void> {
+    const l = this.eco.account;
+    if (!l) return;
+    const say = (t: string): void => { box.querySelector('.eco-status')?.remove(); box.appendChild(el('p', 'eco-status', t)); };
+    if (purpose === 'restore' && !window.confirm('Restore the progress linked to your wallet? This device then shows that progress instead of what it has now.')) return;
+    const { findWallets, signWithWallet } = await import('./walletConnect');
+    const wallets = await findWallets(location.origin);
+    if (!wallets.length) return say('No Solana wallet found. Install Phantom or Solflare in this browser, or open the game in your phone\'s browser.');
+    const go = async (w: (typeof wallets)[number]): Promise<void> => {
+      try {
+        say(`Asking ${w.name} to sign…`);
+        const message = await l.walletMessage(purpose);
+        if (!message) return say('Could not reach the server.');
+        const { address, signature } = await signWithWallet(w, message);
+        if (purpose === 'link') {
+          const err = await l.linkWallet(address, signature);
+          return void this.renderAccount(box, err ?? 'Wallet linked.');
+        }
+        const st = await l.restoreWithWallet(address, signature);
+        if (typeof st === 'string') return say(st);
+        this.eco.adoptRestored(st);
+        this.renderBook();
+      } catch (err) {
+        say(err instanceof Error && err.message ? err.message : 'The wallet did not sign.');
+      }
+    };
+    if (wallets.length === 1) return go(wallets[0]);
+    const pick = el('div', 'eco-actions');
+    for (const w of wallets) pick.appendChild(button('ghost eco-btn', w.name.toUpperCase(), () => { pick.remove(); void go(w); }));
+    box.appendChild(pick);
   }
 
   private async deleteProgress(b: HTMLButtonElement): Promise<void> {
