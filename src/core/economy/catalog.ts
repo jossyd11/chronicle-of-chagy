@@ -4,7 +4,9 @@ import { ECONOMY } from './config';
 export type Source =
   | { kind: 'default' }
   | { kind: 'shop'; price: number; minRank?: number }
-  | { kind: 'earn'; rule: 'rank' | 'contracts' | 'runs' | 'daily'; n: number };
+  | { kind: 'earn'; rule: 'rank' | 'contracts' | 'runs' | 'daily'; n: number }
+  /** A season track reward: owned when the player reaches this tier in this season. */
+  | { kind: 'season'; season: number; tier: number };
 
 export type Slot = 'echo' | 'visor' | 'title';
 export const SLOTS: readonly Slot[] = ['echo', 'visor', 'title'];
@@ -53,6 +55,14 @@ export const CATALOG: readonly Cosmetic[] = [
   title('daily', 'DAILY RUNNER', 'DAILY RUNNER', 'Complete 3 Daily Challenges.', { kind: 'earn', rule: 'daily', n: 3 }),
   title('keeper', 'TIME KEEPER', 'TIME KEEPER', 'Reach rank 5.', { kind: 'earn', rule: 'rank', n: 5 }),
   title('captain', 'LEGION CAPTAIN', 'LEGION CAPTAIN', 'Reach rank 10.', { kind: 'earn', rule: 'rank', n: 10 }),
+
+  // Season 1 track (P8 E4): earned on the free season track, never sold
+  title('s1.runner', 'RIFT RUNNER', 'RIFT RUNNER · S1', 'Season 1 track, tier 5.', { kind: 'season', season: 1, tier: 5 }),
+  echo('s1.tide', 'TIDE TEAL', 'Season 1 track, tier 10.', [0.2, 0.95, 0.78], { kind: 'season', season: 1, tier: 10 }),
+  title('s1.vanguard', 'SEASON VANGUARD', 'SEASON 1 VANGUARD', 'Season 1 track, tier 15.', { kind: 'season', season: 1, tier: 15 }),
+  visor('s1.verdant', 'VERDANT', 'Season 1 track, tier 20.', [0.55, 1.0, 0.4], { kind: 'season', season: 1, tier: 20 }),
+  echo('s1.halo', 'HALO GOLD', 'Season 1 track, tier 25.', [1.0, 0.88, 0.5], { kind: 'season', season: 1, tier: 25 }, 1.3),
+  title('s1.legend', 'SEASON LEGEND', 'SEASON 1 LEGEND', 'Season 1 track, tier 30: the whole track.', { kind: 'season', season: 1, tier: 30 }),
 ];
 
 export const BY_ID: ReadonlyMap<string, Cosmetic> = new Map(CATALOG.map((c) => [c.id, c]));

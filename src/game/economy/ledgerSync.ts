@@ -12,6 +12,12 @@ import { persist } from '../persist';
  * answers; anything unexpected leaves the game on its local economy, as before.
  */
 
+export interface SeasonBoard {
+  season: { id: number; startsAt: number; endsAt: number; daysLeft: number };
+  rows: { rank: number; sign: string; tier: number; xp: number; me: boolean }[];
+  me: { rank: number | null; sign: string } | null;
+}
+
 export type LedgerOp =
   | { id: string; type: 'run'; runToken?: string; clientRunId: string; at: number; claim: RunClaim; revived?: boolean }
   | { id: string; type: 'ad'; kind: AdBonus; nonce: string; runToken?: string; clientRunId?: string; at: number }
@@ -200,6 +206,16 @@ export class LedgerSync {
         if (this.queue.length) window.setTimeout(() => void this.flush(), j.results.some((x) => x.pending) ? 5000 : 0);
       }
       return j.state ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The season board (anonymous call signs) and this player's place on it. Null offline. */
+  async seasonBoard(): Promise<SeasonBoard | null> {
+    try {
+      const r = await this.call('GET', '/api/player/season');
+      return r.ok ? ((await r.json()) as SeasonBoard) : null;
     } catch {
       return null;
     }

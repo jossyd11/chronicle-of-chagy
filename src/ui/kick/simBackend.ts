@@ -161,7 +161,7 @@ export class SimBackend implements KickBackend {
     return new URL('overlay.html?sim', location.href).href;
   }
 
-  async leaderboard(liveOnly: boolean): Promise<{ week: string; rows: ReturnType<typeof buildBoard> }> {
-    return { week: weekId(Date.now()), rows: buildBoard(this.entries, this.presences, Date.now(), { liveOnly }) };
+  async leaderboard(scope: 'live' | 'week' | 'season'): Promise<{ week: string; rows: ReturnType<typeof buildBoard>; season?: { id: number; daysLeft: number } }> {
+    return { week: weekId(Date.now()), rows: buildBoard(this.entries, this.presences, Date.now(), { liveOnly: scope === 'live' }), ...(scope === 'season' ? { season: { id: 1, daysLeft: 30 } } : {}) };
   }
 }

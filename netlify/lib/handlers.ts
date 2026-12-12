@@ -7,6 +7,7 @@ import { sanitizeOverlayState, type OverlayFeed, type OverlayState } from '../..
 import { EFFECT_LABEL, POLL_OPTIONS } from '../../src/core/kick/poll';
 import { KICK_REWARDS } from '../../src/core/kick/rewards';
 import { isIngestUrl, isStreamKey } from '../../src/core/stream/kickIngest';
+import { seasonAt } from '../../src/core/economy/season';
 import { importRsaPublicKey, pkceChallenge, randomToken, seal, sha256Hex, unseal, verifyKickSignature } from './crypto';
 import { CHANNEL_WRITE_SCOPE, KICK_SCOPES, KickError, STREAMING_SCOPE, authorizeUrl, exchangeCode, fetchPublicKey, kickCall, refreshTokens, type KickApp, type KickChannel, type KickUser } from './kickApi';
 import type { KV } from './store';
@@ -207,6 +208,7 @@ async function publicKey(d: Deps, fresh: boolean): Promise<CryptoKey> {
 export function resetCaches(): void {
   pkCache = null;
   boardCache = null;
+  seasonCache = null;
 }
 
 // ---------- leaderboard ----------
@@ -502,6 +504,12 @@ async function run(req: Request, d: Deps, st: Streamer): Promise<Response> {
   const key = `wk/${week}/${st.uid}`;
   const { entry, improved } = mergeBest(await d.kv.get<BoardEntry>(key), r, { userId: st.uid, name: st.name, slug: st.slug, avatar: st.avatar }, now);
   await d.kv.set(key, entry);
+  // the season board keeps each streamer's best run of the whole season (P8 E4)
+  const season = seasonAt(now).id;
+  if (season > 0) {
+    const sk = `ss/${season}/${st.uid}`;
+    await d.kv.set(sk, mergeBest(await d.kv.get<BoardEntry>(sk), r, { userId: st.uid, name: st.name, slug: st.slug, avatar: st.avatar }, now).entry);
+  }
   const data = await loadBoardData(d, true);
   const rank = rankOf(buildBoard(data.entries, data.presences, now), st.uid);
   st.rank = rank ? { ...rank, week } : null;
@@ -625,8 +633,21 @@ async function overlayFeed(req: Request, d: Deps): Promise<Response> {
   return json(200, feed);
 }
 
+let seasonCache: { at: number; season: number; entries: BoardEntry[] } | null = null;
+
 async function leaderboard(req: Request, d: Deps): Promise<Response> {
-  const liveOnly = new URL(req.url).searchParams.get('scope') === 'live';
+  const scope = new URL(req.url).searchParams.get('scope');
+  if (scope === 'season') {
+    const info = seasonAt(d.now());
+    if (!seasonCache || seasonCache.season !== info.id || d.now() - seasonCache.at > 15_000) {
+      const keys = info.id > 0 ? await d.kv.list(`ss/${info.id}/`) : [];
+      seasonCache = { at: d.now(), season: info.id, entries: (await Promise.all(keys.map((k) => d.kv.get<BoardEntry>(k)))).filter((e): e is BoardEntry => !!e) };
+    }
+    const data = await loadBoardData(d);
+    const rows = buildBoard(seasonCache.entries, data.presences, d.now());
+    return json(200, { week: data.week, season: { id: info.id, endsAt: info.endMs, daysLeft: info.daysLeft }, rows }, { 'Cache-Control': 'public, max-age=10', 'Netlify-CDN-Cache-Control': 'public, s-maxage=15, stale-while-revalidate=30' });
+  }
+  const liveOnly = scope === 'live';
   const data = await loadBoardData(d);
   const rows = buildBoard(data.entries, data.presences, d.now(), { liveOnly });
   return json(200, { week: data.week, rows }, { 'Cache-Control': 'public, max-age=10', 'Netlify-CDN-Cache-Control': 'public, s-maxage=15, stale-while-revalidate=30' });

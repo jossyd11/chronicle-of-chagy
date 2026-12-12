@@ -208,6 +208,31 @@ describe('server ledger (P8 E2)', () => {
     expect((await off.req('POST', '/api/player/register', { body: {} })).status).toBe(503);
   });
 
+  it('keeps a season board of anonymous call signs, and takes a deleted player off it', async () => {
+    const s = setup();
+    // into season 1
+    s.advance(Date.parse(`${ECONOMY.season.firstStart}T12:00:00Z`) - s.now());
+    const a = await s.register('192.0.2.50');
+    const b = await s.register('192.0.2.51');
+    const big = (id: string) => [{ id: `run-${id}`, type: 'run', clientRunId: `cr-${id}`, at: s.now(), claim: claim({ score: 60_000, kills: 200, seconds: 1800 }) }];
+    await s.sync(a.token, big('aaaa01'));
+    await s.sync(b.token, big('bbbb01'));
+    await s.sync(b.token, big('bbbb02'));
+    const pub = await (await s.req('GET', '/api/player/season')).json();
+    expect(pub.season.id).toBe(1);
+    expect(pub.rows).toHaveLength(2);
+    expect(pub.rows[0].xp).toBeGreaterThan(pub.rows[1].xp);
+    // no player id on the public board
+    expect(JSON.stringify(pub)).not.toContain(a.pid);
+    expect(JSON.stringify(pub)).not.toContain(b.pid);
+    const mine = await (await s.req('GET', '/api/player/season', { token: a.token })).json();
+    expect(mine.me.rank).toBe(2);
+    expect(mine.rows[1].me).toBe(true);
+    await s.req('POST', '/api/player/delete', { token: b.token, body: {} });
+    const after = await (await s.req('GET', '/api/player/season')).json();
+    expect(after.rows).toHaveLength(1);
+  });
+
   it('converts DER signatures to the raw form and rejects junk', () => {
     expect(derToRaw(new Uint8Array([1, 2, 3]))).toBeNull();
     const der = new Uint8Array([0x30, 0x08, 0x02, 0x02, 0x00, 0x81, 0x02, 0x02, 0x01, 0x02]);

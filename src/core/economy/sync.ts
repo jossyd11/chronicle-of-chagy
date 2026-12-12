@@ -34,9 +34,14 @@ export function importLocal(local: EconomyState, now: number): EconomyState {
     stats: { runs: whole(st.runs), kills: whole(st.kills), contracts: whole(st.contracts), dailies: whole(st.dailies), rescues: whole(st.rescues) },
     seenRank: Math.max(1, whole(local.seenRank)),
   };
-  // earned items (titles) are re-earned from the stats, never taken on trust
-  s = { ...s, owned: s.owned.filter((id) => BY_ID.get(id)?.source.kind !== 'earn') };
-  return grantUnlocks(s).state;
+  // earned items (titles) are re-earned from the stats, and season items only on the track: never taken on trust
+  s = { ...s, owned: s.owned.filter((id) => { const k = BY_ID.get(id)?.source.kind; return k !== 'earn' && k !== 'season'; }) };
+  s = grantUnlocks(s).state;
+  // an equipped item that was not kept goes back to the default for its slot
+  const base = newEconomy(now).equipped;
+  const worn = { ...s.equipped };
+  for (const slot of SLOTS) if (!s.owned.includes(worn[slot])) worn[slot] = base[slot];
+  return { ...s, equipped: worn };
 }
 
 export interface RunClaim {

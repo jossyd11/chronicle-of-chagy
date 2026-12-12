@@ -1,11 +1,11 @@
 import {
   BY_ID, adOffers, applyRun, buy as buyItem, canBuy, claimAdBonus, equip as equipItem, grantUnlocks, newEconomy, parseEconomy, rankOf, rankProgress, rankUps,
-  serializeEconomy, topUpRun, type AdBonus, type EconomyState, type RankProgress, type RunGrant, type Slot,
+  rollSeason, seasonAt, seasonTier, serializeEconomy, topUpRun, type AdBonus, type EconomyState, type RankProgress, type RunGrant, type SeasonInfo, type Slot, type TierReward,
 } from '../../core/economy';
 import { FEATURES } from '../features';
 import { persist } from '../persist';
 import { setRewardSsvSource, takeRewardNonce } from '../../ui/ads/ssv';
-import { LedgerSync, type LedgerOptions } from './ledgerSync';
+import { LedgerSync, type LedgerOptions, type SeasonBoard } from './ledgerSync';
 
 const KEY = 'chagy.economy';
 
@@ -29,6 +29,16 @@ export interface EndReward {
   newItems: string[];
   offers: { double: number; chest: number };
   daily: boolean;
+  /** The season track after this run, and the tiers it reached (P8 E4). */
+  season: SeasonView & { reached: TierReward[] };
+}
+
+export interface SeasonView {
+  info: SeasonInfo;
+  tier: number;
+  into: number;
+  need: number;
+  fraction: number;
 }
 
 /** What the economy asks of the game (implemented in `Game`; absent in tests). */
@@ -95,6 +105,18 @@ export class EconomyFeature {
 
   get lastEnd(): EndReward | null {
     return this.last;
+  }
+
+  /** The season running now and the player's place on its track. */
+  get season(): SeasonView {
+    const now = this.host.now();
+    const s = rollSeason(this.s, now);
+    return { info: seasonAt(now), ...seasonTier(s.season.xp) };
+  }
+
+  /** The season board, from the server ledger (null without it or offline). */
+  seasonBoard(): Promise<SeasonBoard | null> {
+    return this.ledger ? this.ledger.seasonBoard() : Promise.resolve(null);
   }
 
   private commit(next: EconomyState): void {
@@ -197,6 +219,7 @@ export class EconomyFeature {
     const reward: EndReward = {
       grant: applied.grant, before: rankProgress(beforeXp), after: rankProgress(this.s.xp), ranks, newItems: unlocked.granted,
       offers: adOffers(this.s, applied.grant, r.daily, now), daily: r.daily,
+      season: { ...this.season, reached: applied.season },
     };
     this.last = reward;
     if (ranks.length) this.commit({ ...this.s, seenRank: rankOf(this.s.xp) });

@@ -1,5 +1,5 @@
 import {
-  ECONOMY, applyRun, boundRun, buy, canBuy, claimAdBonus, equip, grantUnlocks, importLocal, newEconomy, parseEconomy, topUpRun,
+  ECONOMY, applyRun, boundRun, buy, callSign, canBuy, claimAdBonus, equip, grantUnlocks, importLocal, newEconomy, parseEconomy, rollSeason, seasonAt, seasonTier, topUpRun,
   type AdBonus, type EconomyState, type RunClaim, type RunGrant,
 } from '../../../src/core/economy';
 import { randomToken, sha256Hex } from '../crypto';
@@ -22,6 +22,7 @@ import { verifySsv } from './ssv';
  *   POST /api/player/run/start a token proving when a run started
  *   POST /api/player/sync      apply queued operations in order: runs, ad bonuses, purchases, equips
  *   POST /api/player/delete    erase the account and its data
+ *   GET  /api/player/season    the season and its board (anonymous call signs), and the player's place
  *   GET  /api/player/ssv       AdMob's reward callback (signed by Google)
  *
  * The token travels in the X-Chagy-Player header. Writes to a player use compare-and-set, so two
@@ -81,6 +82,35 @@ const ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
 const OP_ID_RE = /^[A-Za-z0-9_.-]{6,96}$/;
 
 const recKey = (pid: string): string => `p/${pid}`;
+const BOARD_KEEP = 100;
+const BOARD_SHOW = 50;
+
+interface SeasonRow {
+  pid: string;
+  sign: string;
+  xp: number;
+  at: number;
+}
+
+/** Put the player's season XP on the season board (top 100), or take them off it. Best effort. */
+async function boardPut(d: PlayerDeps, season: number, pid: string, xp: number | null): Promise<void> {
+  if (season <= 0) return;
+  const key = `sb/${season}`;
+  try {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const { value, tag } = await d.kv.getTagged<SeasonRow[]>(key);
+      const rows = (value ?? []).filter((r) => r.pid !== pid);
+      if (xp !== null && xp > 0) rows.push({ pid, sign: callSign(pid), xp, at: d.now() });
+      rows.sort((a, b) => b.xp - a.xp || a.at - b.at);
+      const next = rows.slice(0, BOARD_KEEP);
+      // nothing to change (not on the board and not good enough for it)
+      if (value && JSON.stringify(next) === JSON.stringify(value)) return;
+      if (await d.kv.setIfTag(key, next, tag)) return;
+    }
+  } catch (err) {
+    console.warn('[player] season board not updated', err instanceof Error ? err.message : err);
+  }
+}
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
@@ -241,6 +271,18 @@ async function route(req: Request, d: PlayerDeps): Promise<Response> {
   if (path === '/api/player/ssv' && m === 'GET') return ssvCallback(req, d);
   if (path === '/api/player/register' && m === 'POST') return register(req, d);
 
+  if (path === '/api/player/season' && m === 'GET') {
+    const info = seasonAt(d.now());
+    const rows = info.id > 0 ? ((await d.kv.get<SeasonRow[]>(`sb/${info.id}`)) ?? []) : [];
+    const me = await auth(req, d);
+    const mine = me ? rows.findIndex((r) => r.pid === me) : -1;
+    return json(200, {
+      season: { id: info.id, startsAt: info.startMs, endsAt: info.endMs, daysLeft: info.daysLeft },
+      rows: rows.slice(0, BOARD_SHOW).map((r, i) => ({ rank: i + 1, sign: r.sign, tier: seasonTier(r.xp).tier, xp: r.xp, me: r.pid === me })),
+      me: me ? { rank: mine >= 0 ? mine + 1 : null, sign: callSign(me) } : null,
+    });
+  }
+
   const pid = await auth(req, d);
   if (!pid) return json(401, { error: 'unknown player' });
   const now = d.now();
@@ -297,12 +339,16 @@ async function route(req: Request, d: PlayerDeps): Promise<Response> {
         // a pending operation is not spent: it is sent again
         if (!out.pending) rec.ops = [...rec.ops, op.id].slice(-OPS_KEEP);
       }
+      // the season moves on by the calendar, even for a player with nothing to send
+      rec.s = rollSeason(rec.s, now);
       return results;
     });
+    if (r) await boardPut(d, r.rec.s.season.id, pid, r.rec.s.season.xp);
     return r ? json(200, { results: r.out, state: r.rec.s }) : json(401, { error: 'unknown player' });
   }
 
   if (path === '/api/player/delete') {
+    await boardPut(d, seasonAt(now).id, pid, null);
     await d.kv.delete(recKey(pid));
     const token = req.headers.get(HEADER)!;
     await d.kv.delete(`t/${await sha256Hex(token)}`);

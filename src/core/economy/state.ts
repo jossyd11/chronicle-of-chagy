@@ -24,6 +24,15 @@ export interface DayCounters {
   dailyPaid: boolean;
 }
 
+/** Progress on the season track (P8 E4). */
+export interface SeasonState {
+  /** The season this progress belongs to (0: before season 1). */
+  id: number;
+  xp: number;
+  /** The highest tier already rewarded. */
+  paid: number;
+}
+
 export interface EconomyState {
   v: number;
   shards: number;
@@ -38,6 +47,7 @@ export interface EconomyState {
   seenRank: number;
   ledger: LedgerEntry[];
   keys: string[];
+  season: SeasonState;
 }
 
 export function dayKey(ms: number): string {
@@ -53,6 +63,7 @@ export function newEconomy(now = 0): EconomyState {
   return {
     v: ECONOMY.version, shards: 0, xp: 0, lifetimeShards: 0, owned: Object.values(eq), equipped: eq,
     stats: { runs: 0, kills: 0, contracts: 0, dailies: 0, rescues: 0 }, day: freshDay(dayKey(now)), seenRank: 1, ledger: [], keys: [],
+    season: { id: 0, xp: 0, paid: 0 },
   };
 }
 
@@ -117,6 +128,8 @@ export function parseEconomy(raw: string | null | undefined, now = 0): EconomySt
       seenRank: Math.max(1, num(j.seenRank, 1)),
       ledger: Array.isArray(j.ledger) ? (j.ledger as LedgerEntry[]).filter((e) => e && typeof e.k === 'string' && typeof e.n === 'number').slice(-ECONOMY.ledgerKeep) : [],
       keys: Array.isArray(j.keys) ? (j.keys as unknown[]).filter((k): k is string => typeof k === 'string').slice(-ECONOMY.keysKeep) : [],
+      // saves from before seasons have none: they start at the beginning of the track
+      season: { id: num((j.season as Record<string, unknown> | undefined)?.id), xp: num((j.season as Record<string, unknown> | undefined)?.xp), paid: num((j.season as Record<string, unknown> | undefined)?.paid) },
     };
   } catch {
     return newEconomy(now);
