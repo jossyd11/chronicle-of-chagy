@@ -19,6 +19,7 @@ npm run cards:studio    # build the capture studio (vite --mode cards) into tool
 npm run cards:capture   # C2: render each card's art, 3000 x 4200 transparent PNG, to cards/out/art
 npm run cards:build     # C3: front and back faces, 1650 x 2250 px PNG and one-page PDF, to cards/out
 npm run cards:contact   # contact sheet of all faces
+npm run cards:gallery   # C6: WebP cards (400 and 800 px, trimmed, rounded), social image, cards.json and the Card Vault page into public/vault
 npm run cards:proof     # C4: data check under vitest, then every proof check; fails on any error
 ```
 
@@ -40,3 +41,12 @@ Each face is built from layers: a region-coloured sky, an aura in the card's rim
 Size, centering, bleed, die-cut corner arc, safe area, art resolution, colour range (warning), name, number, line and stat text against the card data, rights ledger rows for every model and font, PDF page size, one page, and a full-resolution face image inside the PDF. Names, stats and ids against the game run in `tests/cardFoundry.test.ts`. Each check has passing and failing tests in `tests/cardProof.test.ts`.
 
 Outputs are deterministic: art and face PNGs are byte-identical across runs, and PDF dates are pinned.
+
+## Card Vault (C6)
+
+`npm run cards:gallery` (after `cards:build`) writes `public/vault/`, which ships at `/vault/` in the web build only (the Android and Playgama builds drop it). It holds `index.html`, `vault.css`, `vault.js`, `cards.json` (the card data the game's Cards tab will read), `og.jpg` and 36 small WebP files (about 1.4 MB).
+
+- Only public fields leave the deck: name, number, type, rarity, stats, the story line and image paths. Studio specs, source paths and todos never do.
+- The page has rarity and type filters, name search, a viewer with front and back, previous and next, copy link and `#card-id` deep links. It makes no network calls, stores nothing, and respects reduced motion.
+- "Not listed yet" is a disabled placeholder for the later Find this card link.
+- `tests/cardVault.test.ts` fails if the committed files differ from what the deck would produce, so run `cards:gallery` after any change to `cards/series1.json` or the faces.

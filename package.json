@@ -30,7 +30,8 @@
     "cards:capture": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs capture",
     "cards:build": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs build",
     "cards:proof": "vitest --run tests/cardFoundry.test.ts && npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs proof",
-    "cards:contact": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs contact"
+    "cards:contact": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs contact",
+    "cards:gallery": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs gallery"
   },
   "dependencies": {
     "@capacitor-community/admob": "9.0.0",
