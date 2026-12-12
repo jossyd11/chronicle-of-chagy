@@ -105,6 +105,12 @@ export async function boot(hooks: BootHooks = {}): Promise<void> {
         .then((m) => m.startStreamerMode(game.streamHooks(), HOST.externalLinks, androidApp))
         .catch((err) => console.info('[kick] Streamer Mode not started', err));
     }
+    // the economy's server ledger: the same builds, and only if economy-switch.json says on
+    if (ourWeb || androidApp) {
+      void game.startLedger({ base: androidApp ? SITE_URL : '', platform: androidApp ? 'android' : 'web' })
+        .then((on) => console.info(`[economy] server ledger ${on ? 'on' : 'off'}`))
+        .catch(() => undefined);
+    }
     // Legion Wall (read-only Magic Eden ticker): the same builds as Kick, and only if solana-switch.json says on
     if (ourWeb || androidApp) {
       void import('./ui/solana/LegionWall')

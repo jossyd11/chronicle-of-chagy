@@ -31,7 +31,7 @@ Rank 1 at 0 XP; rank *n* needs `120 x (n-1)^1.6` XP in total (rank 5 at 1,090 XP
 
 Money moves only by lines in an append-only ledger (`state.ts`). A line has an idempotency key (`run:<id>`, `ad-double:<id>`, `ad-chest:<date>`, `buy:<item>`): posting the same key twice changes nothing. A spend that would overdraw is refused; XP cannot be spent. Property tests run random sequences of lines and check that the balance equals earned minus spent, never goes negative, and XP never falls. The ledger keeps the last 120 lines and remembers the last 400 keys. Saved state is parsed defensively: malformed data starts a fresh profile, unknown items are dropped, negatives are clamped.
 
-This is a local ledger (E1). It is not tamper-proof: a player can edit local storage. Signed claims, a server ledger and rewarded-ad verification are P8 (E2) and need your decisions.
+This is the local ledger (E1). On the builds that use the server ledger (E2, below) the server holds the real one.
 
 ## Cosmetics (16)
 
@@ -71,3 +71,59 @@ Through the existing `AdProvider`, nothing new on the provider side: AdMob on An
 ## Tuning
 
 Change numbers in `config.ts`; the tests that pin a number (first run at least the cheapest price, caps hold, defaults unchanged) tell you if a change breaks a rule. To add a cosmetic, add a row to `catalog.ts` (colour in linear RGB, emissive at most 1.6, a source) and a price; the book and shop pick it up.
+
+
+# Server ledger (P8 E2)
+
+Owner decisions (2026-12-12): a silent account, server-side checks, a capped one-time import, an
+offline queue with online-only buying, our website and the Android app only, a DELETE MY PROGRESS button.
+
+## How it works
+
+- **The same rules on both sides.** The server (`netlify/lib/player/ledger.ts`, function `player`,
+  Blobs store `player-ledger`) imports `src/core/economy` and pays with `applyRun`, `topUpRun`,
+  `claimAdBonus` and `buy`, so it pays exactly what the end screen showed. The game still pays at
+  once from its own copy (no waiting at the end screen); every payment is queued
+  (`src/game/economy/ledgerSync.ts`) and the server's answer replaces the local state.
+- **Silent account.** `POST /api/player/register` returns a random player id and a 32-byte secret
+  token (kept in `chagy.player`; only its SHA-256 is stored on the server). No login, nothing
+  personal. At most 20 new accounts an hour per network address (stored as a salted hash, one hour).
+- **One-time import** (`importLocal`): items in full (unknown ones dropped, titles re-earned from
+  stats), shards up to 3,000 and XP up to 20,000. Only into an account that has not played on the server.
+- **What the server checks** (`boundRun`): a run started with `POST /api/player/run/start` may last
+  at most the time since then plus 30 s; a run played offline (no start token) counts at most 60
+  minutes and must be sent within 7 days. Every operation id and every run is paid once; the
+  per-run (260), per-day (900) and contract caps hold across devices. Writes use compare-and-set
+  (Blobs `onlyIfMatch`), so two devices syncing at once lose nothing.
+- **Rewarded ads** are paid only after Google confirms them: each rewarded ad is loaded with the
+  player id and a one-time nonce (AdMob server-side verification, `src/ui/ads/ssv.ts`); Google
+  calls `GET /api/player/ssv`, the signature is checked against Google's rotating keys
+  (`netlify/lib/player/ssv.ts`), and the claim spends the nonce. A claim that arrives before
+  Google's callback stays queued and is retried; unconfirmed claims are dropped after an hour.
+- **Buying** needs a connection ("CONNECT TO THE INTERNET TO BUY"); runs, ads and equips wait in the
+  queue (up to 200 operations, kept across restarts) when offline.
+- **DELETE MY PROGRESS** (collection book) erases the account on the server and the local economy.
+- **Limits that remain:** the server cannot replay a run, so a determined player can still claim
+  made-up runs; the daily cap (900 shards) bounds what that is worth. Offline runs are the softest
+  point and have the 60-minute bound.
+
+## Turning it on (owner)
+
+1. Deploy, then check `GET /api/player/status` answers `{ "ok": true, "enabled": true }`.
+2. Website first: set `"web": true` in `public/economy-switch.json` and deploy. Players are moved
+   over at their next visit; nothing changes for them on screen.
+3. Android: the ledger client ships in the next APK (1.0.1). After it is live, set `"android": true`.
+4. Before ads are switched on: in AdMob, open the rewarded ad unit → Server-side verification →
+   callback URL `https://yawazoneera.netlify.app/api/player/ssv`, and use AdMob's test button.
+5. To switch the server off at once, set the environment variable `LEDGER_DISABLED=true` (the game
+   falls back to its local economy); to stop moving players, set the switch back to false.
+
+## Checked
+
+`tests/player.server.test.ts` (11) runs the real handler: registration and token hashing, the capped
+one-time import, run length bounded by the start token, once-only payment, offline runs and the
+daily cap, the revive top-up, buying, ads paid only after a correctly signed Google callback (a
+forged one is refused; a nonce is spent once), three parallel syncs losing nothing, deletion,
+the sign-up limit, CORS and the off switch. `tests/ledgerSync.test.ts` (5) runs the client against
+the real handler: the switch, registration and import once, the offline queue surviving a restart,
+an unconfirmed ad not blocking the queue, and deletion.

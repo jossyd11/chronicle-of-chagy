@@ -66,6 +66,24 @@ export const ECONOMY = {
   /** A cosmetic's emissive strength never exceeds this (the lighting and bloom budget; MP-R10). */
   cosmeticEmissiveCap: 1.6,
 
+  /**
+   * The server ledger (P8 E2). The server runs these same rules; these numbers only bound what
+   * the server accepts from a client it cannot fully trust.
+   */
+  sync: {
+    /** The one-time import of progress made before the server ledger: shards and XP up to these. */
+    importShardsMax: 3000,
+    importXpMax: 20000,
+    /** A run's length may exceed the time since the server saw it start by this much (clock and network slack). */
+    runSlackSeconds: 30,
+    /** A run played offline (no start token) counts at most this long. */
+    offlineRunMaxSeconds: 3600,
+    /** A queued offline run older than this is not paid. */
+    offlineMaxAgeHours: 168,
+    /** Contracts and rescues one run can report. */
+    contractsPerRun: 12,
+  },
+
   /** Entries the ledger keeps, and idempotency keys remembered. */
   ledgerKeep: 120,
   keysKeep: 400,

@@ -4,3 +4,4 @@ export * from './rank';
 export * from './rewards';
 export * from './shop';
 export * from './state';
+export * from './sync';
