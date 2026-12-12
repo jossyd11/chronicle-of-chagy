@@ -9,6 +9,7 @@ import { buildFaces } from './build';
 import { FULL_H, FULL_W } from './geometry';
 import { captureArt } from './capture';
 import { buildGallery } from './gallery';
+import { PROFILES, pacingTable, simulate } from './pacing';
 import { runProof } from './proof';
 import { OUT, ROOT, launchBrowser, mkdirs, serve } from './runtime';
 import type { CardDeck } from './schema';
@@ -54,6 +55,12 @@ async function main(): Promise<void> {
   if (cmd === 'validate') { log(`ok: ${deck.cards.length} cards have a valid shape (names, stats and ids are checked against the game by tests/cardFoundry.test.ts)`); return; }
   if (cmd === 'capture') { await captureArt(deck.cards, log); return; }
   if (cmd === 'build') { await buildFaces(deck, log); return; }
+  if (cmd === 'pacing') {
+    const results = PROFILES.map((p) => simulate(p));
+    log(pacingTable(results));
+    for (const r of results) log(`${r.profile}: ${r.firstDay} cards on day 1, set complete on day ${r.completeDay ?? 'never'}`);
+    return;
+  }
   if (cmd === 'gallery') { await buildGallery(deck, log); return; }
   if (cmd === 'contact') { await contactSheet(deck); return; }
   if (cmd === 'proof') {
@@ -64,7 +71,7 @@ async function main(): Promise<void> {
     if (errors) process.exit(1);
     return;
   }
-  console.error('usage: cli.mjs validate|capture|build|proof|contact|gallery [--only=id,id]');
+  console.error('usage: cli.mjs validate|capture|build|proof|contact|gallery|pacing [--only=id,id]');
   process.exit(2);
 }
 

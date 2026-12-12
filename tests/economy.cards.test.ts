@@ -56,11 +56,11 @@ describe('cards: unlocking', () => {
     expect(unlockedCardIds(newEconomy(T0))).toEqual(['hero-chagy']);
   });
 
-  it('unlocks on the first rescue, the first run and rank 3', () => {
+  it('unlocks on the first rescue, the first run and rank 12', () => {
     expect(unlockedCardIds(withStats({ rescues: 1 }))).toContain('ally-prime');
     expect(unlockedCardIds(withStats({ runs: 1 }))).toContain('relic-echo-shadow');
-    expect(cardUnlocked(withStats({}, 0), CARD_BY_ID.get('enemy-maru')!)).toBe(false);
-    expect(cardUnlocked(withStats({}, 400), CARD_BY_ID.get('enemy-maru')!)).toBe(true); // rank 3 is 120 * 2^1.6 = 364 XP
+    expect(cardUnlocked(withStats({}, 5000), CARD_BY_ID.get('enemy-maru')!)).toBe(false);
+    expect(cardUnlocked(withStats({}, 5600), CARD_BY_ID.get('enemy-maru')!)).toBe(true); // rank 12 is 120 * 11^1.6 = 5,568 XP
   });
 
   it('never relocks a card when the numbers only grow (property)', () => {
@@ -77,15 +77,15 @@ describe('cards: unlocking', () => {
   it('reports progress, capped at the need, and the unlock in words', () => {
     const view = cardBook(withStats({ rescues: 2 }));
     const hacker = view.entries.find((e) => e.card.id === 'ally-hacker')!;
-    expect([hacker.unlocked, hacker.have, hacker.need, hacker.how]).toEqual([false, 2, 4, 'Free 4 allies from the rift']);
+    expect([hacker.unlocked, hacker.have, hacker.need, hacker.how]).toEqual([false, 2, 20, 'Free 20 allies from the rift']);
     const maxed = cardBook(MAX).entries.find((e) => e.card.id === 'ally-hacker')!;
-    expect([maxed.unlocked, maxed.have]).toEqual([true, 4]);
+    expect([maxed.unlocked, maxed.have]).toEqual([true, 20]);
     for (const r of [{ rule: 'runs', n: 1 }, { rule: 'dailies', n: 3 }, { rule: 'rank', n: 5 }, { rule: 'start' }] as CardRule[]) expect(ruleText(r)).toMatch(/\S/);
   });
 
   it('flags the set complete only when every card is unlocked', () => {
     expect(cardBook(MAX).complete).toBe(true);
-    expect(cardBook(withStats({ runs: 99, kills: 9999, contracts: 99, dailies: 99, rescues: 5 }, 999999)).complete).toBe(false);
+    expect(cardBook(withStats({ runs: 99, kills: 9999, contracts: 99, dailies: 99, rescues: 59 }, 999999)).complete).toBe(false);
   });
 });
 
@@ -101,7 +101,7 @@ describe('cards: the set reward', () => {
   });
 
   it('is granted exactly when the last card unlocks, once, and survives a save', () => {
-    const almost = withStats({ runs: 99, kills: 9999, contracts: 99, dailies: 99, rescues: 5 }, 999999);
+    const almost = withStats({ runs: 99, kills: 9999, contracts: 99, dailies: 99, rescues: 59 }, 999999);
     expect(unlocked(almost, reward)).toBe(false);
     expect(grantUnlocks(almost).granted).not.toContain(reward.id);
     const done = grantUnlocks(MAX);
@@ -172,11 +172,11 @@ describe('cards: the end-of-run reward', () => {
     const eco = new EconomyFeature(host);
     if (!eco.enabled) return;
     eco.beginRun();
-    const first = eco.onRunEnd({ score: 500, kills: 12, seconds: 200, win: false, daily: false, rescues: 1, revived: false });
-    expect(first?.newCards.sort()).toEqual(['ally-prime', 'relic-echo-shadow']);
+    const first = eco.onRunEnd({ score: 500, kills: 70, seconds: 200, win: false, daily: false, rescues: 1, revived: false });
+    expect(first?.newCards.sort()).toEqual(['ally-prime', 'enemy-hunter-drone', 'relic-echo-shadow']);
     eco.beginRun();
-    const second = eco.onRunEnd({ score: 500, kills: 12, seconds: 200, win: false, daily: false, rescues: 0, revived: false });
-    expect(second?.newCards).toEqual(['weapon-horizon-rail']); // the second finished run
+    const second = eco.onRunEnd({ score: 500, kills: 12, seconds: 200, win: false, daily: false, rescues: 2, revived: false });
+    expect(second?.newCards).toEqual(['ally-rookie']); // 3 rescues in all (the second run frees two more)
     eco.beginRun();
     const third = eco.onRunEnd({ score: 500, kills: 12, seconds: 200, win: false, daily: false, rescues: 0, revived: false });
     expect(third?.newCards).toEqual([]);

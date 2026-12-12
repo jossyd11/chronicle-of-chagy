@@ -33,25 +33,31 @@ export const CARD_SERIES_SIZE = 72;
 
 const at = (id: string, number: number, rarity: CardRarity, unlock: CardRule): CardEntry => ({ id, number, rarity, unlock });
 
-/** Pilot set. Thresholds are tuning, kept small so a few days of play shows most of the set. */
+/**
+ * Pilot set. The thresholds are tuning, set with `tools/card-foundry/pacing.ts` (docs/ECONOMY.md,
+ * "Card pacing"): about four cards on the first day to hook, common and uncommon cards early, the
+ * epic and legendary ones behind rank or volume, and the last card out of reach for a few weeks of
+ * regular play. The pacing test keeps these inside those bands. Change a row, run the simulator,
+ * read the table.
+ */
 export const CARDS: readonly CardEntry[] = [
   at('hero-chagy', 1, 'legendary', { rule: 'start' }),
   at('ally-prime', 2, 'legendary', { rule: 'rescues', n: 1 }),
-  at('ally-pako', 3, 'legendary', { rule: 'rescues', n: 8 }),
-  at('ally-rookie', 4, 'common', { rule: 'rescues', n: 2 }),
-  at('ally-hacker', 5, 'uncommon', { rule: 'rescues', n: 4 }),
-  at('ally-brawler', 6, 'uncommon', { rule: 'rescues', n: 6 }),
-  at('ally-overclocked', 7, 'rare', { rule: 'rescues', n: 12 }),
-  at('enemy-maru', 8, 'legendary', { rule: 'rank', n: 3 }),
-  at('enemy-bigbang', 9, 'epic', { rule: 'rank', n: 8 }),
-  at('enemy-hunter-drone', 10, 'common', { rule: 'kills', n: 50 }),
-  at('weapon-horizon-rail', 11, 'epic', { rule: 'runs', n: 2 }),
-  at('weapon-temporal-lance', 12, 'rare', { rule: 'kills', n: 300 }),
-  at('vehicle-robotic-crab', 13, 'rare', { rule: 'contracts', n: 3 }),
-  at('region-mend-dome', 14, 'epic', { rule: 'contracts', n: 8 }),
-  at('region-yawa-zone', 15, 'rare', { rule: 'runs', n: 8 }),
-  at('moment-unbinding', 16, 'epic', { rule: 'rescues', n: 3 }),
-  at('moment-thaw', 17, 'epic', { rule: 'dailies', n: 1 }),
+  at('ally-pako', 3, 'legendary', { rule: 'rescues', n: 60 }),
+  at('ally-rookie', 4, 'common', { rule: 'rescues', n: 3 }),
+  at('ally-hacker', 5, 'uncommon', { rule: 'rescues', n: 20 }),
+  at('ally-brawler', 6, 'uncommon', { rule: 'contracts', n: 25 }),
+  at('ally-overclocked', 7, 'rare', { rule: 'rescues', n: 40 }),
+  at('enemy-maru', 8, 'legendary', { rule: 'rank', n: 12 }),
+  at('enemy-bigbang', 9, 'epic', { rule: 'rank', n: 20 }),
+  at('enemy-hunter-drone', 10, 'common', { rule: 'kills', n: 60 }),
+  at('weapon-horizon-rail', 11, 'epic', { rule: 'runs', n: 6 }),
+  at('weapon-temporal-lance', 12, 'rare', { rule: 'kills', n: 800 }),
+  at('vehicle-robotic-crab', 13, 'rare', { rule: 'contracts', n: 6 }),
+  at('region-mend-dome', 14, 'epic', { rule: 'contracts', n: 40 }),
+  at('region-yawa-zone', 15, 'rare', { rule: 'runs', n: 50 }),
+  at('moment-unbinding', 16, 'epic', { rule: 'rescues', n: 10 }),
+  at('moment-thaw', 17, 'epic', { rule: 'dailies', n: 4 }),
   at('relic-echo-shadow', 18, 'rare', { rule: 'runs', n: 1 }),
 ];
 
