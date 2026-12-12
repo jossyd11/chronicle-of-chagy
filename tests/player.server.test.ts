@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { ECONOMY, computeRunGrant, newEconomy, type EconomyState } from '../src/core/economy';
 import { handlePlayer } from '../netlify/lib/player/ledger';
 import { ADMOB_KEYS_URL, derToRaw, resetSsvKeys } from '../netlify/lib/player/ssv';
+import { base58Decode, isSolanaAddress } from '../netlify/lib/player/wallet';
 import { memoryKV } from '../netlify/lib/store';
 
 const SITE = 'https://yawazoneera.netlify.app';
@@ -57,6 +58,26 @@ function setup(enabled = true) {
     advance: (ms: number) => { t += ms; },
     now: () => t,
     useGoogle: async () => { google = await fakeGoogle(); return google; },
+  };
+}
+
+const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function base58(bytes: Uint8Array): string {
+  let n = 0n;
+  for (const b of bytes) n = n * 256n + BigInt(b);
+  let out = '';
+  while (n > 0n) { out = B58[Number(n % 58n)] + out; n /= 58n; }
+  for (const b of bytes) { if (b !== 0) break; out = '1' + out; }
+  return out;
+}
+
+/** A Solana wallet: an Ed25519 key, its base58 address, and signMessage. */
+async function fakeWallet() {
+  const pair = (await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])) as CryptoKeyPair;
+  const address = base58(new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)));
+  return {
+    address,
+    sign: async (message: string) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, pair.privateKey, new TextEncoder().encode(message))))),
   };
 }
 
@@ -231,6 +252,54 @@ describe('server ledger (P8 E2)', () => {
     await s.req('POST', '/api/player/delete', { token: b.token, body: {} });
     const after = await (await s.req('GET', '/api/player/season')).json();
     expect(after.rows).toHaveLength(1);
+  });
+
+  it('links a wallet by a signed message, one wallet to one player, and restores progress on a new device with it', async () => {
+    const s = setup();
+    const w = await fakeWallet();
+    expect(isSolanaAddress(w.address)).toBe(true);
+    expect(base58Decode(w.address)?.length).toBe(32);
+    const a = await s.register('192.0.2.60');
+    await s.sync(a.token, [{ id: 'run-wal001', type: 'run', clientRunId: 'cr-wal001', at: s.now(), claim: claim() }]);
+    const ask = async (token: string, purpose: 'link' | 'restore') => ((await (await s.req('POST', '/api/player/wallet/nonce', { token, body: { purpose } })).json()) as { message: string }).message;
+    let msg = await ask(a.token, 'link');
+    expect(msg).toContain('no transaction, no fee');
+    // a signature over another text, or by another wallet, is refused
+    expect((await s.req('POST', '/api/player/wallet/link', { token: a.token, body: { address: w.address, signature: await w.sign(`${msg}x`) } })).status).toBe(400);
+    msg = await ask(a.token, 'link');
+    const other = await fakeWallet();
+    expect((await s.req('POST', '/api/player/wallet/link', { token: a.token, body: { address: w.address, signature: await other.sign(msg) } })).status).toBe(400);
+    msg = await ask(a.token, 'link');
+    expect((await s.req('POST', '/api/player/wallet/link', { token: a.token, body: { address: w.address, signature: await w.sign(msg) } })).status).toBe(200);
+    // a message is used once
+    expect((await s.req('POST', '/api/player/wallet/link', { token: a.token, body: { address: w.address, signature: await w.sign(msg) } })).status).toBe(400);
+    expect((await (await s.req('GET', '/api/player/state', { token: a.token })).json()).wallet).toBe(w.address);
+
+    // another player cannot link the same wallet; on a new device it restores the first player instead
+    const b = await s.register('192.0.2.61');
+    const m2 = await ask(b.token, 'link');
+    expect((await s.req('POST', '/api/player/wallet/link', { token: b.token, body: { address: w.address, signature: await w.sign(m2) } })).status).toBe(409);
+    const m3 = await ask(b.token, 'restore');
+    const r = await (await s.req('POST', '/api/player/wallet/restore', { token: b.token, body: { address: w.address, signature: await w.sign(m3) } })).json();
+    expect(r).toMatchObject({ restored: true, pid: a.pid });
+    expect(r.state.stats.runs).toBe(1);
+    // the new device's empty account is gone; its new token reaches the first player
+    expect((await s.req('GET', '/api/player/state', { token: b.token })).status).toBe(401);
+    expect((await (await s.req('GET', '/api/player/state', { token: r.token })).json()).state.stats.runs).toBe(1);
+
+    // an old message expires
+    const m4 = await ask(r.token, 'link');
+    s.advance(11 * 60_000);
+    expect((await s.req('POST', '/api/player/wallet/link', { token: r.token, body: { address: w.address, signature: await w.sign(m4) } })).status).toBe(400);
+
+    // unlinking frees the wallet; deleting a player frees it too
+    expect((await s.req('POST', '/api/player/wallet/unlink', { token: a.token, body: {} })).status).toBe(200);
+    expect(s.kv.data.has(`w/${w.address}`)).toBe(false);
+    const m5 = await ask(a.token, 'link');
+    await s.req('POST', '/api/player/wallet/link', { token: a.token, body: { address: w.address, signature: await w.sign(m5) } });
+    expect(s.kv.data.get(`w/${w.address}`)).toBe(a.pid);
+    await s.req('POST', '/api/player/delete', { token: a.token, body: {} });
+    expect(s.kv.data.has(`w/${w.address}`)).toBe(false);
   });
 
   it('converts DER signatures to the raw form and rejects junk', () => {

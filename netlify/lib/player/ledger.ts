@@ -5,6 +5,7 @@ import {
 import { randomToken, sha256Hex } from '../crypto';
 import type { CasKV } from '../store';
 import { verifySsv } from './ssv';
+import { isSolanaAddress, verifyWalletSignature, walletMessage } from './wallet';
 
 /**
  * The server ledger (P8 E2): the authority for each player's Time Shards, Legion XP and items.
@@ -23,6 +24,10 @@ import { verifySsv } from './ssv';
  *   POST /api/player/sync      apply queued operations in order: runs, ad bonuses, purchases, equips
  *   POST /api/player/delete    erase the account and its data
  *   GET  /api/player/season    the season and its board (anonymous call signs), and the player's place
+ *   POST /api/player/wallet/nonce    a one-time message for a wallet to sign ({ purpose: link | restore })
+ *   POST /api/player/wallet/link     link the signing wallet to this player (one wallet, one player)
+ *   POST /api/player/wallet/unlink   remove the link
+ *   POST /api/player/wallet/restore  on a new device: the wallet's signature moves this device to its player
  *   GET  /api/player/ssv       AdMob's reward callback (signed by Google)
  *
  * The token travels in the X-Chagy-Player header. Writes to a player use compare-and-set, so two
@@ -51,6 +56,10 @@ export interface PlayerRecord {
   starts: Record<string, number>;
   /** Rewarded ads Google confirmed and not yet claimed (nonce → transaction, time). */
   ads: Record<string, { tx: string; at: number }>;
+  /** The linked Solana wallet (P8 E3). */
+  wallet?: { address: string; linkedAt: number } | null;
+  /** The message a wallet was asked to sign, until it is used or expires. */
+  walletAsk?: { purpose: 'link' | 'restore'; message: string; at: number } | null;
 }
 
 export type Op =
@@ -82,6 +91,8 @@ const ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
 const OP_ID_RE = /^[A-Za-z0-9_.-]{6,96}$/;
 
 const recKey = (pid: string): string => `p/${pid}`;
+const walletKey = (address: string): string => `w/${address}`;
+const WALLET_ASK_TTL_MS = 10 * 60_000;
 const BOARD_KEEP = 100;
 const BOARD_SHOW = 50;
 
@@ -289,7 +300,7 @@ async function route(req: Request, d: PlayerDeps): Promise<Response> {
 
   if (path === '/api/player/state' && m === 'GET') {
     const rec = await d.kv.get<PlayerRecord>(recKey(pid));
-    return rec ? json(200, { state: rec.s, imported: rec.imported }) : json(401, { error: 'unknown player' });
+    return rec ? json(200, { state: rec.s, imported: rec.imported, wallet: rec.wallet?.address ?? null, sign: callSign(pid) }) : json(401, { error: 'unknown player' });
   }
   if (m !== 'POST') return json(404, { error: 'not found' });
   let body: Record<string, unknown>;
@@ -347,8 +358,76 @@ async function route(req: Request, d: PlayerDeps): Promise<Response> {
     return r ? json(200, { results: r.out, state: r.rec.s }) : json(401, { error: 'unknown player' });
   }
 
+  if (path === '/api/player/wallet/nonce') {
+    const purpose = body.purpose === 'restore' ? 'restore' : 'link';
+    const message = walletMessage(purpose, callSign(pid), randomToken(16), now, WALLET_ASK_TTL_MS);
+    const r = await update(d, pid, async (rec) => {
+      rec.walletAsk = { purpose, message, at: now };
+      return true;
+    });
+    return r ? json(200, { message }) : json(401, { error: 'unknown player' });
+  }
+
+  if (path === '/api/player/wallet/link' || path === '/api/player/wallet/restore') {
+    const purpose = path.endsWith('/link') ? 'link' : 'restore';
+    const address = body.address;
+    const signature = typeof body.signature === 'string' ? body.signature : '';
+    if (!isSolanaAddress(address)) return json(400, { error: 'not a Solana address' });
+    const rec = await d.kv.get<PlayerRecord>(recKey(pid));
+    if (!rec) return json(401, { error: 'unknown player' });
+    const ask = rec.walletAsk;
+    if (!ask || ask.purpose !== purpose || now - ask.at > WALLET_ASK_TTL_MS) return json(400, { error: 'ask for a new message' });
+    if (!(await verifyWalletSignature(address, ask.message, signature))) return json(400, { error: 'the signature does not match' });
+    // the message is spent either way
+    await update(d, pid, async (r) => {
+      r.walletAsk = null;
+      return true;
+    });
+    const owner = await d.kv.get<string>(walletKey(address));
+    if (purpose === 'link') {
+      if (owner && owner !== pid) return json(409, { error: 'this wallet is linked to another player: use RESTORE WITH WALLET instead' });
+      if (rec.wallet && rec.wallet.address !== address) return json(409, { error: 'unlink the current wallet first' });
+      // claim the wallet for this player only if nobody else did in between
+      if (!owner) {
+        const { tag } = await d.kv.getTagged<string>(walletKey(address));
+        if (!(await d.kv.setIfTag(walletKey(address), pid, tag))) return json(409, { error: 'try again' });
+      }
+      const u = await update(d, pid, async (r) => {
+        r.wallet = { address, linkedAt: now };
+        return true;
+      });
+      return u ? json(200, { linked: address, state: u.rec.s }) : json(401, { error: 'unknown player' });
+    }
+    // restore: this device moves to the wallet's player
+    if (!owner) return json(404, { error: 'no progress is linked to this wallet' });
+    if (owner === pid) return json(200, { restored: false, pid, state: rec.s, reason: 'already this player' });
+    const target = await d.kv.get<PlayerRecord>(recKey(owner));
+    if (!target) return json(404, { error: 'no progress is linked to this wallet' });
+    const token = randomToken(32);
+    await d.kv.set(`t/${await sha256Hex(token)}`, owner);
+    // the account this device had is dropped if it never played
+    if (rec.s.stats.runs === 0 && rec.ops.length === 0 && !rec.wallet) {
+      await d.kv.delete(recKey(pid));
+      await d.kv.delete(`t/${await sha256Hex(req.headers.get(HEADER)!)}`);
+    }
+    return json(200, { restored: true, pid: owner, token, state: target.s });
+  }
+
+  if (path === '/api/player/wallet/unlink') {
+    const u = await update(d, pid, async (r) => {
+      const was = r.wallet?.address ?? null;
+      r.wallet = null;
+      return was;
+    });
+    if (!u) return json(401, { error: 'unknown player' });
+    if (u.out && (await d.kv.get<string>(walletKey(u.out))) === pid) await d.kv.delete(walletKey(u.out));
+    return json(200, { linked: null });
+  }
+
   if (path === '/api/player/delete') {
     await boardPut(d, seasonAt(now).id, pid, null);
+    const gone = await d.kv.get<PlayerRecord>(recKey(pid));
+    if (gone?.wallet && (await d.kv.get<string>(walletKey(gone.wallet.address))) === pid) await d.kv.delete(walletKey(gone.wallet.address));
     await d.kv.delete(recKey(pid));
     const token = req.headers.get(HEADER)!;
     await d.kv.delete(`t/${await sha256Hex(token)}`);

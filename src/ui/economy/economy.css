@@ -97,3 +97,6 @@ body.eco-open #title { opacity: 0; pointer-events: none; }
 .eco-boardrows { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .eco-boardrows li { display: flex; justify-content: space-between; font-size: 13px; letter-spacing: 0.08em; }
 .eco-boardrows li.me { color: var(--gold, #ffd34d); }
+
+.eco-account { margin-top: 18px; padding-top: 12px; border-top: 1px solid rgba(25, 227, 201, 0.2); }
+.eco-account .eco-status { color: var(--echo, #6ff7ff); }

@@ -165,6 +165,18 @@ export class EconomyFeature {
     if (st) this.adopt(st);
   }
 
+  /** The server ledger's account view and wallet actions (P8 E3), for the BOOK's account section. */
+  get account(): LedgerSync | null {
+    return this.ledger;
+  }
+
+  /** After a wallet restore: show the restored player's progress. */
+  adoptRestored(st: EconomyState): void {
+    this.last = null;
+    this.commit({ ...st, seenRank: Math.max(st.seenRank, 1) });
+    this.host.applyLook(this.s.equipped, {});
+  }
+
   /** Erase this player's progress: on the server (if the ledger is on) and on this device. */
   async deleteProgress(): Promise<boolean> {
     if (this.ledger && !(await this.ledger.deleteAccount())) return false;
