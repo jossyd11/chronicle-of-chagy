@@ -77,6 +77,7 @@ import { SquadManager, type RosterMember } from '../core/squad/squadManager';
 import { RiftCage } from '../core/rift/riftCage';
 import { SpawnDirector, type Anchor } from '../core/rift/spawnDirector';
 import { DissolveMaterialize, createWeaponMesh, type MaterializeEffect } from '../render/materialize';
+import { disposeWeapon } from '../render/weaponModels';
 import { VisorBeams, VisorLens } from '../render/visorBeam';
 import { PowerUps, DropDirector, POWERUPS, SHIELD_HP, type PowerUpId } from '../core/powerups';
 import { Flow } from '../core/flow';
@@ -2175,6 +2176,7 @@ export class Game {
   private removeHeld(): void {
     if (this.held) {
       this.held.parent?.remove(this.held);
+      disposeWeapon(this.held);
       this.held = null;
     }
   }
@@ -2182,7 +2184,7 @@ export class Game {
   private onWeaponEmpty(): void {
     const mesh = this.held;
     this.held = null;
-    if (mesh) this.materializer.dematerialize(mesh, () => mesh.parent?.remove(mesh), 0.3);
+    if (mesh) this.materializer.dematerialize(mesh, () => { mesh.parent?.remove(mesh); disposeWeapon(mesh); }, 0.3);
     this.hud.toast('WEAPON DEMATERIALIZED', 1400);
     this.audio.empty();
   }
