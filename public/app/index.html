@@ -16,15 +16,26 @@
 <body>
 <main>
   <h1>YAWA ZONE FOR ANDROID</h1>
-  <p class="updated">On the Solana dApp Store · free · rated 13+</p>
+  <p class="updated">On the Solana dApp Store, or as a direct download · free · rated 13+</p>
 
   <p>The whole game in an app: it opens without a connection, holds landscape, and keeps the
   screen on. Connect your Kick channel and <strong>GO LIVE straight from your phone</strong> in up to
   1080p at 60 fps, with your chat voting, healing and sending swarms.</p>
 
+  <h2>On a Solana Mobile phone (Seeker)</h2>
   <p><a class="store" id="open" href="solanadappstore://details?id=app.chronicleofchagy">OPEN IN THE SOLANA DAPP STORE</a></p>
-  <p id="how">The Solana dApp Store comes with Solana Mobile phones (Seeker). On such a phone, the
-  button opens YAWA ZONE's page in the store, where you can install it.</p>
+  <p id="how">The Solana dApp Store comes with Solana Mobile phones. The button opens YAWA ZONE's page
+  in the store, where you can install it and get its updates.</p>
+
+  <h2>On any other Android phone</h2>
+  <p><a class="store" id="apk" href="#">DOWNLOAD THE APP (APK)</a></p>
+  <p id="apk-info">The same app as in the dApp Store, signed with the same key. Android 8 or newer, 64-bit phones.</p>
+  <ol>
+    <li>Tap <strong>DOWNLOAD THE APP</strong> and open the file when it has downloaded.</li>
+    <li>Android asks whether your browser (or Files app) may install apps: choose <strong>Settings → Allow from this source</strong>, then go back and tap <strong>Install</strong>.</li>
+    <li>Updates: come back to this page for a new version and install it over the old one; your progress stays.</li>
+  </ol>
+  <p class="note" id="apk-check" hidden></p>
 
   <h2>No Solana phone?</h2>
   <p>Play the same game in your browser at <a href="../">yawazoneera.netlify.app</a>. On a computer
@@ -39,6 +50,23 @@
     document.getElementById('open').style.opacity = '0.5';
     document.getElementById('how').textContent = 'Open this page on an Android phone with the Solana dApp Store (Solana Mobile Seeker) to install YAWA ZONE.';
   }
+  // the download comes from latest.json, so a new version needs no change to this page
+  var apk = document.getElementById('apk');
+  apk.style.opacity = '0.5';
+  fetch('latest.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j || j.v !== 1 || !/^https:\/\/github\.com\/jossyd11\/chronicle-of-chagy\/releases\/download\//.test(j.url)) throw new Error('none');
+    apk.href = j.url;
+    apk.style.opacity = '';
+    apk.textContent = 'DOWNLOAD THE APP · VERSION ' + j.version;
+    if (j.sha256) {
+      var c = document.getElementById('apk-check');
+      c.hidden = false;
+      c.textContent = 'To check the file: SHA-256 ' + j.sha256 + (j.cert ? '. Signing certificate SHA-256 ' + j.cert + ' (the same as the dApp Store app).' : '.');
+    }
+  }).catch(function () {
+    apk.removeAttribute('href');
+    document.getElementById('apk-info').textContent = 'The direct download is being prepared. Check back soon, or play in your browser meanwhile.';
+  });
 </script>
 </body>
 </html>

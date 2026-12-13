@@ -61,3 +61,9 @@
   [headers.values]
     Cache-Control = "no-cache"
     Access-Control-Allow-Origin = "*"
+
+# the app page reads the newest direct-download APK from here: never cached
+[[headers]]
+  for = "/app/latest.json"
+  [headers.values]
+    Cache-Control = "no-cache"
