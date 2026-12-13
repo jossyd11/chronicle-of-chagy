@@ -4,6 +4,7 @@ import '@fontsource/rajdhani/latin-600.css';
 import './overlay.css';
 import { OVERLAY_SIM_CHANNEL, type OverlayAlert, type OverlayFeed } from '../core/kick/overlayState';
 import { demoFeed } from './demo';
+import { KICK_STUDIO } from '../config/brand';
 
 /**
  * The YAWA ZONE GENESIS stream overlay (overlay.html), for OBS as a 1920 × 1080 Browser Source.
@@ -71,6 +72,7 @@ stage.innerHTML = `
     <div class="ov-cta-k">PLAY FREE IN YOUR BROWSER</div>
     <div class="ov-cta-t">YAWA ZONE <em>GENESIS</em></div>
     <div class="ov-cta-u"></div>
+    <div class="ov-cta-by">BY ${KICK_STUDIO.name} · KICK.COM/${KICK_STUDIO.slug.toUpperCase()}</div>
   </div>
   <div class="ov-msg" hidden></div>`;
 

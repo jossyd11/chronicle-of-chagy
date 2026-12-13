@@ -143,3 +143,34 @@ Storage keys (store `kick-streamer-mode`): `st/<uid>` streamer, `sess/<hash>` se
 - Netlify Blobs plus polling suits early numbers of streamers. For many concurrent streamers,
   move the event queue and overlay feed to a real-time service.
 - Not built yet: Kick ad breaks (`ads:write`), Drops, viewer companion page.
+
+
+## Stream title (GO LIVE)
+
+- The title is always editable in GO LIVE. If the channel still has Kick's placeholder ("my first
+  live stream") or no title, the field starts with the last title the streamer used, or
+  `🎮 YAWA ZONE GENESIS · chat controls my run · !heal !swarm !power` (`SUGGESTED_TITLE` in
+  `src/ui/stream/GoLive.ts`). The placeholder never goes out unless the streamer types it.
+- It is sent to Kick when GO LIVE is pressed, and at any time with SAVE ON KICK NOW / UPDATE ON KICK
+  (also while live). The window says whether Kick accepted it.
+- It needs Kick's `channel:write` permission. If GO LIVE asked for it and Kick did not grant it
+  (`writeDenied`: the Kick app in the developer portal does not have `channel:write` ticked), the
+  window stops asking again and links the streamer to dashboard.kick.com to set the title there.
+  **Owner:** tick `channel:write` in the Kick developer portal; streamers then press ALLOW TITLE CHANGES once.
+
+## The studio channel (PARDESCO SYNC)
+
+`KICK_STUDIO` in `src/config/brand.ts` (kick.com/pardescosync). It appears as:
+- a **JOIN THE CREW** card in the Streamer Mode window, with a FOLLOW button;
+- a line under the title in GO LIVE;
+- a credit on the overlay's play card;
+- the end of the game's hello message in chat (only when POST TO CHAT is on).
+
+Following is an invitation, never required for anything.
+
+Streamers who follow get a **CREW** badge on the global leaderboard. Kick's API has no "does X
+follow Y" call, so the server learns follows from the studio channel's own follow events.
+**Owner:** connect the pardescosync account once in Streamer Mode (like any streamer). From then
+on, each new follow of the studio arrives as an event and is stored as `fol/<userId>`. Follows from
+before that are not known until the person follows again. `GET /api/kick/me` returns
+`followsStudio`, and leaderboard rows carry `crew`.
