@@ -34,6 +34,7 @@
     "cards:gallery": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs gallery",
     "cards:pacing": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs pacing",
     "cards:package": "vitest --run tests/cardFoundry.test.ts && npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs package --data-checked",
+    "cards:slabs": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs slabs",
     "cards:registry": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs registry"
   },
   "dependencies": {

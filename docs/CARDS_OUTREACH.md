@@ -23,7 +23,7 @@ and list the graded slabs through your Bridge. Before we spend anything, we woul
 1. Do you accept graded slabs from an original, self-published set that is not from a major licensed brand?
 2. How are the set name, card number and year shown on-chain and in the Metadata API for a set you have not seen before?
    Can the Grading ID be matched to the grader's certificate lookup, and are the attributes listed in your docs the full list?
-3. Is there a creator, partner or consignment route, and what are the fees on each (vaulting, bridging, the 2% marketplace fee, redemption)?
+3. We will cover the grading and bridging costs ourselves, and we are also open to a consignment arrangement. Which of these do you offer for a new set (self-funded, consignment, or a mix, for example we pay grading and you list on consignment), and what are the fees on each (vaulting, bridging, the 2% marketplace fee, redemption)?
 4. Do new sets go into your two shared verified collections, or is a separate collection possible?
 5. Which graders and which slab sizes do you accept (PSA, BGS, CGC)? Any minimum grade or minimum declared value?
 6. May our game read your public Metadata API and show your listing links? What are the terms, attribution rules and rate limits?

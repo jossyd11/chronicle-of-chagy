@@ -12,6 +12,7 @@ import { buildGallery } from './gallery';
 import { validateTemplate } from './impose';
 import { PRINT_DIR, buildPackage, verifyPackage } from './package';
 import { PROFILES, pacingTable, simulate } from './pacing';
+import { buildSlabs } from './slab';
 import { slabCounts, validateRegistry, type Registry } from './registry';
 import { runProof } from './proof';
 import { OUT, ROOT, launchBrowser, mkdirs, serve } from './runtime';
@@ -95,6 +96,7 @@ async function main(): Promise<void> {
     for (const r of results) log(`${r.profile}: ${r.firstDay} cards on day 1, set complete on day ${r.completeDay ?? 'never'}`);
     return;
   }
+  if (cmd === 'slabs') { await buildSlabs(deck.cards, log); return; }
   if (cmd === 'gallery') { await buildGallery(deck, log); return; }
   if (cmd === 'contact') { await contactSheet(deck); return; }
   if (cmd === 'proof') {
@@ -109,7 +111,7 @@ async function main(): Promise<void> {
     if (errors) process.exit(1);
     return;
   }
-  console.error('usage: cli.mjs validate|capture|build|proof|contact|gallery|pacing|package|registry [--only=id,id]');
+  console.error('usage: cli.mjs validate|capture|build|proof|contact|gallery|pacing|package|registry|slabs [--only=id,id]');
   process.exit(2);
 }
 

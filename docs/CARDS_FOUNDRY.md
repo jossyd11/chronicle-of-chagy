@@ -83,3 +83,10 @@ What a template can set: sheet size, columns and rows, the gap between cards, wh
 5. Stock and one uniform varnish. No foil, acetate, metal, die-cut shapes or odd thickness until a grader approves.
 
 A front sheet is large (about 68 MB for 18 cards): the faces are embedded losslessly at 600 dpi. The back sheet is small because one shared image is reused.
+
+## Digital slab view (`npm run cards:slabs`)
+
+Needs `cards:build` first. Writes `cards/out/slab/<id>.png` (900 x 1440, git-ignored) and one preview,
+`docs/media/cards/slab-preview.jpg`. The frame is a neutral clear case with a plain label (card name, `YAWA ZONE · NNN/072`
+and a grade box). It carries no grader name, logo, colours or label layout; once a verified registry row exists the real grader,
+grade and certificate print as plain text. A test fails if the frame ever names a grader.

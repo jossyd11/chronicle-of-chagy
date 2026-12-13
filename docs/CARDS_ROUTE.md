@@ -37,3 +37,8 @@ See `todos` on each card in `cards/series1.json` and the TODO rows in `docs/CARD
 `cards/registry.json` lists real slabs (grader, certificate, grade, later mint and listing link), many per card, validated
 by `npm run cards:registry`. It starts empty and takes only values read from a real slab. Card data carries no
 certificate or listing fields. Drafts for the four gate questions are in `docs/CARDS_OUTREACH.md` (not sent).
+
+### Funding stance for the Collector Crypt ask
+
+We cover grading and bridging costs ourselves and are also open to a consignment arrangement. The outreach email asks which of
+self-funded, consignment or a mix Collector Crypt supports for a new set, with the fees on each.

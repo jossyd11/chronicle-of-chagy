@@ -252,3 +252,10 @@ Goals: about four cards on the first day (a hook, not the set); common and uncom
 Per-week rates behind the table: casual 4 runs, 160 kills, 3 contracts, 4 rescues, 1 Daily, about 1.3k XP; regular 13 runs, 1,040 kills, 20 contracts, 26 rescues, 3 Dailies, about 8.9k XP; dedicated 28 runs, 3,640 kills, 63 contracts, 112 rescues, 7 Dailies, about 45k XP. Rank is the fastest stat to grow (a regular player reaches rank 12 in about 3 days), so it gates only MARU (rank 12) and BIGBANG (rank 18). Contracts completed in a Daily Challenge do not count. Dailies count once a day, so the Daily rule cannot be rushed: it narrows the gap between a casual player (1 a week) and a dedicated one (7 a week) to about 1 to 7, where rescues, contracts and kills differ by about 1 to 28. Five cards use it: THE THAW (4), BRAWLER (5), MEND DOME (6), OVERCLOCKED (8) and PAKO (10), spread so a regular player gets one every few days.
 
 To retune: edit the rows in `cards.ts`, run `npm run cards:pacing`, read the table, and keep `tests/cardPacing.test.ts` green (its bands are wide on purpose).
+
+### Slab rewards (planned, not shipped)
+
+`src/core/economy/slabRewards.ts` lists cosmetic rewards for holding real graded slabs: SLAB HOLDER (1 card), CLEAR CASE echo (5),
+CURATOR (10) and ARCHIVIST (all 18 of the pilot). The trigger is the count of different cards, never the grade, price or copies.
+Titles and echo shadows only, player-side colours, under the emissive cap, no money wording. The table is not in `CATALOG` and
+nothing imports it: it goes live with the owned-slab view, behind the `cards` switch.
