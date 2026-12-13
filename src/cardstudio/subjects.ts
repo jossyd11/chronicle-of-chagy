@@ -12,6 +12,7 @@ import { loadWorldModel } from '../render/worldGlb';
 import { buildWeapon } from '../render/weaponModels';
 import type { StudioSpec } from './spec';
 import { buildBigBang, buildBubble, buildMendDome, buildRiftCage, buildYawaDebris, glow } from './props';
+import { POWERUP_FX, fxBarrier, fxTerminals, type PowerUpFx, weaponDetail } from './fx';
 
 /** Fixed simulation step: every capture advances animation the same way, so renders repeat exactly. */
 const DT = 1 / 60;
@@ -128,6 +129,45 @@ async function buildCrab(): Promise<THREE.Object3D> {
   return g;
 }
 
+/** A power-up card: the character it belongs to with its effect around them. */
+async function buildPowerUp(id: PowerUpFx): Promise<THREE.Object3D> {
+  const g = new THREE.Group();
+  switch (id) {
+    case 'dilation': {
+      const { root } = await buildChagy({ ...({} as StudioSpec), weapon: 'pistol' });
+      g.add(root);
+      break;
+    }
+    case 'overclock': {
+      const a = await buildSquirrel('overclocked', 'zap');
+      g.add(a.root);
+      break;
+    }
+    case 'aegis': {
+      const p = await buildPako('guard');
+      g.add(p.root);
+      break;
+    }
+    case 'slipstream': {
+      const { c, root } = await buildChagy({ ...({} as StudioSpec), weapon: undefined });
+      // run: move the root so the gait measures real speed, then slide the wrapper back so he stays at the origin
+      for (let i = 0; i < 90; i++) { c.root.position.z += 6.4 * DT; c.animate(DT, 0, true, false); }
+      root.position.z -= c.root.position.z;
+      g.add(root);
+      break;
+    }
+    case 'nova': {
+      const { c, root } = await buildChagy({ ...({} as StudioSpec), weapon: undefined });
+      c.melee();
+      steps(9, () => c.animate(DT, 0, false, false));
+      g.add(root);
+      break;
+    }
+  }
+  g.add(POWERUP_FX[id]());
+  return g;
+}
+
 async function buildScene(spec: StudioSpec): Promise<THREE.Object3D> {
   const g = new THREE.Group();
   switch (spec.ref) {
@@ -164,8 +204,35 @@ async function buildScene(spec: StudioSpec): Promise<THREE.Object3D> {
       g.add(pako.root, buildBubble(2.2, true), buildYawaDebris());
       break;
     }
-    default:
+    case 'hack-heist': {
+      const hacker = await buildSquirrel('hacker', 'hack');
+      g.add(hacker.root, fxTerminals());
+      break;
+    }
+    case 'hold-the-line': {
+      const brawler = await buildSquirrel('brawler', 'strike');
+      g.add(brawler.root, fxBarrier());
+      break;
+    }
+    case 'roaming-cages': {
+      const rookie = await buildSquirrel('rookie', 'idle');
+      rookie.setCaptive(true);
+      rookie.setCaptiveStrain(0.7);
+      steps(40, () => rookie.update(DT, 'REBOOT', false));
+      g.add(buildRiftCage(), rookie.root);
+      for (const [x, z, s] of [[-3.1, -2.2, 0.8], [3.0, -3.0, 0.7]] as const) {
+        const c = buildRiftCage();
+        c.position.set(x, 0, z);
+        c.scale.setScalar(s);
+        g.add(c);
+      }
+      break;
+    }
+    default: {
+      const m = /^powerup-(.+)$/.exec(spec.ref);
+      if (m && m[1] in POWERUP_FX) { g.add(await buildPowerUp(m[1] as PowerUpFx)); break; }
       throw new Error(`unknown scene ${spec.ref}`);
+    }
   }
   return g;
 }
@@ -225,13 +292,9 @@ export async function buildSubject(spec: StudioSpec): Promise<Subject> {
       const id = spec.ref as WeaponId;
       if (!(id in WEAPONS)) throw new Error(`unknown weapon ${id}`);
       if (id === 'laser') { root = (await buildVisorLaser()).root; break; }
-      root = buildWeapon(id, false);
+      const weapon = buildWeapon(id, false);
       const base = new THREE.Group();
-      base.add(root);
-      // a slim light ring under the weapon so it reads as floating on its own energy
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.012, 8, 64).rotateX(Math.PI / 2), glow(WEAPONS[id].color, 2.4));
-      halo.position.set(0, -0.32, 0.4);
-      base.add(halo);
+      base.add(weapon, weaponDetail(id, weapon));
       root = base;
       break;
     }

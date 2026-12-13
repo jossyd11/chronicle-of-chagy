@@ -13,7 +13,9 @@ import { GAME_SIZE, gameDataTs, vaultData } from '../tools/card-foundry/vault';
 
 const ROOT = path.resolve(__dirname, '..');
 const T0 = Date.UTC(2026, 11, 9, 12);
-const deck = JSON.parse(fs.readFileSync(path.join(ROOT, 'cards/series1.json'), 'utf8')) as CardDeck;
+const pilotDeck = JSON.parse(fs.readFileSync(path.join(ROOT, 'cards/series1.json'), 'utf8')) as CardDeck;
+// the game and the Vault ship the pilot and wave 1 (cards/master.json); wave 2 is not in the game yet
+const deck: CardDeck = { ...pilotDeck, cards: [...pilotDeck.cards, ...JSON.parse(fs.readFileSync(path.join(ROOT, 'cards/master.json'), 'utf8')).cards] };
 const withStats = (over: Partial<EconomyState['stats']>, xp = 0): EconomyState => {
   const s = newEconomy(T0);
   return { ...s, xp, stats: { ...s.stats, ...over } };
@@ -21,17 +23,18 @@ const withStats = (over: Partial<EconomyState['stats']>, xp = 0): EconomyState =
 const MAX = withStats({ runs: 99, kills: 9999, contracts: 99, dailies: 99, rescues: 99 }, 999999);
 
 describe('cards: the table matches the card data', () => {
-  it('lists the same cards, numbers and rarities as cards/series1.json', () => {
+  it('lists the same cards, numbers and rarities as the pilot and wave 1 (cards/series1.json, cards/master.json)', () => {
     expect(CARDS.map((c) => [c.id, c.number, c.rarity])).toEqual(deck.cards.map((c) => [c.id, c.number, c.rarity]));
   });
 
   it('has unique ids, a free first card and sane, reachable thresholds', () => {
     expect(new Set(CARDS.map((c) => c.id)).size).toBe(CARDS.length);
     expect(CARDS[0].unlock.rule).toBe('start');
-    for (const c of CARDS) if (c.unlock.rule !== 'start') expect(Number.isInteger(c.unlock.n) && c.unlock.n > 0 && c.unlock.n <= 1000, c.id).toBe(true);
+    for (const c of CARDS) if (c.unlock.rule !== 'start') expect(Number.isInteger(c.unlock.n) && c.unlock.n > 0 && c.unlock.n <= 3000, c.id).toBe(true);
     expect(unlockedCardIds(MAX)).toHaveLength(CARDS.length);
-    // the CHRONICLER title is tied to the pilot size; if the set grows, decide what the title should mean before changing this
-    expect(CARDS.length).toBe(PILOT_SET_SIZE);
+    // the CHRONICLER title is tied to the pilot (cards 1 to 18), not to the whole set, so a later wave never moves it
+    expect(CARDS.filter((c) => c.number <= PILOT_SET_SIZE)).toHaveLength(PILOT_SET_SIZE);
+    expect(CARDS.length).toBe(pilotDeck.cards.length + 11);
   });
 
   it('gives the UI a view for every card, in sync with the generator', () => {
@@ -48,7 +51,7 @@ describe('cards: the table matches the card data', () => {
       expect(buf.subarray(0, 4).toString('latin1') + buf.subarray(8, 12).toString('latin1'), id).toBe('RIFFWEBP');
       expect(buf.length, id).toBeLessThan(60 * 1024);
     }
-    expect(total).toBeLessThan(900 * 1024);
+    expect(total).toBeLessThan(1400 * 1024);
     expect(GAME_SIZE).toBe(520);
   });
 });
@@ -98,7 +101,7 @@ describe('cards: the set reward', () => {
 
   it('is a title: cosmetic only, no glow to check', () => {
     expect(reward.slot).toBe('title');
-    expect(reward.source).toEqual({ kind: 'earn', rule: 'cards', n: CARDS.length });
+    expect(reward.source).toEqual({ kind: 'earn', rule: 'cards', n: PILOT_SET_SIZE });
     expect(reward.color).toBeUndefined();
     expect(CATALOG.filter((c) => c.slot === 'title').every((c) => c.text)).toBe(true);
     for (const c of CATALOG) if (c.color) expect(isPlayerSafe(c.color)).toBe(true);

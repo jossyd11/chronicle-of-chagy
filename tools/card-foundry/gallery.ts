@@ -64,7 +64,7 @@ h1 em{font-style:normal;color:#6ff7ff}
 .s{position:absolute;left:64px;top:372px;width:420px;font:600 30px/1.25 'Rajdhani';letter-spacing:.08em;color:#b9c6d8}
 .c{position:absolute;left:64px;top:500px;font:700 24px/1 'Orbitron';color:#ffc24d;letter-spacing:.06em}
 </style></head><body><div class="k">YAWA ZONE · CHRONICLES</div><h1>CARD<br><em>VAULT</em></h1>
-<div class="s">${deck.series.replace(/^YAWA ZONE: Chronicles, /, '').toUpperCase()}: ${deck.title.toUpperCase()}</div><div class="c">${deck.cards.length} OF ${deck.setSize} CARDS · PILOT SET</div>${cards}</body></html>`;
+<div class="s">${deck.series.replace(/^YAWA ZONE: Chronicles, /, '').toUpperCase()}: ${deck.title.toUpperCase()}</div><div class="c">${deck.cards.length} OF ${deck.setSize} CARDS</div>${cards}</body></html>`;
 }
 
 export async function buildGallery(deck: CardDeck, log: (s: string) => void): Promise<void> {

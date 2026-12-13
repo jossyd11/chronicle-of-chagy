@@ -1,250 +1,253 @@
 {
-  "note": "C8 wave 1: cards 19 to 29. Foundry only until the owner approves the wave; the game, Vault and print package still use series1.json.",
+  "note": "C8 wave 1: cards 19 to 29, CHAGY and ally cards and the weapons. In the game.",
   "cards": [
     {
-      "id": "enemy-scrapper",
+      "id": "hero-chagy-lance",
       "number": 19,
       "setSize": 72,
-      "name": "SCRAPPER",
-      "nameRef": "game:enemyName.scrapper",
-      "type": "enemy",
-      "rarity": "common",
-      "gameRef": "enemy:scrapper",
+      "name": "CHAGY \u00b7 TEMPORAL LANCE",
+      "nameRef": "game:weapon.lance.name",
+      "type": "hero",
+      "rarity": "rare",
+      "gameRef": "player:chagy",
       "source": {
-        "kind": "procedural",
-        "ref": "enemy:scrapper"
-      },
-      "background": "limp-city",
-      "stats": [
-        {
-          "label": "Health",
-          "value": "30",
-          "ref": "enemy.scrapper.hp"
-        },
-        {
-          "label": "Speed",
-          "value": "4.2",
-          "ref": "enemy.scrapper.speed"
-        },
-        {
-          "label": "Score",
-          "value": "100",
-          "ref": "enemy.scrapper.score"
-        }
-      ],
-      "todos": [
-        "Drawn procedurally by the game (src/render/enemyModels.ts); the card uses that exact model."
-      ],
-      "studio": {
-        "subject": "enemy",
-        "ref": "scrapper",
-        "camera": "enemy-hover",
-        "rim": "#ff3b5c"
-      }
-    },
-    {
-      "id": "enemy-trooper",
-      "number": 20,
-      "setSize": 72,
-      "name": "TROOPER",
-      "nameRef": "game:enemyName.trooper",
-      "type": "enemy",
-      "rarity": "uncommon",
-      "gameRef": "enemy:trooper",
-      "source": {
-        "kind": "procedural",
-        "ref": "enemy:trooper"
-      },
-      "background": "mercenary-row",
-      "stats": [
-        {
-          "label": "Health",
-          "value": "48",
-          "ref": "enemy.trooper.hp"
-        },
-        {
-          "label": "Speed",
-          "value": "4",
-          "ref": "enemy.trooper.speed"
-        },
-        {
-          "label": "Score",
-          "value": "180",
-          "ref": "enemy.trooper.score"
-        }
-      ],
-      "todos": [
-        "Drawn procedurally by the game (src/render/enemyModels.ts); the card uses that exact model."
-      ],
-      "studio": {
-        "subject": "enemy",
-        "ref": "trooper",
-        "camera": "enemy-hover",
-        "rim": "#ff3b5c"
-      }
-    },
-    {
-      "id": "enemy-brute",
-      "number": 21,
-      "setSize": 72,
-      "name": "BRUTE",
-      "nameRef": "game:enemyName.brute",
-      "type": "enemy",
-      "rarity": "uncommon",
-      "gameRef": "enemy:brute",
-      "source": {
-        "kind": "procedural",
-        "ref": "enemy:brute"
+        "kind": "model",
+        "ref": "src/assets/chagy.glb"
       },
       "background": "burrow-labs",
       "stats": [
         {
           "label": "Health",
-          "value": "170",
-          "ref": "enemy.brute.hp"
+          "value": "100",
+          "ref": "player.maxHp"
         },
         {
-          "label": "Speed",
-          "value": "2.4",
-          "ref": "enemy.brute.speed"
+          "label": "Damage",
+          "value": "60",
+          "ref": "weapon.lance.damage"
         },
         {
-          "label": "Score",
-          "value": "400",
-          "ref": "enemy.brute.score"
+          "label": "Ammo",
+          "value": "7",
+          "ref": "weapon.lance.maxAmmo"
         }
       ],
       "todos": [
-        "Drawn procedurally by the game (src/render/enemyModels.ts); the card uses that exact model."
+        "CHAGY holding the TEMPORAL LANCE, posed from code exactly as in the game."
       ],
       "studio": {
-        "subject": "enemy",
-        "ref": "brute",
-        "camera": "boss-loom",
-        "rim": "#ff3b5c"
+        "subject": "chagy",
+        "ref": "chagy",
+        "weapon": "lance",
+        "camera": "hero-aim",
+        "rim": "#b18cff"
       }
     },
     {
-      "id": "enemy-sentinel",
+      "id": "hero-chagy-scatter",
+      "number": 20,
+      "setSize": 72,
+      "name": "CHAGY \u00b7 SCATTER COIL",
+      "nameRef": "game:weapon.scatter.name",
+      "type": "hero",
+      "rarity": "rare",
+      "gameRef": "player:chagy",
+      "source": {
+        "kind": "model",
+        "ref": "src/assets/chagy.glb"
+      },
+      "background": "golden-savanna",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "100",
+          "ref": "player.maxHp"
+        },
+        {
+          "label": "Damage",
+          "value": "8",
+          "ref": "weapon.scatter.damage"
+        },
+        {
+          "label": "Ammo",
+          "value": "14",
+          "ref": "weapon.scatter.maxAmmo"
+        }
+      ],
+      "todos": [
+        "CHAGY holding the SCATTER COIL, posed from code exactly as in the game."
+      ],
+      "studio": {
+        "subject": "chagy",
+        "ref": "chagy",
+        "weapon": "scatter",
+        "camera": "hero-aim",
+        "rim": "#ffc14d"
+      }
+    },
+    {
+      "id": "hero-chagy-hammer",
+      "number": 21,
+      "setSize": 72,
+      "name": "CHAGY \u00b7 FRACTURE HAMMER",
+      "nameRef": "game:weapon.hammer.name",
+      "type": "hero",
+      "rarity": "rare",
+      "gameRef": "player:chagy",
+      "source": {
+        "kind": "model",
+        "ref": "src/assets/chagy.glb"
+      },
+      "background": "maru-foundry",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "100",
+          "ref": "player.maxHp"
+        },
+        {
+          "label": "Damage",
+          "value": "46",
+          "ref": "weapon.hammer.damage"
+        },
+        {
+          "label": "Swings",
+          "value": "10",
+          "ref": "weapon.hammer.maxAmmo"
+        }
+      ],
+      "todos": [
+        "CHAGY holding the FRACTURE HAMMER, posed from code exactly as in the game."
+      ],
+      "studio": {
+        "subject": "chagy",
+        "ref": "chagy",
+        "weapon": "hammer",
+        "camera": "hero-aim",
+        "rim": "#ff8c3b"
+      }
+    },
+    {
+      "id": "moment-hack-heist",
       "number": 22,
       "setSize": 72,
-      "name": "SENTINEL",
-      "nameRef": "game:enemyName.sentinel",
-      "type": "enemy",
+      "name": "The Hack Heist",
+      "nameRef": "game:mission.burrow-hack-heist.title",
+      "type": "moment",
       "rarity": "rare",
-      "gameRef": "enemy:sentinel",
+      "gameRef": "ally:hacker",
       "source": {
-        "kind": "procedural",
-        "ref": "enemy:sentinel"
+        "kind": "scene",
+        "ref": "ally:hacker"
       },
-      "background": "glass-highway",
+      "background": "burrow-labs",
       "stats": [
         {
-          "label": "Health",
-          "value": "70",
-          "ref": "enemy.sentinel.hp"
+          "label": "Terminals",
+          "value": "3",
+          "ref": "mission.burrow-hack-heist.objectives.0.params.count"
         },
         {
-          "label": "Speed",
-          "value": "5",
-          "ref": "enemy.sentinel.speed"
+          "label": "Act",
+          "value": "3",
+          "ref": "mission.burrow-hack-heist.act"
         },
         {
-          "label": "Score",
-          "value": "260",
-          "ref": "enemy.sentinel.score"
+          "label": "Difficulty",
+          "value": "3",
+          "ref": "mission.burrow-hack-heist.difficulty"
         }
       ],
       "todos": [
-        "Drawn procedurally by the game (src/render/enemyModels.ts); the card uses that exact model."
+        "The Hacker at work on the Burrow Labs terminals. The terminals are a studio-only set piece."
       ],
       "studio": {
-        "subject": "enemy",
-        "ref": "sentinel",
-        "camera": "enemy-hover",
-        "rim": "#ff3b5c"
+        "subject": "scene",
+        "ref": "hack-heist",
+        "camera": "ally-idle",
+        "rim": "#6ff7ff"
       }
     },
     {
-      "id": "enemy-tracker",
+      "id": "moment-hold-the-line",
       "number": 23,
       "setSize": 72,
-      "name": "CRAB TRACKER",
-      "nameRef": "game:enemyName.tracker",
-      "type": "enemy",
-      "rarity": "rare",
-      "gameRef": "enemy:tracker",
+      "name": "Hold the Line",
+      "nameRef": "game:mission.row-hold-the-line.title",
+      "type": "moment",
+      "rarity": "epic",
+      "gameRef": "ally:brawler",
       "source": {
-        "kind": "procedural",
-        "ref": "enemy:tracker"
+        "kind": "scene",
+        "ref": "ally:brawler"
       },
-      "background": "fractured-coast",
+      "background": "mercenary-row",
       "stats": [
         {
-          "label": "Health",
-          "value": "110",
-          "ref": "enemy.tracker.hp"
+          "label": "Waves",
+          "value": "4",
+          "ref": "mission.row-hold-the-line.objectives.0.params.waves"
         },
         {
-          "label": "Speed",
-          "value": "3.2",
-          "ref": "enemy.tracker.speed"
+          "label": "Act",
+          "value": "3",
+          "ref": "mission.row-hold-the-line.act"
         },
         {
-          "label": "Score",
-          "value": "320",
-          "ref": "enemy.tracker.score"
+          "label": "Difficulty",
+          "value": "3",
+          "ref": "mission.row-hold-the-line.difficulty"
         }
       ],
       "todos": [
-        "Drawn procedurally by the game (src/render/enemyModels.ts); the card uses that exact model."
+        "The Brawler pushing at the Mercenary Row gate. The gate is a studio-only set piece."
       ],
       "studio": {
-        "subject": "enemy",
-        "ref": "tracker",
-        "camera": "enemy-hover",
-        "rim": "#ff3b5c"
+        "subject": "scene",
+        "ref": "hold-the-line",
+        "camera": "ally-strike",
+        "rim": "#ffc14d"
       }
     },
     {
-      "id": "enemy-colossus",
+      "id": "moment-roaming-cages",
       "number": 24,
       "setSize": 72,
-      "name": "COLOSSUS",
-      "nameRef": "game:enemyName.colossus",
-      "type": "enemy",
-      "rarity": "epic",
-      "gameRef": "enemy:colossus",
+      "name": "Roaming Cages",
+      "nameRef": "game:mission.savanna-roaming-cages.title",
+      "type": "moment",
+      "rarity": "uncommon",
+      "gameRef": "ally:rookie",
       "source": {
-        "kind": "procedural",
-        "ref": "enemy:colossus"
+        "kind": "scene",
+        "ref": "ally:rookie"
       },
-      "background": "the-knot",
+      "background": "golden-savanna",
       "stats": [
         {
-          "label": "Health",
-          "value": "300",
-          "ref": "enemy.colossus.hp"
+          "label": "Rescues",
+          "value": "2",
+          "ref": "mission.savanna-roaming-cages.objectives.0.params.count"
         },
         {
-          "label": "Speed",
-          "value": "2.3",
-          "ref": "enemy.colossus.speed"
+          "label": "Act",
+          "value": "2",
+          "ref": "mission.savanna-roaming-cages.act"
         },
         {
-          "label": "Score",
-          "value": "650",
-          "ref": "enemy.colossus.score"
+          "label": "Difficulty",
+          "value": "2",
+          "ref": "mission.savanna-roaming-cages.difficulty"
         }
       ],
       "todos": [
-        "Drawn procedurally by the game (src/render/enemyModels.ts); the card uses that exact model."
+        "A Rookie in a Rift Cage, with more cages behind. The cages are the studio prop used for The Unbinding."
       ],
       "studio": {
-        "subject": "enemy",
-        "ref": "colossus",
-        "camera": "boss-loom",
-        "rim": "#ff3b5c"
+        "subject": "scene",
+        "ref": "roaming-cages",
+        "camera": "scene-low",
+        "rim": "#b24ae0"
       }
     },
     {
@@ -279,7 +282,7 @@
         }
       ],
       "todos": [
-        "Weapon model is built in code (src/render/weaponModels.ts); it is the same model the game shows in CHAGY's hand."
+        "Weapon model is built in code (src/render/weaponModels.ts), the same one the game shows in CHAGY's hand; the card adds a studio-only stage and effect (src/cardstudio/fx.ts)."
       ],
       "studio": {
         "subject": "weapon",
@@ -320,7 +323,7 @@
         }
       ],
       "todos": [
-        "Weapon model is built in code (src/render/weaponModels.ts); it is the same model the game shows in CHAGY's hand."
+        "Weapon model is built in code (src/render/weaponModels.ts), the same one the game shows in CHAGY's hand; the card adds a studio-only stage and effect (src/cardstudio/fx.ts)."
       ],
       "studio": {
         "subject": "weapon",
@@ -361,7 +364,7 @@
         }
       ],
       "todos": [
-        "Weapon model is built in code (src/render/weaponModels.ts); it is the same model the game shows in CHAGY's hand."
+        "Weapon model is built in code (src/render/weaponModels.ts), the same one the game shows in CHAGY's hand; the card adds a studio-only stage and effect (src/cardstudio/fx.ts)."
       ],
       "studio": {
         "subject": "weapon",
@@ -402,7 +405,7 @@
         }
       ],
       "todos": [
-        "Weapon model is built in code (src/render/weaponModels.ts); it is the same model the game shows in CHAGY's hand."
+        "Weapon model is built in code (src/render/weaponModels.ts), the same one the game shows in CHAGY's hand; the card adds a studio-only stage and effect (src/cardstudio/fx.ts)."
       ],
       "studio": {
         "subject": "weapon",
@@ -443,7 +446,7 @@
         }
       ],
       "todos": [
-        "Weapon model is built in code (src/render/weaponModels.ts); it is the same model the game shows in CHAGY's hand."
+        "Weapon model is built in code (src/render/weaponModels.ts), the same one the game shows in CHAGY's hand; the card adds a studio-only stage and effect (src/cardstudio/fx.ts)."
       ],
       "studio": {
         "subject": "weapon",

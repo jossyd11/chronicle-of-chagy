@@ -225,7 +225,7 @@ export function vaultHtml(v: VaultData): string {
   const chip = (group: string, value: string, label: string, on = false): string => `<button type="button" class="chip" data-group="${group}" data-value="${value}" aria-pressed="${on}">${esc(label)}</button>`;
   const cards = v.cards.map((c) => `<li data-id="${esc(c.id)}" style="--rc:${RARITY[c.rarity].glow}"><button type="button" class="card" aria-label="${esc(`${c.name}, ${c.rarityLabel.toLowerCase()} ${c.typeLabel.toLowerCase()}, open card`)}"><span class="tilt"><img src="${esc(c.images.w400)}" srcset="${esc(c.images.w400)} 400w, ${esc(c.images.w800)} 800w" sizes="(max-width:520px) 46vw, 220px" width="400" height="560" loading="lazy" decoding="async" alt="${esc(c.alt)}"></span><span class="cap"><b>${esc(c.name)}</b><i>${pad3(c.number)}</i></span></button></li>`).join('\n');
   const title = `Card Vault · ${v.series}`;
-  const desc = `The ${v.pilotSize} cards of the pilot set of ${v.series}: ${v.title}. Every card is rendered from the game's own models and carries the game's real stats.`;
+  const desc = `The ${v.pilotSize} cards so far of ${v.series}: ${v.title}. Every card is rendered from the game's own models and carries the game's real stats.`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -246,7 +246,7 @@ export function vaultHtml(v: VaultData): string {
     <p class="kicker">YAWA ZONE · CHRONICLES</p>
     <h1>Card <em>Vault</em></h1>
     <p class="lead">${esc(v.series.replace(/^YAWA ZONE: Chronicles, /, ''))}: ${esc(v.title)}. Every card is rendered by the game's own engine from its real models, and every name, number and stat is read from the game.</p>
-    <p class="count"><b>${v.pilotSize}</b> OF ${v.setSize} CARDS · PILOT SET</p>
+    <p class="count"><b>${v.pilotSize}</b> OF ${v.setSize} CARDS</p>
     <p><a class="cta" href="../">PLAY THE GAME</a></p>
   </header>
   <div class="bar" role="search">
@@ -258,7 +258,7 @@ export function vaultHtml(v: VaultData): string {
   <ul class="grid">
 ${cards}
   </ul>
-  <p class="note">This is the digital pilot set. The master set is planned at ${v.setSize} cards. Physical cards are not on sale yet and nothing here is listed anywhere. Cards are collectibles for fun: owning one, physical or digital, never changes how the game plays.</p>
+  <p class="note">These are the digital cards so far. The master set is planned at ${v.setSize} cards. Physical cards are not on sale yet and nothing here is listed anywhere. Cards are collectibles for fun: owning one, physical or digital, never changes how the game plays.</p>
   <footer>YAWA ZONE: Chronicles. Art rendered from the game's own models. <a href="../about.html">About</a> · <a href="../privacy.html">Privacy Policy</a> · <a href="../terms.html">Terms</a></footer>
 </main>
 <dialog id="viewer" aria-labelledby="v-name">

@@ -25,14 +25,25 @@ describe('card pacing', () => {
     expect(dedicated.firstDay).toBeLessThanOrEqual(10);
   });
 
-  it('lets every profile finish the set, in a sensible time', () => {
-    expect(casual.completeDay).not.toBeNull();
-    expect(casual.completeDay!).toBeGreaterThanOrEqual(45);
-    expect(casual.completeDay!).toBeLessThanOrEqual(90);
-    expect(regular.completeDay!).toBeGreaterThanOrEqual(12);
-    expect(regular.completeDay!).toBeLessThanOrEqual(30);
-    expect(dedicated.completeDay!).toBeGreaterThanOrEqual(6);
-    expect(dedicated.completeDay!).toBeLessThanOrEqual(16);
+  it('lets every profile finish the pilot set (cards 1 to 18, what CHRONICLER counts), in a sensible time', () => {
+    expect(casual.pilotDay).not.toBeNull();
+    expect(casual.pilotDay!).toBeGreaterThanOrEqual(45);
+    expect(casual.pilotDay!).toBeLessThanOrEqual(90);
+    expect(regular.pilotDay!).toBeGreaterThanOrEqual(12);
+    expect(regular.pilotDay!).toBeLessThanOrEqual(30);
+    expect(dedicated.pilotDay!).toBeGreaterThanOrEqual(6);
+    expect(dedicated.pilotDay!).toBeLessThanOrEqual(16);
+  });
+
+  it('puts wave 1 after the pilot: a longer tail, never a faster or harder pilot', () => {
+    // wave 1 must not move the pilot: the pilot's day is the same as before it existed (64, 22 and 10 in the pilot-only tuning)
+    expect([casual.pilotDay, regular.pilotDay, dedicated.pilotDay]).toEqual([64, 22, 10]);
+    for (const r of [casual, regular, dedicated]) expect(r.completeDay!, r.profile).toBeGreaterThan(r.pilotDay!);
+    expect(casual.completeDay!).toBeLessThanOrEqual(110);
+    expect(regular.completeDay!).toBeLessThanOrEqual(45);
+    expect(dedicated.completeDay!).toBeLessThanOrEqual(24);
+    // wave 1 does not add to the first day's hook
+    expect(CARDS.filter((c) => c.number > 18 && regular.day[c.id] === 1)).toEqual([]);
   });
 
   it('keeps the big names for later and the common cards for the start', () => {

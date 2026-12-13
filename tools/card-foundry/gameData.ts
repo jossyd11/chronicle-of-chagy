@@ -7,7 +7,7 @@ import { THAW_HOLD_SECONDS, THAW_JOIN_AT, THAW_LINES } from '../../src/core/alli
 import { BIGBANG } from '../../src/core/boss/bigBang';
 import { CRAB_WEAPON } from '../../src/core/crabWeapon';
 import { ECHO_DELAY } from '../../src/core/echoEvents';
-import { POWERUPS } from '../../src/core/powerups';
+import { POWERUPS, SHIELD_HP, STACK_CAP } from '../../src/core/powerups';
 import { MISSIONS } from '../../src/core/regions/missionData';
 import { REGIONS } from '../../src/core/regions/regionData';
 import { BOOST_SPEED, MAX_SPEED } from '../../src/core/vehicle';
@@ -23,6 +23,7 @@ export const GAME_TREE: Record<string, unknown> = {
   enemy: ENEMY_STATS,
   enemyName: ENEMY_NAMES,
   powerup: POWERUPS,
+  powerupRules: { shieldHp: SHIELD_HP, stackCap: STACK_CAP },
   region: REGIONS,
   mission: MISSIONS,
   bigbang: BIGBANG,
@@ -51,6 +52,7 @@ export const GAME_ID_SPACES: Record<string, readonly string[]> = {
   region: Object.keys(REGIONS),
   powerup: Object.keys(POWERUPS),
   intro: ['unbinding', 'thaw', 'short'],
+  mission: Object.keys(MISSIONS),
   // The game has no id record for these. They are the literals the game uses today.
   vehicle: ['crab'],
   boss: ['bigbang'],

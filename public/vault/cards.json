@@ -2,7 +2,7 @@
  "series": "YAWA ZONE: Chronicles, Series 1",
  "title": "The Night the Sky Cracked",
  "setSize": 72,
- "pilotSize": 18,
+ "pilotSize": 29,
  "back": {
   "w400": "cards/back-400.webp",
   "w800": "cards/back-800.webp"
@@ -526,6 +526,336 @@
    "images": {
     "w400": "cards/relic-echo-shadow-400.webp",
     "w800": "cards/relic-echo-shadow-800.webp"
+   }
+  },
+  {
+   "id": "hero-chagy-lance",
+   "number": 19,
+   "setSize": 72,
+   "mark": "YAWA ZONE · 019/072",
+   "name": "CHAGY · TEMPORAL LANCE",
+   "type": "hero",
+   "typeLabel": "HERO",
+   "rarity": "rare",
+   "rarityLabel": "RARE",
+   "stats": [
+    {
+     "label": "Health",
+     "value": "100"
+    },
+    {
+     "label": "Damage",
+     "value": "60"
+    },
+    {
+     "label": "Ammo",
+     "value": "7"
+    }
+   ],
+   "alt": "CHAGY · TEMPORAL LANCE, hero card, rare, number 019 of 072. Health 100, Damage 60, Ammo 7.",
+   "images": {
+    "w400": "cards/hero-chagy-lance-400.webp",
+    "w800": "cards/hero-chagy-lance-800.webp"
+   }
+  },
+  {
+   "id": "hero-chagy-scatter",
+   "number": 20,
+   "setSize": 72,
+   "mark": "YAWA ZONE · 020/072",
+   "name": "CHAGY · SCATTER COIL",
+   "type": "hero",
+   "typeLabel": "HERO",
+   "rarity": "rare",
+   "rarityLabel": "RARE",
+   "stats": [
+    {
+     "label": "Health",
+     "value": "100"
+    },
+    {
+     "label": "Damage",
+     "value": "8"
+    },
+    {
+     "label": "Ammo",
+     "value": "14"
+    }
+   ],
+   "alt": "CHAGY · SCATTER COIL, hero card, rare, number 020 of 072. Health 100, Damage 8, Ammo 14.",
+   "images": {
+    "w400": "cards/hero-chagy-scatter-400.webp",
+    "w800": "cards/hero-chagy-scatter-800.webp"
+   }
+  },
+  {
+   "id": "hero-chagy-hammer",
+   "number": 21,
+   "setSize": 72,
+   "mark": "YAWA ZONE · 021/072",
+   "name": "CHAGY · FRACTURE HAMMER",
+   "type": "hero",
+   "typeLabel": "HERO",
+   "rarity": "rare",
+   "rarityLabel": "RARE",
+   "stats": [
+    {
+     "label": "Health",
+     "value": "100"
+    },
+    {
+     "label": "Damage",
+     "value": "46"
+    },
+    {
+     "label": "Swings",
+     "value": "10"
+    }
+   ],
+   "alt": "CHAGY · FRACTURE HAMMER, hero card, rare, number 021 of 072. Health 100, Damage 46, Swings 10.",
+   "images": {
+    "w400": "cards/hero-chagy-hammer-400.webp",
+    "w800": "cards/hero-chagy-hammer-800.webp"
+   }
+  },
+  {
+   "id": "moment-hack-heist",
+   "number": 22,
+   "setSize": 72,
+   "mark": "YAWA ZONE · 022/072",
+   "name": "The Hack Heist",
+   "type": "moment",
+   "typeLabel": "MOMENT",
+   "rarity": "rare",
+   "rarityLabel": "RARE",
+   "stats": [
+    {
+     "label": "Terminals",
+     "value": "3"
+    },
+    {
+     "label": "Act",
+     "value": "3"
+    },
+    {
+     "label": "Difficulty",
+     "value": "3"
+    }
+   ],
+   "alt": "The Hack Heist, moment card, rare, number 022 of 072. Terminals 3, Act 3, Difficulty 3.",
+   "images": {
+    "w400": "cards/moment-hack-heist-400.webp",
+    "w800": "cards/moment-hack-heist-800.webp"
+   }
+  },
+  {
+   "id": "moment-hold-the-line",
+   "number": 23,
+   "setSize": 72,
+   "mark": "YAWA ZONE · 023/072",
+   "name": "Hold the Line",
+   "type": "moment",
+   "typeLabel": "MOMENT",
+   "rarity": "epic",
+   "rarityLabel": "EPIC",
+   "stats": [
+    {
+     "label": "Waves",
+     "value": "4"
+    },
+    {
+     "label": "Act",
+     "value": "3"
+    },
+    {
+     "label": "Difficulty",
+     "value": "3"
+    }
+   ],
+   "alt": "Hold the Line, moment card, epic, number 023 of 072. Waves 4, Act 3, Difficulty 3.",
+   "images": {
+    "w400": "cards/moment-hold-the-line-400.webp",
+    "w800": "cards/moment-hold-the-line-800.webp"
+   }
+  },
+  {
+   "id": "moment-roaming-cages",
+   "number": 24,
+   "setSize": 72,
+   "mark": "YAWA ZONE · 024/072",
+   "name": "Roaming Cages",
+   "type": "moment",
+   "typeLabel": "MOMENT",
+   "rarity": "uncommon",
+   "rarityLabel": "UNCOMMON",
+   "stats": [
+    {
+     "label": "Rescues",
+     "value": "2"
+    },
+    {
+     "label": "Act",
+     "value": "2"
+    },
+    {
+     "label": "Difficulty",
+     "value": "2"
+    }
+   ],
+   "alt": "Roaming Cages, moment card, uncommon, number 024 of 072. Rescues 2, Act 2, Difficulty 2.",
+   "images": {
+    "w400": "cards/moment-roaming-cages-400.webp",
+    "w800": "cards/moment-roaming-cages-800.webp"
+   }
+  },
+  {
+   "id": "weapon-pistol",
+   "number": 25,
+   "setSize": 72,
+   "mark": "YAWA ZONE · 025/072",
+   "name": "CHRONO PISTOL",
+   "type": "weapon",
+   "typeLabel": "WEAPON",
+   "rarity": "common",
+   "rarityLabel": "COMMON",
+   "stats": [
+    {
+     "label": "Damage",
+     "value": "12"
+    },
+    {
+     "label": "Ammo",
+     "value": "40"
+    },
+    {
+     "label": "Fire interval (s)",
+     "value": "0.15"
+    }
+   ],
+   "alt": "CHRONO PISTOL, weapon card, common, number 025 of 072. Damage 12, Ammo 40, Fire interval (s) 0.15.",
+   "images": {
+    "w400": "cards/weapon-pistol-400.webp",
+    "w800": "cards/weapon-pistol-800.webp"
+   }
+  },
+  {
+   "id": "weapon-scatter",
+   "number": 26,
+   "setSize": 72,
+   "mark": "YAWA ZONE · 026/072",
+   "name": "SCATTER COIL",
+   "type": "weapon",
+   "typeLabel": "WEAPON",
+   "rarity": "uncommon",
+   "rarityLabel": "UNCOMMON",
+   "stats": [
+    {
+     "label": "Damage",
+     "value": "8"
+    },
+    {
+     "label": "Ammo",
+     "value": "14"
+    },
+    {
+     "label": "Fire interval (s)",
+     "value": "0.55"
+    }
+   ],
+   "alt": "SCATTER COIL, weapon card, uncommon, number 026 of 072. Damage 8, Ammo 14, Fire interval (s) 0.55.",
+   "images": {
+    "w400": "cards/weapon-scatter-400.webp",
+    "w800": "cards/weapon-scatter-800.webp"
+   }
+  },
+  {
+   "id": "weapon-laser",
+   "number": 27,
+   "setSize": 72,
+   "mark": "YAWA ZONE · 027/072",
+   "name": "VISOR LASER",
+   "type": "weapon",
+   "typeLabel": "WEAPON",
+   "rarity": "rare",
+   "rarityLabel": "RARE",
+   "stats": [
+    {
+     "label": "Damage",
+     "value": "5.5"
+    },
+    {
+     "label": "Ammo",
+     "value": "70"
+    },
+    {
+     "label": "Fire interval (s)",
+     "value": "0.07"
+    }
+   ],
+   "alt": "VISOR LASER, weapon card, rare, number 027 of 072. Damage 5.5, Ammo 70, Fire interval (s) 0.07.",
+   "images": {
+    "w400": "cards/weapon-laser-400.webp",
+    "w800": "cards/weapon-laser-800.webp"
+   }
+  },
+  {
+   "id": "weapon-hammer",
+   "number": 28,
+   "setSize": 72,
+   "mark": "YAWA ZONE · 028/072",
+   "name": "FRACTURE HAMMER",
+   "type": "weapon",
+   "typeLabel": "WEAPON",
+   "rarity": "rare",
+   "rarityLabel": "RARE",
+   "stats": [
+    {
+     "label": "Damage",
+     "value": "46"
+    },
+    {
+     "label": "Swings",
+     "value": "10"
+    },
+    {
+     "label": "Fire interval (s)",
+     "value": "0.75"
+    }
+   ],
+   "alt": "FRACTURE HAMMER, weapon card, rare, number 028 of 072. Damage 46, Swings 10, Fire interval (s) 0.75.",
+   "images": {
+    "w400": "cards/weapon-hammer-400.webp",
+    "w800": "cards/weapon-hammer-800.webp"
+   }
+  },
+  {
+   "id": "weapon-seeker",
+   "number": 29,
+   "setSize": 72,
+   "mark": "YAWA ZONE · 029/072",
+   "name": "RIFT SEEKER",
+   "type": "weapon",
+   "typeLabel": "WEAPON",
+   "rarity": "epic",
+   "rarityLabel": "EPIC",
+   "stats": [
+    {
+     "label": "Damage",
+     "value": "34"
+    },
+    {
+     "label": "Ammo",
+     "value": "6"
+    },
+    {
+     "label": "Fire interval (s)",
+     "value": "0.9"
+    }
+   ],
+   "alt": "RIFT SEEKER, weapon card, epic, number 029 of 072. Damage 34, Ammo 6, Fire interval (s) 0.9.",
+   "images": {
+    "w400": "cards/weapon-seeker-400.webp",
+    "w800": "cards/weapon-seeker-800.webp"
    }
   }
  ]

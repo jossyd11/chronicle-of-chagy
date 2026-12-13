@@ -28,9 +28,9 @@ export interface CardEntry {
   unlock: CardRule;
 }
 
-/** The size of the full series. The pilot set below is the first 18 of them. */
+/** The size of the full series. The pilot set is the first 18 cards; wave 1 adds cards 19 to 29. */
 export const CARD_SERIES_SIZE = 72;
-/** The pilot set the CHRONICLER title is tied to. It stays 18 if the series later grows, so the title's rule never moves under players who earned it. */
+/** The pilot set the CHRONICLER title is tied to: cards 1 to 18. It stays 18 as the series grows, so the title's rule never moves under players who earned it. */
 export const PILOT_SET_SIZE = 18;
 
 const at = (id: string, number: number, rarity: CardRarity, unlock: CardRule): CardEntry => ({ id, number, rarity, unlock });
@@ -61,7 +61,29 @@ export const CARDS: readonly CardEntry[] = [
   at('moment-unbinding', 16, 'epic', { rule: 'rescues', n: 10 }),
   at('moment-thaw', 17, 'epic', { rule: 'dailies', n: 4 }),
   at('relic-echo-shadow', 18, 'rare', { rule: 'runs', n: 1 }),
+
+  // Wave 1 (C8): CHAGY and the allies in action, and the rest of the arsenal. Tuned with the simulator like the pilot,
+  // and kept off the first day: the hook is the pilot's, these are the long tail.
+  at('hero-chagy-lance', 19, 'rare', { rule: 'runs', n: 40 }),
+  at('hero-chagy-scatter', 20, 'rare', { rule: 'rescues', n: 45 }),
+  at('hero-chagy-hammer', 21, 'rare', { rule: 'contracts', n: 40 }),
+  at('moment-hack-heist', 22, 'rare', { rule: 'contracts', n: 20 }),
+  at('moment-hold-the-line', 23, 'epic', { rule: 'dailies', n: 14 }),
+  at('moment-roaming-cages', 24, 'uncommon', { rule: 'rescues', n: 12 }),
+  at('weapon-pistol', 25, 'common', { rule: 'runs', n: 8 }),
+  at('weapon-scatter', 26, 'uncommon', { rule: 'kills', n: 900 }),
+  at('weapon-laser', 27, 'rare', { rule: 'runs', n: 28 }),
+  at('weapon-hammer', 28, 'rare', { rule: 'kills', n: 2000 }),
+  at('weapon-seeker', 29, 'epic', { rule: 'rank', n: 24 }),
 ];
+
+/** The pilot set: cards 1 to 18. */
+export const PILOT_CARDS: readonly CardEntry[] = CARDS.filter((c) => c.number <= PILOT_SET_SIZE);
+
+/** How many of the pilot cards the player has: what the CHRONICLER title counts, so later waves never change it. */
+export function pilotUnlockedCount(s: EconomyState): number {
+  return PILOT_CARDS.filter((c) => cardUnlocked(s, c)).length;
+}
 
 export const CARD_BY_ID: ReadonlyMap<string, CardEntry> = new Map(CARDS.map((c) => [c.id, c]));
 

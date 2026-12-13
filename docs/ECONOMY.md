@@ -259,3 +259,13 @@ To retune: edit the rows in `cards.ts`, run `npm run cards:pacing`, read the tab
 CURATOR (10) and ARCHIVIST (all 18 of the pilot). The trigger is the count of different cards, never the grade, price or copies.
 Titles and echo shadows only, player-side colours, under the emissive cap, no money wording. The table is not in `CATALOG` and
 nothing imports it: it goes live with the owned-slab view, behind the `cards` switch.
+
+
+### Card wave 1 (cards 19 to 29)
+
+Wave 1 adds eleven cards after the pilot (docs/CARDS_FOUNDRY.md). The CHRONICLER title still counts only cards 1 to 18
+(`pilotUnlockedCount`), so it never moves for players who earned it, and the whole series bar reads `SERIES 1  n/29`.
+Thresholds were set with `npm run cards:pacing`. Wave 1 is the long tail: none of it unlocks on the first day, and it leaves the
+pilot's pace unchanged (pilot set on day 64 casual, 22 regular, 10 dedicated). The whole set takes about day 92, 30 and 14.
+Hold the Line (14 Daily Challenges) is the last card, because a Daily counts once a day and cannot be rushed. The pacing profiles
+are assumptions, not measurements.

@@ -1,4 +1,4 @@
-import { CARD_SERIES_SIZE, cardBook, type CardBookEntry, type EconomyState } from '../../core/economy';
+import { CARD_SERIES_SIZE, PILOT_SET_SIZE, cardBook, type CardBookEntry, type EconomyState } from '../../core/economy';
 import { HOST } from '../../game/hostPlatform';
 import { button, el } from '../social/dom';
 import { CARD_BACK, cardImage } from './cardImages';
@@ -65,16 +65,18 @@ export class CardsTab {
   private grid(book: ReturnType<typeof cardBook>): HTMLElement {
     const root = el('div', 'eco-cards');
     const head = el('div', 'eco-cardhead');
-    head.append(el('h3', undefined, `SERIES 1 · PILOT SET  ${book.unlocked}/${book.total}`));
+    head.append(el('h3', undefined, `SERIES 1  ${book.unlocked}/${book.total}`));
     if (this.intro > 0) head.appendChild(el('p', 'eco-cardintro', `Trading cards are here. Your progress has already unlocked ${this.intro} of the ${book.total}. Play to find the rest.`));
     const bar = el('span', 'eco-bar wide');
     const fill = el('i');
     fill.style.width = `${Math.round((book.unlocked / book.total) * 100)}%`;
     bar.appendChild(fill);
     head.appendChild(bar);
-    head.appendChild(el('p', 'eco-cardnote', book.complete
-      ? 'SET COMPLETE · CHRONICLER TITLE EARNED. Wear it in the shop.'
-      : `Unlock all ${book.total} cards to earn the CHRONICLER title. Cards are collectibles: they never change how the game plays. The full series is planned at ${CARD_SERIES_SIZE}.`));
+    const pilot = book.entries.filter((e) => e.card.number <= PILOT_SET_SIZE);
+    const pilotHave = pilot.filter((e) => e.unlocked).length;
+    head.appendChild(el('p', 'eco-cardnote', pilotHave === PILOT_SET_SIZE
+      ? `PILOT SET COMPLETE · CHRONICLER TITLE EARNED. Wear it in the shop.${book.complete ? ' Every card found.' : ' More cards are still out there.'}`
+      : `Unlock cards 1 to ${PILOT_SET_SIZE} (the pilot set, ${pilotHave}/${PILOT_SET_SIZE} so far) to earn the CHRONICLER title. Cards are collectibles: they never change how the game plays. The full series is planned at ${CARD_SERIES_SIZE}.`));
     root.appendChild(head);
     const grid = el('div', 'eco-cardgrid');
     for (const e of book.entries) grid.appendChild(this.cell(e));

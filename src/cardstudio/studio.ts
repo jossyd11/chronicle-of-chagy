@@ -43,7 +43,7 @@ function buildEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
 }
 
 /** Hand-set framing for subjects whose solid bounding box is not what the eye frames (scenes with scattered debris, ghosts). Span is in world units. */
-const FRAME: Record<string, { span: number; y: number }> = {
+const FRAME: Record<string, { span: number; y: number; x?: number; z?: number }> = {
   'scene:yawa-zone': { span: 6.2, y: 1.5 },
   'scene:thaw': { span: 6.2, y: 1.5 },
   'scene:unbinding': { span: 4.2, y: 1.2 },
@@ -52,6 +52,18 @@ const FRAME: Record<string, { span: number; y: number }> = {
   'enemy:maru': { span: 4.8, y: 2.1 },
   'echo:chagy': { span: 3.4, y: 1.0 },
   'weapon:laser': { span: 4.6, y: 1.0 },
+  // weapons: framed on the model itself, so the stage and effects around it do not shrink it
+  'weapon:pistol': { span: 3.0, y: -0.05, z: 0.55 },
+  'weapon:scatter': { span: 3.4, y: -0.05, z: 0.7 },
+  'weapon:lance': { span: 5.1, y: 0, z: 0.9 },
+  'weapon:hammer': { span: 3.8, y: 0.05, z: 0.65 },
+  'weapon:seeker': { span: 3.3, y: 0, z: 0.8 },
+  'weapon:sniper': { span: 4.8, y: 0, z: 0.55 },
+  'scene:powerup-dilation': { span: 4.6, y: 1.1, z: 0.5 },
+  'scene:powerup-overclock': { span: 3.3, y: 0.85 },
+  'scene:powerup-aegis': { span: 3.5, y: 1.0 },
+  'scene:powerup-slipstream': { span: 4.4, y: 0.9, z: -0.9 },
+  'scene:powerup-nova': { span: 4.6, y: 0.9 },
 };
 
 export interface CaptureResult {
@@ -114,7 +126,7 @@ export class CardStudio {
     const over = FRAME[`${spec.subject}:${spec.ref}`];
     const span = over ? over.span : Math.max(size.y, Math.max(size.x, size.z) / aspect);
     const dist = span * pose.dist;
-    const target = new THREE.Vector3(over ? 0 : centre.x, over ? over.y : floating ? centre.y : box.min.y + size.y * pose.target, over ? 0 : centre.z);
+    const target = new THREE.Vector3(over ? over.x ?? 0 : centre.x, over ? over.y : floating ? centre.y : box.min.y + size.y * pose.target, over ? over.z ?? 0 : centre.z);
     const yaw = THREE.MathUtils.degToRad(pose.yaw);
     const pitch = THREE.MathUtils.degToRad(pose.pitch);
     const cam = new THREE.PerspectiveCamera(pose.fov, aspect, 0.1, 400);

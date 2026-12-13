@@ -4,7 +4,7 @@
  * reports on which day each card unlocks. The player profiles are ASSUMPTIONS, not measurements:
  * replace them with real telemetry or playtest numbers when there are some (docs/PLAYTEST.md).
  */
-import { CARDS, applyRun, grantUnlocks, newEconomy, unlockedCardIds, type EconomyState } from '../../src/core/economy';
+import { CARDS, PILOT_CARDS, applyRun, grantUnlocks, newEconomy, unlockedCardIds, type EconomyState } from '../../src/core/economy';
 
 export interface Profile {
   name: string;
@@ -41,17 +41,20 @@ export interface PacingResult {
   run: Record<string, number>;
   /** The calendar day the whole set is complete, or null within `maxDays`. */
   completeDay: number | null;
+  /** The day the pilot set (cards 1 to 18, what CHRONICLER counts) is complete. */
+  pilotDay: number | null;
   /** Cards after the first day played. */
   firstDay: number;
 }
 
-export function simulate(p: Profile, maxDays = 400): PacingResult {
+export function simulate(p: Profile, maxDays = 600): PacingResult {
   let s: EconomyState = grantUnlocks(newEconomy(START)).state;
   const day: Record<string, number> = {};
   const run: Record<string, number> = {};
   let n = 0;
   let firstDay = 0;
   let completeDay: number | null = null;
+  let pilotDay: number | null = null;
   const note = (calendarDay: number): void => {
     for (const id of unlockedCardIds(s)) if (!(id in day)) { day[id] = calendarDay; run[id] = n; }
   };
@@ -69,9 +72,10 @@ export function simulate(p: Profile, maxDays = 400): PacingResult {
     if (k < p.dailiesPerWeek) doRun(true);
     for (let i = 0; i < p.runsPerDay; i++) doRun(false);
     if (d === 0) firstDay = unlockedCardIds(s).length;
+    if (pilotDay === null && PILOT_CARDS.every((c) => c.id in day)) pilotDay = d + 1;
     if (unlockedCardIds(s).length === CARDS.length) completeDay = d + 1;
   }
-  return { profile: p.name, day, run, completeDay, firstDay };
+  return { profile: p.name, day, run, completeDay, pilotDay, firstDay };
 }
 
 /** A readable table: one row per card, the day each profile gets it. */
@@ -81,6 +85,7 @@ export function pacingTable(results: readonly PacingResult[]): string {
     const rule = c.unlock.rule === 'start' ? 'start' : `${c.unlock.rule} ${c.unlock.n}`;
     rows.push(`| ${c.number} | ${c.id} | ${c.rarity} | ${rule} | ${results.map((r) => r.day[c.id] ?? 'never').join(' | ')} |`);
   }
-  rows.push(`| | Set complete (day) | | | ${results.map((r) => r.completeDay ?? 'never').join(' | ')} |`);
+  rows.push(`| | Pilot set (1 to 18) complete (day) | | | ${results.map((r) => r.pilotDay ?? 'never').join(' | ')} |`);
+  rows.push(`| | Whole set complete (day) | | | ${results.map((r) => r.completeDay ?? 'never').join(' | ')} |`);
   return rows.join('\n');
 }

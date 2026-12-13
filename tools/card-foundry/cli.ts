@@ -30,22 +30,29 @@ function loadDeck(all = false): CardDeck {
   const errs = validateShape(deck);
   if (errs.length) { console.error(`cards/series1.json is invalid:\n${errs.map((e) => ' - ' + e).join('\n')}`); process.exit(1); }
   if (all && only.length) { console.error("--only does not apply to this command: it writes the whole Vault and the game's card files, and a partial deck would delete the rest."); process.exit(2); }
-  if (args.includes('--master')) {
-    // C8 wave cards (cards/master.json) join the pilot for capture, build, proof, contact and slabs only.
-    // The Vault, the game's card files and the print package stay pilot-only until the owner approves a wave.
-    if (['gallery', 'package'].includes(cmd ?? '')) { console.error(`--master does not apply to ${cmd}: it still ships the 18-card pilot only.`); process.exit(2); }
-    const wave = JSON.parse(fs.readFileSync(path.join(ROOT, 'cards', 'master.json'), 'utf8')) as { cards: CardDeck['cards'] };
+  // C8 waves. Wave 1 (cards/master.json) is in the game and the Vault; wave 2 (cards/wave2.json) is Foundry-only until approved.
+  // `gallery` always builds pilot + wave 1. `--master` adds every wave to capture, build, proof, contact and slabs.
+  // `package` stays pilot-only: the print run is the pilot.
+  const wantAll = args.includes('--master');
+  if (wantAll && ['gallery', 'package'].includes(cmd ?? '')) { console.error(`--master does not apply to ${cmd}: it ships ${cmd === 'gallery' ? 'the pilot and wave 1' : 'the 18-card pilot'} only.`); process.exit(2); }
+  const files = cmd === 'gallery' ? ['master.json'] : wantAll ? ['master.json', 'wave2.json'] : [];
+  for (const f of files) {
+    const wave = JSON.parse(fs.readFileSync(path.join(ROOT, 'cards', f), 'utf8')) as { cards: CardDeck['cards'] };
     deck = { ...deck, cards: [...deck.cards, ...wave.cards] };
+  }
+  if (files.length) {
     const errs2 = validateShape(deck);
-    if (errs2.length) { console.error(`cards/master.json is invalid:\n${errs2.map((e) => ' - ' + e).join('\n')}`); process.exit(1); }
+    if (errs2.length) { console.error(`the card waves are invalid:\n${errs2.map((e) => ' - ' + e).join('\n')}`); process.exit(1); }
   }
   return only.length ? { ...deck, cards: deck.cards.filter((c) => only.includes(c.id)) } : deck;
 }
 
+const wantAllFlag = args.includes('--master');
+
 async function contactSheet(deck: CardDeck): Promise<void> {
   const cols = 6, w = 300, h = Math.round((w * FULL_H) / FULL_W), gap = 16;
   const rows = Math.ceil(deck.cards.length / cols);
-  const html = `<!doctype html><body style="margin:0;background:#10131c;font:600 14px sans-serif;color:#9fb0c6"><div style="display:grid;grid-template-columns:repeat(${cols},${w}px);gap:${gap}px;padding:${gap}px">${
+  const html = `<!doctype html><meta charset="utf-8"><body style="margin:0;background:#10131c;font:600 14px sans-serif;color:#9fb0c6"><div style="display:grid;grid-template-columns:repeat(${cols},${w}px);gap:${gap}px;padding:${gap}px">${
     deck.cards.map((c) => `<figure style="margin:0"><img src="png/${c.id}-front.png" style="width:${w}px;height:${h}px;display:block"><figcaption style="padding-top:4px">${String(c.number).padStart(3, '0')} ${c.name.replace(/&/g, '&amp;')}</figcaption></figure>`).join('')}</div></body>`;
   fs.writeFileSync(path.join(OUT, 'contact.html'), html);
   const server = await serve(OUT);
@@ -57,7 +64,7 @@ async function contactSheet(deck: CardDeck): Promise<void> {
     await page.evaluate(async () => { await Promise.all(Array.from(document.images).map((i) => i.decode())); });
     const dir = path.join(ROOT, 'docs', 'media', 'cards');
     mkdirs(dir);
-    const file = args.includes('--master') ? 'contact-sheet-master.jpg' : 'contact-sheet-series1.jpg';
+    const file = wantAllFlag ? 'contact-sheet-master.jpg' : 'contact-sheet-series1.jpg';
     fs.writeFileSync(path.join(dir, file), await page.screenshot({ type: 'jpeg', quality: 86 }));
     log(`contact sheet: docs/media/cards/${file} (${deck.cards.length} cards)`);
   } finally {
@@ -103,7 +110,7 @@ async function main(): Promise<void> {
   if (cmd === 'pacing') {
     const results = PROFILES.map((p) => simulate(p));
     log(pacingTable(results));
-    for (const r of results) log(`${r.profile}: ${r.firstDay} cards on day 1, set complete on day ${r.completeDay ?? 'never'}`);
+    for (const r of results) log(`${r.profile}: ${r.firstDay} cards on day 1, pilot set complete on day ${r.pilotDay ?? 'never'}, whole set on day ${r.completeDay ?? 'never'}`);
     return;
   }
   if (cmd === 'slabs') { await buildSlabs(deck.cards, log); return; }

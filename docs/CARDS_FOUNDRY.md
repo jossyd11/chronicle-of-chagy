@@ -91,14 +91,28 @@ Needs `cards:build` first. Writes `cards/out/slab/<id>.png` (900 x 1440, git-ign
 and a grade box). It carries no grader name, logo, colours or label layout; once a verified registry row exists the real grader,
 grade and certificate print as plain text. A test fails if the frame ever names a grader.
 
-## C8 wave 1 (`cards/master.json`)
+## C8 waves
 
-Cards 19 to 29 of the 72-card master set: six enemies (SCRAPPER, TROOPER, BRUTE, SENTINEL, CRAB TRACKER, COLOSSUS) and five
-weapons (CHRONO PISTOL, SCATTER COIL, VISOR LASER, FRACTURE HAMMER, RIFT SEEKER). Names and stats come from the game's data and
-are checked by `tests/cardFoundry.test.ts` together with the pilot. Add `--master` to `capture`, `build`, `proof`, `contact` and
-`slabs` to include them (contact sheet: `docs/media/cards/contact-sheet-master.jpg`). `gallery` and `package` refuse `--master`,
-so the Vault, the game's Cards tab, the pacing table, CHRONICLER and the print package still cover the 18-card pilot only.
-The Visor Laser has no held model in the game, so its card shows CHAGY firing the beam from the visor.
+CHAGY, PAKO and the squirrels lead the set, so the six humanoid robot enemies planned for wave 1 were dropped (the game's
+models for them are near copies of one blocky figure and read as the same card six times). The robots in the set are the
+pilot's: MARU, BIGBANG and the Hunter Drone.
 
-Game data left for later waves, all real and unused so far: 5 power-ups, 13 regions, 14 missions and the short intro. That is
-62 cards in all, 10 short of 72, so the last 10 need a source other than current game data (story-bible moments, for example).
+**Wave 1 (`cards/master.json`, cards 19 to 29), in the game and the Vault.**
+CHAGY with the Temporal Lance, Scatter Coil and Fracture Hammer; the missions The Hack Heist (Hacker), Hold the Line (Brawler)
+and Roaming Cages (Rookie in a Rift Cage); and the weapons Chrono Pistol, Scatter Coil, Visor Laser, Fracture Hammer and Rift Seeker.
+
+**Wave 2 (`cards/wave2.json`, cards 30 to 34), Foundry only.**
+The power-ups, each with a character: TIME DILATION (CHAGY among shots hanging in slowed air), OVERCLOCK (the Overclocked squirrel
+in current), AEGIS (PAKO inside a lattice shield turning bullets back), SLIPSTREAM (CHAGY at a run) and CHRONO NOVA (CHAGY at the
+centre of a shockwave). The Echo Shadow power-up is already card 18.
+
+Names and stats come from the game's data and are checked, with the pilot, by `tests/cardFoundry.test.ts`. Add `--master` to
+`capture`, `build`, `proof`, `contact` and `slabs` to include both waves (contact sheet: `docs/media/cards/contact-sheet-master.jpg`).
+`gallery` always builds the pilot and wave 1. `package` refuses `--master` and stays pilot-only, so the physical run is the pilot.
+
+**Art detail.** `src/cardstudio/fx.ts` adds studio-only detail: a faceted display stage under each weapon, and an effect that shows what it
+does (seven pellets for the Scatter Coil, a piercing bolt with ripples for the Lance, a shockwave and thrown debris for the Hammer, a
+homing arc for the Seeker, a rail tracer for the Horizon Rail), plus the five power-up effects. The game's weapon models are unchanged
+(at most 4 draws), because the studio is a separate build. The Visor Laser has no held model, so its card shows CHAGY firing it from the visor.
+
+Real game data not yet on a card: 13 regions, 11 missions and the short intro, plus the power-ups of wave 2 once approved.

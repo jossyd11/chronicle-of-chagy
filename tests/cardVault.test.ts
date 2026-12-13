@@ -7,7 +7,9 @@ import { VAULT_CSS, VAULT_JS, vaultData, vaultHtml } from '../tools/card-foundry
 
 const ROOT = path.resolve(__dirname, '..');
 const VAULT = path.join(ROOT, 'public', 'vault');
-const deck = JSON.parse(fs.readFileSync(path.join(ROOT, 'cards/series1.json'), 'utf8')) as CardDeck;
+const pilot = JSON.parse(fs.readFileSync(path.join(ROOT, 'cards/series1.json'), 'utf8')) as CardDeck;
+// the Vault ships the pilot and wave 1 (cards/master.json)
+const deck: CardDeck = { ...pilot, cards: [...pilot.cards, ...JSON.parse(fs.readFileSync(path.join(ROOT, 'cards/master.json'), 'utf8')).cards] };
 const data = vaultData(deck);
 const html = vaultHtml(data);
 const read = (f: string): string => fs.readFileSync(path.join(VAULT, f), 'utf8');
@@ -15,7 +17,7 @@ const read = (f: string): string => fs.readFileSync(path.join(VAULT, f), 'utf8')
 describe('card vault: data', () => {
   it('lists every card of the deck once, in number order', () => {
     expect(data.cards.map((c) => c.id)).toEqual(deck.cards.slice().sort((a, b) => a.number - b.number).map((c) => c.id));
-    expect(data.pilotSize).toBe(18);
+    expect(data.pilotSize).toBe(deck.cards.length);
     expect(data.setSize).toBe(72);
   });
 
@@ -39,12 +41,12 @@ describe('card vault: data', () => {
 
 describe('card vault: page', () => {
   it('has one grid item per card with alt text and responsive images', () => {
-    expect(html.match(/<li data-id="/g)).toHaveLength(18);
+    expect(html.match(/<li data-id="/g)).toHaveLength(deck.cards.length);
     for (const c of data.cards) {
       expect(html).toContain(`data-id="${c.id}"`);
       expect(html).toContain(`srcset="${c.images.w400} 400w, ${c.images.w800} 800w"`);
     }
-    expect(html.match(/ alt="[^"]{20,}"/g)!.length).toBeGreaterThanOrEqual(18);
+    expect(html.match(/ alt="[^"]{20,}"/g)!.length).toBeGreaterThanOrEqual(deck.cards.length);
   });
 
   it('is accessible: dialog, labelled controls, live count, reduced motion', () => {
@@ -89,7 +91,7 @@ describe('card vault: page', () => {
   it('keeps the card data in the page safe to embed', () => {
     const embedded = html.match(/<script type="application\/json" id="card-data">([\s\S]*?)<\/script>/)![1];
     expect(embedded).not.toContain('<');
-    expect(JSON.parse(embedded).cards).toHaveLength(18);
+    expect(JSON.parse(embedded).cards).toHaveLength(deck.cards.length);
   });
 });
 
