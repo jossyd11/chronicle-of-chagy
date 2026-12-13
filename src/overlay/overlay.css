@@ -124,6 +124,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 .ov-cta-k { font-size: 12px; letter-spacing: 0.34em; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9); }
 .ov-cta-t { margin-top: 4px; font-weight: 900; font-size: 30px; letter-spacing: 0.14em; text-shadow: 0 0 20px rgba(25, 227, 201, 0.8); }
 .ov-cta-t em { font-style: normal; color: var(--teal); }
+.ov-cta-by { margin-top: 4px; font-size: 11px; letter-spacing: 0.24em; color: var(--kick); }
 .ov-cta-u { margin-top: 6px; font-family: var(--fb); font-weight: 600; font-size: 24px; color: var(--amber); }
 
 /* setup messages (visible in the OBS preview, never on a working overlay) */

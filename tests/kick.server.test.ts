@@ -235,6 +235,35 @@ describe('Kick Streamer Mode functions', () => {
     expect((await (await s.req('GET', '/api/leaderboard')).json()).rows).toEqual([]);
   });
 
+  it('says when Kick refused the title permission, so the game stops asking again', async () => {
+    const s = setup();
+    await connect(s);
+    // GO LIVE asked for channel:write; this Kick app is not allowed it, so Kick grants the rest
+    s.k.setGrant('user:read channel:read channel:rewards:read channel:rewards:write chat:write events:subscribe kicks:read streamkey:read');
+    const login = await s.req('GET', '/api/kick/login?streaming=1');
+    expect(new URL(login.headers.get('location')!).searchParams.get('scope')).toContain('channel:write');
+    const st = new URL(login.headers.get('location')!).searchParams.get('state')!;
+    const c2 = (await s.req('GET', `/kick/callback?code=x&state=${st}`)).headers.get('set-cookie')!.split(';')[0];
+    expect(await (await s.req('GET', '/api/kick/channel', { cookie: c2 })).json()).toMatchObject({ canWrite: false, writeDenied: true });
+  });
+
+  it('streamers who follow the studio channel get a CREW badge, seen from the studio\'s own follow events', async () => {
+    const s = setup();
+    const cookie = await connect(s);
+    expect((await (await s.req('GET', '/api/kick/me', { cookie })).json()).followsStudio).toBe(false);
+    // the studio channel (pardescosync) is connected to Streamer Mode like any streamer
+    await s.kv.set('st/500', { ...(await s.kv.get<Record<string, unknown>>('st/77'))!, uid: 500, slug: 'pardescosync', name: 'PARDESCO SYNC' });
+    // a follow of another channel is not a studio follow
+    await webhook(s, 'channel.followed', { broadcaster: { user_id: 77 }, follower: { user_id: 9, username: 'fan' } });
+    expect(s.kv.data.has('fol/9')).toBe(false);
+    expect((await webhook(s, 'channel.followed', { broadcaster: { user_id: 500 }, follower: { user_id: 77, username: 'ZoneQueen' } })).status).toBe(200);
+    expect((await (await s.req('GET', '/api/kick/me', { cookie })).json()).followsStudio).toBe(true);
+    await s.req('POST', '/api/kick/run', { body: { score: 3000, tier: 3, region: 'City', kills: 10, seconds: 200, chatEffects: 0 }, cookie });
+    resetCaches();
+    const b = await (await s.req('GET', '/api/leaderboard')).json();
+    expect(b.rows[0]).toMatchObject({ userId: 77, crew: true });
+  });
+
   it('the season board keeps each streamer\'s best of the whole season (P8 E4)', async () => {
     const s = setup(Date.UTC(2026, 11, 16, 12));
     const cookie = await connect(s);
@@ -408,7 +437,7 @@ describe('Kick Streamer Mode functions', () => {
     const login = await s.req('GET', '/api/kick/login?streaming=1');
     const st = new URL(login.headers.get('location')!).searchParams.get('state')!;
     const c2 = (await s.req('GET', `/kick/callback?code=x&state=${st}`)).headers.get('set-cookie')!.split(';')[0];
-    expect(await (await s.req('GET', '/api/kick/channel', { cookie: c2 })).json()).toEqual({ title: 'old title', category: { id: 5, name: 'JUST CHATTING' }, canWrite: true });
+    expect(await (await s.req('GET', '/api/kick/channel', { cookie: c2 })).json()).toEqual({ title: 'old title', category: { id: 5, name: 'JUST CHATTING' }, canWrite: true, writeDenied: false });
     const cats = await (await s.req('GET', '/api/kick/categories?q=mobile', { cookie: c2 })).json();
     expect(cats.categories).toEqual([{ id: 9, name: 'MOBILE GAMES', thumbnail: 'https://files.kick.com/m.jpg' }, { id: 10, name: 'ACTION B', thumbnail: '' }]);
     // V2 finds nothing: Kick's V1 text search answers instead

@@ -99,6 +99,8 @@ export interface BoardRow {
   live: boolean;
   /** The current run's score, while active and in a run. */
   current: number | null;
+  /** Follows the studio's Kick channel (added by the server). */
+  crew?: boolean;
 }
 
 /** Folds a run into the streamer's weekly entry (keeps the best, counts every run). */

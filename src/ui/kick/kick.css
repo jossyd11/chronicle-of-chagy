@@ -166,3 +166,12 @@ button.kick-golive-btn:disabled, button.kick-setup:disabled { opacity: 0.45; box
 .kick-mobile li { margin: 6px 0; }
 .kick-mobile a { color: var(--kick); }
 .kick-mobile .kick-note { color: var(--dim); }
+
+/* the studio's channel (PARDESCO SYNC): the follow invitation and the CREW badge */
+.kick-studio { margin: 4px 0 8px; padding: 10px 14px; background: linear-gradient(150deg, rgba(25, 227, 201, 0.08), rgba(5, 12, 18, 0.4)); border: 1px solid rgba(25, 227, 201, 0.3); }
+.kick-studio h3 { margin-top: 0; }
+a.kick-follow { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; padding: 10px 16px; font-family: var(--font-display); font-size: 12px; font-weight: 700; letter-spacing: 0.16em; color: #05070d; background: var(--kick, #53fc18); text-decoration: none; box-shadow: 0 0 22px rgba(83, 252, 24, 0.3); }
+a.kick-follow .kick-logo { background: #05070d; color: var(--kick, #53fc18); }
+.kick-crew { display: inline-block; padding: 1px 5px; font-family: var(--font-display); font-size: 8px; letter-spacing: 0.18em; color: #05070d; background: var(--teal, #19e3c9); vertical-align: middle; }
+.kick-studio-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; }
+.kick-studio-line .kick-note { margin: 0; }
