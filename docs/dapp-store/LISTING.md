@@ -141,6 +141,6 @@ An optional 15–30 s preview video (1920 × 1080 MP4, under 30 MB) can go first
 
 ## 6. After approval
 
-- The listing link goes into `ANDROID_APP_URL` in `src/config/brand.ts`, so the game's phone-browser notice offers the app.
+- **Live since 13 December 2026.** The dApp Store has no public web listing, only the deep link `solanadappstore://details?id=app.chronicleofchagy` (it opens on phones with the dApp Store). `ANDROID_APP_URL` points to `/app/` on the site, which offers that link and explains it; the game's phone-browser notice links there.
 - Every update: raise `chagy.androidVersionCode` in `package.json` by 1 (and `version` for a new name), build, sign
   with the **same keystore**, and submit a New Version from the **same publisher wallet**.

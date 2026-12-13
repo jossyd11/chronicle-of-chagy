@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Get the app · YAWA ZONE</title>
+  <meta name="description" content="YAWA ZONE for Android, on the Solana dApp Store: the whole game in the app, playable offline, with GO LIVE on Kick straight from your phone." />
+  <link rel="icon" href="../icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="../legal.css" />
+  <style>
+    .store { display: inline-block; margin: 8px 0 4px; padding: 14px 22px; font-weight: 800; letter-spacing: 0.14em; color: #05070d; background: #19e3c9; text-decoration: none; }
+    .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin: 18px 0; }
+    .shots img { width: 100%; height: auto; display: block; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>YAWA ZONE FOR ANDROID</h1>
+  <p class="updated">On the Solana dApp Store · free · rated 13+</p>
+
+  <p>The whole game in an app: it opens without a connection, holds landscape, and keeps the
+  screen on. Connect your Kick channel and <strong>GO LIVE straight from your phone</strong> in up to
+  1080p at 60 fps, with your chat voting, healing and sending swarms.</p>
+
+  <p><a class="store" id="open" href="solanadappstore://details?id=app.chronicleofchagy">OPEN IN THE SOLANA DAPP STORE</a></p>
+  <p id="how">The Solana dApp Store comes with Solana Mobile phones (Seeker). On such a phone, the
+  button opens YAWA ZONE's page in the store, where you can install it.</p>
+
+  <h2>No Solana phone?</h2>
+  <p>Play the same game in your browser at <a href="../">yawazoneera.netlify.app</a>. On a computer
+  it also goes live on Kick through OBS in one click (see the <a href="../streamers/">streamer guide</a>).</p>
+
+  <nav><a class="back" href="../">← Play in the browser</a><a href="../about.html">About</a><a href="../privacy.html">Privacy Policy</a></nav>
+</main>
+<script>
+  // only Android can open the store link; elsewhere say so instead of a button that does nothing
+  if (!/Android/i.test(navigator.userAgent)) {
+    document.getElementById('open').removeAttribute('href');
+    document.getElementById('open').style.opacity = '0.5';
+    document.getElementById('how').textContent = 'Open this page on an Android phone with the Solana dApp Store (Solana Mobile Seeker) to install YAWA ZONE.';
+  }
+</script>
+</body>
+</html>
