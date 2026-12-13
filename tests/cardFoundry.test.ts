@@ -24,11 +24,11 @@ describe('card foundry: series 1 pilot data', () => {
     expect(rarity.join('')).toBe('LLLCUURLECERREREER');
   });
 
-  it('leaves certId and listing empty until real values exist', () => {
-    for (const c of load().cards) {
-      expect(c.certId).toBeUndefined();
-      expect(c.listing).toBeUndefined();
-    }
+  it('keeps grading and listing facts out of the deck: they live in the registry, one card can have many slabs', () => {
+    for (const c of load().cards) for (const k of ['certId', 'listing', 'slabs', 'grader', 'grade']) expect(k in c, `${c.id}.${k}`).toBe(false);
+    const bad = clone();
+    (bad.cards[0] as unknown as Record<string, unknown>).certId = '12345678';
+    expect(validateDeck(bad, ROOT).join('\n')).toMatch(/certId belongs in cards\/registry\.json/);
   });
 
   it('records every unresolved item as a todo instead of inventing it', () => {

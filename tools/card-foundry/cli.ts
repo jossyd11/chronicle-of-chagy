@@ -12,6 +12,7 @@ import { buildGallery } from './gallery';
 import { validateTemplate } from './impose';
 import { PRINT_DIR, buildPackage, verifyPackage } from './package';
 import { PROFILES, pacingTable, simulate } from './pacing';
+import { slabCounts, validateRegistry, type Registry } from './registry';
 import { runProof } from './proof';
 import { OUT, ROOT, launchBrowser, mkdirs, serve } from './runtime';
 import type { CardDeck } from './schema';
@@ -78,6 +79,16 @@ async function main(): Promise<void> {
     if (bad) process.exit(1);
     return;
   }
+  if (cmd === 'registry') {
+    const file = path.join(ROOT, 'cards', 'registry.json');
+    const reg = JSON.parse(fs.readFileSync(file, 'utf8')) as Registry;
+    const errs = validateRegistry(reg, deck);
+    if (errs.length) { console.error(`cards/registry.json is invalid:\n${errs.map((e) => ' - ' + e).join('\n')}`); process.exit(1); }
+    const counts = slabCounts(reg, deck);
+    log(`registry ok: ${reg.slabs.length} slab(s) for ${[...counts.values()].filter((n) => n > 0).length} of ${deck.cards.length} cards`);
+    for (const [id, n] of counts) if (n > 0) log(`  ${id}: ${n}`);
+    return;
+  }
   if (cmd === 'pacing') {
     const results = PROFILES.map((p) => simulate(p));
     log(pacingTable(results));
@@ -98,7 +109,7 @@ async function main(): Promise<void> {
     if (errors) process.exit(1);
     return;
   }
-  console.error('usage: cli.mjs validate|capture|build|proof|contact|gallery|pacing|package [--only=id,id]');
+  console.error('usage: cli.mjs validate|capture|build|proof|contact|gallery|pacing|package|registry [--only=id,id]');
   process.exit(2);
 }
 

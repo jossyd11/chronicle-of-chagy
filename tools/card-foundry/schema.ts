@@ -47,12 +47,6 @@ export interface CardFlavour {
   source: string;
 }
 
-export interface CardListing {
-  url?: string;
-  /** On-chain identifiers, filled in only once real values exist. */
-  chain?: Record<string, string>;
-}
-
 export interface CardDef {
   id: string;
   number: number;
@@ -79,9 +73,6 @@ export interface CardDef {
   artDirection?: string;
   /** Open items for the human lead. Never silently dropped. */
   todos?: string[];
-  /** Addendum A: filled in after grading and listing. Empty until real values exist. */
-  certId?: string;
-  listing?: CardListing;
 }
 
 export interface CardDeck {
@@ -131,8 +122,8 @@ export function validateShape(input: unknown): string[] {
     });
     if (c.flavour !== undefined && (!isObj(c.flavour) || !isStr(c.flavour.text) || !isStr(c.flavour.source))) e('flavour needs text and source');
     if (c.todos !== undefined && (!Array.isArray(c.todos) || !c.todos.every(isStr))) e('todos must be strings');
-    if (c.certId !== undefined && typeof c.certId !== 'string') e('certId must be a string');
-    if (c.listing !== undefined && !isObj(c.listing)) e('listing must be an object');
+    // grading and listing facts belong in cards/registry.json (one card can have many slabs), never in the deck
+    for (const k of ['certId', 'listing', 'slabs', 'grader', 'grade']) if (k in c) e(`${k} belongs in cards/registry.json, not in the card data`);
   });
   return errs;
 }

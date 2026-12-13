@@ -31,3 +31,9 @@ See `todos` on each card in `cards/series1.json` and the TODO rows in `docs/CARD
 6. Prime's line comes from the squirrel blueprint, not the story bible.
 7. Moments (The Unbinding, The Thaw) and the two region cards are composed studio scenes (real models, props and posed actors on a region-palette backdrop), not captures of the live world.
 8. The back has an empty QR slot until the digital twin page has a URL.
+
+## Slab registry and outreach
+
+`cards/registry.json` lists real slabs (grader, certificate, grade, later mint and listing link), many per card, validated
+by `npm run cards:registry`. It starts empty and takes only values read from a real slab. Card data carries no
+certificate or listing fields. Drafts for the four gate questions are in `docs/CARDS_OUTREACH.md` (not sent).

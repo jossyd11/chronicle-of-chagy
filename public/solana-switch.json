@@ -2,5 +2,6 @@
   "v": 1,
   "enabled": true,
   "ticker": true,
-  "holdings": false
+  "holdings": false,
+  "cards": false
 }
