@@ -90,3 +90,15 @@ Needs `cards:build` first. Writes `cards/out/slab/<id>.png` (900 x 1440, git-ign
 `docs/media/cards/slab-preview.jpg`. The frame is a neutral clear case with a plain label (card name, `YAWA ZONE · NNN/072`
 and a grade box). It carries no grader name, logo, colours or label layout; once a verified registry row exists the real grader,
 grade and certificate print as plain text. A test fails if the frame ever names a grader.
+
+## C8 wave 1 (`cards/master.json`)
+
+Cards 19 to 29 of the 72-card master set: six enemies (SCRAPPER, TROOPER, BRUTE, SENTINEL, CRAB TRACKER, COLOSSUS) and five
+weapons (CHRONO PISTOL, SCATTER COIL, VISOR LASER, FRACTURE HAMMER, RIFT SEEKER). Names and stats come from the game's data and
+are checked by `tests/cardFoundry.test.ts` together with the pilot. Add `--master` to `capture`, `build`, `proof`, `contact` and
+`slabs` to include them (contact sheet: `docs/media/cards/contact-sheet-master.jpg`). `gallery` and `package` refuse `--master`,
+so the Vault, the game's Cards tab, the pacing table, CHRONICLER and the print package still cover the 18-card pilot only.
+The Visor Laser has no held model in the game, so its card shows CHAGY firing the beam from the visor.
+
+Game data left for later waves, all real and unused so far: 5 power-ups, 13 regions, 14 missions and the short intro. That is
+62 cards in all, 10 short of 72, so the last 10 need a source other than current game data (story-bible moments, for example).

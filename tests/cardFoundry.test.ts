@@ -162,3 +162,17 @@ describe('card foundry: local file server', () => {
     }
   });
 });
+
+describe('C8 wave 1 (cards/master.json)', () => {
+  const wave = (): CardDeck['cards'] => JSON.parse(fs.readFileSync(path.join(ROOT, 'cards/master.json'), 'utf8')).cards;
+  const combined = (): CardDeck => ({ ...load(), cards: [...load().cards, ...wave()] });
+  it('checks out against the game with the pilot, numbers 19 to 29 and no repeats', () => {
+    expect(validateDeck(combined(), ROOT)).toEqual([]);
+    expect(wave().map((c) => c.number)).toEqual(Array.from({ length: 11 }, (_, i) => 19 + i));
+    const refs = combined().cards.map((c) => c.gameRef);
+    expect(new Set(refs).size).toBe(refs.length);
+  });
+  it('leaves the pilot untouched', () => {
+    expect(load().cards).toHaveLength(18);
+  });
+});

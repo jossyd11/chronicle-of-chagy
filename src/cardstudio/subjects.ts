@@ -53,6 +53,27 @@ async function buildChagy(spec: StudioSpec, kind: 'player' | 'echo' = 'player'):
   return { c, root };
 }
 
+/** The Visor Laser has no held model (it mounts on CHAGY's head), so its card shows CHAGY firing the beam from the visor. */
+async function buildVisorLaser(): Promise<{ root: THREE.Group }> {
+  const { c, root } = await buildChagy({ ...({} as StudioSpec), weapon: undefined });
+  c.setVisorCharge(1);
+  steps(30, () => c.animate(DT, 0, false, false));
+  root.updateMatrixWorld(true);
+  const eye = new THREE.Vector3();
+  (c.headBone ?? c.root).getWorldPosition(eye);
+  eye.y += 0.02;
+  const color = WEAPONS.laser.color;
+  const beam = new THREE.Group();
+  for (const [r, mat] of [[0.012, glow(0xffffff, 6)], [0.05, glow(color, 2.4)]] as const) {
+    const len = 4.2;
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.6, len, 12, 1, true).rotateX(Math.PI / 2).translate(0, 0, len / 2), mat);
+    beam.add(m);
+  }
+  beam.position.copy(eye).add(new THREE.Vector3(0, 0, 0.12));
+  root.add(beam);
+  return { root };
+}
+
 async function buildSquirrel(id: AllyId, action: string, ghost = false): Promise<SquirrelActor> {
   const asset = await loadAllyAsset('squirrel');
   const a = new SquirrelActor(asset, ALLIES[id]);
@@ -203,6 +224,7 @@ export async function buildSubject(spec: StudioSpec): Promise<Subject> {
     case 'weapon': {
       const id = spec.ref as WeaponId;
       if (!(id in WEAPONS)) throw new Error(`unknown weapon ${id}`);
+      if (id === 'laser') { root = (await buildVisorLaser()).root; break; }
       root = buildWeapon(id, false);
       const base = new THREE.Group();
       base.add(root);

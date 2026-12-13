@@ -51,6 +51,7 @@ const FRAME: Record<string, { span: number; y: number }> = {
   'ally:pako': { span: 3.2, y: 0.95 },
   'enemy:maru': { span: 4.8, y: 2.1 },
   'echo:chagy': { span: 3.4, y: 1.0 },
+  'weapon:laser': { span: 4.6, y: 1.0 },
 };
 
 export interface CaptureResult {

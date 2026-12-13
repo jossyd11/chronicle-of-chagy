@@ -26,10 +26,19 @@ const only = (args.find((a) => a.startsWith('--only=')) ?? '').slice(7).split(',
 const flag = (name: string): string => (args.find((a) => a.startsWith(`--${name}=`)) ?? '').slice(name.length + 3);
 
 function loadDeck(all = false): CardDeck {
-  const deck = JSON.parse(fs.readFileSync(path.join(ROOT, 'cards', 'series1.json'), 'utf8')) as CardDeck;
+  let deck = JSON.parse(fs.readFileSync(path.join(ROOT, 'cards', 'series1.json'), 'utf8')) as CardDeck;
   const errs = validateShape(deck);
   if (errs.length) { console.error(`cards/series1.json is invalid:\n${errs.map((e) => ' - ' + e).join('\n')}`); process.exit(1); }
   if (all && only.length) { console.error("--only does not apply to this command: it writes the whole Vault and the game's card files, and a partial deck would delete the rest."); process.exit(2); }
+  if (args.includes('--master')) {
+    // C8 wave cards (cards/master.json) join the pilot for capture, build, proof, contact and slabs only.
+    // The Vault, the game's card files and the print package stay pilot-only until the owner approves a wave.
+    if (['gallery', 'package'].includes(cmd ?? '')) { console.error(`--master does not apply to ${cmd}: it still ships the 18-card pilot only.`); process.exit(2); }
+    const wave = JSON.parse(fs.readFileSync(path.join(ROOT, 'cards', 'master.json'), 'utf8')) as { cards: CardDeck['cards'] };
+    deck = { ...deck, cards: [...deck.cards, ...wave.cards] };
+    const errs2 = validateShape(deck);
+    if (errs2.length) { console.error(`cards/master.json is invalid:\n${errs2.map((e) => ' - ' + e).join('\n')}`); process.exit(1); }
+  }
   return only.length ? { ...deck, cards: deck.cards.filter((c) => only.includes(c.id)) } : deck;
 }
 
@@ -48,8 +57,9 @@ async function contactSheet(deck: CardDeck): Promise<void> {
     await page.evaluate(async () => { await Promise.all(Array.from(document.images).map((i) => i.decode())); });
     const dir = path.join(ROOT, 'docs', 'media', 'cards');
     mkdirs(dir);
-    fs.writeFileSync(path.join(dir, 'contact-sheet-series1.jpg'), await page.screenshot({ type: 'jpeg', quality: 86 }));
-    log(`contact sheet: docs/media/cards/contact-sheet-series1.jpg (${deck.cards.length} cards)`);
+    const file = args.includes('--master') ? 'contact-sheet-master.jpg' : 'contact-sheet-series1.jpg';
+    fs.writeFileSync(path.join(dir, file), await page.screenshot({ type: 'jpeg', quality: 86 }));
+    log(`contact sheet: docs/media/cards/${file} (${deck.cards.length} cards)`);
   } finally {
     await browser.close();
     server.close();

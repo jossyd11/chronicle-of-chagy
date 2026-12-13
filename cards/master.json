@@ -1,0 +1,456 @@
+{
+  "note": "C8 wave 1: cards 19 to 29. Foundry only until the owner approves the wave; the game, Vault and print package still use series1.json.",
+  "cards": [
+    {
+      "id": "enemy-scrapper",
+      "number": 19,
+      "setSize": 72,
+      "name": "SCRAPPER",
+      "nameRef": "game:enemyName.scrapper",
+      "type": "enemy",
+      "rarity": "common",
+      "gameRef": "enemy:scrapper",
+      "source": {
+        "kind": "procedural",
+        "ref": "enemy:scrapper"
+      },
+      "background": "limp-city",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "30",
+          "ref": "enemy.scrapper.hp"
+        },
+        {
+          "label": "Speed",
+          "value": "4.2",
+          "ref": "enemy.scrapper.speed"
+        },
+        {
+          "label": "Score",
+          "value": "100",
+          "ref": "enemy.scrapper.score"
+        }
+      ],
+      "todos": [
+        "Drawn procedurally by the game (src/render/enemyModels.ts); the card uses that exact model."
+      ],
+      "studio": {
+        "subject": "enemy",
+        "ref": "scrapper",
+        "camera": "enemy-hover",
+        "rim": "#ff3b5c"
+      }
+    },
+    {
+      "id": "enemy-trooper",
+      "number": 20,
+      "setSize": 72,
+      "name": "TROOPER",
+      "nameRef": "game:enemyName.trooper",
+      "type": "enemy",
+      "rarity": "uncommon",
+      "gameRef": "enemy:trooper",
+      "source": {
+        "kind": "procedural",
+        "ref": "enemy:trooper"
+      },
+      "background": "mercenary-row",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "48",
+          "ref": "enemy.trooper.hp"
+        },
+        {
+          "label": "Speed",
+          "value": "4",
+          "ref": "enemy.trooper.speed"
+        },
+        {
+          "label": "Score",
+          "value": "180",
+          "ref": "enemy.trooper.score"
+        }
+      ],
+      "todos": [
+        "Drawn procedurally by the game (src/render/enemyModels.ts); the card uses that exact model."
+      ],
+      "studio": {
+        "subject": "enemy",
+        "ref": "trooper",
+        "camera": "enemy-hover",
+        "rim": "#ff3b5c"
+      }
+    },
+    {
+      "id": "enemy-brute",
+      "number": 21,
+      "setSize": 72,
+      "name": "BRUTE",
+      "nameRef": "game:enemyName.brute",
+      "type": "enemy",
+      "rarity": "uncommon",
+      "gameRef": "enemy:brute",
+      "source": {
+        "kind": "procedural",
+        "ref": "enemy:brute"
+      },
+      "background": "burrow-labs",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "170",
+          "ref": "enemy.brute.hp"
+        },
+        {
+          "label": "Speed",
+          "value": "2.4",
+          "ref": "enemy.brute.speed"
+        },
+        {
+          "label": "Score",
+          "value": "400",
+          "ref": "enemy.brute.score"
+        }
+      ],
+      "todos": [
+        "Drawn procedurally by the game (src/render/enemyModels.ts); the card uses that exact model."
+      ],
+      "studio": {
+        "subject": "enemy",
+        "ref": "brute",
+        "camera": "boss-loom",
+        "rim": "#ff3b5c"
+      }
+    },
+    {
+      "id": "enemy-sentinel",
+      "number": 22,
+      "setSize": 72,
+      "name": "SENTINEL",
+      "nameRef": "game:enemyName.sentinel",
+      "type": "enemy",
+      "rarity": "rare",
+      "gameRef": "enemy:sentinel",
+      "source": {
+        "kind": "procedural",
+        "ref": "enemy:sentinel"
+      },
+      "background": "glass-highway",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "70",
+          "ref": "enemy.sentinel.hp"
+        },
+        {
+          "label": "Speed",
+          "value": "5",
+          "ref": "enemy.sentinel.speed"
+        },
+        {
+          "label": "Score",
+          "value": "260",
+          "ref": "enemy.sentinel.score"
+        }
+      ],
+      "todos": [
+        "Drawn procedurally by the game (src/render/enemyModels.ts); the card uses that exact model."
+      ],
+      "studio": {
+        "subject": "enemy",
+        "ref": "sentinel",
+        "camera": "enemy-hover",
+        "rim": "#ff3b5c"
+      }
+    },
+    {
+      "id": "enemy-tracker",
+      "number": 23,
+      "setSize": 72,
+      "name": "CRAB TRACKER",
+      "nameRef": "game:enemyName.tracker",
+      "type": "enemy",
+      "rarity": "rare",
+      "gameRef": "enemy:tracker",
+      "source": {
+        "kind": "procedural",
+        "ref": "enemy:tracker"
+      },
+      "background": "fractured-coast",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "110",
+          "ref": "enemy.tracker.hp"
+        },
+        {
+          "label": "Speed",
+          "value": "3.2",
+          "ref": "enemy.tracker.speed"
+        },
+        {
+          "label": "Score",
+          "value": "320",
+          "ref": "enemy.tracker.score"
+        }
+      ],
+      "todos": [
+        "Drawn procedurally by the game (src/render/enemyModels.ts); the card uses that exact model."
+      ],
+      "studio": {
+        "subject": "enemy",
+        "ref": "tracker",
+        "camera": "enemy-hover",
+        "rim": "#ff3b5c"
+      }
+    },
+    {
+      "id": "enemy-colossus",
+      "number": 24,
+      "setSize": 72,
+      "name": "COLOSSUS",
+      "nameRef": "game:enemyName.colossus",
+      "type": "enemy",
+      "rarity": "epic",
+      "gameRef": "enemy:colossus",
+      "source": {
+        "kind": "procedural",
+        "ref": "enemy:colossus"
+      },
+      "background": "the-knot",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "300",
+          "ref": "enemy.colossus.hp"
+        },
+        {
+          "label": "Speed",
+          "value": "2.3",
+          "ref": "enemy.colossus.speed"
+        },
+        {
+          "label": "Score",
+          "value": "650",
+          "ref": "enemy.colossus.score"
+        }
+      ],
+      "todos": [
+        "Drawn procedurally by the game (src/render/enemyModels.ts); the card uses that exact model."
+      ],
+      "studio": {
+        "subject": "enemy",
+        "ref": "colossus",
+        "camera": "boss-loom",
+        "rim": "#ff3b5c"
+      }
+    },
+    {
+      "id": "weapon-pistol",
+      "number": 25,
+      "setSize": 72,
+      "name": "CHRONO PISTOL",
+      "nameRef": "game:weapon.pistol.name",
+      "type": "weapon",
+      "rarity": "common",
+      "gameRef": "weapon:pistol",
+      "source": {
+        "kind": "procedural",
+        "ref": "weapon:pistol"
+      },
+      "background": "mend-dome",
+      "stats": [
+        {
+          "label": "Damage",
+          "value": "12",
+          "ref": "weapon.pistol.damage"
+        },
+        {
+          "label": "Ammo",
+          "value": "40",
+          "ref": "weapon.pistol.maxAmmo"
+        },
+        {
+          "label": "Fire interval (s)",
+          "value": "0.15",
+          "ref": "weapon.pistol.fireInterval"
+        }
+      ],
+      "todos": [
+        "Weapon model is built in code (src/render/weaponModels.ts); it is the same model the game shows in CHAGY's hand."
+      ],
+      "studio": {
+        "subject": "weapon",
+        "ref": "pistol",
+        "camera": "product-hero",
+        "rim": "#6ff7ff"
+      }
+    },
+    {
+      "id": "weapon-scatter",
+      "number": 26,
+      "setSize": 72,
+      "name": "SCATTER COIL",
+      "nameRef": "game:weapon.scatter.name",
+      "type": "weapon",
+      "rarity": "uncommon",
+      "gameRef": "weapon:scatter",
+      "source": {
+        "kind": "procedural",
+        "ref": "weapon:scatter"
+      },
+      "background": "golden-savanna",
+      "stats": [
+        {
+          "label": "Damage",
+          "value": "8",
+          "ref": "weapon.scatter.damage"
+        },
+        {
+          "label": "Ammo",
+          "value": "14",
+          "ref": "weapon.scatter.maxAmmo"
+        },
+        {
+          "label": "Fire interval (s)",
+          "value": "0.55",
+          "ref": "weapon.scatter.fireInterval"
+        }
+      ],
+      "todos": [
+        "Weapon model is built in code (src/render/weaponModels.ts); it is the same model the game shows in CHAGY's hand."
+      ],
+      "studio": {
+        "subject": "weapon",
+        "ref": "scatter",
+        "camera": "product-hero",
+        "rim": "#ffc14d"
+      }
+    },
+    {
+      "id": "weapon-laser",
+      "number": 27,
+      "setSize": 72,
+      "name": "VISOR LASER",
+      "nameRef": "game:weapon.laser.name",
+      "type": "weapon",
+      "rarity": "rare",
+      "gameRef": "weapon:laser",
+      "source": {
+        "kind": "procedural",
+        "ref": "weapon:laser"
+      },
+      "background": "biochemical-campus",
+      "stats": [
+        {
+          "label": "Damage",
+          "value": "5.5",
+          "ref": "weapon.laser.damage"
+        },
+        {
+          "label": "Ammo",
+          "value": "70",
+          "ref": "weapon.laser.maxAmmo"
+        },
+        {
+          "label": "Fire interval (s)",
+          "value": "0.07",
+          "ref": "weapon.laser.fireInterval"
+        }
+      ],
+      "todos": [
+        "Weapon model is built in code (src/render/weaponModels.ts); it is the same model the game shows in CHAGY's hand."
+      ],
+      "studio": {
+        "subject": "weapon",
+        "ref": "laser",
+        "camera": "hero-aim",
+        "rim": "#19f0ff"
+      }
+    },
+    {
+      "id": "weapon-hammer",
+      "number": 28,
+      "setSize": 72,
+      "name": "FRACTURE HAMMER",
+      "nameRef": "game:weapon.hammer.name",
+      "type": "weapon",
+      "rarity": "rare",
+      "gameRef": "weapon:hammer",
+      "source": {
+        "kind": "procedural",
+        "ref": "weapon:hammer"
+      },
+      "background": "maru-foundry",
+      "stats": [
+        {
+          "label": "Damage",
+          "value": "46",
+          "ref": "weapon.hammer.damage"
+        },
+        {
+          "label": "Swings",
+          "value": "10",
+          "ref": "weapon.hammer.maxAmmo"
+        },
+        {
+          "label": "Fire interval (s)",
+          "value": "0.75",
+          "ref": "weapon.hammer.fireInterval"
+        }
+      ],
+      "todos": [
+        "Weapon model is built in code (src/render/weaponModels.ts); it is the same model the game shows in CHAGY's hand."
+      ],
+      "studio": {
+        "subject": "weapon",
+        "ref": "hammer",
+        "camera": "product-hero",
+        "rim": "#ff8c3b"
+      }
+    },
+    {
+      "id": "weapon-seeker",
+      "number": 29,
+      "setSize": 72,
+      "name": "RIFT SEEKER",
+      "nameRef": "game:weapon.seeker.name",
+      "type": "weapon",
+      "rarity": "epic",
+      "gameRef": "weapon:seeker",
+      "source": {
+        "kind": "procedural",
+        "ref": "weapon:seeker"
+      },
+      "background": "ancient-ruins",
+      "stats": [
+        {
+          "label": "Damage",
+          "value": "34",
+          "ref": "weapon.seeker.damage"
+        },
+        {
+          "label": "Ammo",
+          "value": "6",
+          "ref": "weapon.seeker.maxAmmo"
+        },
+        {
+          "label": "Fire interval (s)",
+          "value": "0.9",
+          "ref": "weapon.seeker.fireInterval"
+        }
+      ],
+      "todos": [
+        "Weapon model is built in code (src/render/weaponModels.ts); it is the same model the game shows in CHAGY's hand."
+      ],
+      "studio": {
+        "subject": "weapon",
+        "ref": "seeker",
+        "camera": "product-hero",
+        "rim": "#7affc0"
+      }
+    }
+  ]
+}
