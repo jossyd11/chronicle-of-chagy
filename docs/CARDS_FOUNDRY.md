@@ -20,6 +20,7 @@ npm run cards:capture   # C2: render each card's art, 3000 x 4200 transparent PN
 npm run cards:build     # C3: front and back faces, 1650 x 2250 px PNG and one-page PDF, to cards/out
 npm run cards:contact   # contact sheet of all faces
 npm run cards:gallery   # C6: WebP cards (400 and 800 px, trimmed, rounded), social image, cards.json and the Card Vault page into public/vault
+npm run cards:package   # C5: press sheets with crop marks, manifest and checksums, to cards/out/print (add -- --copies=3 or -- --template=path)
 npm run cards:proof     # C4: data check under vitest, then every proof check; fails on any error
 ```
 
@@ -51,3 +52,34 @@ Outputs are deterministic: art and face PNGs are byte-identical across runs, and
 - The page has rarity and type filters, name search, a viewer with front and back, previous and next, copy link and `#card-id` deep links. It makes no network calls, stores nothing, and respects reduced motion.
 - "Not listed yet" is a disabled placeholder for the later Find this card link.
 - `tests/cardVault.test.ts` fails if the committed files differ from what the deck would produce, so run `cards:gallery` after any change to `cards/series1.json` or the faces.
+
+## Print package (C5)
+
+`npm run cards:package` runs the proof first and **refuses to make a package while it has errors** (CS-R5: low-resolution art, text outside the safe area and the like). It then writes `cards/out/print/`:
+
+| File | What it is |
+|---|---|
+| `sheets/sheet-front-NN.pdf`, `sheet-back-NN.pdf` | Press sheets, one page each, the faces at exact millimetre positions at 600 dpi, vector crop marks and registration targets, a slug line. The pilot set is 18 cards, so it is one front and one back sheet. |
+| `cards/<id>-front.pdf`, `cards/back.pdf` | Each face alone with its bleed, for a printer that lays out its own sheets. |
+| `manifest.csv` | Every file (bytes, SHA-256) and every placement (card, copy, column, row, position and size in mm, resolution). |
+| `checksums.sha256` | `sha256sum` format, every other file. |
+| `PRINT-SPEC.txt`, `template.json` | The specification in words, and the template the sheets were made from. |
+| `preview/` | PNG previews of the sheets for a quick look. |
+
+The same build gives byte-identical files. `verifyPackage` re-checks a finished package from its files alone (checksums, manifest, page sizes, one page per sheet, counts, no two cards in one slot, nothing off the sheet) and runs at the end of every build.
+
+### The template
+
+`tools/card-foundry/printer.generic.json` is a **stand-in**: a 19 x 13 in sheet, 6 x 3 cards, grid centred, crop marks 1.5 mm outside the grid. Send the printer the package, ask for their template, and put their numbers into a copy of that file (`--template=path`, relative to the repo). Set `"approved": true` only when they have confirmed the files; until then every sheet's slug line says "GENERIC TEMPLATE, NOT CONFIRMED" and the build warns.
+
+What a template can set: sheet size, columns and rows, the gap between cards, where the first card starts (otherwise the grid is centred), the marks (length, offset, weight, registration targets on or off), and how back sheets are mirrored. What it cannot change: the card's trim (63.5 x 88.9 mm) and bleed (3.175 mm); the faces are built to those. A printer that needs more bleed means rendering the faces again, and the template check says so.
+
+### What to ask the printer
+
+1. Their sheet size, grid and template (and a die-line for the corner cut).
+2. Their ICC profile and rendering intent. **The faces are sRGB RGB; many printers want CMYK or PDF/X. That conversion is done with their profile, not guessed here.** Run a colour proof before the pilot.
+3. Whether they take one PDF per sheet or per card, and how they want marks and bleed.
+4. Their tolerance for centering, so it can be set against the 2 px design tolerance.
+5. Stock and one uniform varnish. No foil, acetate, metal, die-cut shapes or odd thickness until a grader approves.
+
+A front sheet is large (about 68 MB for 18 cards): the faces are embedded losslessly at 600 dpi. The back sheet is small because one shared image is reused.

@@ -1,0 +1,13 @@
+{
+  "name": "Generic 19 x 13 in gang sheet, 6 x 3",
+  "approved": false,
+  "notes": "A stand-in until the printer supplies its own template. Replace the numbers with theirs (sheet size, grid, origin, marks) and set approved to true only when the printer has confirmed the files.",
+  "sheet": { "widthMm": 482.6, "heightMm": 330.2 },
+  "cols": 6,
+  "rows": 3,
+  "trim": { "widthMm": 63.5, "heightMm": 88.9 },
+  "bleedMm": 3.175,
+  "gutterMm": 0,
+  "marks": { "lengthMm": 4, "offsetMm": 1.5, "weightPt": 0.25, "registration": true },
+  "backMirror": "horizontal"
+}

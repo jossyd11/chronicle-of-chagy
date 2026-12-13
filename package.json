@@ -32,7 +32,8 @@
     "cards:proof": "vitest --run tests/cardFoundry.test.ts && npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs proof --data-checked",
     "cards:contact": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs contact",
     "cards:gallery": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs gallery",
-    "cards:pacing": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs pacing"
+    "cards:pacing": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs pacing",
+    "cards:package": "vitest --run tests/cardFoundry.test.ts && npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs package --data-checked"
   },
   "dependencies": {
     "@capacitor-community/admob": "9.0.0",

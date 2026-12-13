@@ -17,6 +17,8 @@ Record every written answer here with the date and who answered. Nothing is prin
 | --- | --- | --- | --- |
 | TODO | | | |
 
+Print package: built by `npm run cards:package` from a generic 19 x 13 in, 6 x 3 template that no printer has confirmed. See `docs/CARDS_FOUNDRY.md`, "What to ask the printer".
+
 ## Open owner decisions from the C0 to C4 work
 
 See `todos` on each card in `cards/series1.json` and the TODO rows in `docs/CARDS_RIGHTS.md`. Main ones:

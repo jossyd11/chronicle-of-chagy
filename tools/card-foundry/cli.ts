@@ -9,6 +9,8 @@ import { buildFaces } from './build';
 import { FULL_H, FULL_W } from './geometry';
 import { captureArt } from './capture';
 import { buildGallery } from './gallery';
+import { validateTemplate } from './impose';
+import { PRINT_DIR, buildPackage, verifyPackage } from './package';
 import { PROFILES, pacingTable, simulate } from './pacing';
 import { runProof } from './proof';
 import { OUT, ROOT, launchBrowser, mkdirs, serve } from './runtime';
@@ -19,6 +21,7 @@ const log = (s: string): void => console.log(s);
 const args = process.argv.slice(2);
 const cmd = args[0];
 const only = (args.find((a) => a.startsWith('--only=')) ?? '').slice(7).split(',').filter(Boolean);
+const flag = (name: string): string => (args.find((a) => a.startsWith(`--${name}=`)) ?? '').slice(name.length + 3);
 
 function loadDeck(all = false): CardDeck {
   const deck = JSON.parse(fs.readFileSync(path.join(ROOT, 'cards', 'series1.json'), 'utf8')) as CardDeck;
@@ -52,10 +55,29 @@ async function contactSheet(deck: CardDeck): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const deck = loadDeck(cmd === 'gallery' || cmd === 'contact');
+  const deck = loadDeck(cmd === 'gallery' || cmd === 'contact' || cmd === 'package');
   if (cmd === 'validate') { log(`ok: ${deck.cards.length} cards have a valid shape (names, stats and ids are checked against the game by tests/cardFoundry.test.ts)`); return; }
   if (cmd === 'capture') { await captureArt(deck.cards, log); return; }
   if (cmd === 'build') { await buildFaces(deck, log); return; }
+  if (cmd === 'package') {
+    // a print package must have had its names, stats and ids checked against the game: no way around it
+    if (!args.includes('--data-checked')) {
+      console.error('package needs the names, stats and ids checked against the game first. Run `npm run cards:package` (it does that).');
+      process.exit(2);
+    }
+    const templateFile = flag('template') || 'tools/card-foundry/printer.generic.json';
+    const { template, errors } = validateTemplate(JSON.parse(fs.readFileSync(path.join(ROOT, templateFile), 'utf8')));
+    if (!template) { console.error(`${templateFile} is not usable:\n${errors.map((e) => ' - ' + e).join('\n')}`); process.exit(1); }
+    const copies = Number(flag('copies') || 1);
+    if (!Number.isInteger(copies) || copies < 1 || copies > 20) { console.error('--copies must be a whole number from 1 to 20'); process.exit(2); }
+    const made = await buildPackage({ deck, template, templateFile, copies, dataErrors: [] }, log);
+    const findings = verifyPackage(PRINT_DIR, { cards: deck.cards.length, copies, template });
+    for (const f of [...made.findings.filter((x) => x.severity === 'warn'), ...findings]) console.log(`${f.severity.toUpperCase().padEnd(5)} ${f.check.padEnd(12)} ${f.id}: ${f.message}`);
+    const bad = findings.filter((f) => f.severity === 'error').length;
+    log(`package: ${made.sheets} sheets, ${deck.cards.length * copies} cards per face, ${bad} errors. Folder: cards/out/print`);
+    if (bad) process.exit(1);
+    return;
+  }
   if (cmd === 'pacing') {
     const results = PROFILES.map((p) => simulate(p));
     log(pacingTable(results));
@@ -76,7 +98,7 @@ async function main(): Promise<void> {
     if (errors) process.exit(1);
     return;
   }
-  console.error('usage: cli.mjs validate|capture|build|proof|contact|gallery|pacing [--only=id,id]');
+  console.error('usage: cli.mjs validate|capture|build|proof|contact|gallery|pacing|package [--only=id,id]');
   process.exit(2);
 }
 
