@@ -24,6 +24,8 @@ export class DailyPanel {
   private readonly desc = el('div', 'dp-desc');
   private readonly next = el('div', 'dp-line dp-next');
   private readonly best = el('div', 'dp-line dp-best');
+  /** RIFT ORACLE: shown only when today's world was drawn on Solana. */
+  private readonly oracle = el('div', 'dp-line dp-oracle');
   private readonly team = el('div', 'dp-team');
   private readonly hint = el('div', 'dp-hint');
   private readonly teamButtons: Record<FactionId, HTMLButtonElement>;
@@ -40,7 +42,7 @@ export class DailyPanel {
     const play = button('dp-play', t('daily.play'), () => this.onPlay());
     const actions = el('div', 'dp-actions');
     actions.append(this.team, play);
-    this.root.append(this.kicker, this.mod, this.desc, el('div', 'dp-note', t('daily.rules')), this.next, this.best, el('div', 'dp-line dp-teamlabel', t('daily.team')), this.hint, actions, el('div', 'dp-note', t('daily.unverified')));
+    this.root.append(this.kicker, this.mod, this.desc, el('div', 'dp-note', t('daily.rules')), this.oracle, this.next, this.best, el('div', 'dp-line dp-teamlabel', t('daily.team')), this.hint, actions, el('div', 'dp-note', t('daily.unverified')));
     host.append(this.root);
     this.refresh();
     this.timer = window.setInterval(() => this.tick(), 1000);
@@ -54,6 +56,15 @@ export class DailyPanel {
     setText(this.kicker, `${t('daily.kicker')} · ${c.date}`);
     setText(this.mod, modName(c.modifierId));
     setText(this.desc, modDesc(c.modifierId));
+    this.oracle.replaceChildren();
+    this.oracle.hidden = !c.oracle;
+    if (c.oracle) {
+      const a = el('a', 'dp-verify', t('daily.oracleVerify'));
+      a.href = c.oracle.explorer;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      this.oracle.append(el('span', '', t('daily.oracle')), a);
+    }
     const b = bestFor(p, c.date);
     this.best.replaceChildren(el('span', '', b > 0 ? t('daily.best', { score: scoreText(b) }) : t('daily.bestNone')), el('b', '', t('daily.week', { n: daysPlayedThisWeek(p, c.date) })));
     for (const f of ['squirrel', 'pako'] as const) this.teamButtons[f].setAttribute('aria-pressed', String(p.faction === f));

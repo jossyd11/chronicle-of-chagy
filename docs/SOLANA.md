@@ -68,3 +68,30 @@ mocked API and by recording the real one; **no deployed function has been called
 `false` when missing or unreadable, and is never on for Playgama. `src/core/solana/cardWallet.ts` gates the feature on
 the build flag `cardWallet` (default off in `src/game/features.ts`), `HOST.externalLinks` and this switch. No wallet or
 network code for cards exists yet; it starts only after a real slab is listed (docs/CARDS_ROUTE.md).
+
+## RIFT ORACLE (MagicBlock VRF, M1 of `docs/proposals/MAGICBLOCK_INTEGRATION.md`)
+
+| Part | Where |
+|---|---|
+| Program (Anchor 1.0.2, `ephemeral-rollups-sdk` 0.18.2) | `programs/yawa_rift`; devnet `3czGc4RuKEviFKwxHLjNcS4wBUNwvgoajpjnjsLM68j4`, config PDA `PqxD1uhVTygXMaG1DwyVuRu5JnZCujKBTTAP23f3AQa` |
+| Server | `netlify/lib/rift/` (`/api/rift/day?date=`, owner-only `/api/rift/admin/setup` and `/admin/draw`), `netlify/functions/rift-draw.ts` every 6 hours |
+| Game | `src/game/social/riftOracle.ts` keeps today's and the next two days' draws; `SocialFeature.challengeFor` uses them; the Daily card shows DRAWN BY THE RIFT ORACLE · VERIFY ON SOLANA |
+| Switch | `"oracle"` in `public/solana-switch.json` (shipped **false**); env `MB_ENABLED=true` for the scheduled draw |
+
+How it works: the rift authority calls `request_day(day)` for today to three days ahead; MagicBlock's
+oracle answers through `callback_day` (checked by `#[vrf_callback]`), and the 32 bytes are stored
+for good. The game's seed is `hash32("rift:<hex>:<major>")`. Days without a draw keep the classic
+`dailySeed` world.
+
+Building: `cargo build-sbf --manifest-path programs/yawa_rift/Cargo.toml` with Agave 4.x
+(devnet accepts the default SBPF v3 output, not v0). Keys are never in the repository; the
+upgrade authority and the rift authority are separate keys.
+
+Turning it on (owner):
+1. Deploy the site. Netlify env: `MB_ENABLED=true` (devnet is the default network).
+2. Store the devnet rift authority once: `POST /api/rift/admin/setup?key=<reader key>` with
+   `{ "secretKey": [...] }`; the answer shows its address and balance (keep about 0.1 devnet SOL).
+3. Set `"oracle": true` in `public/solana-switch.json` once every build players use has the Oracle
+   client (1.0.1 and the website), so everyone plays the same world.
+4. Mainnet: deploy the same program with a mainnet upgrade key, set `RIFT_NETWORK=mainnet` and
+   `RIFT_AUTHORITY_SECRET`, initialize, and fund the authority (about 0.0005 SOL per day).

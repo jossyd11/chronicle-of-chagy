@@ -111,6 +111,10 @@ export async function boot(hooks: BootHooks = {}): Promise<void> {
         .then((on) => console.info(`[economy] server ledger ${on ? 'on' : 'off'}`))
         .catch(() => undefined);
     }
+    // RIFT ORACLE (Daily Challenge worlds drawn on Solana by MagicBlock VRF): the same builds, only if solana-switch.json says on
+    if (ourWeb || androidApp) {
+      void game.startRiftOracle({ base: androidApp ? SITE_URL : '', platform: androidApp ? 'android' : 'web' }).catch(() => undefined);
+    }
     // Legion Wall (read-only Magic Eden ticker): the same builds as Kick, and only if solana-switch.json says on
     if (ourWeb || androidApp) {
       void import('./ui/solana/LegionWall')

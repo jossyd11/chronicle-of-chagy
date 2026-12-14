@@ -3,5 +3,6 @@
   "enabled": true,
   "ticker": true,
   "holdings": false,
-  "cards": false
+  "cards": false,
+  "oracle": false
 }

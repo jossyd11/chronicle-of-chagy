@@ -1,6 +1,6 @@
 # YAWA ZONE × MagicBlock: "The Rift Goes On-Chain"
 
-**Proposal** · PARDESCO SYNC PLAYABLE PRODUCTS · December 2026 · status: for the owner's decision
+**Proposal** · PARDESCO SYNC PLAYABLE PRODUCTS · December 2026 · status: **approved** (defaults); M1 RIFT ORACLE live on devnet (program `3czGc4RuKEviFKwxHLjNcS4wBUNwvgoajpjnjsLM68j4`)
 
 ## 1. Summary
 

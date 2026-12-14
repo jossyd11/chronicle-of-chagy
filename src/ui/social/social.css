@@ -8,6 +8,11 @@
 .daily-panel .dp-desc { font-family: var(--font-body); font-size: 15px; letter-spacing: 0.02em; color: #c9dadc; line-height: 1.35; }
 .daily-panel .dp-line { font-size: 11px; color: var(--dim); display: flex; justify-content: space-between; gap: 8px; }
 .daily-panel .dp-line b { color: var(--ink); font-weight: 700; }
+/* RIFT ORACLE: today's world was drawn on Solana */
+.daily-panel .dp-oracle { color: #b9a6ff; align-items: center; }
+.daily-panel .dp-oracle[hidden] { display: none; }
+.daily-panel .dp-oracle span::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 8px 1px 1px; rotate: 45deg; background: #9945ff; }
+.daily-panel .dp-verify { color: #14f195; text-decoration: none; border-bottom: 1px solid rgba(20,241,149,0.5); }
 .daily-panel .dp-actions { display: flex; flex-direction: column; gap: 10px; }
 .daily-panel .dp-team { display: flex; gap: 8px; }
 .daily-panel .dp-team button { flex: 1; min-height: 44px; padding: 8px 6px; font-size: 10px; letter-spacing: 0.16em; }
