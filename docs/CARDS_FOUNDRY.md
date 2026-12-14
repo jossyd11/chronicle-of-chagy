@@ -106,13 +106,22 @@ The power-ups, each with a character: TIME DILATION (CHAGY among shots hanging i
 in current), AEGIS (PAKO inside a lattice shield turning bullets back), SLIPSTREAM (CHAGY at a run) and CHRONO NOVA (CHAGY at the
 centre of a shockwave). The Echo Shadow power-up is already card 18.
 
+**Wave 3 (`cards/wave3.json`, cards 35 to 46), Foundry only.**
+Twelve regions, each with the character its dominance calls for: Biochemical Campus, Golden Savanna, Burrow Labs, Acorn Spire,
+Mercenary Row, Paradox Market, Singularity Fields, Fractured Coast, Glass Highway, Maru Foundry, Ancient Ruins and The Knot. Landmarks
+are built from primitives in `src/cardstudio/regions.ts`, recorded as card-art proposals in each card's `todos` (the game has no scenes
+for most of these regions yet). Limp City is left out until the owner decides its display name (`src/core/regions/regionData.ts`).
+
 Names and stats come from the game's data and are checked, with the pilot, by `tests/cardFoundry.test.ts`. Add `--master` to
-`capture`, `build`, `proof`, `contact` and `slabs` to include both waves (contact sheet: `docs/media/cards/contact-sheet-master.jpg`).
-`gallery` always builds the pilot and wave 1. `package` refuses `--master` and stays pilot-only, so the physical run is the pilot.
+`capture`, `build`, `proof`, `contact` and `slabs` to include all three waves (contact sheet: `docs/media/cards/contact-sheet-master.jpg`).
+`gallery` always builds the pilot and wave 1 only, regardless of flags. `package` refuses `--master` and stays pilot-only, so the physical
+run is the pilot. `tests/cardBundleBoundary.test.ts` asserts directly, by id, that wave 2 and wave 3 never reach the unlock rules table,
+the Collection Book views, the shipped card art or the public Card Vault; the other card tests (`economy.cards.test.ts`, `cardVault.test.ts`)
+guard the same boundary indirectly, by comparing the shipped files against a pilot+wave1 deck built by value.
 
 **Art detail.** `src/cardstudio/fx.ts` adds studio-only detail: a faceted display stage under each weapon, and an effect that shows what it
 does (seven pellets for the Scatter Coil, a piercing bolt with ripples for the Lance, a shockwave and thrown debris for the Hammer, a
 homing arc for the Seeker, a rail tracer for the Horizon Rail), plus the five power-up effects. The game's weapon models are unchanged
 (at most 4 draws), because the studio is a separate build. The Visor Laser has no held model, so its card shows CHAGY firing it from the visor.
 
-Real game data not yet on a card: 13 regions, 11 missions and the short intro, plus the power-ups of wave 2 once approved.
+Real game data not yet on a card: 11 missions and the short intro, plus the power-ups of wave 2 and the regions of wave 3 once approved.
