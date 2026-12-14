@@ -60,5 +60,5 @@ errors, 2 expected warnings (the unconfirmed template and the back's empty QR sl
 
 ### Funding stance for the Collector Crypt ask
 
-We cover grading and bridging costs ourselves and are also open to a consignment arrangement. The outreach email asks which of
+Printing the 18-card pilot, grading the first 5 slabs and the Seed Vault slab check are part of milestone 3 of the Solana Mobile grant application (`docs/grants/SOLANA_GRANT_APPLICATION.md`; card pilot budget USD 1,700, an estimate until quotes arrive). Until the grant is decided, we cover grading and bridging costs ourselves and are also open to a consignment arrangement. The outreach email asks which of
 self-funded, consignment or a mix Collector Crypt supports for a new set, with the fees on each.
