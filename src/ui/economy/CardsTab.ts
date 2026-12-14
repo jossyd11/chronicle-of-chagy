@@ -1,4 +1,5 @@
 import { CARD_SERIES_SIZE, PILOT_SET_SIZE, cardBook, type CardBookEntry, type EconomyState } from '../../core/economy';
+import { CARD_VAULT_URL } from '../../config/brand';
 import { HOST } from '../../game/hostPlatform';
 import { button, el } from '../social/dom';
 import { CARD_BACK, cardImage } from './cardImages';
@@ -77,6 +78,14 @@ export class CardsTab {
     head.appendChild(el('p', 'eco-cardnote', pilotHave === PILOT_SET_SIZE
       ? `PILOT SET COMPLETE · CHRONICLER TITLE EARNED. Wear it in the shop.${book.complete ? ' Every card found.' : ' More cards are still out there.'}`
       : `Unlock cards 1 to ${PILOT_SET_SIZE} (the pilot set, ${pilotHave}/${PILOT_SET_SIZE} so far) to earn the CHRONICLER title. Cards are collectibles: they never change how the game plays. The full series is planned at ${CARD_SERIES_SIZE}.`));
+    // the public Card Vault is a web-only gallery of the same cards; never on a host that blocks external links
+    if (HOST.externalLinks) {
+      const a = el('a', 'eco-cardvault', 'VIEW IN THE CARD VAULT');
+      a.href = CARD_VAULT_URL;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      head.appendChild(a);
+    }
     root.appendChild(head);
     const grid = el('div', 'eco-cardgrid');
     for (const e of book.entries) grid.appendChild(this.cell(e));

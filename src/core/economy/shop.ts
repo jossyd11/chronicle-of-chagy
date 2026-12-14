@@ -1,5 +1,6 @@
 import { pilotUnlockedCount } from './cards';
 import { BY_ID, CATALOG, SLOTS, type Cosmetic, type Slot } from './catalog';
+import { distinctCards } from './slabRewards';
 import { post, type EconomyState } from './state';
 import { rankOf } from './rank';
 
@@ -36,6 +37,7 @@ export function equip(s: EconomyState, id: string): EconomyState {
 export function unlocked(s: EconomyState, c: Cosmetic): boolean {
   const src = c.source;
   if (src.kind === 'default') return true;
+  if (src.kind === 'slab') return distinctCards(s.slabCardIds) >= src.distinctCards; // server-attested only: see EconomyState.slabCardIds
   if (src.kind !== 'earn') return false;
   switch (src.rule) {
     case 'rank': return rankOf(s.xp) >= src.n;
@@ -50,7 +52,7 @@ export function unlocked(s: EconomyState, c: Cosmetic): boolean {
 export function grantUnlocks(s: EconomyState): { state: EconomyState; granted: string[] } {
   const granted: string[] = [];
   let owned = s.owned;
-  for (const c of CATALOG) if (c.source.kind === 'earn' && !owned.includes(c.id) && unlocked(s, c)) { owned = [...owned, c.id]; granted.push(c.id); }
+  for (const c of CATALOG) if ((c.source.kind === 'earn' || c.source.kind === 'slab') && !owned.includes(c.id) && unlocked(s, c)) { owned = [...owned, c.id]; granted.push(c.id); }
   return granted.length ? { state: { ...s, owned }, granted } : { state: s, granted };
 }
 

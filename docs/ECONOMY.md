@@ -263,12 +263,21 @@ Per-week rates behind the table: casual 4 runs, 160 kills, 3 contracts, 4 rescue
 
 To retune: edit the rows in `cards.ts`, run `npm run cards:pacing`, read the table, and keep `tests/cardPacing.test.ts` green (its bands are wide on purpose).
 
-### Slab rewards (planned, not shipped)
+### Slab rewards (wired in, dormant until a real slab exists)
 
 `src/core/economy/slabRewards.ts` lists cosmetic rewards for holding real graded slabs: SLAB HOLDER (1 card), CLEAR CASE echo (5),
 CURATOR (10) and ARCHIVIST (all 18 of the pilot). The trigger is the count of different cards, never the grade, price or copies.
-Titles and echo shadows only, player-side colours, under the emissive cap, no money wording. The table is not in `CATALOG` and
-nothing imports it: it goes live with the owned-slab view, behind the `cards` switch.
+Titles and echo shadows only, player-side colours, under the emissive cap, no money wording.
+
+The table is in `CATALOG` (`catalog.ts` builds its `kind: 'slab'` entries from `SLAB_REWARDS`, so the two cannot drift), and
+`unlocked()`/`grantUnlocks()` in `shop.ts` read it the same way as every other earned cosmetic. What makes it dormant is
+`EconomyState.slabCardIds`: a new, server-attested-only field (no client import or local save may ever set it; `sync.ts` clears
+it on import exactly like `earn`/`season` owned items are stripped) that lists which cards the player holds a verified slab of.
+It stays `[]` for every real player until a server route exists that can verify a slab claim and set it — which in turn needs
+gates G-A and G-B in `docs/CARDS_ROUTE.md` answered first (Collector Crypt and a grader confirming they will take an original,
+self-published set) and `cards/registry.json` to hold real rows. None of that exists yet. `tests/slabRewards.test.ts` checks
+both halves: that a fresh or imported save can never reach a slab reward, and that the grant path works once `slabCardIds` is
+(hypothetically) set, the same way the rest of the catalog is tested.
 
 
 ### Card wave 1 (cards 19 to 29)

@@ -3,8 +3,12 @@ import type { Slot } from './catalog';
 
 /**
  * Rewards for owning real graded slabs of the card set (the slab view, docs/CARDS_ROUTE.md).
- * Planned only: nothing here is in CATALOG, so nothing can be earned until the owned-slab view ships
- * behind the `cards` switch. Rules, enforced by tests:
+ * The table is wired into CATALOG (`catalog.ts` builds its `kind: 'slab'` entries from this one, so
+ * the two can never drift) and `unlocked()`/`grantUnlocks()` in `shop.ts` read it like any other
+ * earned item. It stays unreachable in practice, because `EconomyState.slabCardIds` (what this
+ * reads) is server-attested and empty for every player until a real claim route exists: the gates
+ * in `docs/CARDS_ROUTE.md` (G-A to G-D) are still open, and `cards/registry.json` is still empty.
+ * Rules, enforced by tests:
  *  - cosmetic only: a title or an echo shadow, never currency, rank, Time Debt, score or any combat value;
  *  - the trigger is how many different cards the player holds as slabs, never the grade, the price or the number of copies,
  *    so a bigger spend cannot buy a better look;

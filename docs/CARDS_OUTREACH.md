@@ -1,8 +1,9 @@
 # Outreach drafts (gates G-A and G-B)
 
 Drafts only. Nothing here has been sent. Fill the `[BRACKETS]` with the owner's details, attach the sample images
-(`docs/media/cards/` contact sheet, 2 or 3 card faces from `cards/out/vault/cards/`), and keep every reply in writing.
-Record each answer, with its date and sender, in `docs/CARDS_ROUTE.md`.
+(`docs/media/cards/contact-sheet-series1.jpg`, and 2 or 3 card faces exported from the public Card Vault at
+`https://yawazoneera.netlify.app/vault/`, or from `cards/out/vault/cards/` if working from a local build), and keep
+every reply in writing. Record each answer, with its date and sender, in `docs/CARDS_ROUTE.md`.
 
 Facts to keep accurate in every message: the set is original, self-published, and not tied to any other brand. Series 1
 is an 18-card pilot of a 72-card master set. The first grading run is 5 slabs. Cards are cosmetic in the game.

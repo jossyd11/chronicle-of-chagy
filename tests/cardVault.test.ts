@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { CardDeck } from '../tools/card-foundry/schema';
 import { FORBIDDEN_WORDING } from '../tools/card-foundry/validate';
 import { VAULT_CSS, VAULT_JS, vaultData, vaultHtml } from '../tools/card-foundry/vault';
+import { VAULT_FONTS } from '../tools/card-foundry/gallery';
 
 const ROOT = path.resolve(__dirname, '..');
 const VAULT = path.join(ROOT, 'public', 'vault');
@@ -119,13 +120,38 @@ describe('card vault: shipped files', () => {
     expect(og.length).toBeLessThan(250 * 1024);
   });
 
+  it('matches the game\'s own look: the same self-hosted fonts and colour tokens, no external font request', () => {
+    // the exact families and weights src/main.ts imports for the game itself
+    const mainTs = fs.readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8');
+    for (const [pkg, , out] of VAULT_FONTS) {
+      const weight = out.match(/-(\d+)\.woff2$/)![1];
+      expect(mainTs, `${pkg} ${weight}`).toMatch(new RegExp(`@fontsource/${pkg}/latin-${weight}\\.css`));
+      expect(VAULT_CSS, out).toMatch(new RegExp(`url\\(fonts/${out}\\) format\\('woff2'\\)`));
+      const file = fs.readFileSync(path.join(VAULT, 'fonts', out));
+      expect(file.subarray(0, 4).toString('latin1'), `${out} is a real woff2`).toBe('wOF2');
+      expect(file.length, out).toBeLessThan(20 * 1024);
+    }
+    // the game's own custom properties (src/style.css), not a different palette
+    for (const tok of ['--void:#05070d', '--teal:#19e3c9', '--echo:#6ff7ff', '--amber:#ffb347']) expect(VAULT_CSS).toContain(tok);
+    expect(VAULT_CSS).toMatch(/font-family:'Orbitron'/);
+    expect(VAULT_CSS).toMatch(/font-family:'Rajdhani'/);
+  });
+
   it('is left out of the Android and Playgama builds', () => {
     expect(fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf8')).toMatch(/drop: mode in ANDROID_MODES \? \[[^\]]*'vault'/);
     expect(fs.readFileSync(path.join(ROOT, 'scripts/vite-playgama-plugin.mjs'), 'utf8')).toMatch(/const DROP = \[[^\]]*'vault'/);
   });
 
-  it('is not imported by the game', () => {
+  it('is not imported by the game: only an outbound link to the public URL is allowed, never a relative path into its code', () => {
+    // src/config/brand.ts names the one canonical https URL (CARD_VAULT_URL); src/ui/economy/CardsTab.ts
+    // is the one place that links out to it ("VIEW IN THE CARD VAULT", gated on HOST.externalLinks).
+    // Nothing else may reference 'vault/' at all: that would mean loading its code or data directly,
+    // which the Android and Playgama builds must never do (see the test above).
+    const brandFile = path.join(ROOT, 'src/config/brand.ts');
+    const cardsTabFile = path.join(ROOT, 'src/ui/economy/CardsTab.ts');
+    expect(fs.readFileSync(brandFile, 'utf8')).toMatch(/\/vault\//); // the one canonical https URL, CARD_VAULT_URL
+    expect(fs.readFileSync(cardsTabFile, 'utf8')).toMatch(/\bCARD_VAULT_URL\b/); // links out to it; never a relative path
     const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
-    for (const f of walk(path.join(ROOT, 'src')).filter((p) => p.endsWith('.ts'))) expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/vault\//);
+    for (const f of walk(path.join(ROOT, 'src')).filter((p) => p.endsWith('.ts') && p !== brandFile)) expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/vault\//);
   });
 });

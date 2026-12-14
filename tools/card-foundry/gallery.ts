@@ -14,6 +14,13 @@ import { GAME_SIZE, VAULT_CSS, VAULT_JS, VAULT_SIZES, gameDataTs, vaultData, vau
 export const VAULT_DIR = path.join(ROOT, 'public', 'vault');
 export const GAME_CARDS_DIR = path.join(ROOT, 'src', 'assets', 'cards');
 export const GAME_DATA_FILE = path.join(ROOT, 'src', 'ui', 'economy', 'cardsData.ts');
+/** The same weights the game itself loads (src/main.ts), self-hosted so the Vault matches the game's look with no external font request. */
+export const VAULT_FONTS: readonly [pkg: string, file: string, out: string][] = [
+  ['orbitron', 'orbitron-latin-700-normal.woff2', 'orbitron-700.woff2'],
+  ['orbitron', 'orbitron-latin-900-normal.woff2', 'orbitron-900.woff2'],
+  ['rajdhani', 'rajdhani-latin-500-normal.woff2', 'rajdhani-500.woff2'],
+  ['rajdhani', 'rajdhani-latin-600-normal.woff2', 'rajdhani-600.woff2'],
+];
 /** The cards shown on the social image, in order. */
 const FEATURED = ['hero-chagy', 'ally-prime', 'enemy-maru', 'ally-pako', 'weapon-horizon-rail'];
 
@@ -62,7 +69,7 @@ body{position:relative;background:radial-gradient(ellipse 70% 90% at 75% 50%,#1b
 h1{position:absolute;left:64px;top:134px;font:900 84px/1.04 'Orbitron';letter-spacing:.04em;color:#fff;text-shadow:0 0 34px #6ff7ffaa}
 h1 em{font-style:normal;color:#6ff7ff}
 .s{position:absolute;left:64px;top:372px;width:420px;font:600 30px/1.25 'Rajdhani';letter-spacing:.08em;color:#b9c6d8}
-.c{position:absolute;left:64px;top:500px;font:700 24px/1 'Orbitron';color:#ffc24d;letter-spacing:.06em}
+.c{position:absolute;left:64px;top:500px;font:700 24px/1 'Orbitron';color:#ffb347;letter-spacing:.06em}
 </style></head><body><div class="k">YAWA ZONE · CHRONICLES</div><h1>CARD<br><em>VAULT</em></h1>
 <div class="s">${deck.series.replace(/^YAWA ZONE: Chronicles, /, '').toUpperCase()}: ${deck.title.toUpperCase()}</div><div class="c">${deck.cards.length} OF ${deck.setSize} CARDS</div>${cards}</body></html>`;
 }
@@ -100,6 +107,8 @@ export async function buildGallery(deck: CardDeck, log: (s: string) => void): Pr
   fs.writeFileSync(path.join(stage, 'vault.css'), VAULT_CSS.trimStart());
   fs.writeFileSync(path.join(stage, 'vault.js'), VAULT_JS.trimStart());
   fs.writeFileSync(path.join(stage, 'index.html'), vaultHtml(data));
+  mkdirs(path.join(stage, 'fonts'));
+  for (const [pkg, file, out] of VAULT_FONTS) fs.copyFileSync(path.join(ROOT, 'node_modules', '@fontsource', pkg, 'files', file), path.join(stage, 'fonts', out));
   fs.rmSync(VAULT_DIR, { recursive: true, force: true });
   fs.cpSync(stage, VAULT_DIR, { recursive: true });
   // the game's own copy: one size, every build
