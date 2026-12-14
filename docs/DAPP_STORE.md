@@ -228,16 +228,21 @@ which the plugin uses.
 `public/ads-switch.json` is published with the web site and read by the app at every launch:
 
 ```json
-{ "v": 1, "android": { "release": false, "staging": true } }
+{ "v": 1, "android": { "release": true, "staging": true } }
 ```
 
-- `release: false` (as shipped): store builds show **no ads**. This is the plan: get the first
-  dApp Store release approved with ads off, complete the policy check, then set `"release": true`
-  and deploy the web site. No new APK is needed. Setting it back to `false` turns ads off again
-  within one app launch.
-- The app reads it from `https://jossyd11.github.io/chronicle-of-chagy/ads-switch.json`
-  (`scripts/vite-ads-plugin.mjs`). If it cannot be read, the last answer seen on that phone is
-  used; on a phone that has never read it, release builds stay off and staging builds stay on.
+- `release: true` since the AdMob account was approved (December 2026): store builds show ads.
+  Setting it back to `false` and deploying turns them off again within one app launch, with no
+  new APK.
+- Where the app reads it (`scripts/vite-ads-plugin.mjs`):
+  - from 1.0.1: `https://yawazoneera.netlify.app/ads-switch.json` (served with CORS, `netlify.toml`);
+  - 1.0.0: `https://jossyd11.github.io/chronicle-of-chagy/ads-switch.json`, which needs GitHub
+    Pages set to deploy from **GitHub Actions** (the `pages.yml` build of `dist`).
+- If it cannot be read, the last answer seen on that phone is used; on a phone that has never read
+  it, release builds stay off and staging builds stay on.
+
+`public/app-ads.txt` lists the AdMob publisher (`google.com, pub-3657990807605676, DIRECT,
+f08c47fec0942fa0`) at the root of the developer website named in the store listing.
 
 ### AdMob account tasks (by hand)
 
