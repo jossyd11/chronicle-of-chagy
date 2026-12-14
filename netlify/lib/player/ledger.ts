@@ -5,7 +5,8 @@ import {
 import { randomToken, sha256Hex } from '../crypto';
 import type { CasKV } from '../store';
 import { verifySsv } from './ssv';
-import { isSolanaAddress, verifyWalletSignature, walletMessage } from './wallet';
+import { isSolanaAddress, verifyWalletBytes, verifyWalletSignature, walletMessage } from './wallet';
+import { checkSiws, type SiwsInput } from '../../../src/core/solana/siws';
 import { mintRelic, playerRelics, relicSetup, relicStatus, type RelicConfig } from './relics';
 
 /**
@@ -64,7 +65,7 @@ export interface PlayerRecord {
   /** The linked Solana wallet (P8 E3). */
   wallet?: { address: string; linkedAt: number } | null;
   /** The message a wallet was asked to sign, until it is used or expires. */
-  walletAsk?: { purpose: 'link' | 'restore'; message: string; at: number } | null;
+  walletAsk?: { purpose: 'link' | 'restore'; message: string; siws?: SiwsInput; at: number } | null;
 }
 
 export type Op =
@@ -98,6 +99,8 @@ const OP_ID_RE = /^[A-Za-z0-9_.-]{6,96}$/;
 const recKey = (pid: string): string => `p/${pid}`;
 const walletKey = (address: string): string => `w/${address}`;
 const WALLET_ASK_TTL_MS = 10 * 60_000;
+/** The site a sign-in names (its domain must be the one the wallet sees: the site, also in the app). */
+const SIWS_SITE: string | null = 'https://yawazoneera.netlify.app';
 const BOARD_KEEP = 100;
 const BOARD_SHOW = 50;
 
@@ -377,12 +380,25 @@ async function route(req: Request, d: PlayerDeps): Promise<Response> {
 
   if (path === '/api/player/wallet/nonce') {
     const purpose = body.purpose === 'restore' ? 'restore' : 'link';
-    const message = walletMessage(purpose, callSign(pid), randomToken(16), now, WALLET_ASK_TTL_MS);
+    const nonce = (await sha256Hex(randomToken(16))).slice(0, 24);
+    const message = walletMessage(purpose, callSign(pid), nonce, now, WALLET_ASK_TTL_MS);
+    // Sign In With Solana: the wallet shows a proper sign-in for our domain instead of a caution
+    const site = new URL(req.url).origin;
+    const siws: SiwsInput = {
+      domain: new URL(SIWS_SITE ?? site).host,
+      statement: purpose === 'link' ? `Link this wallet to your YAWA ZONE player ${callSign(pid)}. A signature only: no transaction, no fee.` : 'Restore your YAWA ZONE progress on this device. A signature only: no transaction, no fee.',
+      uri: SIWS_SITE ?? site,
+      version: '1',
+      chainId: 'mainnet',
+      nonce,
+      issuedAt: new Date(now).toISOString(),
+      expirationTime: new Date(now + WALLET_ASK_TTL_MS).toISOString(),
+    };
     const r = await update(d, pid, async (rec) => {
-      rec.walletAsk = { purpose, message, at: now };
+      rec.walletAsk = { purpose, message, siws, at: now };
       return true;
     });
-    return r ? json(200, { message }) : json(401, { error: 'unknown player' });
+    return r ? json(200, { message, siws }) : json(401, { error: 'unknown player' });
   }
 
   if (path === '/api/player/wallet/link' || path === '/api/player/wallet/restore') {
@@ -394,7 +410,21 @@ async function route(req: Request, d: PlayerDeps): Promise<Response> {
     if (!rec) return json(401, { error: 'unknown player' });
     const ask = rec.walletAsk;
     if (!ask || ask.purpose !== purpose || now - ask.at > WALLET_ASK_TTL_MS) return json(400, { error: 'ask for a new message' });
-    if (!(await verifyWalletSignature(address, ask.message, signature))) return json(400, { error: 'the signature does not match' });
+    if (typeof body.signedMessage === 'string') {
+      // Sign In With Solana: the wallet wrote the message; check it is ours, then the signature over it
+      let text: string;
+      let bytes: Uint8Array<ArrayBuffer>;
+      try {
+        const bin = atob(body.signedMessage);
+        bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+        text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      } catch {
+        return json(400, { error: 'bad signed message' });
+      }
+      const why = ask.siws ? checkSiws(text, ask.siws, address, now) : 'ask for a new message';
+      if (why) return json(400, { error: `the sign-in does not match (${why})` });
+      if (!(await verifyWalletBytes(address, bytes, signature))) return json(400, { error: 'the signature does not match' });
+    } else if (!(await verifyWalletSignature(address, ask.message, signature))) return json(400, { error: 'the signature does not match' });
     // the message is spent either way
     await update(d, pid, async (r) => {
       r.walletAsk = null;

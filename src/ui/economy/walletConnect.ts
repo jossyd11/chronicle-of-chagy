@@ -6,6 +6,8 @@
  * no transaction is ever built here.
  */
 
+import { siwsMessage, type SiwsInput } from '../../core/solana/siws';
+
 interface WalletAccount {
   address: string;
   publicKey: Uint8Array;
@@ -73,6 +75,31 @@ const toBase64 = (b: Uint8Array): string => {
   for (const x of b) s += String.fromCharCode(x);
   return btoa(s);
 };
+
+const fromBytes = (b: Uint8Array): string => toBase64(b);
+
+interface SignInFeature {
+  signIn(...inputs: Record<string, string>[]): Promise<{ account: WalletAccount; signedMessage: Uint8Array; signature: Uint8Array }[]>;
+}
+
+/**
+ * Sign In With Solana through a browser wallet: its own sign-in screen for our domain when it has
+ * one (`solana:signIn`), else the same standard message through signMessage after connecting.
+ */
+export async function signInWithWallet(w: StdWallet, input: SiwsInput): Promise<{ address: string; signedMessage: string; signature: string }> {
+  if ('solana:signIn' in w.features) {
+    const [out] = await (w.features['solana:signIn'] as SignInFeature).signIn({ ...input });
+    if (!out?.signature) throw new Error('The wallet did not sign in.');
+    return { address: out.account.address, signedMessage: fromBytes(out.signedMessage), signature: fromBytes(out.signature) };
+  }
+  const { accounts } = await (w.features['standard:connect'] as ConnectFeature).connect();
+  const account = accounts[0];
+  if (!account) throw new Error('The wallet shared no account.');
+  const text = new TextEncoder().encode(siwsMessage(input, account.address));
+  const [out] = await (w.features['solana:signMessage'] as SignMessageFeature).signMessage({ account, message: text });
+  if (!out?.signature) throw new Error('The wallet did not sign.');
+  return { address: account.address, signedMessage: fromBytes(text), signature: fromBytes(out.signature) };
+}
 
 /** Connect to a wallet and have it sign `message`. Returns the address and a base64 signature. */
 export async function signWithWallet(w: StdWallet, message: string): Promise<{ address: string; signature: string }> {

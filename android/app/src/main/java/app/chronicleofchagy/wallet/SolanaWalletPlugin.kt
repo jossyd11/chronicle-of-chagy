@@ -15,6 +15,7 @@ import com.solana.mobilewalletadapter.clientlib.ConnectionIdentity
 import com.solana.mobilewalletadapter.clientlib.MobileWalletAdapter
 import com.solana.mobilewalletadapter.clientlib.Solana
 import com.solana.mobilewalletadapter.clientlib.TransactionResult
+import com.solana.mobilewalletadapter.common.signin.SignInWithSolana
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,8 +26,9 @@ import kotlinx.coroutines.launch
  * through Mobile Wallet Adapter. On a Seeker that is the Seed Vault Wallet (keys in the secure
  * hardware); elsewhere any MWA wallet (Phantom, Solflare, Backpack…).
  *
- * Message signing only: `signMessage` authorizes (reusing the wallet's earlier approval when it
- * can) and signs one UTF-8 message, detached. No transaction is ever built or sent here.
+ * Sign-in only: `signIn` is Sign In With Solana (the wallet shows a sign-in for our domain and
+ * builds the standard message); `signMessage` signs one UTF-8 message, detached. No transaction is
+ * ever built or sent here.
  */
 @CapacitorPlugin(name = "SolanaWallet")
 class SolanaWalletPlugin : Plugin() {
@@ -89,6 +91,47 @@ class SolanaWalletPlugin : Plugin() {
                     adapter.authToken = null
                     prefs().edit().remove(KEY_TOKEN).apply()
                     call.reject(if (result.e is java.util.concurrent.CancellationException) "Cancelled in the wallet." else "The wallet did not sign: ${result.message}")
+                }
+            }
+        }
+    }
+
+    /**
+     * Sign In With Solana. The wallet builds the standard message from these fields (our domain,
+     * statement, nonce and times), shows it as a sign-in, and signs it. If a wallet does not support
+     * sign-in, the library falls back to signing the same message.
+     */
+    @PluginMethod
+    fun signIn(call: PluginCall) {
+        val s = sender ?: return call.reject("The wallet cannot be opened from here.")
+        val domain = call.getString("domain")
+        if (domain.isNullOrEmpty()) return call.reject("Bad sign-in request: no domain.")
+        val payload = runCatching {
+            SignInWithSolana.Payload(
+                // address: null as String? picks the String overload (there is also a byte[] one)
+                domain, null as String?, call.getString("statement"), call.getString("uri")?.let { Uri.parse(it) },
+                call.getString("version") ?: "1", call.getString("chainId"), call.getString("nonce"),
+                call.getString("issuedAt"), call.getString("expirationTime"), null, null, null,
+            )
+        }.getOrElse { return call.reject("Bad sign-in request: ${it.message}") }
+        scope.launch {
+            val result = runCatching { adapter.signIn(s, payload) }
+                .getOrElse { return@launch call.reject("The wallet could not be reached: ${it.message ?: "error"}") }
+            when (result) {
+                is TransactionResult.Success -> {
+                    adapter.authToken?.let { prefs().edit().putString(KEY_TOKEN, it).apply() }
+                    val r = result.payload
+                    call.resolve(JSObject().apply {
+                        put("address", Base58.encode(r.publicKey))
+                        put("signedMessage", Base64.encodeToString(r.signedMessage, Base64.NO_WRAP))
+                        put("signature", Base64.encodeToString(r.signature, Base64.NO_WRAP))
+                    })
+                }
+                is TransactionResult.NoWalletFound -> call.reject("No Solana wallet app was found on this phone.", "NO_WALLET")
+                is TransactionResult.Failure -> {
+                    adapter.authToken = null
+                    prefs().edit().remove(KEY_TOKEN).apply()
+                    call.reject(if (result.e is java.util.concurrent.CancellationException) "Cancelled in the wallet." else "The wallet did not sign in: ${result.message}")
                 }
             }
         }

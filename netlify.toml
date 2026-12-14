@@ -67,3 +67,11 @@
   for = "/app/latest.json"
   [headers.values]
     Cache-Control = "no-cache"
+
+# Digital Asset Links: proves the YAWA ZONE app and yawazoneera.netlify.app belong together, which
+# wallets check before they show the app as verified (Mobile Wallet Adapter identity)
+[[headers]]
+  for = "/.well-known/assetlinks.json"
+  [headers.values]
+    Content-Type = "application/json"
+    Access-Control-Allow-Origin = "*"

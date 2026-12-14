@@ -2,6 +2,7 @@ import { BY_ID, CATALOG, ECONOMY, SLOTS, SLOT_NAMES, canBuy, collectionBook, sea
 import type { EconomyFeature } from '../../game/economy/EconomyFeature';
 import { button, el, setText } from '../social/dom';
 import { gem } from './gem';
+import { persist } from '../../game/persist';
 
 /**
  * The shop and the collection book. The shop is a panel on the right with the 3D view of CHAGY
@@ -330,29 +331,69 @@ export class ShopUi {
     if (msg) box.appendChild(el('p', 'eco-status', msg));
   }
 
+  /**
+   * What the player is about to see, before the wallet opens: a sign-in, not a payment. Shown
+   * once per device, so a wallet's own screen is never a surprise.
+   */
+  private walletIntro(box: HTMLElement, purpose: 'link' | 'restore'): Promise<boolean> {
+    const seen = persist.getItem('chagy.wallet.intro') === '1';
+    if (seen) return Promise.resolve(true);
+    return new Promise((done) => {
+      box.querySelector('.eco-intro')?.remove();
+      const card = el('div', 'eco-intro');
+      card.append(
+        el('b', undefined, purpose === 'link' ? 'LINK YOUR WALLET IN 3 TAPS' : 'RESTORE IN 3 TAPS'),
+        el('ol', undefined),
+      );
+      const ol = card.querySelector('ol')!;
+      for (const t of [
+        'Your wallet app opens (on a Seeker: the Seed Vault Wallet).',
+        'It asks you to SIGN IN to yawazoneera.netlify.app, the game\'s site. That is us.',
+        'Approve. It is a signature only: no transaction, no fee, nothing leaves your wallet.',
+      ]) ol.appendChild(el('li', undefined, t));
+      card.appendChild(el('p', 'eco-dim', 'Some wallets show a general note for new apps. YAWA ZONE never asks you to send funds or approve a transaction to link or mint.'));
+      const row = el('div', 'eco-actions');
+      row.append(
+        button('primary eco-btn', 'OPEN MY WALLET', () => { persist.setItem('chagy.wallet.intro', '1'); card.remove(); done(true); }),
+        button('ghost eco-btn', 'NOT NOW', () => { card.remove(); done(false); }),
+      );
+      card.appendChild(row);
+      box.appendChild(card);
+    });
+  }
+
   private async walletFlow(box: HTMLElement, purpose: 'link' | 'restore'): Promise<void> {
     const l = this.eco.account;
     if (!l) return;
     const say = (t: string): void => { box.querySelector('.eco-status')?.remove(); box.appendChild(el('p', 'eco-status', t)); };
     if (purpose === 'restore' && !window.confirm('Restore the progress linked to your wallet? This device then shows that progress instead of what it has now.')) return;
+    if (!(await this.walletIntro(box, purpose))) return;
     const { isNativeApp, SolanaWallet } = await import('./nativeWallet');
     const native = isNativeApp();
     let picked: import('./walletConnect').StdWallet | null = null;
-    const sign = async (message: string, name: string): Promise<{ address: string; signature: string }> => {
-      say(`Asking ${name} to sign…`);
-      return native ? SolanaWallet.signMessage({ message }) : (await import('./walletConnect')).signWithWallet(picked!, message);
+    const sign = async (ask: { message: string; siws: import('../../core/solana/siws').SiwsInput }, name: string): Promise<{ address: string; signature: string; signedMessage?: string }> => {
+      say(`Opening ${name}: choose SIGN IN…`);
+      // Sign In With Solana: the wallet shows a sign-in for our site instead of a caution about an unknown message
+      if (native) {
+        return SolanaWallet.signIn(ask.siws).catch((err: unknown) => {
+          // a cancel is the player's answer; anything else: a wallet without sign-in, sign the message instead
+          if (err instanceof Error && /cancel/i.test(err.message)) throw err;
+          return SolanaWallet.signMessage({ message: ask.message });
+        });
+      }
+      return (await import('./walletConnect')).signInWithWallet(picked!, ask.siws);
     };
     const finish = async (name: string): Promise<void> => {
       try {
-        const message = await l.walletMessage(purpose);
-        if (!message) return say('Could not reach the server.');
-        const { address, signature } = await sign(message, name);
+        const ask = await l.walletMessage(purpose);
+        if (!ask) return say('Could not reach the server.');
+        const { address, signature, signedMessage } = await sign(ask, name);
         if (purpose === 'link') {
-          const err = await l.linkWallet(address, signature);
+          const err = await l.linkWallet(address, signature, signedMessage);
           if (!err) this.renderBook();
           return void this.renderAccount(box, err ?? 'Wallet linked.');
         }
-        const st = await l.restoreWithWallet(address, signature);
+        const st = await l.restoreWithWallet(address, signature, signedMessage);
         if (typeof st === 'string') return say(st);
         this.eco.adoptRestored(st);
         this.renderBook();

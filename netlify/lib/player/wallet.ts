@@ -70,12 +70,17 @@ const fromBase64 = (b64: string): Uint8Array<ArrayBuffer> | null => {
 
 /** Did `address` sign exactly `message`? The signature is base64 (64 bytes). Never throws. */
 export async function verifyWalletSignature(address: string, message: string, signatureB64: string): Promise<boolean> {
+  return verifyWalletBytes(address, new TextEncoder().encode(message), signatureB64);
+}
+
+/** The same over raw bytes (a sign-in message exactly as the wallet signed it). */
+export async function verifyWalletBytes(address: string, data: Uint8Array<ArrayBuffer>, signatureB64: string): Promise<boolean> {
   const pub = isSolanaAddress(address) ? base58Decode(address) : null;
   const sig = typeof signatureB64 === 'string' ? fromBase64(signatureB64) : null;
   if (!pub || !sig || sig.length !== 64) return false;
   try {
     const key = await crypto.subtle.importKey('raw', pub, { name: 'Ed25519' }, false, ['verify']);
-    return await crypto.subtle.verify({ name: 'Ed25519' }, key, sig, new TextEncoder().encode(message));
+    return await crypto.subtle.verify({ name: 'Ed25519' }, key, sig, data);
   } catch {
     return false;
   }
