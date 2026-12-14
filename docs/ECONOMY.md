@@ -179,9 +179,19 @@ only signs a message (Ed25519, the wallet's signMessage): no transaction, no fee
   (`src/ui/economy/walletConnect.ts`): browser wallets register themselves, and on Android browsers
   the Mobile Wallet Adapter (`@solana-mobile/wallet-standard-mobile`, lazy) offers the phone's
   wallet app.
-- **Not yet:** linking inside the Android app. Its web view does not route the Mobile Wallet
-  Adapter's intents; the collectibles work adds the native wallet bridge. Until then the app says
-  linking comes with the next update.
+- **In the Android app:** the native `SolanaWallet` plugin
+  (`android/app/src/main/java/app/chronicleofchagy/wallet/SolanaWalletPlugin.kt`). It uses Solana
+  Mobile's Mobile Wallet Adapter client 2.1.1, the newest built with the Kotlin that AGP 9.4
+  compiles with, and talks to the phone's wallet app: the Seed Vault Wallet on a Seeker, or
+  Phantom, Solflare and others.
+  - It authorizes, reuses the wallet's approval token, and signs the one-time message detached.
+  - It never builds a transaction.
+  - The web view only sees `src/ui/economy/nativeWallet.ts`.
+  - The manifest declares a `<queries>` entry for `solana-wallet:`, and `gradle.properties` sets
+    `android.uniquePackageNames=false`: MWA 2.1.x ships two libraries with one namespace, which AGP 9
+    would otherwise refuse.
+- **Turned on 2026-12-14** (`economy-switch.json`: web and Android) after a live check: register,
+  run start, sync, season board, delete.
 - **Relics/NFTs** are not part of this: the collectibles work (wallet sign-in, devnet minting, the
   NFT page) uses this link as the player's wallet.
 
