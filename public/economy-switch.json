@@ -1,1 +1,1 @@
-{ "v": 1, "ledger": { "web": false, "android": false } }
+{ "v": 1, "ledger": { "web": true, "android": true } }

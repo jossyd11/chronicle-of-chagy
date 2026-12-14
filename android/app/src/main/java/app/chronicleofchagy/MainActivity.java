@@ -12,6 +12,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import app.chronicleofchagy.live.KickLivePlugin;
+import app.chronicleofchagy.wallet.SolanaWalletPlugin;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginLoadException;
@@ -44,6 +45,8 @@ public class MainActivity extends BridgeActivity {
         BootHooks.stage("activity: create");
         // the app's own plugin: go live on Kick from the phone (live/KickLivePlugin.kt)
         if (!skipped().contains("KickLivePlugin")) registerPlugin(KickLivePlugin.class);
+        // the phone's Solana wallet (Seed Vault on Seeker), message signing only (wallet/SolanaWalletPlugin.kt)
+        if (!skipped().contains("SolanaWalletPlugin")) registerPlugin(SolanaWalletPlugin.class);
         super.onCreate(savedInstanceState);
         BootHooks.stage("activity: bridge ready");
         EdgeToEdge.enable(this);
@@ -73,6 +76,7 @@ public class MainActivity extends BridgeActivity {
                 // no plugins listed
             }
             if (!skip.contains("KickLivePlugin")) keep.add(KickLivePlugin.class);
+            if (!skip.contains("SolanaWalletPlugin")) keep.add(SolanaWalletPlugin.class);
             bridgeBuilder.setPlugins(keep);
             BootHooks.stage("bridge: plugins left out: " + skip);
         }
