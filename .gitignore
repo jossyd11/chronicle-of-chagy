@@ -26,3 +26,6 @@ assets_incoming/
 scripts/.gen/
 # signed store APKs made by scripts/build-release.ps1
 /out/
+
+# bundled at build time from netlify/lib/player/relicChain.ts (npm run build:relic-chain)
+/netlify/lib/player/relicChain.gen.mjs

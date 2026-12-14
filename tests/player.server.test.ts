@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { ECONOMY, computeRunGrant, newEconomy, type EconomyState } from '../src/core/economy';
 import { handlePlayer } from '../netlify/lib/player/ledger';
 import { ADMOB_KEYS_URL, derToRaw, resetSsvKeys } from '../netlify/lib/player/ssv';
-import { base58Decode, isSolanaAddress } from '../netlify/lib/player/wallet';
+import { base58Decode, base58Encode, isSolanaAddress } from '../netlify/lib/player/wallet';
 import { memoryKV } from '../netlify/lib/store';
 
 const SITE = 'https://yawazoneera.netlify.app';
@@ -259,6 +259,7 @@ describe('server ledger (P8 E2)', () => {
     const w = await fakeWallet();
     expect(isSolanaAddress(w.address)).toBe(true);
     expect(base58Decode(w.address)?.length).toBe(32);
+    expect(base58Encode(base58Decode(w.address)!)).toBe(w.address);
     const a = await s.register('192.0.2.60');
     await s.sync(a.token, [{ id: 'run-wal001', type: 'run', clientRunId: 'cr-wal001', at: s.now(), claim: claim() }]);
     const ask = async (token: string, purpose: 'link' | 'restore') => ((await (await s.req('POST', '/api/player/wallet/nonce', { token, body: { purpose } })).json()) as { message: string }).message;

@@ -1,7 +1,24 @@
 import type { Config } from '@netlify/functions';
 import { handlePlayer } from '../lib/player/ledger';
-import { umiRelicChain } from '../lib/player/relicChain';
-import type { RelicConfig } from '../lib/player/relics';
+import type { RelicChain, RelicConfig } from '../lib/player/relics';
+import { base58Encode } from '../lib/player/wallet';
+
+/**
+ * The Metaplex client is loaded only when a Relic call needs it, from a file pre-bundled at build
+ * time (npm run build:relic-chain). Its dependencies (web3.js, rpc-websockets) cannot be loaded by
+ * the functions runtime as plain modules, and a failure there must never take the ledger down.
+ */
+function lazyChain(rpc: string, secret: Uint8Array): RelicChain {
+  let loaded: Promise<RelicChain> | null = null;
+  const get = (): Promise<RelicChain> => (loaded ??= import('../lib/player/relicChain.gen.mjs').then((m) => m.umiRelicChain(rpc, secret)));
+  return {
+    // a Solana secret key is the seed and then the public key
+    authority: base58Encode(secret.slice(32)),
+    balanceSol: async () => (await get()).balanceSol(),
+    createCollection: async (a) => (await get()).createCollection(a),
+    mint: async (a) => (await get()).mint(a),
+  };
+}
 import { blobKV } from '../lib/store';
 
 /**
@@ -41,7 +58,7 @@ function relicConfig(site: string): RelicConfig | null {
   return {
     network,
     envSecret: parseSecret(env('RELICS_AUTHORITY_SECRET')),
-    chain: (secret) => umiRelicChain(rpc, secret),
+    chain: (secret) => lazyChain(rpc, secret),
     adminKeyHash: ADMIN_KEY_SHA256,
     sealKey: env('KICK_CLIENT_SECRET') ?? null,
     dailyCap: Math.max(0, Number(env('RELICS_DAILY_CAP') ?? 200) || 0),
