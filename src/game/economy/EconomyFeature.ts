@@ -81,6 +81,7 @@ export class EconomyFeature {
   private preview: Partial<Record<Slot, string>> = {};
   private ledger: LedgerSync | null = null;
   private ledgerBase = '';
+  private ledgerOpt: LedgerOptions | null = null;
   private equips = 0;
 
   constructor(private readonly host: EconomyHost) {
@@ -129,6 +130,7 @@ export class EconomyFeature {
   /** Turn on the server ledger for this build (our website or the Android app). Never throws. */
   async startLedger(opt: LedgerOptions): Promise<boolean> {
     if (!this.enabled || this.ledger) return false;
+    this.ledgerOpt = opt;
     const l = new LedgerSync(opt);
     this.ledgerBase = opt.base;
     if (!(await l.available())) return false;
@@ -140,6 +142,16 @@ export class EconomyFeature {
     this.adopt(st);
     window.addEventListener('online', () => void this.sync());
     return true;
+  }
+
+  /** This build uses the server ledger (our website, the Android app), whether or not it is reachable now. */
+  get ledgerWanted(): boolean {
+    return !!this.ledgerOpt;
+  }
+
+  /** Try the server ledger again (after it could not be reached). */
+  retryLedger(): Promise<boolean> {
+    return this.ledgerOpt && !this.ledger ? this.startLedger(this.ledgerOpt) : Promise.resolve(!!this.ledger);
   }
 
   /** The server ledger is on for this player. */

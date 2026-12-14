@@ -23,7 +23,8 @@
     "lab": "node scripts/lab-check.cjs",
     "check:budget": "node scripts/asset-budget.mjs",
     "check:secrets": "node scripts/check-secrets.mjs",
-    "bake:nav": "node scripts/bake-navmesh.mjs"
+    "bake:nav": "node scripts/bake-navmesh.mjs",
+    "build:relic-chain": "esbuild netlify/lib/player/relicChain.ts --bundle --platform=node --format=esm --target=node20 --outfile=netlify/lib/player/relicChain.gen.mjs --log-level=warning --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\""
   },
   "dependencies": {
     "@capacitor-community/admob": "9.0.0",
@@ -47,6 +48,7 @@
     "@gltf-transform/extensions": "4.5.1",
     "@netlify/functions": "^6.2.0",
     "@types/three": "0.187.0",
+    "esbuild": "0.28.2",
     "fast-check": "4.11.0",
     "meshoptimizer": "1.3.0",
     "typescript": "5.9.3",

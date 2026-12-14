@@ -133,6 +133,16 @@ export class ShopUi {
     this.render();
   }
 
+  /** The BOOK, scrolled to YOUR PLAYER: the wallet and the Relics. */
+  openWallet(): void {
+    this.openBook();
+    this.scrollToAccount();
+  }
+
+  private scrollToAccount(): void {
+    requestAnimationFrame(() => this.book.querySelector('#eco-account')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  }
+
   openBook(): void {
     this.close();
     this.openNow = 'book';
@@ -229,6 +239,23 @@ export class ShopUi {
       panel.appendChild(sec);
     }
     panel.appendChild(button('primary eco-back', 'BACK', () => this.close()));
+    if (!this.eco.serverLedger && this.eco.ledgerWanted) {
+      const off = el('div', 'eco-account');
+      off.id = 'eco-account';
+      off.append(el('h3', undefined, 'YOUR PLAYER · WALLET · RELICS'), el('p', 'eco-dim', 'Your wallet and Relics need your progress saved on our server, which could not be reached just now. Check your connection.'));
+      off.appendChild(button('ghost eco-btn', 'TRY AGAIN', async () => {
+        off.querySelector('.eco-status')?.remove();
+        const on = await this.eco.retryLedger();
+        if (on) { this.renderBook(); this.scrollToAccount(); } else off.appendChild(el('p', 'eco-status', 'Still not reachable. Try again in a minute.'));
+      }));
+      panel.appendChild(off);
+    }
+    if (!this.eco.serverLedger && !this.eco.ledgerWanted) {
+      const elsewhere = el('div', 'eco-account');
+      elsewhere.id = 'eco-account';
+      elsewhere.append(el('h3', undefined, 'WALLET · RELICS'), el('p', 'eco-dim', 'Linking a Solana wallet and minting Relics work in the YAWA ZONE app and at yawazoneera.netlify.app.'));
+      panel.appendChild(elsewhere);
+    }
     if (this.eco.serverLedger) {
       const acct = el('div', 'eco-account');
       acct.id = 'eco-account';
