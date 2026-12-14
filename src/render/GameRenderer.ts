@@ -96,6 +96,24 @@ export class GameRenderer {
     this.composer.addPass(this.finish);
   }
 
+  /**
+   * Compiles every material in the scene now (the ones already compiled cost a lookup), against a
+   * throwaway target of the kind the composer draws into. The program a material needs depends on
+   * what it renders to (colour space, tone mapping), so compiling to the screen would build a
+   * program the frame never asks for. Used on the idle title screen to avoid a first-use stall.
+   */
+  warmCompile(): void {
+    const previous = this.renderer.getRenderTarget();
+    const probe = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+    try {
+      this.renderer.setRenderTarget(probe);
+      this.renderer.compile(this.scene, this.camera);
+    } finally {
+      this.renderer.setRenderTarget(previous);
+      probe.dispose();
+    }
+  }
+
   /** Adds or removes the authored-effects pass (the composer is rebuilt to hold it). */
   setVfxPass(pass: Pass | null): void {
     if (this.vfxPass === pass) return;

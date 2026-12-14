@@ -1,0 +1,459 @@
+{
+  "note": "C8 wave 1: cards 19 to 29, CHAGY and ally cards and the weapons. In the game.",
+  "cards": [
+    {
+      "id": "hero-chagy-lance",
+      "number": 19,
+      "setSize": 72,
+      "name": "CHAGY \u00b7 TEMPORAL LANCE",
+      "nameRef": "game:weapon.lance.name",
+      "type": "hero",
+      "rarity": "rare",
+      "gameRef": "player:chagy",
+      "source": {
+        "kind": "model",
+        "ref": "src/assets/chagy.glb"
+      },
+      "background": "burrow-labs",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "100",
+          "ref": "player.maxHp"
+        },
+        {
+          "label": "Damage",
+          "value": "60",
+          "ref": "weapon.lance.damage"
+        },
+        {
+          "label": "Ammo",
+          "value": "7",
+          "ref": "weapon.lance.maxAmmo"
+        }
+      ],
+      "todos": [
+        "CHAGY holding the TEMPORAL LANCE, posed from code exactly as in the game."
+      ],
+      "studio": {
+        "subject": "chagy",
+        "ref": "chagy",
+        "weapon": "lance",
+        "camera": "hero-aim",
+        "rim": "#b18cff"
+      }
+    },
+    {
+      "id": "hero-chagy-scatter",
+      "number": 20,
+      "setSize": 72,
+      "name": "CHAGY \u00b7 SCATTER COIL",
+      "nameRef": "game:weapon.scatter.name",
+      "type": "hero",
+      "rarity": "rare",
+      "gameRef": "player:chagy",
+      "source": {
+        "kind": "model",
+        "ref": "src/assets/chagy.glb"
+      },
+      "background": "golden-savanna",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "100",
+          "ref": "player.maxHp"
+        },
+        {
+          "label": "Damage",
+          "value": "8",
+          "ref": "weapon.scatter.damage"
+        },
+        {
+          "label": "Ammo",
+          "value": "14",
+          "ref": "weapon.scatter.maxAmmo"
+        }
+      ],
+      "todos": [
+        "CHAGY holding the SCATTER COIL, posed from code exactly as in the game."
+      ],
+      "studio": {
+        "subject": "chagy",
+        "ref": "chagy",
+        "weapon": "scatter",
+        "camera": "hero-aim",
+        "rim": "#ffc14d"
+      }
+    },
+    {
+      "id": "hero-chagy-hammer",
+      "number": 21,
+      "setSize": 72,
+      "name": "CHAGY \u00b7 FRACTURE HAMMER",
+      "nameRef": "game:weapon.hammer.name",
+      "type": "hero",
+      "rarity": "rare",
+      "gameRef": "player:chagy",
+      "source": {
+        "kind": "model",
+        "ref": "src/assets/chagy.glb"
+      },
+      "background": "maru-foundry",
+      "stats": [
+        {
+          "label": "Health",
+          "value": "100",
+          "ref": "player.maxHp"
+        },
+        {
+          "label": "Damage",
+          "value": "46",
+          "ref": "weapon.hammer.damage"
+        },
+        {
+          "label": "Swings",
+          "value": "10",
+          "ref": "weapon.hammer.maxAmmo"
+        }
+      ],
+      "todos": [
+        "CHAGY holding the FRACTURE HAMMER, posed from code exactly as in the game."
+      ],
+      "studio": {
+        "subject": "chagy",
+        "ref": "chagy",
+        "weapon": "hammer",
+        "camera": "hero-aim",
+        "rim": "#ff8c3b"
+      }
+    },
+    {
+      "id": "moment-hack-heist",
+      "number": 22,
+      "setSize": 72,
+      "name": "The Hack Heist",
+      "nameRef": "game:mission.burrow-hack-heist.title",
+      "type": "moment",
+      "rarity": "rare",
+      "gameRef": "ally:hacker",
+      "source": {
+        "kind": "scene",
+        "ref": "ally:hacker"
+      },
+      "background": "burrow-labs",
+      "stats": [
+        {
+          "label": "Terminals",
+          "value": "3",
+          "ref": "mission.burrow-hack-heist.objectives.0.params.count"
+        },
+        {
+          "label": "Act",
+          "value": "3",
+          "ref": "mission.burrow-hack-heist.act"
+        },
+        {
+          "label": "Difficulty",
+          "value": "3",
+          "ref": "mission.burrow-hack-heist.difficulty"
+        }
+      ],
+      "todos": [
+        "The Hacker at work on the Burrow Labs terminals. The terminals are a studio-only set piece."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "hack-heist",
+        "camera": "ally-idle",
+        "rim": "#6ff7ff"
+      }
+    },
+    {
+      "id": "moment-hold-the-line",
+      "number": 23,
+      "setSize": 72,
+      "name": "Hold the Line",
+      "nameRef": "game:mission.row-hold-the-line.title",
+      "type": "moment",
+      "rarity": "epic",
+      "gameRef": "ally:brawler",
+      "source": {
+        "kind": "scene",
+        "ref": "ally:brawler"
+      },
+      "background": "mercenary-row",
+      "stats": [
+        {
+          "label": "Waves",
+          "value": "4",
+          "ref": "mission.row-hold-the-line.objectives.0.params.waves"
+        },
+        {
+          "label": "Act",
+          "value": "3",
+          "ref": "mission.row-hold-the-line.act"
+        },
+        {
+          "label": "Difficulty",
+          "value": "3",
+          "ref": "mission.row-hold-the-line.difficulty"
+        }
+      ],
+      "todos": [
+        "The Brawler pushing at the Mercenary Row gate. The gate is a studio-only set piece."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "hold-the-line",
+        "camera": "ally-strike",
+        "rim": "#ffc14d"
+      }
+    },
+    {
+      "id": "moment-roaming-cages",
+      "number": 24,
+      "setSize": 72,
+      "name": "Roaming Cages",
+      "nameRef": "game:mission.savanna-roaming-cages.title",
+      "type": "moment",
+      "rarity": "uncommon",
+      "gameRef": "ally:rookie",
+      "source": {
+        "kind": "scene",
+        "ref": "ally:rookie"
+      },
+      "background": "golden-savanna",
+      "stats": [
+        {
+          "label": "Rescues",
+          "value": "2",
+          "ref": "mission.savanna-roaming-cages.objectives.0.params.count"
+        },
+        {
+          "label": "Act",
+          "value": "2",
+          "ref": "mission.savanna-roaming-cages.act"
+        },
+        {
+          "label": "Difficulty",
+          "value": "2",
+          "ref": "mission.savanna-roaming-cages.difficulty"
+        }
+      ],
+      "todos": [
+        "A Rookie in a Rift Cage, with more cages behind. The cages are the studio prop used for The Unbinding."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "roaming-cages",
+        "camera": "scene-low",
+        "rim": "#b24ae0"
+      }
+    },
+    {
+      "id": "weapon-pistol",
+      "number": 25,
+      "setSize": 72,
+      "name": "CHRONO PISTOL",
+      "nameRef": "game:weapon.pistol.name",
+      "type": "weapon",
+      "rarity": "common",
+      "gameRef": "weapon:pistol",
+      "source": {
+        "kind": "procedural",
+        "ref": "weapon:pistol"
+      },
+      "background": "mend-dome",
+      "stats": [
+        {
+          "label": "Damage",
+          "value": "12",
+          "ref": "weapon.pistol.damage"
+        },
+        {
+          "label": "Ammo",
+          "value": "40",
+          "ref": "weapon.pistol.maxAmmo"
+        },
+        {
+          "label": "Fire interval (s)",
+          "value": "0.15",
+          "ref": "weapon.pistol.fireInterval"
+        }
+      ],
+      "todos": [
+        "Weapon model is built in code (src/render/weaponModels.ts), the same one the game shows in CHAGY's hand; the card adds a studio-only stage and effect (src/cardstudio/fx.ts)."
+      ],
+      "studio": {
+        "subject": "weapon",
+        "ref": "pistol",
+        "camera": "product-hero",
+        "rim": "#6ff7ff"
+      }
+    },
+    {
+      "id": "weapon-scatter",
+      "number": 26,
+      "setSize": 72,
+      "name": "SCATTER COIL",
+      "nameRef": "game:weapon.scatter.name",
+      "type": "weapon",
+      "rarity": "uncommon",
+      "gameRef": "weapon:scatter",
+      "source": {
+        "kind": "procedural",
+        "ref": "weapon:scatter"
+      },
+      "background": "golden-savanna",
+      "stats": [
+        {
+          "label": "Damage",
+          "value": "8",
+          "ref": "weapon.scatter.damage"
+        },
+        {
+          "label": "Ammo",
+          "value": "14",
+          "ref": "weapon.scatter.maxAmmo"
+        },
+        {
+          "label": "Fire interval (s)",
+          "value": "0.55",
+          "ref": "weapon.scatter.fireInterval"
+        }
+      ],
+      "todos": [
+        "Weapon model is built in code (src/render/weaponModels.ts), the same one the game shows in CHAGY's hand; the card adds a studio-only stage and effect (src/cardstudio/fx.ts)."
+      ],
+      "studio": {
+        "subject": "weapon",
+        "ref": "scatter",
+        "camera": "product-hero",
+        "rim": "#ffc14d"
+      }
+    },
+    {
+      "id": "weapon-laser",
+      "number": 27,
+      "setSize": 72,
+      "name": "VISOR LASER",
+      "nameRef": "game:weapon.laser.name",
+      "type": "weapon",
+      "rarity": "rare",
+      "gameRef": "weapon:laser",
+      "source": {
+        "kind": "procedural",
+        "ref": "weapon:laser"
+      },
+      "background": "biochemical-campus",
+      "stats": [
+        {
+          "label": "Damage",
+          "value": "5.5",
+          "ref": "weapon.laser.damage"
+        },
+        {
+          "label": "Ammo",
+          "value": "70",
+          "ref": "weapon.laser.maxAmmo"
+        },
+        {
+          "label": "Fire interval (s)",
+          "value": "0.07",
+          "ref": "weapon.laser.fireInterval"
+        }
+      ],
+      "todos": [
+        "Weapon model is built in code (src/render/weaponModels.ts), the same one the game shows in CHAGY's hand; the card adds a studio-only stage and effect (src/cardstudio/fx.ts)."
+      ],
+      "studio": {
+        "subject": "weapon",
+        "ref": "laser",
+        "camera": "hero-aim",
+        "rim": "#19f0ff"
+      }
+    },
+    {
+      "id": "weapon-hammer",
+      "number": 28,
+      "setSize": 72,
+      "name": "FRACTURE HAMMER",
+      "nameRef": "game:weapon.hammer.name",
+      "type": "weapon",
+      "rarity": "rare",
+      "gameRef": "weapon:hammer",
+      "source": {
+        "kind": "procedural",
+        "ref": "weapon:hammer"
+      },
+      "background": "maru-foundry",
+      "stats": [
+        {
+          "label": "Damage",
+          "value": "46",
+          "ref": "weapon.hammer.damage"
+        },
+        {
+          "label": "Swings",
+          "value": "10",
+          "ref": "weapon.hammer.maxAmmo"
+        },
+        {
+          "label": "Fire interval (s)",
+          "value": "0.75",
+          "ref": "weapon.hammer.fireInterval"
+        }
+      ],
+      "todos": [
+        "Weapon model is built in code (src/render/weaponModels.ts), the same one the game shows in CHAGY's hand; the card adds a studio-only stage and effect (src/cardstudio/fx.ts)."
+      ],
+      "studio": {
+        "subject": "weapon",
+        "ref": "hammer",
+        "camera": "product-hero",
+        "rim": "#ff8c3b"
+      }
+    },
+    {
+      "id": "weapon-seeker",
+      "number": 29,
+      "setSize": 72,
+      "name": "RIFT SEEKER",
+      "nameRef": "game:weapon.seeker.name",
+      "type": "weapon",
+      "rarity": "epic",
+      "gameRef": "weapon:seeker",
+      "source": {
+        "kind": "procedural",
+        "ref": "weapon:seeker"
+      },
+      "background": "ancient-ruins",
+      "stats": [
+        {
+          "label": "Damage",
+          "value": "34",
+          "ref": "weapon.seeker.damage"
+        },
+        {
+          "label": "Ammo",
+          "value": "6",
+          "ref": "weapon.seeker.maxAmmo"
+        },
+        {
+          "label": "Fire interval (s)",
+          "value": "0.9",
+          "ref": "weapon.seeker.fireInterval"
+        }
+      ],
+      "todos": [
+        "Weapon model is built in code (src/render/weaponModels.ts), the same one the game shows in CHAGY's hand; the card adds a studio-only stage and effect (src/cardstudio/fx.ts)."
+      ],
+      "studio": {
+        "subject": "weapon",
+        "ref": "seeker",
+        "camera": "product-hero",
+        "rim": "#7affc0"
+      }
+    }
+  ]
+}

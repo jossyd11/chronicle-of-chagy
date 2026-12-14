@@ -24,6 +24,18 @@
     "check:budget": "node scripts/asset-budget.mjs",
     "check:secrets": "node scripts/check-secrets.mjs",
     "bake:nav": "node scripts/bake-navmesh.mjs",
+    "cards:studio": "vite build --mode cards",
+    "cards:cli": "rolldown tools/card-foundry/cli.ts -f esm --platform node -o tools/card-foundry/.gen/cli.mjs",
+    "cards:validate": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs validate",
+    "cards:capture": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs capture",
+    "cards:build": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs build",
+    "cards:proof": "vitest --run tests/cardFoundry.test.ts && npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs proof --data-checked",
+    "cards:contact": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs contact",
+    "cards:gallery": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs gallery",
+    "cards:pacing": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs pacing",
+    "cards:package": "vitest --run tests/cardFoundry.test.ts && npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs package --data-checked",
+    "cards:slabs": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs slabs",
+    "cards:registry": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs registry",
     "build:relic-chain": "esbuild netlify/lib/player/relicChain.ts --bundle --platform=node --format=esm --target=node20 --outfile=netlify/lib/player/relicChain.gen.mjs --log-level=warning --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\""
   },
   "dependencies": {

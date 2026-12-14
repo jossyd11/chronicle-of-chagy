@@ -1,0 +1,190 @@
+{
+  "note": "C8 wave 2: the power-ups, cards 30 to 34. Foundry only for now.",
+  "cards": [
+    {
+      "id": "relic-dilation",
+      "number": 30,
+      "setSize": 72,
+      "name": "TIME DILATION",
+      "nameRef": "game:powerup.dilation.name",
+      "type": "relic",
+      "rarity": "rare",
+      "gameRef": "powerup:dilation",
+      "source": {
+        "kind": "scene",
+        "ref": "powerup:dilation"
+      },
+      "background": "paradox-market",
+      "stats": [
+        {
+          "label": "Duration (s)",
+          "value": "7",
+          "ref": "powerup.dilation.duration"
+        },
+        {
+          "label": "Drop weight",
+          "value": "14",
+          "ref": "powerup.dilation.weight"
+        }
+      ],
+      "todos": [
+        "CHAGY with shots hanging in slowed air, a studio effect (src/cardstudio/fx.ts)."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "powerup-dilation",
+        "camera": "hero-aim",
+        "rim": "#b18cff"
+      }
+    },
+    {
+      "id": "relic-overclock",
+      "number": 31,
+      "setSize": 72,
+      "name": "OVERCLOCK",
+      "nameRef": "game:powerup.overclock.name",
+      "type": "relic",
+      "rarity": "rare",
+      "gameRef": "powerup:overclock",
+      "source": {
+        "kind": "scene",
+        "ref": "powerup:overclock"
+      },
+      "background": "burrow-labs",
+      "stats": [
+        {
+          "label": "Duration (s)",
+          "value": "12",
+          "ref": "powerup.overclock.duration"
+        },
+        {
+          "label": "Drop weight",
+          "value": "16",
+          "ref": "powerup.overclock.weight"
+        }
+      ],
+      "todos": [
+        "The Overclocked squirrel wrapped in current, a studio effect."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "powerup-overclock",
+        "camera": "ally-strike",
+        "rim": "#ffb347"
+      }
+    },
+    {
+      "id": "relic-aegis",
+      "number": 32,
+      "setSize": 72,
+      "name": "AEGIS",
+      "nameRef": "game:powerup.aegis.name",
+      "type": "relic",
+      "rarity": "epic",
+      "gameRef": "powerup:aegis",
+      "source": {
+        "kind": "scene",
+        "ref": "powerup:aegis"
+      },
+      "background": "yawa-zone",
+      "stats": [
+        {
+          "label": "Duration (s)",
+          "value": "15",
+          "ref": "powerup.aegis.duration"
+        },
+        {
+          "label": "Shield",
+          "value": "70",
+          "ref": "powerupRules.shieldHp"
+        },
+        {
+          "label": "Drop weight",
+          "value": "16",
+          "ref": "powerup.aegis.weight"
+        }
+      ],
+      "todos": [
+        "PAKO behind a lattice shield, a studio effect."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "powerup-aegis",
+        "camera": "ally-guard",
+        "rim": "#4da3ff"
+      }
+    },
+    {
+      "id": "relic-slipstream",
+      "number": 33,
+      "setSize": 72,
+      "name": "SLIPSTREAM",
+      "nameRef": "game:powerup.slipstream.name",
+      "type": "relic",
+      "rarity": "uncommon",
+      "gameRef": "powerup:slipstream",
+      "source": {
+        "kind": "scene",
+        "ref": "powerup:slipstream"
+      },
+      "background": "glass-highway",
+      "stats": [
+        {
+          "label": "Duration (s)",
+          "value": "12",
+          "ref": "powerup.slipstream.duration"
+        },
+        {
+          "label": "Drop weight",
+          "value": "14",
+          "ref": "powerup.slipstream.weight"
+        }
+      ],
+      "todos": [
+        "CHAGY at a run with streams of light behind, a studio effect."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "powerup-slipstream",
+        "camera": "hero-aim",
+        "rim": "#6dff9c"
+      }
+    },
+    {
+      "id": "relic-nova",
+      "number": 34,
+      "setSize": 72,
+      "name": "CHRONO NOVA",
+      "nameRef": "game:powerup.nova.name",
+      "type": "relic",
+      "rarity": "epic",
+      "gameRef": "powerup:nova",
+      "source": {
+        "kind": "scene",
+        "ref": "powerup:nova"
+      },
+      "background": "singularity-fields",
+      "stats": [
+        {
+          "label": "Duration (s)",
+          "value": "0",
+          "ref": "powerup.nova.duration"
+        },
+        {
+          "label": "Drop weight",
+          "value": "16",
+          "ref": "powerup.nova.weight"
+        }
+      ],
+      "todos": [
+        "CHAGY at the centre of a shockwave, a studio effect. The Nova is instant, so its duration is 0."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "powerup-nova",
+        "camera": "hero-idle",
+        "rim": "#ff6a4d"
+      }
+    }
+  ]
+}

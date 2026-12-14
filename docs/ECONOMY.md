@@ -204,6 +204,82 @@ Checked: one test in `tests/player.server.test.ts` covers all of this with a rea
 - unlink and delete freeing the wallet.
 
 
+## Cards (C7, `docs/CARDS_BLUEPRINT.md` D1 and D2)
+
+The Collection Book has a **Cards** tab beside the cosmetics: the 18 Series 1 pilot cards. A card you have shows its art, stats and story line (with a flip to the shared back); one you have not is a silhouette that says how to get it and how far you are ("Free 8 allies from the rift, 5/8").
+
+- **Unlocks are derived, not saved.** A card is unlocked when your existing numbers (rescues, contracts, runs, kills, Daily Challenges, rank) meet its rule in `src/core/economy/cards.ts`. Nothing new is stored, so cards work offline, survive the server ledger and the one-time import, and cannot be gained or lost by anything but play. CHAGY is free; the rest are tuning rows in that file (see "Card pacing" below).
+- **Set reward:** unlocking all 18 grants the **CHRONICLER** title through `grantUnlocks`, like the other earned titles. It is a title: no glow, no stats.
+- **End of run:** the reward block adds "NEW CARD: ..." for the cards that run unlocked.
+- **Fairness (CS-R9):** cards and the reward are cosmetic. The card rules import only from the economy folder, nothing outside the economy refers to them (a test scans `src`), and `grantUnlocks` is tested to change only `owned`.
+- **Offline (CS-R8):** the pictures are one 520 px WebP per card plus the back in `src/assets/cards`, bundled with every build and precached by the offline worker. The tab makes no requests.
+- **Find this card:** locked cards can show a link from `CARD_LISTINGS` in `cards.ts`. It is empty now. Only plain https links are shown, and never on a host that blocks external links.
+- **Flag:** the tab lives in the economy UI, so `?economy=0` removes it with the rest of the Book.
+- **Telling the player (no motion, no nagging):** a small amber dot on BOOK (and on the CARDS tab) while there are unlocked cards the player has not been shown. Opening the Cards tab shows a NEW pill on each of those cards for that visit only, then counts them as seen, so the dot goes. A player who already has cards when this ships and has never opened the tab gets one short welcome ("Your progress has already unlocked N of the 18") instead of a pill on every card. What was shown is stored apart from the economy save (`chagy.cards.seen`), so a server correction cannot touch it, and DELETE MY PROGRESS erases it.
+- **Importing old progress:** the one-time import now bounds the counters (`ECONOMY.sync.importStatsMax`): no count can exceed what the runs could have produced (a Daily is a run; a run frees at most 5 cages and finishes at most 12 contracts). Honest saves are copied unchanged. It stops nonsense, not a determined cheat; the cards it could unlock are cosmetic.
+- **Regenerating:** `npm run cards:gallery` rewrites `src/assets/cards` and `src/ui/economy/cardsData.ts`. A test fails if they drift from `cards/series1.json`.
+
+
+### Card pacing
+
+The unlock thresholds in `src/core/economy/cards.ts` were tuned with a simulator (`tools/card-foundry/pacing.ts`, `npm run cards:pacing`) that plays made-up players through the economy's real reward and unlock code. **The three profiles are assumptions, not measurements.** Replace them with real numbers from `docs/PLAYTEST.md` or telemetry when there are some.
+
+| Profile | Days a week | Normal runs a day | Daily Challenges a week | One run |
+|---|---|---|---|---|
+| casual | 3 | 1 | 1 | 4 min, 40 kills, score 5,000, 1 contract, 1 rescue |
+| regular | 5 | 2 | 3 | 7 min, 80 kills, score 11,000, 2 contracts, 2 rescues |
+| dedicated | 7 | 3 | 7 | 12 min, 130 kills, score 30,000, a win, 3 contracts, 4 rescues |
+
+Goals: about four cards on the first day (a hook, not the set); common and uncommon cards in the first days; epic and legendary cards behind rank or volume; a new card every few days for a regular player; the last card (PAKO, ten Daily Challenges) about 3 weeks away for a regular player, 10 days for a dedicated one and about 9 weeks for a casual one (the set is a collection to grow into, not a gate). Day numbers below are calendar days, 1 = the first day played.
+
+| # | Card | Rarity | Rule | casual | regular | dedicated |
+|---|---|---|---|---|---|---|
+| 1 | hero-chagy | legendary | start | 1 | 1 | 1 |
+| 2 | ally-prime | legendary | rescues 1 | 1 | 1 | 1 |
+| 3 | ally-pako | legendary | dailies 10 | 64 | 22 | 10 |
+| 4 | ally-rookie | common | rescues 3 | 2 | 1 | 1 |
+| 5 | ally-hacker | uncommon | rescues 15 | 23 | 3 | 1 |
+| 6 | ally-brawler | uncommon | dailies 5 | 29 | 9 | 5 |
+| 7 | ally-overclocked | rare | dailies 8 | 50 | 16 | 8 |
+| 8 | enemy-maru | legendary | rank 12 | 23 | 3 | 1 |
+| 9 | enemy-bigbang | epic | rank 18 | 45 | 8 | 2 |
+| 10 | enemy-hunter-drone | common | kills 60 | 1 | 1 | 1 |
+| 11 | weapon-horizon-rail | epic | runs 6 | 8 | 2 | 2 |
+| 12 | weapon-temporal-lance | rare | kills 600 | 23 | 3 | 2 |
+| 13 | vehicle-robotic-crab | rare | contracts 6 | 10 | 2 | 1 |
+| 14 | region-mend-dome | epic | dailies 6 | 36 | 10 | 6 |
+| 15 | region-yawa-zone | rare | runs 36 | 59 | 18 | 9 |
+| 16 | moment-unbinding | epic | rescues 10 | 15 | 2 | 1 |
+| 17 | moment-thaw | epic | dailies 4 | 22 | 8 | 4 |
+| 18 | relic-echo-shadow | rare | runs 1 | 1 | 1 | 1 |
+| | Set complete (day) | | | 64 | 22 | 10 |
+
+- ✔ rolldown v1.3.4 Finished in 22.82 ms
+- casual: 4 cards on day 1, set complete on day 64
+- regular: 5 cards on day 1, set complete on day 22
+- dedicated: 9 cards on day 1, set complete on day 10
+
+Per-week rates behind the table: casual 4 runs, 160 kills, 3 contracts, 4 rescues, 1 Daily, about 1.3k XP; regular 13 runs, 1,040 kills, 20 contracts, 26 rescues, 3 Dailies, about 8.9k XP; dedicated 28 runs, 3,640 kills, 63 contracts, 112 rescues, 7 Dailies, about 45k XP. Rank is the fastest stat to grow (a regular player reaches rank 12 in about 3 days), so it gates only MARU (rank 12) and BIGBANG (rank 18). Contracts completed in a Daily Challenge do not count. Dailies count once a day, so the Daily rule cannot be rushed: it narrows the gap between a casual player (1 a week) and a dedicated one (7 a week) to about 1 to 7, where rescues, contracts and kills differ by about 1 to 28. Five cards use it: THE THAW (4), BRAWLER (5), MEND DOME (6), OVERCLOCKED (8) and PAKO (10), spread so a regular player gets one every few days.
+
+To retune: edit the rows in `cards.ts`, run `npm run cards:pacing`, read the table, and keep `tests/cardPacing.test.ts` green (its bands are wide on purpose).
+
+### Slab rewards (planned, not shipped)
+
+`src/core/economy/slabRewards.ts` lists cosmetic rewards for holding real graded slabs: SLAB HOLDER (1 card), CLEAR CASE echo (5),
+CURATOR (10) and ARCHIVIST (all 18 of the pilot). The trigger is the count of different cards, never the grade, price or copies.
+Titles and echo shadows only, player-side colours, under the emissive cap, no money wording. The table is not in `CATALOG` and
+nothing imports it: it goes live with the owned-slab view, behind the `cards` switch.
+
+
+### Card wave 1 (cards 19 to 29)
+
+Wave 1 adds eleven cards after the pilot (docs/CARDS_FOUNDRY.md). The CHRONICLER title still counts only cards 1 to 18
+(`pilotUnlockedCount`), so it never moves for players who earned it, and the whole series bar reads `SERIES 1  n/29`.
+Thresholds were set with `npm run cards:pacing`. Wave 1 is the long tail: none of it unlocks on the first day, and it leaves the
+pilot's pace unchanged (pilot set on day 64 casual, 22 regular, 10 dedicated). The whole set takes about day 92, 30 and 14.
+Hold the Line (14 Daily Challenges) is the last card, because a Daily counts once a day and cannot be rushed. The pacing profiles
+are assumptions, not measurements.
+
 # Relics: on-chain collectibles
 
 Achievements as **Metaplex Core** assets in the *YAWA ZONE RELICS* collection, minted **free** to

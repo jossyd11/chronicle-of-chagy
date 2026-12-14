@@ -4,6 +4,7 @@ import type { EconomyFeature, EconomyUiPort, EndReward } from '../../game/econom
 import { adBonus, onAdBonusChange, type BonusKind } from '../ads/adBonus';
 import { button, el, setText } from '../social/dom';
 import { gem } from './gem';
+import { CARD_VIEWS } from './cardsData';
 import { ShopUi } from './ShopUi';
 
 /**
@@ -22,6 +23,8 @@ export class EconomyUi implements EconomyUiPort {
   private readonly end = el('div', 'eco-end');
   private readonly banner = el('div', 'eco-rankup');
   private readonly shop: ShopUi;
+  private readonly bookBtn: HTMLButtonElement;
+  private readonly bookDot = el('i', 'eco-dot');
   private current: EndReward | null = null;
   private busy = false;
   private bannerTimer = 0;
@@ -29,11 +32,14 @@ export class EconomyUi implements EconomyUiPort {
 
   constructor(private readonly eco: EconomyFeature, host: { openStudio(on: boolean): void }) {
     this.shop = new ShopUi(eco, host);
+    this.bookBtn = button('ghost eco-btn', 'BOOK', () => this.shop.openBook());
+    this.bookDot.hidden = true;
+    this.bookBtn.appendChild(this.bookDot);
     // title: shards, rank, SHOP, BOOK
     this.bar.appendChild(this.barFill);
     const info = el('div', 'eco-info');
     info.append(this.rank, this.titleText, this.bar, this.seasonText);
-    this.row.append(this.shards, info, button('ghost eco-btn', 'SHOP', () => this.shop.openShop()), button('ghost eco-btn', 'SEASON', () => this.shop.openSeason()), button('ghost eco-btn', 'BOOK', () => this.shop.openBook()));
+    this.row.append(this.shards, info, button('ghost eco-btn', 'SHOP', () => this.shop.openShop()), button('ghost eco-btn', 'SEASON', () => this.shop.openSeason()), this.bookBtn);
     // the wallet (Seed Vault on a Seeker) and Relics live in the BOOK; this goes straight there
     this.row.appendChild(button('ghost eco-btn eco-wallet', 'WALLET', () => this.shop.openWallet()));
     const menu = document.querySelector('#title .menu');
@@ -57,6 +63,10 @@ export class EconomyUi implements EconomyUiPort {
     this.barFill.style.width = `${Math.round(p.fraction * 100)}%`;
     const se = this.eco.season;
     setText(this.seasonText, se.info.id > 0 ? `SEASON ${se.info.id} · TIER ${se.tier} · ${se.info.daysLeft} DAY${se.info.daysLeft === 1 ? '' : 'S'} LEFT` : `SEASON 1 STARTS IN ${se.info.daysLeft} DAY${se.info.daysLeft === 1 ? '' : 'S'}`);
+    // a quiet dot on BOOK while there are cards the player has not been shown
+    const fresh = this.eco.unseenCards().length;
+    this.bookDot.hidden = fresh === 0;
+    this.bookBtn.setAttribute('aria-label', fresh > 0 ? `BOOK, ${fresh} new card${fresh === 1 ? '' : 's'}` : 'BOOK');
     this.shop.refresh();
   }
 
@@ -99,6 +109,9 @@ export class EconomyUi implements EconomyUiPort {
     box.appendChild(rb);
     fill.style.width = `${Math.round((r.ranks.length ? 0 : r.before.fraction) * 100)}%`;
     requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = `${Math.round(r.after.fraction * 100)}%`; }));
+    if (r.newCards.length) {
+      box.appendChild(el('div', 'eco-new', `NEW CARD: ${r.newCards.map((id) => CARD_VIEWS[id]?.name ?? id).join(' · ')}`));
+    }
     if (r.newItems.length) {
       box.appendChild(el('div', 'eco-new', `NEW: ${r.newItems.map((id) => this.shop.nameOf(id)).join(' · ')}`));
     }

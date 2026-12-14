@@ -7,7 +7,7 @@ import { persist } from './persist';
  */
 
 /** S1-R21: on by default since S1-T10 (tests and build green). `?social=0` turns it off. */
-const DEFAULTS: Record<'social' | 'economy', boolean> = { social: true, economy: true };
+const DEFAULTS: Record<'social' | 'economy' | 'cardWallet', boolean> = { social: true, economy: true, cardWallet: false };
 
 function read(name: keyof typeof DEFAULTS): boolean {
   try {
@@ -26,4 +26,6 @@ export const FEATURES = {
   socialS1: read('social'),
   /** Economy E1: Time Shards, rank, the shop, the collection book, reward presentation, ad bonuses. `?economy=0` turns it off. */
   economy: read('economy'),
+  /** Owned graded slabs in the Cards tab. Off by default: the code ships only after a slab is listed. */
+  cardWallet: read('cardWallet'),
 } as const;

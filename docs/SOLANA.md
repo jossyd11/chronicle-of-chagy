@@ -61,3 +61,10 @@ window sizes never covers a button or the daily panel; a tampered link is replac
 Wallet connection (Wallet Standard), the link flow and nonce store, signed-message verification, entitlements to cosmetics, the Android
 MWA bridge, the Relic mint service, and the mainnet decision. W1's "live, attributed data within rate limits" has been shown against a
 mocked API and by recording the real one; **no deployed function has been called**, because the server settings do not exist yet.
+
+## Cards switch (listing prep)
+
+`public/solana-switch.json` has a `cards` key (graded-slab ownership for the trading cards). It ships `false`, parses to
+`false` when missing or unreadable, and is never on for Playgama. `src/core/solana/cardWallet.ts` gates the feature on
+the build flag `cardWallet` (default off in `src/game/features.ts`), `HOST.externalLinks` and this switch. No wallet or
+network code for cards exists yet; it starts only after a real slab is listed (docs/CARDS_ROUTE.md).

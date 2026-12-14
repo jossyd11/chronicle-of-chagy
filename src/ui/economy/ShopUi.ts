@@ -1,6 +1,7 @@
-import { BY_ID, CATALOG, ECONOMY, SLOTS, SLOT_NAMES, canBuy, collectionBook, seasonTrack, tierCost, type Cosmetic, type Slot } from '../../core/economy';
+import { BY_ID, CATALOG, ECONOMY, SLOTS, SLOT_NAMES, canBuy, cardBook, collectionBook, seasonTrack, tierCost, type Cosmetic, type Slot } from '../../core/economy';
 import type { EconomyFeature } from '../../game/economy/EconomyFeature';
 import { button, el, setText } from '../social/dom';
+import { CardsTab } from './CardsTab';
 import { gem } from './gem';
 import { persist } from '../../game/persist';
 
@@ -20,6 +21,9 @@ export class ShopUi {
   private slot: Slot = 'echo';
   private selected: string | null = null;
   private openNow: 'shop' | 'book' | 'season' | null = null;
+  private bookTab: 'items' | 'cards' = 'items';
+  private pendingFocus: string | null = null;
+  private readonly cards = new CardsTab((focusKey) => { this.pendingFocus = focusKey ?? null; this.renderBook(); });
 
   constructor(private readonly eco: EconomyFeature, private readonly host: { openStudio(on: boolean): void }) {
     this.shop.id = 'shop';
@@ -48,7 +52,11 @@ export class ShopUi {
     if (!this.shop.parentElement) document.body.append(this.shop, this.book, this.seasonScreen);
     // starting a run closes the shop (the studio hands the scene back first)
     window.addEventListener('chagy:run-start', () => this.close());
-    window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && this.openNow) this.close(); });
+    window.addEventListener('keydown', (e) => {
+      if (e.code !== 'Escape' || !this.openNow) return;
+      if (this.openNow === 'book' && this.bookTab === 'cards' && this.cards.stepBack()) { this.renderBook(); return; }
+      this.close();
+    });
   }
 
   nameOf(id: string): string {
@@ -149,13 +157,15 @@ export class ShopUi {
     this.openNow = 'book';
     this.book.hidden = false;
     document.body.classList.add('eco-open');
-    this.renderBook();
+    if (this.bookTab === 'cards') this.enterCards();
+    else this.renderBook();
   }
 
   close(): void {
     if (!this.openNow) return;
     if (this.openNow === 'shop') this.host.openStudio(false);
     this.openNow = null;
+    this.cards.leave();
     this.shop.hidden = true;
     this.book.hidden = true;
     this.seasonScreen.hidden = true;
@@ -215,13 +225,46 @@ export class ShopUi {
     return card;
   }
 
+  /** The Cards tab is opened: show what is new for this visit, then count it all as seen. */
+  private enterCards(): void {
+    const unseen = this.eco.unseenCards();
+    // a player who already has cards gets one welcome instead of a pill on every card
+    const welcome = this.eco.cardsNeverOpened;
+    this.cards.enter(welcome ? [] : unseen, welcome ? unseen.length : 0);
+    this.eco.markCardsSeen();
+    this.renderBook();
+  }
+
   private renderBook(): void {
     const panel = this.book.querySelector('#book-panel') as HTMLElement;
+    // the panel is rebuilt on every change, so remember which control had focus and give it back
+    const focusKey = this.pendingFocus ?? (document.activeElement as HTMLElement | null)?.dataset?.fk ?? null;
+    this.pendingFocus = null;
     panel.replaceChildren();
     const total = CATALOG.length;
     const owned = this.eco.state.owned.length;
-    panel.append(el('div', 'kicker', 'COLLECTION BOOK'), el('h2', undefined, `${owned} / ${total} COLLECTED`));
-    for (const set of collectionBook(this.eco.state)) {
+    const cardBookView = cardBook(this.eco.state);
+    panel.append(el('div', 'kicker', 'COLLECTION BOOK'), el('h2', undefined, this.bookTab === 'cards' ? `${cardBookView.unlocked} / ${cardBookView.total} CARDS` : `${owned} / ${total} COLLECTED`));
+    const tabs = el('div', 'eco-tabs eco-booktabs');
+    const unseen = this.eco.unseenCards().length;
+    for (const [id, label] of [['items', 'COSMETICS'], ['cards', 'CARDS']] as const) {
+      const t = button('ghost eco-tab', label, () => {
+        const was = this.bookTab;
+        this.bookTab = id;
+        if (id === 'cards' && was !== 'cards') this.enterCards();
+        else { if (was === 'cards') this.cards.leave(); this.renderBook(); }
+      });
+      t.setAttribute('aria-pressed', String(this.bookTab === id));
+      t.dataset.fk = `tab-${id}`;
+      if (id === 'cards' && unseen > 0 && this.bookTab !== 'cards') {
+        t.appendChild(el('i', 'eco-dot'));
+        t.setAttribute('aria-label', `CARDS, ${unseen} new`);
+      }
+      tabs.appendChild(t);
+    }
+    panel.appendChild(tabs);
+    if (this.bookTab === 'cards') this.cards.render(panel, this.eco.state);
+    else for (const set of collectionBook(this.eco.state)) {
       const sec = el('div', 'eco-set');
       sec.appendChild(el('h3', undefined, `${SLOT_NAMES[set.slot]}  ${set.owned}/${set.entries.length}`));
       const grid = el('div', 'eco-grid');
@@ -269,6 +312,7 @@ export class ShopUi {
     // the store's rule, and the player's right: erase everything the game keeps about them
     const del = button('ghost eco-delete', 'DELETE MY PROGRESS', () => void this.deleteProgress(del));
     panel.appendChild(del);
+    if (focusKey) panel.querySelector<HTMLElement>(`[data-fk="${focusKey}"]`)?.focus({ preventScroll: true });
   }
 
   /** Your player and its wallet (P8 E3): link one to restore your progress on another device. */
