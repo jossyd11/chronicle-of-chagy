@@ -1,4 +1,4 @@
-# YAWA ZONE · Solana dApp Store publishing kit (version 1.0.0)
+# YAWA ZONE · Solana dApp Store publishing kit (version 1.0.1)
 
 Everything to paste into the [Solana dApp Publisher Portal](https://publish.solanamobile.com), in the
 order the portal asks for it. Limits are from the
@@ -92,14 +92,16 @@ Kick is a trademark of its owner. YAWA ZONE works with Kick's public API and is 
 
 | Field | Value |
 |---|---|
-| APK | `YAWA-ZONE-1.0.0-1.apk` (from `out\` or the GitHub workflow) |
-| Version | 1.0.0 (versionCode 1) |
+| APK | `YAWA-ZONE-1.0.1-2.apk` (from `out\` or the GitHub workflow) |
+| Version | 1.0.1 (versionCode 2) |
 
 **What's new** (paste):
 
 ```
-First release of YAWA ZONE: the full open-world game, Daily Challenges, and Kick Streamer Mode with GO LIVE straight from your phone.
+Wallet and collectibles: link your Solana wallet (Seed Vault on Seeker, Phantom, Solflare, Backpack) with Sign In With Solana, restore your progress on any phone, and mint free Relics for your achievements (on the Solana test network for now). Progress is now saved on our server, Season 1 with a free 30-tier track, an editable Kick stream title, and the PARDESCO SYNC CREW badge.
 ```
+
+1.0.0: First release of YAWA ZONE: the full open-world game, Daily Challenges, and Kick Streamer Mode with GO LIVE straight from your phone.
 
 Approve every wallet request the portal shows; skipping one leaves the submission incomplete.
 
@@ -141,6 +143,6 @@ An optional 15–30 s preview video (1920 × 1080 MP4, under 30 MB) can go first
 
 ## 6. After approval
 
-- The listing link goes into `ANDROID_APP_URL` in `src/config/brand.ts`, so the game's phone-browser notice offers the app.
+- **Live since 13 December 2026.** The dApp Store has no public web listing, only the deep link `solanadappstore://details?id=app.chronicleofchagy` (it opens on phones with the dApp Store). `ANDROID_APP_URL` points to `/app/` on the site, which offers that link and explains it; the game's phone-browser notice links there.
 - Every update: raise `chagy.androidVersionCode` in `package.json` by 1 (and `version` for a new name), build, sign
   with the **same keystore**, and submit a New Version from the **same publisher wallet**.

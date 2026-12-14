@@ -85,6 +85,8 @@ export class EconomyFeature {
   private ledger: LedgerSync | null = null;
   /** Cards the player has been shown. Kept apart from the economy save on purpose: the server may replace that, and this is only about what the player has looked at. */
   private seen: Set<string> | null;
+  private ledgerBase = '';
+  private ledgerOpt: LedgerOptions | null = null;
   private equips = 0;
 
   constructor(private readonly host: EconomyHost) {
@@ -134,7 +136,9 @@ export class EconomyFeature {
   /** Turn on the server ledger for this build (our website or the Android app). Never throws. */
   async startLedger(opt: LedgerOptions): Promise<boolean> {
     if (!this.enabled || this.ledger) return false;
+    this.ledgerOpt = opt;
     const l = new LedgerSync(opt);
+    this.ledgerBase = opt.base;
     if (!(await l.available())) return false;
     const st = await l.start(this.s);
     if (!st) return false;
@@ -144,6 +148,16 @@ export class EconomyFeature {
     this.adopt(st);
     window.addEventListener('online', () => void this.sync());
     return true;
+  }
+
+  /** This build uses the server ledger (our website, the Android app), whether or not it is reachable now. */
+  get ledgerWanted(): boolean {
+    return !!this.ledgerOpt;
+  }
+
+  /** Try the server ledger again (after it could not be reached). */
+  retryLedger(): Promise<boolean> {
+    return this.ledgerOpt && !this.ledger ? this.startLedger(this.ledgerOpt) : Promise.resolve(!!this.ledger);
   }
 
   /** The server ledger is on for this player. */
@@ -169,6 +183,11 @@ export class EconomyFeature {
     if (!this.ledger) return;
     const st = await this.ledger.flush();
     if (st) this.adopt(st);
+  }
+
+  /** Where the site's files are (Relic art): the site in the app, this origin on the web. */
+  get siteBase(): string {
+    return this.ledgerBase;
   }
 
   /** The server ledger's account view and wallet actions (P8 E3), for the BOOK's account section. */

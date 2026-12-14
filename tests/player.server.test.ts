@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { ECONOMY, computeRunGrant, newEconomy, type EconomyState } from '../src/core/economy';
 import { handlePlayer } from '../netlify/lib/player/ledger';
 import { ADMOB_KEYS_URL, derToRaw, resetSsvKeys } from '../netlify/lib/player/ssv';
-import { base58Decode, isSolanaAddress } from '../netlify/lib/player/wallet';
+import { base58Decode, base58Encode, isSolanaAddress } from '../netlify/lib/player/wallet';
+import { checkSiws, siwsMessage } from '../src/core/solana/siws';
 import { memoryKV } from '../netlify/lib/store';
 
 const SITE = 'https://yawazoneera.netlify.app';
@@ -259,6 +260,7 @@ describe('server ledger (P8 E2)', () => {
     const w = await fakeWallet();
     expect(isSolanaAddress(w.address)).toBe(true);
     expect(base58Decode(w.address)?.length).toBe(32);
+    expect(base58Encode(base58Decode(w.address)!)).toBe(w.address);
     const a = await s.register('192.0.2.60');
     await s.sync(a.token, [{ id: 'run-wal001', type: 'run', clientRunId: 'cr-wal001', at: s.now(), claim: claim() }]);
     const ask = async (token: string, purpose: 'link' | 'restore') => ((await (await s.req('POST', '/api/player/wallet/nonce', { token, body: { purpose } })).json()) as { message: string }).message;
@@ -300,6 +302,29 @@ describe('server ledger (P8 E2)', () => {
     expect(s.kv.data.get(`w/${w.address}`)).toBe(a.pid);
     await s.req('POST', '/api/player/delete', { token: a.token, body: {} });
     expect(s.kv.data.has(`w/${w.address}`)).toBe(false);
+  });
+
+  it('links with Sign In With Solana: the wallet-built message must name our domain, the wallet and our nonce', async () => {
+    const s = setup();
+    const w = await fakeWallet();
+    const a = await s.register('192.0.2.70');
+    const ask = async () => (await (await s.req('POST', '/api/player/wallet/nonce', { token: a.token, body: { purpose: 'link' } })).json()) as { siws: Parameters<typeof siwsMessage>[0] };
+    const b64 = (t: string) => btoa(String.fromCharCode(...new TextEncoder().encode(t)));
+    const send = async (text: string) => s.req('POST', '/api/player/wallet/link', { token: a.token, body: { address: w.address, signature: await w.sign(text), signedMessage: b64(text) } });
+    let { siws } = await ask();
+    expect(siws.domain).toBe('yawazoneera.netlify.app');
+    expect(siws.nonce).toMatch(/^[a-z0-9]{8,}$/);
+    // another site's sign-in is refused
+    expect((await send(siwsMessage({ ...siws, domain: 'evil.example' }, w.address))).status).toBe(400);
+    ({ siws } = await ask());
+    expect((await send(siwsMessage({ ...siws, nonce: 'abcdefgh1234' }, w.address))).status).toBe(400);
+    ({ siws } = await ask());
+    expect((await send(siwsMessage(siws, w.address))).status).toBe(200);
+    expect((await (await s.req('GET', '/api/player/state', { token: a.token })).json()).wallet).toBe(w.address);
+    // the checks themselves
+    expect(checkSiws(siwsMessage(siws, w.address), siws, w.address, Date.parse(siws.issuedAt))).toBeNull();
+    expect(checkSiws(siwsMessage(siws, w.address), siws, w.address, Date.parse(siws.expirationTime) + 1)).toBe('expired');
+    expect(checkSiws(siwsMessage(siws, 'OtherAddr'), siws, w.address, 0)).toBe('wrong address');
   });
 
   it('converts DER signatures to the raw form and rejects junk', () => {

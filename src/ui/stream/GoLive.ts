@@ -1,6 +1,6 @@
 import { KICK_LIMITS, PRESETS, presetById, publishUri, streamHealth, type HealthSample, type PresetId, type StreamPreset } from '../../core/stream/kickIngest';
 import { OBS_DEFAULT_PORT, sampleFromStatus } from '../../core/stream/obs';
-import { ANDROID_APP_URL, SITE_URL, STREAMER_GUIDE_URL } from '../../config/brand';
+import { ANDROID_APP_URL, KICK_STUDIO, SITE_URL, STREAMER_GUIDE_URL } from '../../config/brand';
 import { persist } from '../../game/persist';
 import { NotConnected, type KickBackend, type KickCategory, type KickChannelInfo, type KickMe } from '../kick/backend';
 import { ObsClient, ObsError } from './ObsClient';
@@ -20,6 +20,11 @@ import type { StreamContext } from './device';
  */
 
 const PREF = 'chagy.kick.golive';
+/** The title the game suggests when the channel still has Kick's placeholder (or none). */
+export const SUGGESTED_TITLE = '🎮 YAWA ZONE GENESIS · chat controls my run · !heal !swarm !power';
+/** Kick's own placeholder for a new channel, and empty titles: replaced by the suggestion. */
+export const isPlaceholderTitle = (t: string): boolean => !t.trim() || /^my first (live ?)?stream!?$/i.test(t.trim());
+const TITLE_KEY = 'chagy.kick.title';
 
 interface Prefs {
   preset: PresetId;
@@ -138,7 +143,8 @@ export class GoLive {
       const c = await this.backend.channel();
       if (c) {
         this.chan = c;
-        this.titleDraft = c.title;
+        // Kick's placeholder ("my first live stream") never goes out: the last title used, or the suggestion
+        this.titleDraft = isPlaceholderTitle(c.title) ? persist.getItem(TITLE_KEY) || SUGGESTED_TITLE : c.title;
         this.catDraft = c.category;
       }
     } catch {
@@ -149,18 +155,34 @@ export class GoLive {
     }
   }
 
-  /** Sends a changed title or category to Kick right before going live. Never blocks going live. */
-  private async applyChannel(): Promise<void> {
+  /**
+   * Sends the title and category to Kick: right before going live, and whenever UPDATE ON KICK is
+   * pressed (also while live). Never blocks going live; says what happened.
+   */
+  private async applyChannel(): Promise<'ok' | 'same' | 'denied' | 'error'> {
     const c = this.chan;
-    if (!c?.canWrite) return;
-    const title = this.titleDraft.trim();
+    if (!c?.canWrite) return 'denied';
+    const title = this.titleDraft.trim().slice(0, 140);
     const change: { title?: string; categoryId?: number } = {};
     if (title && title !== c.title) change.title = title;
     if (this.catDraft && this.catDraft.id !== c.category?.id) change.categoryId = this.catDraft.id;
-    if (!Object.keys(change).length) return;
+    if (!Object.keys(change).length) return 'same';
     const r = await this.backend.setChannel(change);
-    if (r === 'ok') this.chan = { ...c, title: title || c.title, category: this.catDraft ?? c.category };
-    else if (r === 'needs_streaming') this.chan = { ...c, canWrite: false };
+    if (r === 'ok') {
+      this.chan = { ...c, title: title || c.title, category: this.catDraft ?? c.category };
+      if (title) persist.setItem(TITLE_KEY, title);
+      return 'ok';
+    }
+    if (r === 'needs_streaming') this.chan = { ...c, canWrite: false };
+    return r === 'needs_streaming' ? 'denied' : 'error';
+  }
+
+  private async updateNow(): Promise<void> {
+    const r = await this.applyChannel();
+    if (r === 'ok') this.say(this.live ? 'Title updated on your live stream.' : 'Title and category saved on Kick.', 'ok');
+    else if (r === 'same') this.say('Kick already has this title and category.', 'info');
+    else if (r === 'denied') this.say('Kick did not let the game change your title. Press ALLOW TITLE CHANGES, or set it on Kick.', 'error');
+    else this.say('Kick did not accept the title. Try a shorter one, or set it on Kick.', 'error');
   }
 
   private savePrefs(): void {
@@ -253,10 +275,21 @@ export class GoLive {
     }
     if (!this.chan.canWrite) {
       const row = el('div', 'kick-row');
-      row.appendChild(el('p', 'kick-note', `Title: ${this.chan.title || '(none)'} · Category: ${this.chan.category?.name ?? '(none)'}. To set them from the game, allow it once more:`));
-      const again = button('ALLOW TITLE & CATEGORY', 'ghost kick-accent');
-      again.addEventListener('click', () => this.backend.login(true));
-      row.appendChild(again);
+      const now = this.chan.title || '(none)';
+      if (this.chan.writeDenied) {
+        // asked, and Kick did not grant it: allowing again would not help
+        row.appendChild(el('p', 'kick-note', `Your title on Kick is "${now}". Kick did not let the game change titles yet, so set yours on Kick before you go live:`));
+        const a = el('a', 'kick-guide', 'SET TITLE ON KICK');
+        a.href = 'https://dashboard.kick.com/stream';
+        a.target = '_blank';
+        a.rel = 'noopener';
+        row.appendChild(a);
+      } else {
+        row.appendChild(el('p', 'kick-note', `Your title on Kick is "${now}"${isPlaceholderTitle(now) ? ", Kick's placeholder" : ''}. Allow the game to set your title and category:`));
+        const again = button('ALLOW TITLE CHANGES', 'ghost kick-accent');
+        again.addEventListener('click', () => this.backend.login(true));
+        row.appendChild(again);
+      }
       box.appendChild(row);
       return box;
     }
@@ -265,8 +298,7 @@ export class GoLive {
     const ti = el('input', 'kick-input');
     ti.maxLength = 140;
     ti.value = this.titleDraft;
-    ti.placeholder = 'YAWA ZONE GENESIS · chat controls the zone';
-    ti.disabled = this.live;
+    ti.placeholder = SUGGESTED_TITLE;
     ti.addEventListener('input', () => (this.titleDraft = ti.value));
     t.appendChild(ti);
     const c = el('label', 'kick-field');
@@ -275,7 +307,7 @@ export class GoLive {
     ci.maxLength = 40;
     ci.value = this.catQuery || this.catDraft?.name || '';
     ci.placeholder = 'Search Kick categories';
-    ci.disabled = this.live;
+
     ci.setAttribute('autocomplete', 'off');
     const list = el('div', 'kick-cats');
     const showResults = (): void => {
@@ -303,7 +335,27 @@ export class GoLive {
     });
     showResults();
     c.append(ci);
-    box.append(t, c, list);
+    const upd = button(this.live ? 'UPDATE ON KICK' : 'SAVE ON KICK NOW', 'ghost kick-accent');
+    upd.addEventListener('click', () => void this.updateNow());
+    const row = el('div', 'kick-row');
+    row.append(upd, el('span', 'kick-note', this.live ? 'Changes your live title and category at once.' : 'Also sent when you press GO LIVE.'));
+    box.append(t, c, list, row, this.studioLine());
+    return box;
+  }
+
+  /** An invitation (never required) to follow the studio's Kick channel while setting up. */
+  private studioLine(): HTMLElement {
+    const box = el('div', 'kick-studio-line');
+    if (this.me.followsStudio) {
+      box.append(el('span', 'kick-tag kick-tag-on', 'CREW'), el('span', 'kick-note', `You follow ${KICK_STUDIO.name} on Kick: your CREW badge shows on the global leaderboard.`));
+      return box;
+    }
+    const a = el('a', 'kick-guide', `FOLLOW ${KICK_STUDIO.name}`);
+    a.href = KICK_STUDIO.url;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.addEventListener('click', () => persist.setItem('chagy.kick.studioAsked', '1'));
+    box.append(a, el('span', 'kick-note', persist.getItem('chagy.kick.studioAsked') ? 'Thanks! Your CREW badge appears on the leaderboard once Kick tells us you follow.' : `Optional: follow the studio behind YAWA ZONE on Kick for updates, and get a CREW badge on the global streamers leaderboard.`));
     return box;
   }
 

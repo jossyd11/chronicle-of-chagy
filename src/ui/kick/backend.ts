@@ -12,6 +12,8 @@ export interface KickMe {
   rank?: { rank: number; best: number; of: number } | null;
   /** The streamer allowed GO LIVE (Kick's stream key scope). */
   streaming?: boolean;
+  /** The server has seen this streamer follow the studio's Kick channel (CREW badge). */
+  followsStudio?: boolean;
 }
 
 /** The channel's ingest address and key, for the streamer's own OBS or phone. Never stored. */
@@ -26,6 +28,8 @@ export interface KickChannelInfo {
   category: { id: number; name: string } | null;
   /** The streamer allowed the game to set them (Kick's channel:write permission). */
   canWrite: boolean;
+  /** It was asked and Kick did not grant it. */
+  writeDenied?: boolean;
 }
 
 export interface KickCategory {

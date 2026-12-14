@@ -12,6 +12,8 @@ Versions are pinned in `package.json`. Licenses read from `node_modules` on 2026
 | @capacitor-community/admob | 9.0.0 | MIT | AdMob on Android only (see `docs/DAPP_STORE.md`) |
 | navcat | 0.4.1 | MIT | navigation mesh queries (lazy chunk, pure JavaScript, no WASM) |
 | @playgama/bridge | 2.5.1 | **LGPL-3.0-or-later** | Playgama and portal ads and platform API (web and Playgama builds) |
+| @metaplex-foundation/mpl-core, /umi, /umi-bundle-defaults | 1.10.0, 1.6.0, 1.6.0 | Apache-2.0, MIT, MIT | server only: minting Relics (Metaplex Core) from the `player` function |
+| com.solanamobile:mobile-wallet-adapter-clientlib-ktx (Android) | 2.1.1 | Apache-2.0 | the app's Seed Vault / MWA wallet plugin |
 | @solana-mobile/wallet-standard-mobile | 0.7.2 | Apache-2.0 | Mobile Wallet Adapter as a Wallet Standard wallet on Android browsers (lazy chunk, loaded only when a player links a wallet; P8 E3) |
 | @fontsource/orbitron, /rajdhani | 5.3.0 | OFL-1.1 | fonts |
 | EffekseerForWebGL runtime (vendored in `src/vendor/effekseer/`) | 1.7x JS, WASM from commit `accb827` of 2026-10-30 | MIT (Effekseer Project, `src/vendor/effekseer/LICENSE`) | authored particle effects on high and medium; **lazy**: two separate files (JS 216,603 B, about 43 kB gzip; WASM 1,201,973 B, about 301 kB gzip), fetched only when an authored effect exists, never on low or under `?safe` (`docs/VFX.md`) |

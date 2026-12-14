@@ -1,0 +1,26 @@
+{
+  "name": "CONTRACT BREAKER",
+  "symbol": "YZRELIC",
+  "description": "Five debts collected, five contracts closed. Complete 5 contracts.",
+  "image": "https://yawazoneera.netlify.app/relics/art/contract-breaker.png",
+  "external_url": "https://yawazoneera.netlify.app/relics/",
+  "attributes": [
+    {
+      "trait_type": "Game",
+      "value": "YAWA ZONE"
+    },
+    {
+      "trait_type": "How",
+      "value": "Complete 5 contracts."
+    }
+  ],
+  "properties": {
+    "category": "image",
+    "files": [
+      {
+        "uri": "https://yawazoneera.netlify.app/relics/art/contract-breaker.png",
+        "type": "image/png"
+      }
+    ]
+  }
+}

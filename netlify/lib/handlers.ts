@@ -8,6 +8,7 @@ import { EFFECT_LABEL, POLL_OPTIONS } from '../../src/core/kick/poll';
 import { KICK_REWARDS } from '../../src/core/kick/rewards';
 import { isIngestUrl, isStreamKey } from '../../src/core/stream/kickIngest';
 import { seasonAt } from '../../src/core/economy/season';
+import { KICK_STUDIO } from '../../src/config/brand';
 import { importRsaPublicKey, pkceChallenge, randomToken, seal, sha256Hex, unseal, verifyKickSignature } from './crypto';
 import { CHANNEL_WRITE_SCOPE, KICK_SCOPES, KickError, STREAMING_SCOPE, authorizeUrl, exchangeCode, fetchPublicKey, kickCall, refreshTokens, type KickApp, type KickChannel, type KickUser } from './kickApi';
 import type { KV } from './store';
@@ -71,6 +72,8 @@ interface Streamer {
   rank: { rank: number; best: number; of: number; week: string } | null;
   /** Scopes the streamer granted; streamkey:read only after they turn on GO LIVE. */
   scopes: string[];
+  /** GO LIVE asked for channel:write and Kick did not grant it (the Kick app is not allowed it). */
+  writeDenied?: boolean;
   at: number;
 }
 
@@ -315,6 +318,7 @@ async function callback(req: Request, d: Deps): Promise<Response> {
     rank: prev?.rank ?? null,
     // Kick reports the granted scopes; when it does not, assume what was asked for
     scopes: ts.scopes.length ? ts.scopes : pending.streaming ? [...KICK_SCOPES, STREAMING_SCOPE, CHANNEL_WRITE_SCOPE] : [...KICK_SCOPES],
+    writeDenied: !!pending.streaming && ts.scopes.length > 0 && !ts.scopes.includes(CHANNEL_WRITE_SCOPE),
     at: d.now(),
   };
   await d.kv.set(`st/${uid}`, st);
@@ -345,7 +349,8 @@ async function appSession(req: Request, d: Deps): Promise<Response> {
 async function channelInfo(d: Deps, st: Streamer): Promise<Response> {
   const ch = await kick<(KickChannel & { stream_title?: string; category?: { id?: number; name?: string } })[]>(st, d, 'GET', '/channels');
   const c = ch?.[0];
-  return json(200, { title: typeof c?.stream_title === 'string' ? c.stream_title : '', category: c?.category?.id ? { id: c.category.id, name: cleanLabel(c.category.name, 60) } : null, canWrite: (st.scopes ?? []).includes(CHANNEL_WRITE_SCOPE) });
+  const canWrite = (st.scopes ?? []).includes(CHANNEL_WRITE_SCOPE);
+  return json(200, { title: typeof c?.stream_title === 'string' ? c.stream_title : '', category: c?.category?.id ? { id: c.category.id, name: cleanLabel(c.category.name, 60) } : null, canWrite, writeDenied: !canWrite && !!st.writeDenied });
 }
 
 /** Sets the stream title (1-140 characters) and category before going live. */
@@ -409,6 +414,8 @@ async function me(req: Request, d: Deps): Promise<Response> {
     streaming: (st.scopes ?? []).includes(STREAMING_SCOPE),
     overlayUrl: await overlayUrl(st, d),
     rank: st.rank && st.rank.week === weekId(d.now()) ? st.rank : null,
+    // a follow of the studio channel the server has seen (from its follow events)
+    followsStudio: !!(await d.kv.get(`fol/${st.uid}`)),
   });
 }
 
@@ -450,6 +457,8 @@ async function webhook(req: Request, d: Deps): Promise<Response> {
   const st = await d.kv.get<Streamer>(`st/${n.broadcasterId}`);
   if (!st) return json(200, { ok: true, ignored: 'not connected' });
   const ev: StreamEvent = n.event;
+  // the studio channel's follows: who follows it, so streamers who do get a CREW badge
+  if (ev.type === 'follow' && st.slug.toLowerCase() === KICK_STUDIO.slug && ev.user?.id) await d.kv.set(`fol/${ev.user.id}`, { at });
   if (ev.type === 'live') {
     st.live = !!ev.live;
     st.liveAt = d.now();
@@ -520,7 +529,7 @@ async function run(req: Request, d: Deps, st: Streamer): Promise<Response> {
 /** The game posts only these fixed messages; numbers and labels are checked here. */
 function chatText(kind: unknown, data: Record<string, unknown>, st: Streamer, site: string): string | null {
   const num = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 1e9 ? v : null);
-  if (kind === 'hello') return `🎮 YAWA ZONE GENESIS Streamer Mode is ON. Chat runs this run: !heal · !swarm · !power · vote with !1 !2 !3`;
+  if (kind === 'hello') return `🎮 YAWA ZONE GENESIS Streamer Mode is ON. Chat runs this run: !heal · !swarm · !power · vote with !1 !2 !3 · a game by ${KICK_STUDIO.name}: kick.com/${KICK_STUDIO.slug}`;
   if (kind === 'poll') return `🗳️ CHAT VOTE (30s): ${POLL_OPTIONS.map((o, i) => `!${i + 1} ${o.label}`).join(' · ')}`;
   if (kind === 'vote') {
     const i = num(data.option);
@@ -635,6 +644,12 @@ async function overlayFeed(req: Request, d: Deps): Promise<Response> {
 
 let seasonCache: { at: number; season: number; entries: BoardEntry[] } | null = null;
 
+/** CREW: streamers on a board who follow the studio channel. */
+async function withCrew(rows: BoardRow[], d: Deps): Promise<(BoardRow & { crew: boolean })[]> {
+  const crew = await Promise.all(rows.map((r) => d.kv.get(`fol/${r.userId}`)));
+  return rows.map((r, i) => ({ ...r, crew: !!crew[i] }));
+}
+
 async function leaderboard(req: Request, d: Deps): Promise<Response> {
   const scope = new URL(req.url).searchParams.get('scope');
   if (scope === 'season') {
@@ -644,12 +659,12 @@ async function leaderboard(req: Request, d: Deps): Promise<Response> {
       seasonCache = { at: d.now(), season: info.id, entries: (await Promise.all(keys.map((k) => d.kv.get<BoardEntry>(k)))).filter((e): e is BoardEntry => !!e) };
     }
     const data = await loadBoardData(d);
-    const rows = buildBoard(seasonCache.entries, data.presences, d.now());
+    const rows = await withCrew(buildBoard(seasonCache.entries, data.presences, d.now()), d);
     return json(200, { week: data.week, season: { id: info.id, endsAt: info.endMs, daysLeft: info.daysLeft }, rows }, { 'Cache-Control': 'public, max-age=10', 'Netlify-CDN-Cache-Control': 'public, s-maxage=15, stale-while-revalidate=30' });
   }
   const liveOnly = scope === 'live';
   const data = await loadBoardData(d);
-  const rows = buildBoard(data.entries, data.presences, d.now(), { liveOnly });
+  const rows = await withCrew(buildBoard(data.entries, data.presences, d.now(), { liveOnly }), d);
   return json(200, { week: data.week, rows }, { 'Cache-Control': 'public, max-age=10', 'Netlify-CDN-Cache-Control': 'public, s-maxage=15, stale-while-revalidate=30' });
 }
 
@@ -715,7 +730,8 @@ async function route(req: Request, d: Deps): Promise<Response> {
 export async function handle(req: Request, d: Deps): Promise<Response> {
   const origin = req.headers.get('origin');
   const path = new URL(req.url).pathname;
-  const cors = !!origin && APP_ORIGINS.includes(origin) && (path.startsWith('/api/kick/') || path === '/api/leaderboard') && path !== '/api/kick/webhook';
+  // /api/diag/report: test builds report a failed wallet sign-in from the game itself
+  const cors = !!origin && APP_ORIGINS.includes(origin) && (path.startsWith('/api/kick/') || path === '/api/leaderboard' || path === '/api/diag/report') && path !== '/api/kick/webhook';
   if (req.method === 'OPTIONS') {
     if (!cors) return new Response(null, { status: 403 });
     return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': origin!, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '600', Vary: 'Origin' } });

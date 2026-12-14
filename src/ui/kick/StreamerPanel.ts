@@ -3,7 +3,7 @@ import { INTENSITIES, type Intensity } from '../../core/kick/effects';
 import type { BoardRow } from '../../core/kick/leaderboard';
 import type { OverlayShow } from '../../core/kick/overlayState';
 import type { KickBackend, KickMe } from './backend';
-import { STREAMER_GUIDE_URL } from '../../config/brand';
+import { KICK_STUDIO, STREAMER_GUIDE_URL } from '../../config/brand';
 import { GoLive, mobileWebNotice } from '../stream/GoLive';
 import type { StreamContext } from '../stream/device';
 
@@ -95,6 +95,7 @@ export class StreamerPanel {
           <p class="kick-note">In OBS, add a Browser source, paste the link and set 1920 × 1080. Keep the link private: anyone with it sees your overlay.</p>
           <div class="kick-chips" data-k="show"></div>
         </section>
+        <section class="kick-studio"></section>
         <section class="kick-board">
           <div class="kick-board-head">
             <h3>GLOBAL STREAMERS LEADERBOARD</h3>
@@ -317,6 +318,7 @@ export class StreamerPanel {
   // ---------- rendering ----------
 
   private render(): void {
+    this.renderStudio();
     const acc = this.root.querySelector('.kick-account') as HTMLElement;
     acc.textContent = '';
     const me = this.me;
@@ -410,6 +412,38 @@ export class StreamerPanel {
     return li;
   }
 
+  /** The studio's Kick channel: an invitation to follow (never required), and the CREW badge it earns. */
+  private renderStudio(): void {
+    const box = this.root.querySelector('.kick-studio') as HTMLElement;
+    box.textContent = '';
+    const h = document.createElement('h3');
+    h.textContent = 'JOIN THE CREW';
+    const p = document.createElement('p');
+    p.className = 'kick-note';
+    if (this.me.followsStudio) {
+      p.textContent = `You follow ${KICK_STUDIO.name}, the studio behind YAWA ZONE. Your CREW badge shows next to your name on the global leaderboard.`;
+      box.append(h, p);
+      return;
+    }
+    p.textContent = `Follow ${KICK_STUDIO.name} on Kick, the studio behind YAWA ZONE: game updates, new seasons and streams of the game. Streamers who follow get a CREW badge next to their name on the global leaderboard.`;
+    box.append(h, p);
+    if (this.links) {
+      const a = document.createElement('a');
+      a.className = 'primary kick-connect kick-follow';
+      a.href = KICK_STUDIO.url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.innerHTML = '<span class="kick-logo">KICK</span>';
+      a.append(` FOLLOW ${KICK_STUDIO.name}`);
+      box.appendChild(a);
+    } else {
+      const t = document.createElement('p');
+      t.className = 'kick-note';
+      t.textContent = `kick.com/${KICK_STUDIO.slug}`;
+      box.appendChild(t);
+    }
+  }
+
   private row(r: BoardRow): HTMLElement {
     const li = document.createElement('li');
     li.className = `kick-r${r.userId === this.me.user?.id ? ' kick-me' : ''}${r.rank <= 3 && r.best > 0 ? ` kick-top${r.rank}` : ''}`;
@@ -443,6 +477,13 @@ export class StreamerPanel {
     const sub = document.createElement('span');
     sub.className = 'kick-sub';
     sub.textContent = [r.best > 0 ? `T${r.tier}${r.region ? ` · ${r.region}` : ''}` : 'no run yet', r.current !== null ? `NOW ${r.current.toLocaleString()}` : ''].filter(Boolean).join(' · ');
+    if (r.crew) {
+      const crew = document.createElement('span');
+      crew.className = 'kick-crew';
+      crew.title = `Follows ${KICK_STUDIO.name} on Kick`;
+      crew.textContent = 'CREW';
+      name.append(' ', crew);
+    }
     li.append(rank, av, name, tag, best, sub);
     return li;
   }

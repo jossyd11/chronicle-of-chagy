@@ -179,9 +179,19 @@ only signs a message (Ed25519, the wallet's signMessage): no transaction, no fee
   (`src/ui/economy/walletConnect.ts`): browser wallets register themselves, and on Android browsers
   the Mobile Wallet Adapter (`@solana-mobile/wallet-standard-mobile`, lazy) offers the phone's
   wallet app.
-- **Not yet:** linking inside the Android app. Its web view does not route the Mobile Wallet
-  Adapter's intents; the collectibles work adds the native wallet bridge. Until then the app says
-  linking comes with the next update.
+- **In the Android app:** the native `SolanaWallet` plugin
+  (`android/app/src/main/java/app/chronicleofchagy/wallet/SolanaWalletPlugin.kt`). It uses Solana
+  Mobile's Mobile Wallet Adapter client 2.1.1, the newest built with the Kotlin that AGP 9.4
+  compiles with, and talks to the phone's wallet app: the Seed Vault Wallet on a Seeker, or
+  Phantom, Solflare and others.
+  - It authorizes, reuses the wallet's approval token, and signs the one-time message detached.
+  - It never builds a transaction.
+  - The web view only sees `src/ui/economy/nativeWallet.ts`.
+  - The manifest declares a `<queries>` entry for `solana-wallet:`, and `gradle.properties` sets
+    `android.uniquePackageNames=false`: MWA 2.1.x ships two libraries with one namespace, which AGP 9
+    would otherwise refuse.
+- **Turned on 2026-12-14** (`economy-switch.json`: web and Android) after a live check: register,
+  run start, sync, season board, delete.
 - **Relics/NFTs** are not part of this: the collectibles work (wallet sign-in, devnet minting, the
   NFT page) uses this link as the player's wallet.
 
@@ -269,3 +279,48 @@ Thresholds were set with `npm run cards:pacing`. Wave 1 is the long tail: none o
 pilot's pace unchanged (pilot set on day 64 casual, 22 regular, 10 dedicated). The whole set takes about day 92, 30 and 14.
 Hold the Line (14 Daily Challenges) is the last card, because a Daily counts once a day and cannot be rushed. The pacing profiles
 are assumptions, not measurements.
+
+# Relics: on-chain collectibles
+
+Achievements as **Metaplex Core** assets in the *YAWA ZONE RELICS* collection, minted **free** to
+the player's linked wallet. The server's authority key pays and signs; the player never approves a
+transaction.
+
+- **Catalog** (`src/core/economy/relics.ts`): FIRST LIGHT, CONTRACT BREAKER, DAILY RUNNER, TIME
+  KEEPER, LEGION CAPTAIN, SEASON 1 VANGUARD, SEASON 1 LEGEND. Every condition reads the **server
+  ledger's** state, so only the server decides what was earned.
+- **Art and metadata:** `scripts/gen-relics.cjs` writes `public/relics/` (1024 × 1024 PNG cards,
+  Metaplex JSON, the collection JSON, and the public page `/relics/`). Run it again after changing
+  the catalog. The folder is left out of the Android and Playgama builds; the app loads the art
+  from the site.
+- **Server** (`netlify/lib/player/relics.ts`, chain client `relicChain.ts`):
+  - mints only with a linked wallet, one of each per wallet and per player;
+  - a site-wide daily cap (`RELICS_DAILY_CAP`, default 200), a per-mint lock, and nothing
+    recorded when a mint fails;
+  - routes `GET /api/relics/status`, `GET /api/player/relics`, `POST /api/player/relics/mint`.
+- **Where it shows:** BOOK → RELICS (art, status, MINT, VIEW ON SOLANA).
+
+## Setting up (owner)
+
+1. **Devnet first** (default, `RELICS_NETWORK` unset). Fund the devnet authority
+   `rHBdAkC32yayxzw8D1VJvi7o9MpREYYyzEEmwWjBJW6` at https://faucet.solana.com (1 SOL lasts
+   hundreds of mints).
+2. Store the authority sealed (with `KICK_CLIENT_SECRET`) and create the collection:
+   `POST /api/relics/admin/setup?key=<owner key>` with `{ "secretKey": [64 numbers], "createCollection": true }`.
+   The owner key is the diagnostics reader key; only its SHA-256 is in the repo.
+3. `GET /api/relics/status` should then say `"ready": true`.
+4. **Mainnet later:**
+   - generate a new key and put it in `RELICS_AUTHORITY_SECRET` (environment only; the admin route
+     refuses stored keys on mainnet);
+   - set `RELICS_NETWORK=mainnet` and `SOLANA_RPC_URL` to a paid RPC;
+   - fund the key, and run setup with `createCollection` only.
+
+Checked: `tests/relics.server.test.ts` (4) with a fake chain covers:
+- owner-only setup, the stored key sealed, and a stored key refused on mainnet;
+- minting only what the ledger shows was earned, to the linked wallet, with no second mint per
+  wallet or per player;
+- the daily cap, and a failed mint not being recorded;
+- metadata for every Relic.
+
+The real chain client was run against devnet (it reads the authority and its balance). No mint has
+been sent yet, because the authority has 0 SOL.

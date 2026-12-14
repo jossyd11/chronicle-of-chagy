@@ -144,3 +144,10 @@ div.eco-cardface { cursor: default; }
 .eco-dot[hidden] { display: none; }
 .eco-cardnew { position: absolute; top: 6px; left: 6px; padding: 1px 7px; font: 700 10px/1.5 var(--font-display); letter-spacing: 0.14em; font-style: normal; color: var(--void, #05070d); background: var(--amber, #ffb347); border-radius: 2px; pointer-events: none; }
 .eco-cardintro { margin: 6px 0 4px; padding: 8px 12px; font-size: 13px; line-height: 1.5; color: var(--ink, #d8f6f2); border-left: 3px solid var(--amber, #ffb347); background: rgba(255, 179, 71, 0.08); }
+
+.eco-relic { display: block; width: 100%; aspect-ratio: 1; margin-bottom: 6px; }
+.eco-cell:not(.item):not(.own) .eco-relic { filter: grayscale(1) brightness(0.45); }
+
+.eco-intro { margin-top: 10px; padding: 12px 14px; border: 1px solid rgba(83, 252, 24, 0.45); background: linear-gradient(150deg, rgba(83, 252, 24, 0.08), rgba(5, 12, 18, 0.5)); }
+.eco-intro b { font-size: 11px; letter-spacing: 0.2em; color: var(--kick, #53fc18); }
+.eco-intro ol { margin: 8px 0 6px 18px; padding: 0; display: grid; gap: 4px; font-size: 13px; }

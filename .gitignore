@@ -31,3 +31,6 @@ scripts/.gen/
 cards/out/
 tools/card-foundry/.gen/
 tools/card-foundry/.studio/
+
+# bundled at build time from netlify/lib/player/relicChain.ts (npm run build:relic-chain)
+/netlify/lib/player/relicChain.gen.mjs

@@ -41,7 +41,8 @@ export function adsConfigPlugin(mode) {
         `  build: ${JSON.stringify(build)},`,
         `  units: ${JSON.stringify(cfg.units)},`,
         `  testDevices: ${JSON.stringify(devices)},`,
-        `  switchUrl: 'https://jossyd11.github.io/chronicle-of-chagy/ads-switch.json',`,
+        // the game's site (Netlify) serves public/ads-switch.json; builds up to 1.0.0 read the GitHub Pages copy
+        `  switchUrl: 'https://yawazoneera.netlify.app/ads-switch.json',`,
         `  loadProvider: () => import('/src/ui/ads/admobProvider.ts'),`,
         `};`,
       ].join('\n');

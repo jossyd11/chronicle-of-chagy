@@ -40,6 +40,8 @@ export class EconomyUi implements EconomyUiPort {
     const info = el('div', 'eco-info');
     info.append(this.rank, this.titleText, this.bar, this.seasonText);
     this.row.append(this.shards, info, button('ghost eco-btn', 'SHOP', () => this.shop.openShop()), button('ghost eco-btn', 'SEASON', () => this.shop.openSeason()), this.bookBtn);
+    // the wallet (Seed Vault on a Seeker) and Relics live in the BOOK; this goes straight there
+    this.row.appendChild(button('ghost eco-btn eco-wallet', 'WALLET', () => this.shop.openWallet()));
     const menu = document.querySelector('#title .menu');
     menu?.insertBefore(this.row, menu.querySelector('.row'));
     // end screen: the reward block right under the verdict, above the long list of stats

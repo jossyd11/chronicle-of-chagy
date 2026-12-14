@@ -1,5 +1,6 @@
 import type { AdBonus, EconomyState, RunClaim } from '../../core/economy';
 import { persist } from '../persist';
+import type { SiwsInput } from '../../core/solana/siws';
 
 /**
  * The client side of the server ledger (P8 E2, netlify/lib/player/ledger.ts). The game keeps
@@ -11,6 +12,12 @@ import { persist } from '../persist';
  * nothing personal). Off unless `economy-switch.json` says on for this platform and the server
  * answers; anything unexpected leaves the game on its local economy, as before.
  */
+
+export interface RelicsView {
+  network: 'devnet' | 'mainnet' | null;
+  wallet: string | null;
+  relics: { id: string; name: string; how: string; earned: boolean; minted: { asset: string; signature: string; at: number } | null }[];
+}
 
 export interface SeasonBoard {
   season: { id: number; startsAt: number; endsAt: number; daysLeft: number };
@@ -233,20 +240,21 @@ export class LedgerSync {
     }
   }
 
-  /** The one-time message a wallet must sign to link (or restore). */
-  async walletMessage(purpose: 'link' | 'restore'): Promise<string | null> {
+  /** The one-time sign-in a wallet must sign to link (or restore): Sign In With Solana fields. */
+  async walletMessage(purpose: 'link' | 'restore'): Promise<{ message: string; siws: SiwsInput } | null> {
     try {
       const r = await this.call('POST', '/api/player/wallet/nonce', { purpose });
-      return r.ok ? (((await r.json()) as { message?: string }).message ?? null) : null;
+      const j = r.ok ? ((await r.json()) as { message?: string; siws?: SiwsInput }) : null;
+      return j?.message && j.siws ? { message: j.message, siws: j.siws } : null;
     } catch {
       return null;
     }
   }
 
   /** Link the wallet that signed. Resolves to an error message, or null when linked. */
-  async linkWallet(address: string, signature: string): Promise<string | null> {
+  async linkWallet(address: string, signature: string, signedMessage?: string): Promise<string | null> {
     try {
-      const r = await this.call('POST', '/api/player/wallet/link', { address, signature });
+      const r = await this.call('POST', '/api/player/wallet/link', { address, signature, signedMessage });
       return r.ok ? null : (((await r.json().catch(() => ({}))) as { error?: string }).error ?? 'The wallet could not be linked.');
     } catch {
       return 'Could not reach the server.';
@@ -265,9 +273,9 @@ export class LedgerSync {
    * Move this device to the player linked to the signing wallet. Resolves to that player's state,
    * or an error message.
    */
-  async restoreWithWallet(address: string, signature: string): Promise<EconomyState | string> {
+  async restoreWithWallet(address: string, signature: string, signedMessage?: string): Promise<EconomyState | string> {
     try {
-      const r = await this.call('POST', '/api/player/wallet/restore', { address, signature });
+      const r = await this.call('POST', '/api/player/wallet/restore', { address, signature, signedMessage });
       const j = (await r.json().catch(() => ({}))) as { restored?: boolean; pid?: string; token?: string; state?: EconomyState; error?: string };
       if (!r.ok) return j.error ?? 'Could not restore.';
       if (j.restored && j.pid && j.token) {
@@ -278,6 +286,27 @@ export class LedgerSync {
         this.save();
       }
       return j.state ?? 'Could not restore.';
+    } catch {
+      return 'Could not reach the server.';
+    }
+  }
+
+  /** The Relics: what this player earned and minted (null offline). */
+  async relics(): Promise<RelicsView | null> {
+    try {
+      const r = await this.call('GET', '/api/player/relics');
+      return r.ok ? ((await r.json()) as RelicsView) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Mint an earned Relic to the linked wallet: the asset, or an error message. */
+  async mintRelic(id: string): Promise<{ asset: string; network: string } | string> {
+    try {
+      const r = await this.call('POST', '/api/player/relics/mint', { id });
+      const j = (await r.json().catch(() => ({}))) as { asset?: string; network?: string; error?: string };
+      return r.ok && j.asset ? { asset: j.asset, network: j.network ?? 'devnet' } : j.error ?? 'The mint did not go through.';
     } catch {
       return 'Could not reach the server.';
     }

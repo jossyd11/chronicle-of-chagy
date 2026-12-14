@@ -29,6 +29,29 @@ export function base58Decode(s: string): Uint8Array<ArrayBuffer> | null {
   return new Uint8Array(bytes.reverse());
 }
 
+export function base58Encode(bytes: Uint8Array): string {
+  const digits = [0];
+  for (const b of bytes) {
+    let carry = b;
+    for (let i = 0; i < digits.length; i++) {
+      carry += digits[i] << 8;
+      digits[i] = carry % 58;
+      carry = (carry / 58) | 0;
+    }
+    while (carry > 0) {
+      digits.push(carry % 58);
+      carry = (carry / 58) | 0;
+    }
+  }
+  let out = '';
+  for (const b of bytes) {
+    if (b !== 0) break;
+    out += '1';
+  }
+  for (let i = digits.length - 1; i >= 0; i--) out += ALPHABET[digits[i]];
+  return out;
+}
+
 /** A Solana address: base58 of exactly 32 bytes. */
 export function isSolanaAddress(a: unknown): a is string {
   return typeof a === 'string' && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a) && base58Decode(a)?.length === 32;
@@ -47,12 +70,17 @@ const fromBase64 = (b64: string): Uint8Array<ArrayBuffer> | null => {
 
 /** Did `address` sign exactly `message`? The signature is base64 (64 bytes). Never throws. */
 export async function verifyWalletSignature(address: string, message: string, signatureB64: string): Promise<boolean> {
+  return verifyWalletBytes(address, new TextEncoder().encode(message), signatureB64);
+}
+
+/** The same over raw bytes (a sign-in message exactly as the wallet signed it). */
+export async function verifyWalletBytes(address: string, data: Uint8Array<ArrayBuffer>, signatureB64: string): Promise<boolean> {
   const pub = isSolanaAddress(address) ? base58Decode(address) : null;
   const sig = typeof signatureB64 === 'string' ? fromBase64(signatureB64) : null;
   if (!pub || !sig || sig.length !== 64) return false;
   try {
     const key = await crypto.subtle.importKey('raw', pub, { name: 'Ed25519' }, false, ['verify']);
-    return await crypto.subtle.verify({ name: 'Ed25519' }, key, sig, new TextEncoder().encode(message));
+    return await crypto.subtle.verify({ name: 'Ed25519' }, key, sig, data);
   } catch {
     return false;
   }

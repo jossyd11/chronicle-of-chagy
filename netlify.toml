@@ -1,5 +1,5 @@
 [build]
-  command = "npm run build"
+  command = "npm run build:relic-chain && npm run build"
   publish = "dist"
 
 [build.environment]
@@ -60,4 +60,31 @@
   for = "/economy-switch.json"
   [headers.values]
     Cache-Control = "no-cache"
+    Access-Control-Allow-Origin = "*"
+
+# the ads kill switch (docs/DAPP_STORE.md): re-read on every launch, readable by the Android app's web view
+[[headers]]
+  for = "/ads-switch.json"
+  [headers.values]
+    Cache-Control = "no-cache"
+    Access-Control-Allow-Origin = "*"
+
+# AdMob's authorised-seller file for the app (the developer website in the store listing)
+[[headers]]
+  for = "/app-ads.txt"
+  [headers.values]
+    Content-Type = "text/plain; charset=utf-8"
+
+# the app page reads the newest direct-download APK from here: never cached
+[[headers]]
+  for = "/app/latest.json"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+# Digital Asset Links: proves the YAWA ZONE app and yawazoneera.netlify.app belong together, which
+# wallets check before they show the app as verified (Mobile Wallet Adapter identity)
+[[headers]]
+  for = "/.well-known/assetlinks.json"
+  [headers.values]
+    Content-Type = "application/json"
     Access-Control-Allow-Origin = "*"

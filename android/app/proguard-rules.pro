@@ -34,3 +34,7 @@
 #   "Unable to get provider androidx.startup.InitializationProvider:
 #    Failed to create an instance of androidx.work.impl.WorkDatabase" (Samsung S21, Android 13).
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
+
+# Mobile Wallet Adapter (the phone's Solana wallet): its protocol classes are read by name
+-keep class com.solana.mobilewalletadapter.** { *; }
+-keep class app.chronicleofchagy.wallet.** { *; }
