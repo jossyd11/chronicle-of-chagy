@@ -1,7 +1,7 @@
 {
   "name": "chronicle-of-chagy",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A haunting 3D browser action game. Your shadow lags 0.5 s behind you. Time is a debt.",
   "license": "MIT",
   "type": "module",
@@ -56,6 +56,6 @@
     "vitest": "5.1.2"
   },
   "chagy": {
-    "androidVersionCode": 1
+    "androidVersionCode": 2
   }
 }
