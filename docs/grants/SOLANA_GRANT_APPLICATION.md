@@ -154,11 +154,11 @@ Everything in this list is shipped and can be checked in the repository and on t
   10 Daily Challenges, MARU at rank 12. They appear in a cards tab in the Collection Book, and all
   18 pilot cards unlock the CHRONICLER title. They are cosmetic only.
 - A public Card Vault: https://yawazoneera.netlify.app/vault/
-- **Next, self-funded and outside this grant's budget:** print the 18-card pilot, grade a first run
-  of 5 slabs (CGC, BGS or PSA), and list the graded slabs on Solana through Collector Crypt.
-  Holders then sign in with Seed Vault, and the server checks the slab on-chain to unlock in-game
-  slab titles (titles only, never stats). Each step waits for a written yes from the grader and
-  Collector Crypt, and art rights are reviewed before printing. No claim of value or returns.
+- **Next, in milestone 3 of this grant:** print the 18-card pilot, grade a first run of 5 slabs
+  (CGC, BGS or PSA), and build the Seed Vault slab check, which verifies a holder's slab on Solana
+  and unlocks in-game slab titles (titles only, never stats). Graded slabs are to be listed on
+  Solana through Collector Crypt. Grading and listing wait for a written yes from the grader and
+  Collector Crypt, and art rights are cleared before printing. No claim of value or returns.
 
 **Engineering quality**
 - TypeScript, Kotlin and a Rust (Anchor) Solana program, MIT licensed, with **947 automated tests**.
@@ -229,7 +229,7 @@ their progress on a second phone. The plugin is published and documented.
 Acceptance: these flows work on mainnet on a Seeker; the server verification is covered by tests
 with recorded mainnet transactions.
 
-### Milestone 3: Relics, on-chain collectibles (weeks 9 to 12)
+### Milestone 3: Relics and Chronicles cards (weeks 9 to 12)
 
 1. **Relics:** achievement collectibles as Metaplex Core assets. Examples: a season completed, a
    Daily Challenge streak, a first stream. They are free to the player: the server pays the mint
@@ -238,9 +238,26 @@ with recorded mainnet transactions.
    wallet button.
 3. **Legion Wall:** live listings and sales of Relics from Magic Eden, with attribution, using the
    ticker and proxy that already exist.
+4. **Print the Chronicles pilot:** the 18 Series 1 pilot cards, printed by a trading-card printer
+   from the existing print package (`npm run cards:package`), after the card-art rights are
+   cleared (`docs/CARDS_RIGHTS.md`). Five cards go to CGC, BGS or PSA for a first graded run.
+5. **The Seed Vault slab check:** a holder signs in with Seed Vault (Sign In With Solana, already
+   in the app). The server looks up the wallet's assets on Solana, matches them against the
+   graded-slab registry (`cards/registry.json`: certificate number, grade and the slab's on-chain
+   address), and unlocks the in-game slab rewards (SLAB HOLDER, CLEAR CASE echo, CURATOR,
+   ARCHIVIST). The rewards count different cards only, never grades or prices, and are titles and
+   cosmetics only. The reward rules already exist in the game (`src/core/economy/slabRewards.ts`);
+   this milestone builds the verified claim route and its tests.
 
-Acceptance: devnet first, then mainnet behind a switch, with server-side mint limits and a tested
-admin key that never leaves the server environment.
+Acceptance:
+- Relics: devnet first, then mainnet behind a switch, with server-side mint limits and a tested
+  admin key that never leaves the server environment.
+- Cards: the pilot is printed and five cards are submitted for grading. The slab check passes its
+  tests and works end to end on devnet with a test asset in the registry, then on mainnet with the
+  first real slab once it is listed.
+- Grading turnaround and a Collector Crypt listing depend on third parties. If a grader or
+  Collector Crypt declines, the unspent card lines are returned or moved, with Solana Mobile's
+  agreement.
 
 ### Milestone 4: Seeker streamer growth (weeks 13 to 16)
 
@@ -300,29 +317,34 @@ No third-party analytics are added.
 
 ## 7. Budget
 
-Total: **USD 15,000** over 16 weeks, paid per milestone. The pitch deck (`docs/grants/deck/`) shows the same figures.
+Total: **USD 18,000** over 16 weeks, paid per milestone. The pitch deck (`docs/grants/deck/`) shows the same figures.
 
 | Milestone | USD |
 |---|---|
 | M1 · Seed Vault for everyone (open-source plugin, release 1.0.1) | 2,500 |
 | M2 · Seeker perks and SKR | 4,000 |
-| M3 · Relics on mainnet | 3,000 |
+| M3 · Relics and Chronicles cards (pilot print, 5 graded slabs, Seed Vault slab check) | 6,000 |
 | M4 · Seeker streamer growth | 2,500 |
 | M5 · The Rift goes on-chain, with MagicBlock | 3,000 |
-| **Total** | **15,000** |
+| **Total** | **18,000** |
 
 | Use of funds | USD |
 |---|---|
-| Engineering: Kotlin, TypeScript, server, Anchor | 7,000 |
+| Engineering: Kotlin, TypeScript, server, Anchor, the slab check | 8,000 |
 | Art: Seeker cosmetics, Relic and season artwork | 2,000 |
-| Security review: SKR payments, mints, `yawa_rift` | 2,000 |
+| Security review: SKR payments, mints, `yawa_rift`, slab claims | 2,000 |
 | On-chain and infrastructure: RPC, hosting, mints, SOL float | 1,500 |
+| Card pilot: printing 18 cards, grading 5 slabs, insured shipping, listing fees | 1,700 |
+| Card-art rights clearance (3D model licences for print) | 300 |
 | Seeker test devices | 1,000 |
 | Streamer onboarding, guides and the first Streamer Cup | 1,500 |
-| **Total** | **15,000** |
+| **Total** | **18,000** |
 
-Payment schedule: 25% (USD 3,750) on approval, then 75% of each milestone on its acceptance:
-M1 1,875 · M2 3,000 · M3 2,250 · M4 1,875 · M5 2,250.
+The card pilot figure is an estimate until the printer, grader and Collector Crypt quotes arrive
+(`docs/CARDS_ROUTE.md`); the real quotes replace it before milestone 3 starts.
+
+Payment schedule: 25% (USD 4,500) on approval, then 75% of each milestone on its acceptance:
+M1 1,875 · M2 3,000 · M3 4,500 · M4 1,875 · M5 2,250.
 
 
 ---
