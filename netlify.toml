@@ -62,6 +62,19 @@
     Cache-Control = "no-cache"
     Access-Control-Allow-Origin = "*"
 
+# the ads kill switch (docs/DAPP_STORE.md): re-read on every launch, readable by the Android app's web view
+[[headers]]
+  for = "/ads-switch.json"
+  [headers.values]
+    Cache-Control = "no-cache"
+    Access-Control-Allow-Origin = "*"
+
+# AdMob's authorised-seller file for the app (the developer website in the store listing)
+[[headers]]
+  for = "/app-ads.txt"
+  [headers.values]
+    Content-Type = "text/plain; charset=utf-8"
+
 # the app page reads the newest direct-download APK from here: never cached
 [[headers]]
   for = "/app/latest.json"
