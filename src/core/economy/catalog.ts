@@ -1,5 +1,6 @@
 import { PILOT_SET_SIZE } from './cards';
 import { ECONOMY } from './config';
+import { SLAB_REWARDS } from './slabRewards';
 
 /** Where a cosmetic comes from. `default` items are owned from the start. */
 export type Source =
@@ -7,7 +8,9 @@ export type Source =
   | { kind: 'shop'; price: number; minRank?: number }
   | { kind: 'earn'; rule: 'rank' | 'contracts' | 'runs' | 'daily' | 'cards'; n: number }
   /** A season track reward: owned when the player reaches this tier in this season. */
-  | { kind: 'season'; season: number; tier: number };
+  | { kind: 'season'; season: number; tier: number }
+  /** Slab rewards (docs/CARDS_ROUTE.md): owned when the player holds server-attested slabs of this many different cards. See `EconomyState.slabCardIds`. */
+  | { kind: 'slab'; distinctCards: number };
 
 export type Slot = 'echo' | 'visor' | 'title';
 export const SLOTS: readonly Slot[] = ['echo', 'visor', 'title'];
@@ -66,6 +69,11 @@ export const CATALOG: readonly Cosmetic[] = [
   visor('s1.verdant', 'VERDANT', 'Season 1 track, tier 20.', [0.55, 1.0, 0.4], { kind: 'season', season: 1, tier: 20 }),
   echo('s1.halo', 'HALO GOLD', 'Season 1 track, tier 25.', [1.0, 0.88, 0.5], { kind: 'season', season: 1, tier: 25 }, 1.3),
   title('s1.legend', 'SEASON LEGEND', 'SEASON 1 LEGEND', 'Season 1 track, tier 30: the whole track.', { kind: 'season', season: 1, tier: 30 }),
+
+  // Slab rewards (docs/CARDS_ROUTE.md): built from SLAB_REWARDS, the single table, so the two can never drift.
+  // Stays unreachable in practice: EconomyState.slabCardIds is server-attested and empty until a real claim route
+  // exists (gates G-A to G-D in docs/CARDS_ROUTE.md are still open; cards/registry.json is still empty).
+  ...SLAB_REWARDS.map((r): Cosmetic => ({ id: r.id, slot: r.slot, name: r.name, blurb: r.blurb, source: { kind: 'slab', distinctCards: r.distinctCards }, color: r.color, emissive: r.emissive, text: r.text })),
 ];
 
 export const BY_ID: ReadonlyMap<string, Cosmetic> = new Map(CATALOG.map((c) => [c.id, c]));

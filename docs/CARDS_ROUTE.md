@@ -38,6 +38,26 @@ See `todos` on each card in `cards/series1.json` and the TODO rows in `docs/CARD
 by `npm run cards:registry`. It starts empty and takes only values read from a real slab. Card data carries no
 certificate or listing fields. Drafts for the four gate questions are in `docs/CARDS_OUTREACH.md` (not sent).
 
+**The reward side is wired in, dormant.** `src/core/economy/slabRewards.ts` is in `CATALOG` and read by `unlocked()`/
+`grantUnlocks()` (`docs/ECONOMY.md`, "Slab rewards"), so a player who holds verified slabs would get SLAB HOLDER, CLEAR CASE,
+CURATOR or ARCHIVIST the same way they get any other cosmetic. It stays unreachable because `EconomyState.slabCardIds` (the
+list of cards a player holds a slab of) is server-attested only and nothing sets it yet. **Still to build, once G-A and G-B are
+answered and the registry holds real rows:** a server route that takes a claim (which grader, which certificate, which wallet
+or account it is tied to), checks it against `cards/registry.json` or the grader's own lookup, and sets `slabCardIds` on the
+ledger (`netlify/lib/player/ledger.ts`) — most likely following the wallet-link pattern (`ledger.ts`'s `wallet/nonce`,
+`wallet/link`: a signed message, a one-per-wallet claim key) rather than the relic-mint pattern, since a slab is not something
+the server can mint or pay for. No design for that route exists yet; it is intentionally deferred behind the open gates.
+
+## Print package
+
+Built from `npm run cards:package` (the pilot set, 18 cards): `cards/out/print/` (git-ignored) holds the press sheets
+(`sheets/sheet-front-01.pdf`, `sheet-back-01.pdf`), one PDF per card face (`cards/`), `manifest.csv`, `checksums.sha256`,
+`PRINT-SPEC.txt` and a template record. Rebuild before sending samples: `npm run cards:capture && npm run cards:build &&
+npm run cards:package`. The template is still the generic stand-in (`tools/card-foundry/printer.generic.json`, 19 x 13 in,
+6 x 3): every sheet's slug line and `PRINT-SPEC.txt` say so, and `set "approved": true` in a copy of that file only once a
+printer has confirmed their own grid, bleed and marks. The last build (checked against `checksums.sha256`) had 0 proof
+errors, 2 expected warnings (the unconfirmed template and the back's empty QR slot).
+
 ### Funding stance for the Collector Crypt ask
 
 We cover grading and bridging costs ourselves and are also open to a consignment arrangement. The outreach email asks which of

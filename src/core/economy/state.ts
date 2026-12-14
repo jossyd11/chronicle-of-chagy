@@ -1,3 +1,4 @@
+import { CARD_BY_ID } from './cards';
 import { BY_ID, SLOTS, defaults, type Slot } from './catalog';
 import { ECONOMY } from './config';
 
@@ -48,6 +49,15 @@ export interface EconomyState {
   ledger: LedgerEntry[];
   keys: string[];
   season: SeasonState;
+  /**
+   * Card ids for which the player holds a real graded slab (docs/CARDS_ROUTE.md, "Slab registry and
+   * outreach"). Server-attested only: nothing here is ever taken from a client import or a local
+   * save (`sync.ts` strips it, same as `owned` items with source kind `earn`/`season`), because a
+   * slab is a real physical object the server has not yet verified any path to claim. It stays
+   * empty for every player until that claim route ships; the field exists now so the reward table
+   * in `slabRewards.ts`/`catalog.ts` has somewhere real to read from the moment it does.
+   */
+  slabCardIds: string[];
 }
 
 export function dayKey(ms: number): string {
@@ -64,6 +74,7 @@ export function newEconomy(now = 0): EconomyState {
     v: ECONOMY.version, shards: 0, xp: 0, lifetimeShards: 0, owned: Object.values(eq), equipped: eq,
     stats: { runs: 0, kills: 0, contracts: 0, dailies: 0, rescues: 0 }, day: freshDay(dayKey(now)), seenRank: 1, ledger: [], keys: [],
     season: { id: 0, xp: 0, paid: 0 },
+    slabCardIds: [],
   };
 }
 
@@ -130,6 +141,9 @@ export function parseEconomy(raw: string | null | undefined, now = 0): EconomySt
       keys: Array.isArray(j.keys) ? (j.keys as unknown[]).filter((k): k is string => typeof k === 'string').slice(-ECONOMY.keysKeep) : [],
       // saves from before seasons have none: they start at the beginning of the track
       season: { id: num((j.season as Record<string, unknown> | undefined)?.id), xp: num((j.season as Record<string, unknown> | undefined)?.xp), paid: num((j.season as Record<string, unknown> | undefined)?.paid) },
+      // server-attested only (see the field's comment above): a local save can carry it between
+      // devices, but it is never trusted as the source of truth; the server ledger is (sync.ts strips it on import)
+      slabCardIds: Array.isArray(j.slabCardIds) ? [...new Set(j.slabCardIds.filter((id): id is string => typeof id === 'string' && CARD_BY_ID.has(id)))] : [],
     };
   } catch {
     return newEconomy(now);

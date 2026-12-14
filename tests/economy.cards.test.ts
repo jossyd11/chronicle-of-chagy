@@ -120,7 +120,8 @@ describe('cards: the set reward', () => {
 
 describe('cards: no new saved state, no effect on play', () => {
   it('adds nothing to the saved economy', () => {
-    expect(Object.keys(newEconomy(T0)).sort()).toEqual(['day', 'equipped', 'keys', 'ledger', 'lifetimeShards', 'owned', 'season', 'seenRank', 'shards', 'stats', 'v', 'xp'].sort());
+    // slabCardIds belongs to the slab rewards feature (tests/slabRewards.test.ts), not to in-game card unlocks
+    expect(Object.keys(newEconomy(T0)).sort()).toEqual(['day', 'equipped', 'keys', 'ledger', 'lifetimeShards', 'owned', 'season', 'seenRank', 'shards', 'slabCardIds', 'stats', 'v', 'xp'].sort());
   });
 
   it('only ever adds owned items: money, XP, stats and the worn set are untouched (property)', () => {

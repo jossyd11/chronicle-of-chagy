@@ -50,9 +50,12 @@ export function importLocal(local: EconomyState, now: number): EconomyState {
     ...s, owned, equipped,
     stats: boundStats(local.stats ?? s.stats),
     seenRank: Math.max(1, whole(local.seenRank)),
+    // never taken on trust: a slab is a real physical object, so only the server ledger may ever set this (state.ts)
+    slabCardIds: [],
   };
-  // earned items (titles) are re-earned from the stats, and season items only on the track: never taken on trust
-  s = { ...s, owned: s.owned.filter((id) => { const k = BY_ID.get(id)?.source.kind; return k !== 'earn' && k !== 'season'; }) };
+  // earned items (titles) are re-earned from the stats, season items only on the track, and slab items only from
+  // slabCardIds (just cleared above): none of these are taken on trust from a local save
+  s = { ...s, owned: s.owned.filter((id) => { const k = BY_ID.get(id)?.source.kind; return k !== 'earn' && k !== 'season' && k !== 'slab'; }) };
   s = grantUnlocks(s).state;
   // an equipped item that was not kept goes back to the default for its slot
   const base = newEconomy(now).equipped;
