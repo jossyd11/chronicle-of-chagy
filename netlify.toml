@@ -53,6 +53,8 @@
   for = "/solana-switch.json"
   [headers.values]
     Cache-Control = "no-cache"
+    # the Android app's web view (https://localhost) reads it for the Legion Wall and the Rift Oracle
+    Access-Control-Allow-Origin = "*"
 
 
 # the economy's server-ledger switch: re-read on every launch, and readable by the Android app's web view
