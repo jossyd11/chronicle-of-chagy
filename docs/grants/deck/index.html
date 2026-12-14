@@ -118,6 +118,10 @@ tr.total td.num { color: var(--amber); font-size: 28px; }
 .badge.amber { border-color: rgba(255,179,71,0.7); color: var(--amber); }
 .quote { border-left: 4px solid var(--amber); padding-left: 28px; }
 .small { font-size: 22px; }
+.cardrow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 34px; margin-top: 30px; padding: 0 20px; }
+.cardrow figure { margin: 0; }
+.cardrow img { width: 100%; display: block; filter: drop-shadow(0 18px 30px rgba(0,0,0,0.55)) drop-shadow(0 0 24px rgba(255,179,71,0.14)); }
+.cardrow figcaption { font-family: var(--display); font-size: 14px; letter-spacing: 0.18em; color: var(--dim); text-transform: uppercase; margin-top: 12px; text-align: center; }
 .xs { font-size: 19px; line-height: 1.4; }
 </style>
 </head>
@@ -302,9 +306,62 @@ tr.total td.num { color: var(--amber); font-size: 28px; }
   <div class="footer"><span>YAWA ZONE · Solana grant</span><span class="n">07</span></div>
 </section>
 
+<!-- CARDS A · THE SET -->
+<section class="slide">
+  <div class="kicker">07 · Trading cards</div>
+  <h1>YAWA ZONE: <em>Chronicles</em></h1>
+  <p class="lead" style="margin-top:18px; font-size:32px">Series 1, <span class="amber">The Night the Sky Cracked</span>: collectible cards rendered from the game's own 3D models, with each card's stats taken from the game's real numbers.</p>
+  <div class="cardrow">
+    <figure><img src="img/cards/hero-chagy-800.webp" alt="CHAGY card"><figcaption>001 · CHAGY · <span class="amber">Legendary</span></figcaption></figure>
+    <figure><img src="img/cards/ally-prime-800.webp" alt="The Hedonistic Squirrel (Prime) card"><figcaption>002 · PRIME · <span class="amber">Legendary</span></figcaption></figure>
+    <figure><img src="img/cards/ally-pako-800.webp" alt="PAKO card"><figcaption>003 · PAKO · <span class="amber">Legendary</span></figcaption></figure>
+    <figure><img src="img/cards/enemy-maru-800.webp" alt="MARU card"><figcaption>008 · MARU · <span class="amber">Legendary</span></figcaption></figure>
+    <figure><img src="img/cards/vehicle-robotic-crab-800.webp" alt="Robotic Crab card"><figcaption>013 · ROBOTIC CRAB · <span class="teal">Rare</span></figcaption></figure>
+  </div>
+  <div class="grid g4" style="margin-top:26px; gap: 22px;">
+    <div class="panel stat" style="padding:16px 26px; display:flex; align-items:center; gap:20px"><div class="big teal" style="font-size:44px">72</div><div class="lbl" style="margin-top:0">card master set</div></div>
+    <div class="panel stat" style="padding:16px 26px; display:flex; align-items:center; gap:20px"><div class="big teal" style="font-size:44px">46</div><div class="lbl" style="margin-top:0">cards designed</div></div>
+    <div class="panel stat" style="padding:16px 26px; display:flex; align-items:center; gap:20px"><div class="big teal" style="font-size:44px">29</div><div class="lbl" style="margin-top:0">in the game today</div></div>
+    <div class="panel stat" style="padding:16px 26px; display:flex; align-items:center; gap:20px"><div class="big amber" style="font-size:44px">5</div><div class="lbl" style="margin-top:0">rarities, common<br>to legendary</div></div>
+  </div>
+  <div class="footer"><span>Card Vault · yawazoneera.netlify.app/vault</span><span class="n">08</span></div>
+</section>
+
+<!-- CARDS B · IN THE PRODUCT -->
+<section class="slide">
+  <div class="kicker">08 · Trading cards in the product</div>
+  <div class="grid" style="grid-template-columns: 480px 1fr; gap: 64px; align-items: start;">
+    <div>
+      <img src="img/cards/slab-preview.jpg" alt="CHAGY card in the digital slab view" style="width:480px; display:block; box-shadow: 0 0 60px rgba(255,179,71,0.18);">
+      <div class="cap">The digital slab view · 001/072</div>
+    </div>
+    <div>
+      <h1 style="font-size:62px">Earned in play, <em>owned on Solana</em></h1>
+      <div class="panel" style="margin-top:30px; padding: 26px 32px;">
+        <span class="tag live">Live in the game</span>
+        <ul class="bul">
+          <li class="xs"><b class="teal">Earned only by playing:</b> CHAGY from the start, PRIME after the first rescue, PAKO after 10 Daily Challenges, MARU at rank 12.</li>
+          <li class="xs">A cards tab in the Collection Book. Collecting all 18 pilot cards unlocks the <b>CHRONICLER</b> title.</li>
+          <li class="xs">A public <b>Card Vault</b> on the website. Cosmetic only: cards never change combat or the Daily Challenge.</li>
+        </ul>
+      </div>
+      <div class="panel sol-edge" style="margin-top:22px; padding: 26px 32px;">
+        <span class="tag next">Next · physical cards, graded and on Solana</span>
+        <ul class="bul sol">
+          <li class="xs"><b>1.</b> Print the 18-card pilot. <b>2.</b> Grade a first run of 5 slabs with CGC, BGS or PSA.</li>
+          <li class="xs"><b>3.</b> List the graded slabs on Solana through <b>Collector Crypt</b>.</li>
+          <li class="xs"><b>4.</b> A holder signs in with <b>Seed Vault</b>; the server checks the slab on-chain and unlocks in-game slab titles (SLAB HOLDER, CURATOR, ARCHIVIST). Titles only, never stats.</li>
+        </ul>
+      </div>
+      <p class="xs dim" style="margin-top:20px">Self-funded, outside the grant budget. Each step waits for a written yes from the grader and from Collector Crypt, and art rights are reviewed before printing. No claim of value, returns or scarcity beyond the real run size.</p>
+    </div>
+  </div>
+  <div class="footer"><span>YAWA ZONE · Solana grant</span><span class="n">09</span></div>
+</section>
+
 <!-- 8 · ROADMAP -->
 <section class="slide">
-  <div class="kicker">07 · Milestones · 16 weeks</div>
+  <div class="kicker">09 · Milestones · 16 weeks</div>
   <h1>What the grant <em>builds</em></h1>
   <div class="road">
     <div class="panel ms">
@@ -339,13 +396,13 @@ tr.total td.num { color: var(--amber); font-size: 28px; }
     </div>
   </div>
   <p class="small dim" style="margin-top:34px">Each milestone ends with a store release, a public demo and acceptance tests agreed with Solana Mobile.</p>
-  <div class="footer"><span>YAWA ZONE · Solana grant</span><span class="n">08</span></div>
+  <div class="footer"><span>YAWA ZONE · Solana grant</span><span class="n">10</span></div>
 </section>
 
 <!-- 9 · WHY SOLANA MOBILE -->
 <section class="slide">
   <div class="bg-shot" style="background-image:url(img/2-combat.jpg); background-position: 60% center;"></div>
-  <div class="kicker">08 · Why Solana Mobile</div>
+  <div class="kicker">10 · Why Solana Mobile</div>
   <h1>Built for <em>Seeker</em></h1>
   <div class="grid g2" style="margin-top:50px; max-width: 1240px; gap: 26px;">
     <div class="panel"><h2>Mobile-first</h2><p class="small">Native screen and audio capture, a hardware H.264 encoder chosen per phone, a foreground service, an offline APK.</p></div>
@@ -353,12 +410,12 @@ tr.total td.num { color: var(--amber); font-size: 28px; }
     <div class="panel"><h2>SKR, used well</h2><p class="small">A currency for premium cosmetics and Seeker perks, never an airdrop.</p></div>
     <div class="panel"><h2>Sticky and viral</h2><p class="small">Daily worlds, seasons and streaks bring players back; every Kick stream shows the game and a link.</p></div>
   </div>
-  <div class="footer"><span>YAWA ZONE · Solana grant</span><span class="n">09</span></div>
+  <div class="footer"><span>YAWA ZONE · Solana grant</span><span class="n">11</span></div>
 </section>
 
 <!-- 10 · TRACTION & METRICS -->
 <section class="slide">
-  <div class="kicker">09 · Traction and targets</div>
+  <div class="kicker">11 · Traction and targets</div>
   <h1>Launched <em>13 December 2026</em></h1>
   <div class="grid g4" style="margin-top:50px">
     <div class="panel stat"><div class="big teal">947</div><div class="lbl">automated tests,<br>MIT licensed</div></div>
@@ -376,12 +433,12 @@ tr.total td.num { color: var(--amber); font-size: 28px; }
       <tr><td>Open-source packages published</td><td class="num">1</td><td class="num">3</td></tr>
     </table>
   </div>
-  <div class="footer"><span>Measured by the game's own server ledger · no third-party analytics</span><span class="n">10</span></div>
+  <div class="footer"><span>Measured by the game's own server ledger · no third-party analytics</span><span class="n">12</span></div>
 </section>
 
 <!-- 11 · TEAM -->
 <section class="slide">
-  <div class="kicker">10 · Team</div>
+  <div class="kicker">12 · Team</div>
   <div class="grid" style="grid-template-columns: 300px 1fr; gap: 64px; align-items: center;">
     <img src="img/icon.png" alt="YAWA ZONE icon" style="width:300px; height:300px; display:block; border:1px solid rgba(25,227,201,0.5); box-shadow: 0 0 60px rgba(25,227,201,0.25);">
     <div>
@@ -419,12 +476,12 @@ tr.total td.num { color: var(--amber); font-size: 28px; }
       </ul>
     </div>
   </div>
-  <div class="footer"><span>yawazoneera.netlify.app · kick.com/pardescosync · github.com/jossyd11/chronicle-of-chagy</span><span class="n">11</span></div>
+  <div class="footer"><span>yawazoneera.netlify.app · kick.com/pardescosync · github.com/jossyd11/chronicle-of-chagy</span><span class="n">13</span></div>
 </section>
 
 <!-- 12 · THE ASK -->
 <section class="slide">
-  <div class="kicker">11 · The ask</div>
+  <div class="kicker">13 · The ask</div>
   <div class="grid" style="grid-template-columns: 1fr 1.15fr; gap: 70px; align-items: start;">
     <div>
       <div class="big amber" style="font-size:150px; text-shadow: 0 0 40px rgba(255,179,71,0.35);">$15,000</div>

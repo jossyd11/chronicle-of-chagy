@@ -146,6 +146,20 @@ Everything in this list is shipped and can be checked in the repository and on t
 - **Legion Wall:** a read-only market ticker from Magic Eden for the game's collection, served
   through a cached, rate-limited proxy.
 
+**YAWA ZONE: Chronicles trading cards**
+- Series 1, "The Night the Sky Cracked": a 72-card master set. 46 cards are designed, and 29 are in
+  the game today, across five rarities. Each card is rendered from the game's own 3D models, and
+  its stats are the game's real numbers (checked by tests).
+- Cards are earned only by playing: CHAGY from the start, PRIME after the first rescue, PAKO after
+  10 Daily Challenges, MARU at rank 12. They appear in a cards tab in the Collection Book, and all
+  18 pilot cards unlock the CHRONICLER title. They are cosmetic only.
+- A public Card Vault: https://yawazoneera.netlify.app/vault/
+- **Next, self-funded and outside this grant's budget:** print the 18-card pilot, grade a first run
+  of 5 slabs (CGC, BGS or PSA), and list the graded slabs on Solana through Collector Crypt.
+  Holders then sign in with Seed Vault, and the server checks the slab on-chain to unlock in-game
+  slab titles (titles only, never stats). Each step waits for a written yes from the grader and
+  Collector Crypt, and art rights are reviewed before printing. No claim of value or returns.
+
 **Engineering quality**
 - TypeScript, Kotlin and a Rust (Anchor) Solana program, MIT licensed, with **947 automated tests**.
 - Every server route is tested against its real handler, as are the reward rules (property tests).
