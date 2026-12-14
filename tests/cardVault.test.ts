@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { CardDeck } from '../tools/card-foundry/schema';
 import { FORBIDDEN_WORDING } from '../tools/card-foundry/validate';
 import { VAULT_CSS, VAULT_JS, vaultData, vaultHtml } from '../tools/card-foundry/vault';
+import { VAULT_FONTS } from '../tools/card-foundry/gallery';
 
 const ROOT = path.resolve(__dirname, '..');
 const VAULT = path.join(ROOT, 'public', 'vault');
@@ -117,6 +118,23 @@ describe('card vault: shipped files', () => {
     const og = fs.readFileSync(path.join(VAULT, 'og.jpg'));
     expect(og.readUInt16BE(0)).toBe(0xffd8);
     expect(og.length).toBeLessThan(250 * 1024);
+  });
+
+  it('matches the game\'s own look: the same self-hosted fonts and colour tokens, no external font request', () => {
+    // the exact families and weights src/main.ts imports for the game itself
+    const mainTs = fs.readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8');
+    for (const [pkg, , out] of VAULT_FONTS) {
+      const weight = out.match(/-(\d+)\.woff2$/)![1];
+      expect(mainTs, `${pkg} ${weight}`).toMatch(new RegExp(`@fontsource/${pkg}/latin-${weight}\\.css`));
+      expect(VAULT_CSS, out).toMatch(new RegExp(`url\\(fonts/${out}\\) format\\('woff2'\\)`));
+      const file = fs.readFileSync(path.join(VAULT, 'fonts', out));
+      expect(file.subarray(0, 4).toString('latin1'), `${out} is a real woff2`).toBe('wOF2');
+      expect(file.length, out).toBeLessThan(20 * 1024);
+    }
+    // the game's own custom properties (src/style.css), not a different palette
+    for (const tok of ['--void:#05070d', '--teal:#19e3c9', '--echo:#6ff7ff', '--amber:#ffb347']) expect(VAULT_CSS).toContain(tok);
+    expect(VAULT_CSS).toMatch(/font-family:'Orbitron'/);
+    expect(VAULT_CSS).toMatch(/font-family:'Rajdhani'/);
   });
 
   it('is left out of the Android and Playgama builds', () => {
