@@ -1,0 +1,26 @@
+{
+  "name": "SEASON 1 LEGEND",
+  "symbol": "YZRELIC",
+  "description": "Every tier of the first season. Few walked that far. Finish the whole Season 1 track (tier 30).",
+  "image": "https://yawazoneera.netlify.app/relics/art/s1-legend.png",
+  "external_url": "https://yawazoneera.netlify.app/relics/",
+  "attributes": [
+    {
+      "trait_type": "Game",
+      "value": "YAWA ZONE"
+    },
+    {
+      "trait_type": "How",
+      "value": "Finish the whole Season 1 track (tier 30)."
+    }
+  ],
+  "properties": {
+    "category": "image",
+    "files": [
+      {
+        "uri": "https://yawazoneera.netlify.app/relics/art/s1-legend.png",
+        "type": "image/png"
+      }
+    ]
+  }
+}

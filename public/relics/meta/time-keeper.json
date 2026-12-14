@@ -1,0 +1,26 @@
+{
+  "name": "TIME KEEPER",
+  "symbol": "YZRELIC",
+  "description": "Rank 5 of the Legion: time owes you now. Reach Legion rank 5.",
+  "image": "https://yawazoneera.netlify.app/relics/art/time-keeper.png",
+  "external_url": "https://yawazoneera.netlify.app/relics/",
+  "attributes": [
+    {
+      "trait_type": "Game",
+      "value": "YAWA ZONE"
+    },
+    {
+      "trait_type": "How",
+      "value": "Reach Legion rank 5."
+    }
+  ],
+  "properties": {
+    "category": "image",
+    "files": [
+      {
+        "uri": "https://yawazoneera.netlify.app/relics/art/time-keeper.png",
+        "type": "image/png"
+      }
+    ]
+  }
+}

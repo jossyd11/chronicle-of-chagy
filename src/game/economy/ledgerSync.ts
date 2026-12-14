@@ -12,6 +12,12 @@ import { persist } from '../persist';
  * answers; anything unexpected leaves the game on its local economy, as before.
  */
 
+export interface RelicsView {
+  network: 'devnet' | 'mainnet' | null;
+  wallet: string | null;
+  relics: { id: string; name: string; how: string; earned: boolean; minted: { asset: string; signature: string; at: number } | null }[];
+}
+
 export interface SeasonBoard {
   season: { id: number; startsAt: number; endsAt: number; daysLeft: number };
   rows: { rank: number; sign: string; tier: number; xp: number; me: boolean }[];
@@ -278,6 +284,27 @@ export class LedgerSync {
         this.save();
       }
       return j.state ?? 'Could not restore.';
+    } catch {
+      return 'Could not reach the server.';
+    }
+  }
+
+  /** The Relics: what this player earned and minted (null offline). */
+  async relics(): Promise<RelicsView | null> {
+    try {
+      const r = await this.call('GET', '/api/player/relics');
+      return r.ok ? ((await r.json()) as RelicsView) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Mint an earned Relic to the linked wallet: the asset, or an error message. */
+  async mintRelic(id: string): Promise<{ asset: string; network: string } | string> {
+    try {
+      const r = await this.call('POST', '/api/player/relics/mint', { id });
+      const j = (await r.json().catch(() => ({}))) as { asset?: string; network?: string; error?: string };
+      return r.ok && j.asset ? { asset: j.asset, network: j.network ?? 'devnet' } : j.error ?? 'The mint did not go through.';
     } catch {
       return 'Could not reach the server.';
     }

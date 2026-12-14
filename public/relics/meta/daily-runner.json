@@ -1,0 +1,26 @@
+{
+  "name": "DAILY RUNNER",
+  "symbol": "YZRELIC",
+  "description": "The same world as everyone else, three days running. Complete 3 Daily Challenges.",
+  "image": "https://yawazoneera.netlify.app/relics/art/daily-runner.png",
+  "external_url": "https://yawazoneera.netlify.app/relics/",
+  "attributes": [
+    {
+      "trait_type": "Game",
+      "value": "YAWA ZONE"
+    },
+    {
+      "trait_type": "How",
+      "value": "Complete 3 Daily Challenges."
+    }
+  ],
+  "properties": {
+    "category": "image",
+    "files": [
+      {
+        "uri": "https://yawazoneera.netlify.app/relics/art/daily-runner.png",
+        "type": "image/png"
+      }
+    ]
+  }
+}
