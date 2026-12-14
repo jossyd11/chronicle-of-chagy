@@ -12,6 +12,7 @@ import { loadWorldModel } from '../render/worldGlb';
 import { buildWeapon } from '../render/weaponModels';
 import type { StudioSpec } from './spec';
 import { buildBigBang, buildBubble, buildMendDome, buildRiftCage, buildYawaDebris, glow } from './props';
+import { REGION_LANDMARKS } from './regions';
 import { POWERUP_FX, fxBarrier, fxTerminals, type PowerUpFx, weaponDetail } from './fx';
 
 /** Fixed simulation step: every capture advances animation the same way, so renders repeat exactly. */
@@ -168,6 +169,40 @@ async function buildPowerUp(id: PowerUpFx): Promise<THREE.Object3D> {
   return g;
 }
 
+/** A region card: the region's landmark with the character its dominance calls for (squirrels, PAKO, both, or CHAGY) in front. */
+async function buildRegion(spec: StudioSpec): Promise<THREE.Object3D> {
+  const id = spec.ref.replace(/^region-/, '');
+  const landmark = REGION_LANDMARKS[id];
+  if (!landmark) throw new Error(`no landmark for region ${id}`);
+  const g = new THREE.Group();
+  g.add(landmark());
+  switch (id) {
+    case 'burrow-labs': g.add((await buildSquirrel('hacker', 'hack')).root); break;
+    case 'acorn-spire': g.add((await buildSquirrel('rookie', 'idle')).root); break;
+    case 'mercenary-row': g.add((await buildPako('guard')).root); break;
+    case 'paradox-market': {
+      const p = (await buildPako('guard')).root;
+      p.position.x = -1.2;
+      const b = (await buildSquirrel('brawler', 'strike')).root;
+      b.position.x = 1.3;
+      g.add(p, b);
+      break;
+    }
+    case 'singularity-fields': g.add((await buildSquirrel('prime', 'idle')).root); break;
+    case 'the-knot': {
+      g.add((await buildChagy({ ...({} as StudioSpec), weapon: undefined })).root);
+      const maru = buildEnemyModel('maru');
+      maru.animate(0.9, 0, 0, 0);
+      maru.group.scale.setScalar(0.8);
+      maru.group.position.set(-2.8, 2.6, -3.2);
+      g.add(maru.group);
+      break;
+    }
+    default: g.add((await buildChagy({ ...({} as StudioSpec), weapon: spec.weapon })).root);
+  }
+  return g;
+}
+
 async function buildScene(spec: StudioSpec): Promise<THREE.Object3D> {
   const g = new THREE.Group();
   switch (spec.ref) {
@@ -229,6 +264,7 @@ async function buildScene(spec: StudioSpec): Promise<THREE.Object3D> {
       break;
     }
     default: {
+      if (spec.ref.startsWith('region-')) { g.add(await buildRegion(spec)); break; }
       const m = /^powerup-(.+)$/.exec(spec.ref);
       if (m && m[1] in POWERUP_FX) { g.add(await buildPowerUp(m[1] as PowerUpFx)); break; }
       throw new Error(`unknown scene ${spec.ref}`);

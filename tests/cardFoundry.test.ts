@@ -163,13 +163,14 @@ describe('card foundry: local file server', () => {
   });
 });
 
-describe('C8 waves (cards/master.json, cards/wave2.json)', () => {
+describe('C8 waves (cards/master.json, wave2.json, wave3.json)', () => {
   const read = (f: string): CardDeck['cards'] => JSON.parse(fs.readFileSync(path.join(ROOT, 'cards', f), 'utf8')).cards;
-  const combined = (): CardDeck => ({ ...load(), cards: [...load().cards, ...read('master.json'), ...read('wave2.json')] });
+  const combined = (): CardDeck => ({ ...load(), cards: [...load().cards, ...read('master.json'), ...read('wave2.json'), ...read('wave3.json')] });
   it('checks out against the game with the pilot, numbered without gaps, with no repeats', () => {
     expect(validateDeck(combined(), ROOT)).toEqual([]);
     expect(read('master.json').map((c) => c.number)).toEqual(Array.from({ length: 11 }, (_, i) => 19 + i));
     expect(read('wave2.json').map((c) => c.number)).toEqual(Array.from({ length: 5 }, (_, i) => 30 + i));
+    expect(read('wave3.json').map((c) => c.number)).toEqual(Array.from({ length: 12 }, (_, i) => 35 + i));
     // a character can appear in several cards, but never twice in the same pose
     const keys = combined().cards.map((c) => `${c.gameRef}|${c.studio.subject}|${c.studio.ref}|${c.studio.action ?? ''}|${c.studio.weapon ?? ''}`);
     expect(new Set(keys).size).toBe(keys.length);

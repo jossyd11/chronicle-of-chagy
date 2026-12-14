@@ -59,7 +59,7 @@ function checkCard(c: CardDef, deck: CardDeck, root: string): string[] {
   const st = c.studio;
   const subjectRefs: Record<string, readonly string[]> = {
     chagy: ['chagy'], echo: ['chagy'], ally: GAME_ID_SPACES.ally, enemy: [...GAME_ID_SPACES.enemy, 'bigbang'], weapon: GAME_ID_SPACES.weapon,
-    vehicle: ['crab'], scene: ['mend-dome', 'yawa-zone', 'unbinding', 'thaw', 'hack-heist', 'hold-the-line', 'roaming-cages', ...GAME_ID_SPACES.powerup.filter((p) => p !== 'echo').map((p) => `powerup-${p}`)],
+    vehicle: ['crab'], scene: ['mend-dome', 'yawa-zone', 'unbinding', 'thaw', 'hack-heist', 'hold-the-line', 'roaming-cages', ...GAME_ID_SPACES.powerup.filter((p) => p !== 'echo').map((p) => `powerup-${p}`), ...GAME_ID_SPACES.region.filter((r) => !['mend-dome', 'yawa-zone', 'limp-city'].includes(r)).map((r) => `region-${r}`)],
   };
   if (!subjectRefs[st.subject]) e(`studio.subject ${st.subject} is not a studio subject`);
   else if (!subjectRefs[st.subject].includes(st.ref)) e(`studio.ref ${st.ref} is not a ${st.subject} the studio can build`);

@@ -1,0 +1,503 @@
+{
+  "note": "C8 wave 3: twelve regions, cards 35 to 46. Foundry only for now. Limp City is left out until the owner decides its display name (src/core/regions/regionData.ts).",
+  "cards": [
+    {
+      "id": "region-biochemical-campus",
+      "number": 35,
+      "setSize": 72,
+      "name": "Biochemical Campus",
+      "nameRef": "game:region.biochemical-campus.name",
+      "type": "region",
+      "rarity": "common",
+      "gameRef": "region:biochemical-campus",
+      "source": {
+        "kind": "scene",
+        "ref": "region:biochemical-campus"
+      },
+      "background": "biochemical-campus",
+      "stats": [
+        {
+          "label": "Role",
+          "value": "neutral",
+          "ref": "region.biochemical-campus.dominance"
+        },
+        {
+          "label": "Routes",
+          "value": "1",
+          "ref": "region.biochemical-campus.neighbours.length"
+        },
+        {
+          "label": "Enemy cap",
+          "value": "14",
+          "ref": "region.biochemical-campus.budget.maxEnemies"
+        }
+      ],
+      "todos": [
+        "Card-art proposal: the landmark is built from primitives in src/cardstudio/regions.ts and the character is posed from the game's own models."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "region-biochemical-campus",
+        "camera": "scene-wide",
+        "rim": "#5dffb0",
+        "weapon": "pistol"
+      }
+    },
+    {
+      "id": "region-golden-savanna",
+      "number": 36,
+      "setSize": 72,
+      "name": "Golden Savanna",
+      "nameRef": "game:region.golden-savanna.name",
+      "type": "region",
+      "rarity": "common",
+      "gameRef": "region:golden-savanna",
+      "source": {
+        "kind": "scene",
+        "ref": "region:golden-savanna"
+      },
+      "background": "golden-savanna",
+      "stats": [
+        {
+          "label": "Role",
+          "value": "neutral",
+          "ref": "region.golden-savanna.dominance"
+        },
+        {
+          "label": "Routes",
+          "value": "3",
+          "ref": "region.golden-savanna.neighbours.length"
+        },
+        {
+          "label": "Enemy cap",
+          "value": "14",
+          "ref": "region.golden-savanna.budget.maxEnemies"
+        }
+      ],
+      "todos": [
+        "Card-art proposal: the landmark is built from primitives in src/cardstudio/regions.ts and the character is posed from the game's own models."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "region-golden-savanna",
+        "camera": "scene-wide",
+        "rim": "#ffd27a",
+        "weapon": "sniper"
+      }
+    },
+    {
+      "id": "region-burrow-labs",
+      "number": 37,
+      "setSize": 72,
+      "name": "Burrow Labs",
+      "nameRef": "game:region.burrow-labs.name",
+      "type": "region",
+      "rarity": "uncommon",
+      "gameRef": "region:burrow-labs",
+      "source": {
+        "kind": "scene",
+        "ref": "region:burrow-labs"
+      },
+      "background": "burrow-labs",
+      "stats": [
+        {
+          "label": "Role",
+          "value": "squirrel",
+          "ref": "region.burrow-labs.dominance"
+        },
+        {
+          "label": "Routes",
+          "value": "2",
+          "ref": "region.burrow-labs.neighbours.length"
+        },
+        {
+          "label": "Enemy cap",
+          "value": "14",
+          "ref": "region.burrow-labs.budget.maxEnemies"
+        }
+      ],
+      "todos": [
+        "Card-art proposal: the landmark is built from primitives in src/cardstudio/regions.ts and the character is posed from the game's own models."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "region-burrow-labs",
+        "camera": "scene-low",
+        "rim": "#b24ae0"
+      }
+    },
+    {
+      "id": "region-acorn-spire",
+      "number": 38,
+      "setSize": 72,
+      "name": "Acorn Spire",
+      "nameRef": "game:region.acorn-spire.name",
+      "type": "region",
+      "rarity": "uncommon",
+      "gameRef": "region:acorn-spire",
+      "source": {
+        "kind": "scene",
+        "ref": "region:acorn-spire"
+      },
+      "background": "acorn-spire",
+      "stats": [
+        {
+          "label": "Role",
+          "value": "squirrel",
+          "ref": "region.acorn-spire.dominance"
+        },
+        {
+          "label": "Routes",
+          "value": "1",
+          "ref": "region.acorn-spire.neighbours.length"
+        },
+        {
+          "label": "Enemy cap",
+          "value": "14",
+          "ref": "region.acorn-spire.budget.maxEnemies"
+        }
+      ],
+      "todos": [
+        "Card-art proposal: the landmark is built from primitives in src/cardstudio/regions.ts and the character is posed from the game's own models."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "region-acorn-spire",
+        "camera": "scene-low",
+        "rim": "#ffc060"
+      }
+    },
+    {
+      "id": "region-mercenary-row",
+      "number": 39,
+      "setSize": 72,
+      "name": "Mercenary Row",
+      "nameRef": "game:region.mercenary-row.name",
+      "type": "region",
+      "rarity": "uncommon",
+      "gameRef": "region:mercenary-row",
+      "source": {
+        "kind": "scene",
+        "ref": "region:mercenary-row"
+      },
+      "background": "mercenary-row",
+      "stats": [
+        {
+          "label": "Role",
+          "value": "pako",
+          "ref": "region.mercenary-row.dominance"
+        },
+        {
+          "label": "Routes",
+          "value": "2",
+          "ref": "region.mercenary-row.neighbours.length"
+        },
+        {
+          "label": "Enemy cap",
+          "value": "14",
+          "ref": "region.mercenary-row.budget.maxEnemies"
+        }
+      ],
+      "todos": [
+        "Card-art proposal: the landmark is built from primitives in src/cardstudio/regions.ts and the character is posed from the game's own models."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "region-mercenary-row",
+        "camera": "scene-wide",
+        "rim": "#ffc14d"
+      }
+    },
+    {
+      "id": "region-paradox-market",
+      "number": 40,
+      "setSize": 72,
+      "name": "Paradox Market",
+      "nameRef": "game:region.paradox-market.name",
+      "type": "region",
+      "rarity": "rare",
+      "gameRef": "region:paradox-market",
+      "source": {
+        "kind": "scene",
+        "ref": "region:paradox-market"
+      },
+      "background": "paradox-market",
+      "stats": [
+        {
+          "label": "Role",
+          "value": "mixed",
+          "ref": "region.paradox-market.dominance"
+        },
+        {
+          "label": "Routes",
+          "value": "1",
+          "ref": "region.paradox-market.neighbours.length"
+        },
+        {
+          "label": "Enemy cap",
+          "value": "14",
+          "ref": "region.paradox-market.budget.maxEnemies"
+        }
+      ],
+      "todos": [
+        "Card-art proposal: the landmark is built from primitives in src/cardstudio/regions.ts and the character is posed from the game's own models."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "region-paradox-market",
+        "camera": "scene-wide",
+        "rim": "#b18cff"
+      }
+    },
+    {
+      "id": "region-singularity-fields",
+      "number": 41,
+      "setSize": 72,
+      "name": "Singularity Fields",
+      "nameRef": "game:region.singularity-fields.name",
+      "type": "region",
+      "rarity": "rare",
+      "gameRef": "region:singularity-fields",
+      "source": {
+        "kind": "scene",
+        "ref": "region:singularity-fields"
+      },
+      "background": "singularity-fields",
+      "stats": [
+        {
+          "label": "Role",
+          "value": "mixed",
+          "ref": "region.singularity-fields.dominance"
+        },
+        {
+          "label": "Routes",
+          "value": "2",
+          "ref": "region.singularity-fields.neighbours.length"
+        },
+        {
+          "label": "Enemy cap",
+          "value": "14",
+          "ref": "region.singularity-fields.budget.maxEnemies"
+        }
+      ],
+      "todos": [
+        "Card-art proposal: the landmark is built from primitives in src/cardstudio/regions.ts and the character is posed from the game's own models."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "region-singularity-fields",
+        "camera": "scene-low",
+        "rim": "#b18cff"
+      }
+    },
+    {
+      "id": "region-fractured-coast",
+      "number": 42,
+      "setSize": 72,
+      "name": "Fractured Coast",
+      "nameRef": "game:region.fractured-coast.name",
+      "type": "region",
+      "rarity": "uncommon",
+      "gameRef": "region:fractured-coast",
+      "source": {
+        "kind": "scene",
+        "ref": "region:fractured-coast"
+      },
+      "background": "fractured-coast",
+      "stats": [
+        {
+          "label": "Role",
+          "value": "neutral",
+          "ref": "region.fractured-coast.dominance"
+        },
+        {
+          "label": "Routes",
+          "value": "1",
+          "ref": "region.fractured-coast.neighbours.length"
+        },
+        {
+          "label": "Enemy cap",
+          "value": "14",
+          "ref": "region.fractured-coast.budget.maxEnemies"
+        }
+      ],
+      "todos": [
+        "Card-art proposal: the landmark is built from primitives in src/cardstudio/regions.ts and the character is posed from the game's own models."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "region-fractured-coast",
+        "camera": "scene-wide",
+        "rim": "#ffa060",
+        "weapon": "scatter"
+      }
+    },
+    {
+      "id": "region-glass-highway",
+      "number": 43,
+      "setSize": 72,
+      "name": "Glass Highway",
+      "nameRef": "game:region.glass-highway.name",
+      "type": "region",
+      "rarity": "rare",
+      "gameRef": "region:glass-highway",
+      "source": {
+        "kind": "scene",
+        "ref": "region:glass-highway"
+      },
+      "background": "glass-highway",
+      "stats": [
+        {
+          "label": "Role",
+          "value": "neutral",
+          "ref": "region.glass-highway.dominance"
+        },
+        {
+          "label": "Routes",
+          "value": "3",
+          "ref": "region.glass-highway.neighbours.length"
+        },
+        {
+          "label": "Enemy cap",
+          "value": "14",
+          "ref": "region.glass-highway.budget.maxEnemies"
+        }
+      ],
+      "todos": [
+        "Card-art proposal: the landmark is built from primitives in src/cardstudio/regions.ts and the character is posed from the game's own models."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "region-glass-highway",
+        "camera": "scene-wide",
+        "rim": "#6ff7ff",
+        "weapon": "seeker"
+      }
+    },
+    {
+      "id": "region-maru-foundry",
+      "number": 44,
+      "setSize": 72,
+      "name": "MARU Foundry",
+      "nameRef": "game:region.maru-foundry.name",
+      "type": "region",
+      "rarity": "epic",
+      "gameRef": "region:maru-foundry",
+      "source": {
+        "kind": "scene",
+        "ref": "region:maru-foundry"
+      },
+      "background": "maru-foundry",
+      "stats": [
+        {
+          "label": "Role",
+          "value": "neutral",
+          "ref": "region.maru-foundry.dominance"
+        },
+        {
+          "label": "Routes",
+          "value": "3",
+          "ref": "region.maru-foundry.neighbours.length"
+        },
+        {
+          "label": "Enemy cap",
+          "value": "14",
+          "ref": "region.maru-foundry.budget.maxEnemies"
+        }
+      ],
+      "todos": [
+        "Card-art proposal: the landmark is built from primitives in src/cardstudio/regions.ts and the character is posed from the game's own models."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "region-maru-foundry",
+        "camera": "scene-low",
+        "rim": "#ff5a3c",
+        "weapon": "hammer"
+      }
+    },
+    {
+      "id": "region-ancient-ruins",
+      "number": 45,
+      "setSize": 72,
+      "name": "Ancient Ruins",
+      "nameRef": "game:region.ancient-ruins.name",
+      "type": "region",
+      "rarity": "epic",
+      "gameRef": "region:ancient-ruins",
+      "source": {
+        "kind": "scene",
+        "ref": "region:ancient-ruins"
+      },
+      "background": "ancient-ruins",
+      "stats": [
+        {
+          "label": "Role",
+          "value": "neutral",
+          "ref": "region.ancient-ruins.dominance"
+        },
+        {
+          "label": "Routes",
+          "value": "1",
+          "ref": "region.ancient-ruins.neighbours.length"
+        },
+        {
+          "label": "Enemy cap",
+          "value": "14",
+          "ref": "region.ancient-ruins.budget.maxEnemies"
+        }
+      ],
+      "todos": [
+        "Card-art proposal: the landmark is built from primitives in src/cardstudio/regions.ts and the character is posed from the game's own models."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "region-ancient-ruins",
+        "camera": "scene-wide",
+        "rim": "#7affc0",
+        "weapon": "lance"
+      }
+    },
+    {
+      "id": "region-the-knot",
+      "number": 46,
+      "setSize": 72,
+      "name": "The Knot",
+      "nameRef": "game:region.the-knot.name",
+      "type": "region",
+      "rarity": "legendary",
+      "gameRef": "region:the-knot",
+      "source": {
+        "kind": "scene",
+        "ref": "region:the-knot"
+      },
+      "background": "the-knot",
+      "stats": [
+        {
+          "label": "Role",
+          "value": "finale",
+          "ref": "region.the-knot.dominance"
+        },
+        {
+          "label": "Routes",
+          "value": "2",
+          "ref": "region.the-knot.neighbours.length"
+        },
+        {
+          "label": "Enemy cap",
+          "value": "14",
+          "ref": "region.the-knot.budget.maxEnemies"
+        }
+      ],
+      "todos": [
+        "Card-art proposal: the landmark is built from primitives in src/cardstudio/regions.ts and the character is posed from the game's own models."
+      ],
+      "studio": {
+        "subject": "scene",
+        "ref": "region-the-knot",
+        "camera": "scene-low",
+        "rim": "#b18cff"
+      }
+    }
+  ]
+}

@@ -35,7 +35,7 @@ function loadDeck(all = false): CardDeck {
   // `package` stays pilot-only: the print run is the pilot.
   const wantAll = args.includes('--master');
   if (wantAll && ['gallery', 'package'].includes(cmd ?? '')) { console.error(`--master does not apply to ${cmd}: it ships ${cmd === 'gallery' ? 'the pilot and wave 1' : 'the 18-card pilot'} only.`); process.exit(2); }
-  const files = cmd === 'gallery' ? ['master.json'] : wantAll ? ['master.json', 'wave2.json'] : [];
+  const files = cmd === 'gallery' ? ['master.json'] : wantAll ? ['master.json', 'wave2.json', 'wave3.json'] : [];
   for (const f of files) {
     const wave = JSON.parse(fs.readFileSync(path.join(ROOT, 'cards', f), 'utf8')) as { cards: CardDeck['cards'] };
     deck = { ...deck, cards: [...deck.cards, ...wave.cards] };
