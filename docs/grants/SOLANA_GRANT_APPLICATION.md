@@ -315,11 +315,19 @@ M1 1,875 · M2 3,000 · M3 2,250 · M4 1,875 · M5 2,250.
 
 ## 8. Team
 
-- **Joseph Oluwadarasimi Idowu, founder, PARDESCO SYNC PLAYABLE PRODUCTS.** [FILL: background, one or
-  two lines on what you have shipped before.]
-- [FILL: other people: art, community, Kick partnerships. If you work alone with AI-assisted
-  engineering, say so plainly. Point to the record: a game, a Kick integration, a server ledger and
-  a dApp Store release shipped in December 2026, with 947 tests.]
+- **Idowu Joseph Oluwadarasimi (Jossydee), founder of YAWA ZONE, PARDESCO SYNC PLAYABLE PRODUCTS.**
+  A Nigerian technical designer, Web3 and indie game developer, digital artist and storyteller with
+  a multidisciplinary style: code, art, motion and story. Studied Industrial Technology at the
+  Federal University of Technology, Minna.
+  - **Core skills:** game development and interactive experiences, including AR; Web3 development on
+    Solana, TON and Avalanche; digital and NFT art, motion graphics, photography and
+    cinematography; storytelling and community brand building.
+  - **Related work:** Solana tooling (DeFi and creator tools); ChasingJiggy, a Telegram mini app on
+    TON; TikTok AR effect development.
+  - **For YAWA ZONE, shipped in December 2026:** the game, Kick Streamer Mode with GO LIVE from the
+    phone, a server ledger with seasons, a dApp Store release, Seed Vault sign-in, Relics and a
+    MagicBlock program on devnet, with 947 automated tests.
+- [FILL: other contributors (art, community, Kick partnerships), or delete this line if you build alone.]
 - Location: Oyo State, Nigeria. Studio channel: kick.com/pardescosync.
 
 ---

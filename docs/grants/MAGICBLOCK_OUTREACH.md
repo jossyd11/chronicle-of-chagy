@@ -5,7 +5,7 @@
 **Also:** when MagicBlock Forge opens its next cohort ([build.magicblock.app](https://build.magicblock.app/),
 "launch on mainnet and grow real users"), apply there with the short version below.
 
-Before sending, check the two links still work and fill the one **[FILL]**.
+Before sending, check the two links still work.
 
 ---
 
@@ -54,7 +54,7 @@ We are also applying to the Solana Mobile Builder Grants program. A MagicBlock-p
 Seeker would be a good showcase for both of us.
 
 Thank you,
-[FILL: your name]
+Idowu Joseph Oluwadarasimi (Jossydee), founder
 PARDESCO SYNC PLAYABLE PRODUCTS · Oyo State, Nigeria
 https://yawazoneera.netlify.app · https://kick.com/pardescosync · https://github.com/jossyd11/chronicle-of-chagy
 
