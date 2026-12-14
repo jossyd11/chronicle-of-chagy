@@ -202,3 +202,49 @@ Checked: one test in `tests/player.server.test.ts` covers all of this with a rea
 - restore on a new device (its empty account dropped, its new token reaching the old player);
 - an expired message refused;
 - unlink and delete freeing the wallet.
+
+
+# Relics: on-chain collectibles
+
+Achievements as **Metaplex Core** assets in the *YAWA ZONE RELICS* collection, minted **free** to
+the player's linked wallet. The server's authority key pays and signs; the player never approves a
+transaction.
+
+- **Catalog** (`src/core/economy/relics.ts`): FIRST LIGHT, CONTRACT BREAKER, DAILY RUNNER, TIME
+  KEEPER, LEGION CAPTAIN, SEASON 1 VANGUARD, SEASON 1 LEGEND. Every condition reads the **server
+  ledger's** state, so only the server decides what was earned.
+- **Art and metadata:** `scripts/gen-relics.cjs` writes `public/relics/` (1024 × 1024 PNG cards,
+  Metaplex JSON, the collection JSON, and the public page `/relics/`). Run it again after changing
+  the catalog. The folder is left out of the Android and Playgama builds; the app loads the art
+  from the site.
+- **Server** (`netlify/lib/player/relics.ts`, chain client `relicChain.ts`):
+  - mints only with a linked wallet, one of each per wallet and per player;
+  - a site-wide daily cap (`RELICS_DAILY_CAP`, default 200), a per-mint lock, and nothing
+    recorded when a mint fails;
+  - routes `GET /api/relics/status`, `GET /api/player/relics`, `POST /api/player/relics/mint`.
+- **Where it shows:** BOOK → RELICS (art, status, MINT, VIEW ON SOLANA).
+
+## Setting up (owner)
+
+1. **Devnet first** (default, `RELICS_NETWORK` unset). Fund the devnet authority
+   `rHBdAkC32yayxzw8D1VJvi7o9MpREYYyzEEmwWjBJW6` at https://faucet.solana.com (1 SOL lasts
+   hundreds of mints).
+2. Store the authority sealed (with `KICK_CLIENT_SECRET`) and create the collection:
+   `POST /api/relics/admin/setup?key=<owner key>` with `{ "secretKey": [64 numbers], "createCollection": true }`.
+   The owner key is the diagnostics reader key; only its SHA-256 is in the repo.
+3. `GET /api/relics/status` should then say `"ready": true`.
+4. **Mainnet later:**
+   - generate a new key and put it in `RELICS_AUTHORITY_SECRET` (environment only; the admin route
+     refuses stored keys on mainnet);
+   - set `RELICS_NETWORK=mainnet` and `SOLANA_RPC_URL` to a paid RPC;
+   - fund the key, and run setup with `createCollection` only.
+
+Checked: `tests/relics.server.test.ts` (4) with a fake chain covers:
+- owner-only setup, the stored key sealed, and a stored key refused on mainnet;
+- minting only what the ledger shows was earned, to the linked wallet, with no second mint per
+  wallet or per player;
+- the daily cap, and a failed mint not being recorded;
+- metadata for every Relic.
+
+The real chain client was run against devnet (it reads the authority and its balance). No mint has
+been sent yet, because the authority has 0 SOL.

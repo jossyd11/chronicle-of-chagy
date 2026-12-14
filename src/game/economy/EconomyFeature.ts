@@ -80,6 +80,7 @@ export class EconomyFeature {
   private last: EndReward | null = null;
   private preview: Partial<Record<Slot, string>> = {};
   private ledger: LedgerSync | null = null;
+  private ledgerBase = '';
   private equips = 0;
 
   constructor(private readonly host: EconomyHost) {
@@ -129,6 +130,7 @@ export class EconomyFeature {
   async startLedger(opt: LedgerOptions): Promise<boolean> {
     if (!this.enabled || this.ledger) return false;
     const l = new LedgerSync(opt);
+    this.ledgerBase = opt.base;
     if (!(await l.available())) return false;
     const st = await l.start(this.s);
     if (!st) return false;
@@ -163,6 +165,11 @@ export class EconomyFeature {
     if (!this.ledger) return;
     const st = await this.ledger.flush();
     if (st) this.adopt(st);
+  }
+
+  /** Where the site's files are (Relic art): the site in the app, this origin on the web. */
+  get siteBase(): string {
+    return this.ledgerBase;
   }
 
   /** The server ledger's account view and wallet actions (P8 E3), for the BOOK's account section. */

@@ -6,6 +6,7 @@ import { randomToken, sha256Hex } from '../crypto';
 import type { CasKV } from '../store';
 import { verifySsv } from './ssv';
 import { isSolanaAddress, verifyWalletSignature, walletMessage } from './wallet';
+import { mintRelic, playerRelics, relicSetup, relicStatus, type RelicConfig } from './relics';
 
 /**
  * The server ledger (P8 E2): the authority for each player's Time Shards, Legion XP and items.
@@ -28,6 +29,8 @@ import { isSolanaAddress, verifyWalletSignature, walletMessage } from './wallet'
  *   POST /api/player/wallet/link     link the signing wallet to this player (one wallet, one player)
  *   POST /api/player/wallet/unlink   remove the link
  *   POST /api/player/wallet/restore  on a new device: the wallet's signature moves this device to its player
+ *   GET  /api/player/relics, POST /api/player/relics/mint, GET /api/relics/status,
+ *   POST /api/relics/admin/setup     on-chain Relics (relics.ts)
  *   GET  /api/player/ssv       AdMob's reward callback (signed by Google)
  *
  * The token travels in the X-Chagy-Player header. Writes to a player use compare-and-set, so two
@@ -40,6 +43,8 @@ export interface PlayerDeps {
   now: () => number;
   /** False when LEDGER_DISABLED is set: every route but status answers 503. */
   enabled: boolean;
+  /** On-chain Relics (null: not configured). */
+  relics?: RelicConfig | null;
 }
 
 export interface PlayerRecord {
@@ -281,6 +286,8 @@ async function route(req: Request, d: PlayerDeps): Promise<Response> {
   if (!d.enabled) return json(503, { error: 'the server ledger is switched off' });
   if (path === '/api/player/ssv' && m === 'GET') return ssvCallback(req, d);
   if (path === '/api/player/register' && m === 'POST') return register(req, d);
+  if (path === '/api/relics/status' && m === 'GET') return relicStatus(d.kv, d.relics ?? null);
+  if (path === '/api/relics/admin/setup' && m === 'POST') return relicSetup(req, d.kv, d.relics ?? null);
 
   if (path === '/api/player/season' && m === 'GET') {
     const info = seasonAt(d.now());
@@ -297,6 +304,11 @@ async function route(req: Request, d: PlayerDeps): Promise<Response> {
   const pid = await auth(req, d);
   if (!pid) return json(401, { error: 'unknown player' });
   const now = d.now();
+
+  if (path === '/api/player/relics' && m === 'GET') {
+    const rec = await d.kv.get<PlayerRecord>(recKey(pid));
+    return rec ? playerRelics(d.kv, d.relics ?? null, rec) : json(401, { error: 'unknown player' });
+  }
 
   if (path === '/api/player/state' && m === 'GET') {
     const rec = await d.kv.get<PlayerRecord>(recKey(pid));
@@ -356,6 +368,11 @@ async function route(req: Request, d: PlayerDeps): Promise<Response> {
     });
     if (r) await boardPut(d, r.rec.s.season.id, pid, r.rec.s.season.xp);
     return r ? json(200, { results: r.out, state: r.rec.s }) : json(401, { error: 'unknown player' });
+  }
+
+  if (path === '/api/player/relics/mint') {
+    const rec = await d.kv.get<PlayerRecord>(recKey(pid));
+    return rec ? mintRelic(d.kv, d.relics ?? null, rec, body.id, now) : json(401, { error: 'unknown player' });
   }
 
   if (path === '/api/player/wallet/nonce') {

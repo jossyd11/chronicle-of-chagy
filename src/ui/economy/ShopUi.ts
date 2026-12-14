@@ -234,6 +234,9 @@ export class ShopUi {
       acct.id = 'eco-account';
       panel.appendChild(acct);
       void this.renderAccount(acct);
+      const relics = el('div', 'eco-account eco-relics');
+      panel.appendChild(relics);
+      void this.renderRelics(relics);
     }
     // the store's rule, and the player's right: erase everything the game keeps about them
     const del = button('ghost eco-delete', 'DELETE MY PROGRESS', () => void this.deleteProgress(del));
@@ -261,6 +264,45 @@ export class ShopUi {
     if (msg) box.appendChild(el('p', 'eco-status', msg));
   }
 
+  /** RELICS: achievements as on-chain collectibles, minted free to the linked wallet. */
+  private async renderRelics(box: HTMLElement, msg = ''): Promise<void> {
+    const l = this.eco.account;
+    if (!l) return;
+    box.replaceChildren(el('h3', undefined, 'RELICS'), el('p', 'eco-dim', 'Loading…'));
+    const v = await l.relics();
+    box.replaceChildren(el('h3', undefined, 'RELICS'));
+    if (!v) { box.appendChild(el('p', 'eco-dim', 'Could not reach the server.')); return; }
+    box.appendChild(el('p', 'eco-dim', `Achievements as collectibles on Solana${v.network === 'devnet' ? ' (devnet, the test network, for now)' : ''}, minted free to your linked wallet: no fee, nothing to approve.${v.wallet ? '' : ' Link a wallet above to mint.'}`));
+    const grid = el('div', 'eco-grid eco-track');
+    const cluster = v.network === 'devnet' ? '?cluster=devnet' : '';
+    for (const r of v.relics) {
+      const cell = el('div', `eco-cell${r.minted ? ' own' : ''}${r.earned ? ' item' : ''}`);
+      const img = el('img', 'eco-relic');
+      img.src = `${this.eco.siteBase}/relics/art/${r.id}.png`;
+      img.alt = '';
+      img.loading = 'lazy';
+      cell.append(img, el('b', undefined, r.name));
+      if (r.minted) {
+        const a = el('a', 'eco-blurb', 'MINTED · VIEW ON SOLANA');
+        a.href = `https://explorer.solana.com/address/${r.minted.asset}${cluster}`;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        cell.appendChild(a);
+      } else if (r.earned && v.wallet) {
+        const b = button('ghost eco-btn', 'MINT', async () => {
+          b.disabled = true;
+          b.textContent = 'MINTING…';
+          const res = await l.mintRelic(r.id);
+          void this.renderRelics(box, typeof res === 'string' ? res : `${r.name} is in your wallet.`);
+        });
+        cell.appendChild(b);
+      } else cell.appendChild(el('small', undefined, r.earned ? 'EARNED · LINK A WALLET' : r.how));
+      grid.appendChild(cell);
+    }
+    box.appendChild(grid);
+    if (msg) box.appendChild(el('p', 'eco-status', msg));
+  }
+
   private async walletFlow(box: HTMLElement, purpose: 'link' | 'restore'): Promise<void> {
     const l = this.eco.account;
     if (!l) return;
@@ -280,6 +322,7 @@ export class ShopUi {
         const { address, signature } = await sign(message, name);
         if (purpose === 'link') {
           const err = await l.linkWallet(address, signature);
+          if (!err) this.renderBook();
           return void this.renderAccount(box, err ?? 'Wallet linked.');
         }
         const st = await l.restoreWithWallet(address, signature);

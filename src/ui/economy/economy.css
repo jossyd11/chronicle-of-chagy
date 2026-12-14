@@ -100,3 +100,6 @@ body.eco-open #title { opacity: 0; pointer-events: none; }
 
 .eco-account { margin-top: 18px; padding-top: 12px; border-top: 1px solid rgba(25, 227, 201, 0.2); }
 .eco-account .eco-status { color: var(--echo, #6ff7ff); }
+
+.eco-relic { display: block; width: 100%; aspect-ratio: 1; margin-bottom: 6px; }
+.eco-cell:not(.item):not(.own) .eco-relic { filter: grayscale(1) brightness(0.45); }

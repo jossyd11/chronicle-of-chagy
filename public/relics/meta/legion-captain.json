@@ -1,0 +1,26 @@
+{
+  "name": "LEGION CAPTAIN",
+  "symbol": "YZRELIC",
+  "description": "Rank 10. The Legion follows your echo. Reach Legion rank 10.",
+  "image": "https://yawazoneera.netlify.app/relics/art/legion-captain.png",
+  "external_url": "https://yawazoneera.netlify.app/relics/",
+  "attributes": [
+    {
+      "trait_type": "Game",
+      "value": "YAWA ZONE"
+    },
+    {
+      "trait_type": "How",
+      "value": "Reach Legion rank 10."
+    }
+  ],
+  "properties": {
+    "category": "image",
+    "files": [
+      {
+        "uri": "https://yawazoneera.netlify.app/relics/art/legion-captain.png",
+        "type": "image/png"
+      }
+    ]
+  }
+}

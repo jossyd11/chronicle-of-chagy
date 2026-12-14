@@ -1,0 +1,26 @@
+{
+  "name": "SEASON 1 VANGUARD",
+  "symbol": "YZRELIC",
+  "description": "Halfway through the first season of the zone. Reach tier 15 of the Season 1 track.",
+  "image": "https://yawazoneera.netlify.app/relics/art/s1-vanguard.png",
+  "external_url": "https://yawazoneera.netlify.app/relics/",
+  "attributes": [
+    {
+      "trait_type": "Game",
+      "value": "YAWA ZONE"
+    },
+    {
+      "trait_type": "How",
+      "value": "Reach tier 15 of the Season 1 track."
+    }
+  ],
+  "properties": {
+    "category": "image",
+    "files": [
+      {
+        "uri": "https://yawazoneera.netlify.app/relics/art/s1-vanguard.png",
+        "type": "image/png"
+      }
+    ]
+  }
+}

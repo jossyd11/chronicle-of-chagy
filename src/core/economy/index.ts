@@ -6,3 +6,4 @@ export * from './shop';
 export * from './state';
 export * from './sync';
 export * from './season';
+export * from './relics';
