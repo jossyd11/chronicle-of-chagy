@@ -24,6 +24,12 @@ export function siwsMessage(i: SiwsInput, address: string): string {
   return `${head}\n\n${i.statement}\n\n${fields.join('\n')}`;
 }
 
+/** Where the address goes in a template the Android app fills in once the wallet has connected. */
+export const SIWS_ADDRESS_SLOT = '{ADDRESS}';
+
+/** The message with the address left open (the native wallet plugin fills it in). */
+export const siwsTemplate = (i: SiwsInput): string => siwsMessage(i, SIWS_ADDRESS_SLOT);
+
 /**
  * Does a signed sign-in message (as the wallet built it) belong to this request? Wallets may
  * leave out optional fields or add others, so the checks are on what matters: our domain on the

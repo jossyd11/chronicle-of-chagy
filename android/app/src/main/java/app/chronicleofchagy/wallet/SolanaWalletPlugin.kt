@@ -15,7 +15,8 @@ import com.solana.mobilewalletadapter.clientlib.ConnectionIdentity
 import com.solana.mobilewalletadapter.clientlib.MobileWalletAdapter
 import com.solana.mobilewalletadapter.clientlib.Solana
 import com.solana.mobilewalletadapter.clientlib.TransactionResult
-import com.solana.mobilewalletadapter.common.signin.SignInWithSolana
+import com.solana.mobilewalletadapter.clientlib.protocol.JsonRpc20Client
+import com.solana.mobilewalletadapter.common.ProtocolContract
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,8 +27,7 @@ import kotlinx.coroutines.launch
  * through Mobile Wallet Adapter. On a Seeker that is the Seed Vault Wallet (keys in the secure
  * hardware); elsewhere any MWA wallet (Phantom, Solflare, Backpack…).
  *
- * Sign-in only: `signIn` is Sign In With Solana (the wallet shows a sign-in for our domain and
- * builds the standard message); `signMessage` signs one UTF-8 message, detached. No transaction is
+ * Sign-in only: `signIn` connects and signs one Sign In With Solana message. No transaction is
  * ever built or sent here.
  */
 @CapacitorPlugin(name = "SolanaWallet")
@@ -35,6 +35,8 @@ class SolanaWalletPlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var sender: ActivityResultSender? = null
     private lateinit var adapter: MobileWalletAdapter
+    /** One wallet visit at a time (a second tap while the wallet is open would fail inside the library). */
+    @Volatile private var busy = false
 
     override fun load() {
         // must be created while the activity is being created (it registers for activity results)
@@ -47,8 +49,9 @@ class SolanaWalletPlugin : Plugin() {
             ),
         ).apply {
             blockchain = Solana.Mainnet
-            authToken = prefs().getString(KEY_TOKEN, null)
         }
+        // builds before 9 kept the wallet's token; it is no longer used
+        prefs().edit().remove(KEY_TOKEN).apply()
     }
 
     private fun prefs() = context.getSharedPreferences("solana_wallet", Context.MODE_PRIVATE)
@@ -63,96 +66,85 @@ class SolanaWalletPlugin : Plugin() {
         })
     }
 
+    /**
+     * Sign In With Solana in one wallet visit, the same way with every MWA wallet: connect (the
+     * wallet's own Connect screen), then sign the standard sign-in text for the connected address.
+     * `template` is that text with `{ADDRESS}` where the address goes (src/core/solana/siws.ts).
+     *
+     * Not the library's signIn: in clientlib-ktx 2.1.1 its fallback for wallets that return no
+     * sign-in result dereferences a null address (`addressRaw!!`) and fails after the user approved.
+     * Wallets that recognise the sign-in text (Phantom does) show it as a sign-in for our domain.
+     */
     @PluginMethod
-    fun signMessage(call: PluginCall) {
-        val message = call.getString("message")
-        if (message.isNullOrEmpty() || message.length > 2000) return call.reject("Nothing to sign.")
-        val s = sender ?: return call.reject("The wallet cannot be opened from here.")
+    fun signIn(call: PluginCall) {
+        val template = call.getString("template")
+        if (template.isNullOrEmpty() || template.length > 2000 || !template.contains(ADDRESS)) return call.reject("Bad sign-in request.", "BAD_REQUEST")
+        val s = sender ?: return call.reject("The wallet cannot be opened from here.", "NO_WALLET")
+        if (busy) return call.reject("The wallet is already open.", "BUSY")
+        busy = true
+        // always a fresh approval: a remembered token goes stale when the player removes the app in the wallet
+        adapter.authToken = null
         scope.launch {
-            val result = runCatching {
+            val result = try {
                 adapter.transact(s) { auth ->
-                    val account = auth.accounts.first()
-                    val signed = signMessagesDetached(arrayOf(message.toByteArray(Charsets.UTF_8)), arrayOf(account.publicKey))
-                    Triple(account.publicKey, signed.messages.first().signatures.first(), auth.walletUriBase)
+                    val account = auth.accounts.firstOrNull() ?: throw IllegalStateException("The wallet shared no account.")
+                    val text = template.replace(ADDRESS, Base58.encode(account.publicKey)).toByteArray(Charsets.UTF_8)
+                    val signed = signMessagesDetached(arrayOf(text), arrayOf(account.publicKey)).messages.firstOrNull()
+                    val sig = signed?.signatures?.firstOrNull() ?: throw IllegalStateException("The wallet returned no signature.")
+                    Triple(account.publicKey, text, sig)
                 }
-            }.getOrElse { return@launch call.reject("The wallet could not be reached: ${it.message ?: "error"}") }
+            } catch (e: Exception) {
+                TransactionResult.Failure<Triple<ByteArray, ByteArray, ByteArray>>(e.message ?: "error", e)
+            } finally {
+                busy = false
+                adapter.authToken = null
+            }
             when (result) {
                 is TransactionResult.Success -> {
-                    adapter.authToken?.let { prefs().edit().putString(KEY_TOKEN, it).apply() }
-                    val (pub, sig, _) = result.payload
+                    val (pub, text, sig) = result.payload
                     call.resolve(JSObject().apply {
                         put("address", Base58.encode(pub))
+                        put("signedMessage", Base64.encodeToString(text, Base64.NO_WRAP))
                         put("signature", Base64.encodeToString(sig, Base64.NO_WRAP))
                     })
                 }
                 is TransactionResult.NoWalletFound -> call.reject("No Solana wallet app was found on this phone.", "NO_WALLET")
                 is TransactionResult.Failure -> {
-                    // a stale approval: forget it so the next try asks the wallet again
-                    adapter.authToken = null
-                    prefs().edit().remove(KEY_TOKEN).apply()
-                    call.reject(if (result.e is java.util.concurrent.CancellationException) "Cancelled in the wallet." else "The wallet did not sign: ${result.message}")
+                    val (code, text) = explain(result)
+                    call.reject(text, code)
                 }
             }
         }
     }
 
-    /**
-     * Sign In With Solana. The wallet builds the standard message from these fields (our domain,
-     * statement, nonce and times), shows it as a sign-in, and signs it. If a wallet does not support
-     * sign-in, the library falls back to signing the same message.
-     */
-    @PluginMethod
-    fun signIn(call: PluginCall) {
-        val s = sender ?: return call.reject("The wallet cannot be opened from here.")
-        val domain = call.getString("domain")
-        if (domain.isNullOrEmpty()) return call.reject("Bad sign-in request: no domain.")
-        val payload = runCatching {
-            SignInWithSolana.Payload(
-                // address: null as String? picks the String overload (there is also a byte[] one)
-                domain, null as String?, call.getString("statement"), call.getString("uri")?.let { Uri.parse(it) },
-                call.getString("version") ?: "1", call.getString("chainId"), call.getString("nonce"),
-                call.getString("issuedAt"), call.getString("expirationTime"), null, null, null,
-            )
-        }.getOrElse { return call.reject("Bad sign-in request: ${it.message}") }
-        scope.launch {
-            val result = runCatching { adapter.signIn(s, payload) }
-                .getOrElse { return@launch call.reject("The wallet could not be reached: ${it.message ?: "error"}") }
-            when (result) {
-                is TransactionResult.Success -> {
-                    adapter.authToken?.let { prefs().edit().putString(KEY_TOKEN, it).apply() }
-                    val r = result.payload
-                    call.resolve(JSObject().apply {
-                        put("address", Base58.encode(r.publicKey))
-                        put("signedMessage", Base64.encodeToString(r.signedMessage, Base64.NO_WRAP))
-                        put("signature", Base64.encodeToString(r.signature, Base64.NO_WRAP))
-                    })
-                }
-                is TransactionResult.NoWalletFound -> call.reject("No Solana wallet app was found on this phone.", "NO_WALLET")
-                is TransactionResult.Failure -> {
-                    adapter.authToken = null
-                    prefs().edit().remove(KEY_TOKEN).apply()
-                    call.reject(if (result.e is java.util.concurrent.CancellationException) "Cancelled in the wallet." else "The wallet did not sign in: ${result.message}")
-                }
-            }
+    /** A failure as a code the game understands and words the player does. */
+    private fun explain(f: TransactionResult.Failure<*>): Pair<String, String> {
+        var e: Throwable? = f.e
+        while (e != null && e !is JsonRpc20Client.JsonRpc20RemoteException && e.cause != null && e.cause !== e) e = e.cause
+        val remote = e as? JsonRpc20Client.JsonRpc20RemoteException
+        return when {
+            remote?.code == ProtocolContract.ERROR_AUTHORIZATION_FAILED || remote?.code == ProtocolContract.ERROR_NOT_SIGNED ->
+                "DECLINED" to "Not approved in the wallet."
+            remote != null -> "WALLET_ERROR" to "The wallet refused the request (${remote.code}: ${remote.message ?: "no detail"})."
+            f.e is java.util.concurrent.TimeoutException || f.e.cause is java.util.concurrent.TimeoutException || f.message.contains("Timed out") ->
+                "TIMEOUT" to "The wallet did not answer in time."
+            f.e is kotlinx.coroutines.CancellationException || f.message.contains("cancel", true) || f.message.contains("interrupted", true) ->
+                "CLOSED" to "The wallet was closed before it finished."
+            else -> "FAILED" to "The wallet could not finish: ${f.message}"
         }
     }
 
-    /** Forget the wallet's approval (the next signature asks again). */
+    /** Nothing is remembered between sign-ins, so there is nothing to forget. */
     @PluginMethod
     fun disconnect(call: PluginCall) {
-        val s = sender
-        val token = adapter.authToken
         adapter.authToken = null
         prefs().edit().remove(KEY_TOKEN).apply()
-        if (s == null || token == null) return call.resolve()
-        scope.launch {
-            runCatching { adapter.transact(s) { deauthorize(token) } }
-            call.resolve()
-        }
+        call.resolve()
     }
 
     companion object {
         private const val KEY_TOKEN = "authToken"
+        private const val ADDRESS = "{ADDRESS}"
         const val IDENTITY_URI = "https://yawazoneera.netlify.app"
     }
 }

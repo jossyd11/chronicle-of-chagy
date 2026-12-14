@@ -730,7 +730,8 @@ async function route(req: Request, d: Deps): Promise<Response> {
 export async function handle(req: Request, d: Deps): Promise<Response> {
   const origin = req.headers.get('origin');
   const path = new URL(req.url).pathname;
-  const cors = !!origin && APP_ORIGINS.includes(origin) && (path.startsWith('/api/kick/') || path === '/api/leaderboard') && path !== '/api/kick/webhook';
+  // /api/diag/report: test builds report a failed wallet sign-in from the game itself
+  const cors = !!origin && APP_ORIGINS.includes(origin) && (path.startsWith('/api/kick/') || path === '/api/leaderboard' || path === '/api/diag/report') && path !== '/api/kick/webhook';
   if (req.method === 'OPTIONS') {
     if (!cors) return new Response(null, { status: 403 });
     return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': origin!, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '600', Vary: 'Origin' } });

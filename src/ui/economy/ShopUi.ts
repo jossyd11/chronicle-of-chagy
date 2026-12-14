@@ -348,8 +348,8 @@ export class ShopUi {
       const ol = card.querySelector('ol')!;
       for (const t of [
         'Your wallet app opens (on a Seeker: the Seed Vault Wallet).',
-        'It asks you to SIGN IN to yawazoneera.netlify.app, the game\'s site. That is us.',
-        'Approve. It is a signature only: no transaction, no fee, nothing leaves your wallet.',
+        'Tap CONNECT for YAWA ZONE.',
+        'Tap SIGN IN for yawazoneera.netlify.app, the game\'s site. It is a signature only: no transaction, no fee, nothing leaves your wallet.',
       ]) ol.appendChild(el('li', undefined, t));
       card.appendChild(el('p', 'eco-dim', 'Some wallets show a general note for new apps. YAWA ZONE never asks you to send funds or approve a transaction to link or mint.'));
       const row = el('div', 'eco-actions');
@@ -368,37 +368,47 @@ export class ShopUi {
     const say = (t: string): void => { box.querySelector('.eco-status')?.remove(); box.appendChild(el('p', 'eco-status', t)); };
     if (purpose === 'restore' && !window.confirm('Restore the progress linked to your wallet? This device then shows that progress instead of what it has now.')) return;
     if (!(await this.walletIntro(box, purpose))) return;
-    const { isNativeApp, SolanaWallet } = await import('./nativeWallet');
+    const { isNativeApp, SolanaWallet, walletFailure } = await import('./nativeWallet');
+    const { siwsTemplate } = await import('../../core/solana/siws');
     const native = isNativeApp();
     let picked: import('./walletConnect').StdWallet | null = null;
-    const sign = async (ask: { message: string; siws: import('../../core/solana/siws').SiwsInput }, name: string): Promise<{ address: string; signature: string; signedMessage?: string }> => {
-      say(`Opening ${name}: choose SIGN IN…`);
-      // Sign In With Solana: the wallet shows a sign-in for our site instead of a caution about an unknown message
-      if (native) {
-        return SolanaWallet.signIn(ask.siws).catch((err: unknown) => {
-          // a cancel is the player's answer; anything else: a wallet without sign-in, sign the message instead
-          if (err instanceof Error && /cancel/i.test(err.message)) throw err;
-          return SolanaWallet.signMessage({ message: ask.message });
-        });
-      }
+    // one wallet visit per tap: a second tap while the wallet is open is ignored
+    const buttons = [...box.querySelectorAll<HTMLButtonElement>('.eco-actions button')];
+    const sign = async (ask: { siws: import('../../core/solana/siws').SiwsInput }, name: string): Promise<{ address: string; signature: string; signedMessage: string }> => {
+      say(`Opening ${name}: tap CONNECT, then SIGN IN…`);
+      // Sign In With Solana: the wallet shows a sign-in for our site, not an unknown message
+      if (native) return SolanaWallet.signIn({ template: siwsTemplate(ask.siws) });
       return (await import('./walletConnect')).signInWithWallet(picked!, ask.siws);
     };
     const finish = async (name: string): Promise<void> => {
+      let step = 'nonce';
+      buttons.forEach((b) => (b.disabled = true));
       try {
         const ask = await l.walletMessage(purpose);
-        if (!ask) return say('Could not reach the server.');
+        if (!ask) return say('Could not reach the server. Check your connection and try again.');
+        step = 'wallet';
         const { address, signature, signedMessage } = await sign(ask, name);
+        step = 'server';
+        say('Signed. Saving…');
         if (purpose === 'link') {
           const err = await l.linkWallet(address, signature, signedMessage);
+          if (err) walletReport(purpose, step, 'SERVER', err);
           if (!err) this.renderBook();
           return void this.renderAccount(box, err ?? 'Wallet linked.');
         }
         const st = await l.restoreWithWallet(address, signature, signedMessage);
-        if (typeof st === 'string') return say(st);
+        if (typeof st === 'string') {
+          walletReport(purpose, step, 'SERVER', st);
+          return say(st);
+        }
         this.eco.adoptRestored(st);
         this.renderBook();
       } catch (err) {
-        say(err instanceof Error && err.message ? err.message : 'The wallet did not sign.');
+        const f = native ? walletFailure(err) : { code: 'WEB', text: err instanceof Error && err.message ? err.message : 'The wallet did not sign in.' };
+        walletReport(purpose, step, f.code, err instanceof Error ? err.message : String(err));
+        say(f.text);
+      } finally {
+        buttons.forEach((b) => (b.disabled = false));
       }
     };
     // in the Android app: the phone's wallet app (Seed Vault on a Seeker) through Mobile Wallet Adapter
@@ -429,4 +439,19 @@ export class ShopUi {
     b.textContent = ok ? 'PROGRESS DELETED' : 'COULD NOT REACH THE SERVER · TRY AGAIN';
     if (ok) this.renderBook();
   }
+}
+
+/**
+ * Test builds only: a failed wallet sign-in goes to the developer's crash reports (/api/diag,
+ * kept 3 days), so a problem with one wallet app can be fixed without guessing. The step and the
+ * wallet's error only: no address, signature or player id.
+ */
+function walletReport(purpose: string, step: string, code: string, detail: string): void {
+  if (import.meta.env.MODE !== 'android-staging') return;
+  const text = `WALLET ${purpose.toUpperCase()} FAILED\nstep: ${step}\ncode: ${code}\ndetail: ${detail.replace(/[1-9A-HJ-NP-Za-km-z]{32,44}/g, '<address>').slice(0, 600)}\nwhen: ${new Date().toISOString()}\nua: ${navigator.userAgent}`;
+  void fetch('https://yawazoneera.netlify.app/api/diag/report', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ pkg: 'app.chronicleofchagy.staging', device: navigator.userAgent.slice(0, 120), text }),
+  }).catch(() => undefined);
 }
