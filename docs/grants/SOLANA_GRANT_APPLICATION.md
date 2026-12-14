@@ -286,33 +286,40 @@ No third-party analytics are added.
 
 ## 7. Budget
 
-Suggested total: **USD [FILL: e.g. 40,000]** over 16 weeks, paid per milestone. Adjust the figures
-to your real costs; reviewers want to see where each dollar goes.
+Total: **USD 15,000** over 16 weeks, paid per milestone. The pitch deck (`docs/grants/deck/`) shows the same figures.
 
-| Item | M1 | M2 | M3 | M4 | Total |
-|---|---|---|---|---|---|
-| Engineering (Android/Kotlin, TypeScript, server) | [FILL] | [FILL] | [FILL] | [FILL] | [FILL] |
-| Art: Seeker-exclusive cosmetics, Relic artwork, season items | — | [FILL] | [FILL] | — | [FILL] |
-| Security review of the SKR payment and mint paths | — | [FILL] | [FILL] | — | [FILL] |
-| Infrastructure: RPC provider, hosting, Blobs storage | [FILL] | [FILL] | [FILL] | [FILL] | [FILL] |
-| On-chain costs: Relic mints, collection, treasury setup | — | — | [FILL] | — | [FILL] |
-| MagicBlock milestone (M5): engineering, `yawa_rift` review, about 0.5 SOL float | spread over M2 to M4 | | | | [FILL] |
-| Legal review: prize events, payments terms | — | [FILL] | — | [FILL] | [FILL] |
-| Seeker test devices | [FILL] | — | — | — | [FILL] |
-| Streamer onboarding and content | — | — | — | [FILL] | [FILL] |
-| **Total** | | | | | **[FILL]** |
+| Milestone | USD |
+|---|---|
+| M1 · Seed Vault for everyone (open-source plugin, release 1.0.1) | 2,500 |
+| M2 · Seeker perks and SKR | 4,000 |
+| M3 · Relics on mainnet | 3,000 |
+| M4 · Seeker streamer growth | 2,500 |
+| M5 · The Rift goes on-chain, with MagicBlock | 3,000 |
+| **Total** | **15,000** |
 
-A common split is about 25% on approval and the rest at each milestone's acceptance.
+| Use of funds | USD |
+|---|---|
+| Engineering: Kotlin, TypeScript, server, Anchor | 7,000 |
+| Art: Seeker cosmetics, Relic and season artwork | 2,000 |
+| Security review: SKR payments, mints, `yawa_rift` | 2,000 |
+| On-chain and infrastructure: RPC, hosting, mints, SOL float | 1,500 |
+| Seeker test devices | 1,000 |
+| Streamer onboarding, guides and the first Streamer Cup | 1,500 |
+| **Total** | **15,000** |
+
+Payment schedule: 25% (USD 3,750) on approval, then 75% of each milestone on its acceptance:
+M1 1,875 · M2 3,000 · M3 2,250 · M4 1,875 · M5 2,250.
+
 
 ---
 
 ## 8. Team
 
-- **[FILL: founder name], founder, PARDESCO SYNC PLAYABLE PRODUCTS.** [FILL: background, one or
+- **Joseph Oluwadarasimi Idowu, founder, PARDESCO SYNC PLAYABLE PRODUCTS.** [FILL: background, one or
   two lines on what you have shipped before.]
 - [FILL: other people: art, community, Kick partnerships. If you work alone with AI-assisted
   engineering, say so plainly. Point to the record: a game, a Kick integration, a server ledger and
-  a dApp Store release shipped in December 2026, with 787 tests.]
+  a dApp Store release shipped in December 2026, with 947 tests.]
 - Location: Oyo State, Nigeria. Studio channel: kick.com/pardescosync.
 
 ---
