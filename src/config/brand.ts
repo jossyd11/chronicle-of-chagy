@@ -14,5 +14,8 @@ export const ANDROID_APP_URL: string | null = `${SITE_URL}/app/`;
 /** The beginner streamer guide. */
 export const STREAMER_GUIDE_URL = `${SITE_URL}/streamers/`;
 
+/** The public Card Vault: a web-only gallery of the Series 1 cards. Dropped from the Android and Playgama builds (docs/CARDS_FOUNDRY.md). */
+export const CARD_VAULT_URL = `${SITE_URL}/vault/`;
+
 /** The studio's own Kick channel: streamers are invited to follow it while they set up (never required). */
 export const KICK_STUDIO = { name: 'PARDESCO SYNC', slug: 'pardescosync', url: 'https://kick.com/pardescosync' } as const;

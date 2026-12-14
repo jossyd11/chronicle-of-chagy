@@ -124,8 +124,16 @@ describe('card vault: shipped files', () => {
     expect(fs.readFileSync(path.join(ROOT, 'scripts/vite-playgama-plugin.mjs'), 'utf8')).toMatch(/const DROP = \[[^\]]*'vault'/);
   });
 
-  it('is not imported by the game', () => {
+  it('is not imported by the game: only an outbound link to the public URL is allowed, never a relative path into its code', () => {
+    // src/config/brand.ts names the one canonical https URL (CARD_VAULT_URL); src/ui/economy/CardsTab.ts
+    // is the one place that links out to it ("VIEW IN THE CARD VAULT", gated on HOST.externalLinks).
+    // Nothing else may reference 'vault/' at all: that would mean loading its code or data directly,
+    // which the Android and Playgama builds must never do (see the test above).
+    const brandFile = path.join(ROOT, 'src/config/brand.ts');
+    const cardsTabFile = path.join(ROOT, 'src/ui/economy/CardsTab.ts');
+    expect(fs.readFileSync(brandFile, 'utf8')).toMatch(/\/vault\//); // the one canonical https URL, CARD_VAULT_URL
+    expect(fs.readFileSync(cardsTabFile, 'utf8')).toMatch(/\bCARD_VAULT_URL\b/); // links out to it; never a relative path
     const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
-    for (const f of walk(path.join(ROOT, 'src')).filter((p) => p.endsWith('.ts'))) expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/vault\//);
+    for (const f of walk(path.join(ROOT, 'src')).filter((p) => p.endsWith('.ts') && p !== brandFile)) expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/vault\//);
   });
 });
