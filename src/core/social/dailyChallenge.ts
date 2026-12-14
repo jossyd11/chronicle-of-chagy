@@ -1,7 +1,7 @@
 import { Rng } from '../rng';
 import { DEFAULT_MISSION_ORDER } from '../missions';
 import { DAILY_MODIFIERS } from './modifiers';
-import { addDays, dailySeed, daysBetween, hash32 } from './dailySeed';
+import { addDays, dailySeed, daysBetween, hash32, oracleSeed } from './dailySeed';
 import { isDateKey } from './types';
 
 /**
@@ -22,10 +22,21 @@ export interface DailyChallenge {
   /** The contract rotation, a seeded order of the contract kinds. */
   readonly contractIds: readonly string[];
   readonly cageAnchorSeed: number;
+  /** Present when the world was drawn by the RIFT ORACLE (MagicBlock VRF on Solana). */
+  readonly oracle?: RiftDraw;
 }
 
-export function generateDailyChallenge(date: string, gameVersion: string): DailyChallenge {
-  const seed = dailySeed(date, gameVersion);
+/** A RIFT ORACLE draw for one day, as /api/rift/day serves it. */
+export interface RiftDraw {
+  /** The 32 random bytes, hex. */
+  readonly randomness: string;
+  /** The day's account on Solana and a link to check it. */
+  readonly account: string;
+  readonly explorer: string;
+}
+
+export function generateDailyChallenge(date: string, gameVersion: string, oracle?: RiftDraw): DailyChallenge {
+  const seed = oracle ? oracleSeed(oracle.randomness, gameVersion) : dailySeed(date, gameVersion);
   const rng = new Rng(seed);
   const mod = rng.pick(DAILY_MODIFIERS);
   // Fisher-Yates over a copy of the default rotation
@@ -45,6 +56,7 @@ export function generateDailyChallenge(date: string, gameVersion: string): Daily
     stormSeed,
     contractIds: Object.freeze(contracts),
     cageAnchorSeed,
+    ...(oracle ? { oracle: Object.freeze({ ...oracle }) } : {}),
   });
 }
 

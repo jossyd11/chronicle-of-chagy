@@ -52,3 +52,11 @@ export function majorVersion(version: string): string {
 export function dailySeed(dateKey: string, gameVersion: string): number {
   return hash32(`${dateKey}:${majorVersion(gameVersion)}`);
 }
+
+/**
+ * The seed from a RIFT ORACLE draw: the day's 32 VRF bytes (hex) from programs/yawa_rift, kept
+ * per major version like `dailySeed`, so a new major version still gets a fresh world.
+ */
+export function oracleSeed(randomnessHex: string, gameVersion: string): number {
+  return hash32(`rift:${randomnessHex.toLowerCase()}:${majorVersion(gameVersion)}`);
+}

@@ -16,6 +16,8 @@ const en = {
   'daily.team': 'YOUR TEAM',
   'daily.pickTeam': 'Pick a team to play.',
   'daily.unverified': 'Scores are kept on this device and are not verified.',
+  'daily.oracle': 'DRAWN BY THE RIFT ORACLE',
+  'daily.oracleVerify': 'VERIFY ON SOLANA',
   'hud.daily': 'DAILY · {mod}',
   'hud.timeLeft': '{time}',
   'end.dailyKicker': 'DAILY · {date} · {mod}',

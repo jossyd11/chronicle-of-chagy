@@ -124,15 +124,30 @@ Everything in this list is shipped and can be checked in the repository and on t
 **Solana, today**
 - **Published on the Solana dApp Store** (`app.chronicleofchagy`), with a direct APK download
   signed with the same key for Android phones without the dApp Store.
-- **Wallet link and restore:** a player links a Solana wallet by signing a one-time message (no
-  transaction, no fee) and can restore their progress on a new device by signing with it. This
-  works through the Wallet Standard. On Android browsers it also works with the **Mobile Wallet
-  Adapter** (`@solana-mobile/wallet-standard-mobile`).
+- **Seed Vault inside the app:** a native Capacitor plugin (`SolanaWalletPlugin.kt`, on Solana
+  Mobile's official MWA client library) opens the phone's wallet: the Seed Vault Wallet on a Seeker,
+  or Phantom, Solflare or Backpack. It connects and signs a **Sign In With Solana** message for
+  `yawazoneera.netlify.app` in one wallet visit; no transaction, no fee.
+- **Verified app identity:** `/.well-known/assetlinks.json` lists the store app's release
+  certificate, so wallets confirm the app belongs to the site (Google's Digital Asset Links check
+  returns `linked: true`). Phantom's identity warning is gone.
+- **Wallet link and restore:** a player links a wallet and restores their progress on a new device
+  by signing with it, in the app and on the web (Wallet Standard, and MWA on Android browsers).
+- **Relics on devnet:** achievement collectibles as Metaplex Core assets, minted free to the linked
+  wallet by the server, from server-checked eligibility. Collection
+  `6DsBeLhvtdTcm88RaVfosybforkhAhvANUkAAdJwXkF9`; first real mint
+  `Dhyi1G3SgSRGh2nwCQdjwm8f764zUVfeFJFEbWaRYAz1`.
+- **RIFT ORACLE on devnet (MagicBlock VRF):** our own Solana program, `yawa_rift`
+  (`3czGc4RuKEviFKwxHLjNcS4wBUNwvgoajpjnjsLM68j4`), asks MagicBlock's verifiable randomness to draw
+  each Daily Challenge world. Each draw is answered in about 1.5 seconds and stored for good, so
+  nobody, the studio included, picks or knows the map in advance. The Daily card shows "DRAWN BY THE
+  RIFT ORACLE · VERIFY ON SOLANA". Example: the
+  [14 December 2026 draw](https://explorer.solana.com/address/Fqn4y72aJtgj6nBJRUEexWyeD6nCX9x9Pcse1x45YQ7n?cluster=devnet).
 - **Legion Wall:** a read-only market ticker from Magic Eden for the game's collection, served
   through a cached, rate-limited proxy.
 
 **Engineering quality**
-- About 48,000 lines of TypeScript and Kotlin, MIT licensed, and **787 automated tests**.
+- TypeScript, Kotlin and a Rust (Anchor) Solana program, MIT licensed, with **947 automated tests**.
 - Every server route is tested against its real handler, as are the reward rules (property tests).
 - A secret scan runs on every deploy.
 - Android release checks fail the build if an R8 shrinker problem would make the app crash at
@@ -149,7 +164,8 @@ on the dApp Store on 13 December 2026" and give waitlist or community numbers yo
 | Solana Mobile asks for | YAWA ZONE |
 |---|---|
 | Mobile-first, native Android features | Native screen capture (MediaProjection) and playback audio capture; a foreground service; a hardware H.264 encoder chosen per phone; offline APK; landscape lock; Android back button and lifecycle handling. Not a website in a wrapper. |
-| Mobile Wallet Adapter and Seed Vault | MWA already works on Android browsers; milestone 1 brings MWA and Seed Vault into the app itself. |
+| Mobile Wallet Adapter and Seed Vault | Already in the app: a native MWA plugin with Sign In With Solana and verified app identity (Digital Asset Links). Milestone 1 publishes it as an open-source package. |
+| Real-time, on-chain play | RIFT ORACLE runs on devnet with MagicBlock VRF today; milestone 5 adds MagicBlock Ephemeral Rollups for the live season board and Kick chat votes. |
 | SKR used in interesting ways | Milestone 2: SKR as the currency for premium cosmetics, plus Seeker-only perks. Not an airdrop. |
 | Sticky or viral by default | Daily Challenge, seasons and streaks keep players coming back. Every stream is free distribution: viewers see the game and a link to play. |
 | Activates Seeker users | Seeker-only rewards (Genesis Token perks, `.skr` names on the season board), and Seeker streamer events. |
@@ -163,16 +179,20 @@ Each milestone ends with a store release and a short public demo.
 
 ### Milestone 1: Seed Vault inside the app (weeks 1 to 4)
 
-**The gap:** a Capacitor app's web view cannot route Mobile Wallet Adapter intents, so today the app
-says wallet linking "comes with the next update". Other Capacitor and Ionic teams have the same problem.
+**The gap:** a Capacitor app's web view cannot route Mobile Wallet Adapter intents. We solved it
+for YAWA ZONE with a native plugin (already in the app, see section 3); other Capacitor and Ionic
+teams still have the problem.
+
+**Already done:** Sign In With Solana, wallet link and restore through Seed Vault and any MWA
+wallet, and verified app identity. While building it we found that MWA clientlib-ktx 2.1.1's
+sign-in fallback dereferences a null address for wallets that return no sign-in result; the plugin
+avoids that path, and we will report it upstream.
 
 Deliverables:
-1. **`capacitor-solana-mwa`:** an open-source Capacitor plugin (Kotlin, built on Solana Mobile's
-   official MWA client library). It covers authorize/reauthorize, `signMessage`,
-   `signAndSendTransactions` and deauthorize, and caches the authorization. It comes with docs and a
-   sample app, published on npm under MIT.
-2. In the app: **Sign In With Solana**, wallet link and restore through Seed Vault (and any MWA wallet).
-3. Turn on the server ledger on Android (build 1.0.1).
+1. **`capacitor-solana-mwa`:** the plugin as an open-source package (Kotlin, built on Solana
+   Mobile's official MWA client library): sign-in, `signMessage`, `signAndSendTransactions` and
+   deauthorize, with error codes, docs and a sample app, published on npm under MIT.
+2. Release 1.0.1 to the dApp Store with the wallet and the server ledger on Android.
 
 Acceptance: on a Seeker, a new player links their Seed Vault wallet in under 15 seconds and restores
 their progress on a second phone. The plugin is published and documented.
@@ -222,6 +242,27 @@ admin key that never leaves the server environment.
 
 Acceptance: the cup has run once; [FILL] streamers are onboarded; both packages are published.
 
+### Milestone 5: The Rift goes on-chain, with MagicBlock (alongside M2 to M4, weeks 3 to 10)
+
+Full design, costs and risks: `docs/proposals/MAGICBLOCK_INTEGRATION.md`. Players never pay a fee
+or see an extra wallet prompt; the studio's server signs and pays; the game never waits on the chain.
+
+1. **RIFT ORACLE (live on devnet):** MagicBlock VRF draws each Daily Challenge world. Remaining:
+   a 14-day devnet soak, then mainnet, and the switch on once 1.0.1 is the store build.
+2. **LEGION BOARD LIVE:** the season board on a MagicBlock Ephemeral Rollup, updated in real time
+   for free and committed to Solana daily; the season's final board is frozen on Solana.
+3. **CHAT VERDICT:** Kick chat votes as a live on-chain tally on the stream overlay, recorded from
+   Kick's signed webhooks and committed daily, with a verify link for every result. No viewer
+   wallet is needed.
+4. **VANGUARD RELICS:** the frozen season board on Solana decides who earns the season's Relic.
+
+Running cost from MagicBlock's published prices: under 0.15 SOL a month, the same at 5 or 500
+streams a day.
+
+Acceptance: 14 days of draws published at least 24 hours ahead; the board on Solana matches the
+server on every nightly check; 20 test streams whose verdicts all verify; Season 1 Vanguard Relics
+minted from the on-chain board; an independent review of `yawa_rift` before mainnet.
+
 ---
 
 ## 6. Success metrics (targets to agree with Solana Mobile)
@@ -235,6 +276,8 @@ Acceptance: the cup has run once; [FILL] streamers are onboarded; both packages 
 | Relics minted | — | [FILL] |
 | Streams started from the app | [FILL] | [FILL] |
 | Open-source packages published | 1 | 3 |
+| Daily worlds drawn on-chain (RIFT ORACLE) | every day since launch | every day, on mainnet |
+| Kick votes with an on-chain verdict | — | [FILL, e.g. 1,000] |
 
 The server ledger, seasons and leaderboards already record what is needed to report these numbers.
 No third-party analytics are added.
@@ -253,6 +296,7 @@ to your real costs; reviewers want to see where each dollar goes.
 | Security review of the SKR payment and mint paths | — | [FILL] | [FILL] | — | [FILL] |
 | Infrastructure: RPC provider, hosting, Blobs storage | [FILL] | [FILL] | [FILL] | [FILL] | [FILL] |
 | On-chain costs: Relic mints, collection, treasury setup | — | — | [FILL] | — | [FILL] |
+| MagicBlock milestone (M5): engineering, `yawa_rift` review, about 0.5 SOL float | spread over M2 to M4 | | | | [FILL] |
 | Legal review: prize events, payments terms | — | [FILL] | — | [FILL] | [FILL] |
 | Seeker test devices | [FILL] | — | — | — | [FILL] |
 | Streamer onboarding and content | — | — | — | [FILL] | [FILL] |
@@ -280,6 +324,8 @@ A common split is about 25% on approval and the rest at each milestone's accepta
   1. **`capacitor-solana-mwa`:** Mobile Wallet Adapter and Seed Vault for Capacitor and Ionic apps (M1).
   2. **Kick GO LIVE for Android:** phone-screen streaming to RTMPS with encoder planning and adaptive bitrate (M4).
   3. **AdMob SSV verifier:** a TypeScript verifier for Google's rewarded-ad callbacks using WebCrypto (M4).
+  4. **`yawa_rift`:** the Anchor program for VRF-drawn daily worlds, a live board and verified
+     chat votes, as a worked example of MagicBlock VRF and Ephemeral Rollups in a consumer game (M5).
 - Write-ups: how to verify SKR payments on a server, and how to mint free collectibles safely for players.
 
 ---
@@ -294,6 +340,8 @@ A common split is about 25% on approval and the rest at each milestone's accepta
 | Prize events and local law | Free entry, no purchase needed, legal review before the first cup; it can run without prizes if review says so. |
 | Kick API changes | Streamer Mode fails safe (the game plays without it); the integration is covered by tests against recorded API shapes. |
 | Store policy | The listing already passed review; no random paid rewards; ads stay off until their consent setup is complete. |
+| MagicBlock or Solana unreachable | The game reads results and never waits: the classic daily world and the server board keep working, and the chain catches up. |
+| Players read "on-chain" as "cheat-proof" | The chain proves the record (the world, the board, the vote), not the run; the game says so. |
 
 ---
 
@@ -329,3 +377,4 @@ sign-in, link and restore in the app), plus the Seeker Genesis Token perk from m
 - [ ] Be ready for KYC/KYB (Superteam Earn requires KYC; Solana Mobile may ask for the same).
 - [ ] Turn on the server ledger on the website before applying, so the numbers in section 6 can be measured.
 - [ ] Keep a copy of what you submit; milestone reports refer back to it.
+- [ ] Send the MagicBlock message (`docs/grants/MAGICBLOCK_OUTREACH.md`) and mention any reply in the application.

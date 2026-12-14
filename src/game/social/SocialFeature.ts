@@ -6,6 +6,7 @@ import type { SaveStorage } from '../../core/regions/saveGame';
 import { t, type StringKey } from '../../i18n/strings';
 import { FEATURES } from '../features';
 import { persist } from '../persist';
+import { riftFor } from './riftOracle';
 
 /** The game version baked in at build time (see `vite.config.ts`). */
 export const GAME_VERSION: string = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0';
@@ -119,8 +120,9 @@ export class SocialFeature {
     return this.challengeFor(this.today());
   }
 
+  /** The day's world: the RIFT ORACLE draw when the device has one, otherwise the classic seed. */
   challengeFor(date: string): DailyChallenge {
-    return generateDailyChallenge(date, GAME_VERSION);
+    return generateDailyChallenge(date, GAME_VERSION, this.enabled ? riftFor(date) : undefined);
   }
 
   /** Starts a run: a daily one when `daily` is given, otherwise a normal one. */

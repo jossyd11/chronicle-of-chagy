@@ -5835,6 +5835,13 @@ export class Game {
     return this.economy.startLedger(opt);
   }
 
+  /** RIFT ORACLE: keep the next days' on-chain draws, then refresh the Daily card if anything changed. */
+  async startRiftOracle(opt: { base: string; platform: 'web' | 'android' }): Promise<void> {
+    if (!this.social.enabled) return;
+    const { refreshRift } = await import('./social/riftOracle');
+    if (await refreshRift(opt)) this.social.refreshTitle();
+  }
+
   streamHooks(): StreamHooks {
     const midRun = (): boolean => this.phase === 'playing' && !this.ending && !this.p.dead && !this.social.daily;
     return {
