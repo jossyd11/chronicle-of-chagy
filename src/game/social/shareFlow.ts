@@ -1,4 +1,4 @@
-import { encodeShareCode, type RunSummary } from '../../core/social';
+import { DAILY_SHARE_UTM, encodeShareCode, tagLink, type RunSummary, type ShareMedium } from '../../core/social';
 import { modName, scoreText, t } from '../../i18n/strings';
 import { renderShareCard, type CardVariant } from '../../render/social/shareCard';
 
@@ -9,11 +9,15 @@ import { renderShareCard, type CardVariant } from '../../render/social/shareCard
  * the card is drawn locally and the link is only text.
  */
 
-/** The game's own address with the share code, and no other query (so `?debug` never leaks). */
-export function shareLink(summary: RunSummary): string | null {
+/**
+ * The game's own address with the share code and the UTM labels (source, medium, campaign), and
+ * no other query (so `?debug` never leaks). The labels are only text in the link: the game does
+ * not read them back or send them anywhere.
+ */
+export function shareLink(summary: RunSummary, medium: ShareMedium = 'copied_link'): string | null {
   const code = encodeShareCode({ d: summary.date, s: summary.score, a: summary.alliesFreed, f: summary.faction });
   if (!code) return null;
-  return `${location.origin}${location.pathname}?c=${code}`;
+  return tagLink(`${location.origin}${location.pathname}?c=${code}`, { ...DAILY_SHARE_UTM, medium });
 }
 
 /** What the card prints at the bottom: host and path, without the scheme or the file name. */
@@ -90,8 +94,8 @@ export class CardCache {
 
 export async function shareRun(v: CardVariant, cards: CardCache): Promise<ShareOutcome> {
   const s = cards.summary;
-  const link = shareLink(s);
-  if (!link) return { status: t('end.shareFailed'), ms: 0 };
+  const sheetLink = shareLink(s, 'share_sheet');
+  if (!sheetLink) return { status: t('end.shareFailed'), ms: 0 };
   const { blob: blobP, ms: msP } = cards.get(v);
   const blob = await blobP;
   const ms = await msP;
@@ -101,7 +105,7 @@ export async function shareRun(v: CardVariant, cards: CardCache): Promise<ShareO
   if (file && typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
     try {
       const at = performance.now();
-      const p = navigator.share({ files: [file], title: t('share.title'), text, url: link });
+      const p = navigator.share({ files: [file], title: t('share.title'), text, url: sheetLink });
       await p;
       return { status: t('end.shared'), ms, at };
     } catch (e) {
@@ -110,6 +114,7 @@ export async function shareRun(v: CardVariant, cards: CardCache): Promise<ShareO
       // anything else (not allowed, too slow): fall back to download and copy
     }
   }
+  const link = shareLink(s, 'copied_link') ?? sheetLink;
   const at = performance.now();
   download(blob, name);
   const copied = await copy(link);

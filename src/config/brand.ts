@@ -14,6 +14,12 @@ export const ANDROID_APP_URL: string | null = `${SITE_URL}/app/`;
 /** The beginner streamer guide. */
 export const STREAMER_GUIDE_URL = `${SITE_URL}/streamers/`;
 
+/** The streamer kit: command cheat sheet, copy-ready text, clips, screenshots and logos. */
+export const STREAMER_KIT_URL = `${SITE_URL}/streamers/kit/`;
+
+/** The press kit: pitch, fact sheet, screenshots and logos. */
+export const PRESS_URL = `${SITE_URL}/press/`;
+
 /** The public Card Vault: a web-only gallery of the Series 1 cards. Dropped from the Android and Playgama builds (docs/CARDS_FOUNDRY.md). */
 export const CARD_VAULT_URL = `${SITE_URL}/vault/`;
 
