@@ -99,7 +99,8 @@ Checked on 15 December 2026 with Discord's public invite lookup:
 | https://discord.gg/SCcT6pwV | A group chat (no channels or roles; group chats are capped at 10 people) | 8 | **16 December 2026** | Staging chat only |
 
 - Move the people in the group chat into the server this week, then stop sharing the group link. It cannot hold a community and its invite expires tomorrow.
-- **Neither invite is permanent.** Replace the server's invite with one set to **Never** expire (see below) before any public post links to it.
+- **Update 15 December 2026:** the owner reports a permanent invite now exists, but the code was not shared. A lookup of `t5dTgAdgd` still shows the 14 January 2027 expiry, so it is not that one. Send the new code so it can be checked (an invite with no expiry shows no expiry date) before it goes on any page.
+- **Neither invite above is permanent.** Replace the server's invite with one set to **Never** expire (see below) before any public post links to it.
 - The server's verification level is currently None. Raise it (Section 5, safety).
 - The invite is not on any public page yet. Add it to the streamer kit and the press page only after the permanent invite exists, so no page carries a link that stops working.
 

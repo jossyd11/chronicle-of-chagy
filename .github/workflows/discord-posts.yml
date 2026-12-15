@@ -1,0 +1,61 @@
+name: Discord daily drop and rituals
+
+# Posts the Daily Challenge modifier and the weekday community ritual to the Discord server
+# through webhooks (tools/discord, docs/GROWTH_MECHANICS.md). It sends only the game's own public
+# facts: no player data, no analytics. Scheduled workflows run from the default branch (main) only.
+# Repository secrets (Settings → Secrets and variables → Actions); without them the job skips:
+#   DISCORD_DAILY_WEBHOOK_URL    webhook of #daily-challenge
+#   DISCORD_RITUAL_WEBHOOK_URL   webhook of #announcements
+#   DISCORD_DAILY_ROLE_ID        optional: id of the opt-in "Daily Drop" role to ping
+# GitHub can delay a scheduled run by several minutes at busy times, and pauses schedules in a
+# repository with no activity for 60 days: push or run it by hand to wake it.
+on:
+  schedule:
+    - cron: '5 0 * * *'
+  workflow_dispatch:
+    inputs:
+      post:
+        description: 'Send the messages (otherwise a dry run that only prints them)'
+        type: boolean
+        default: false
+      date:
+        description: 'Day to post for, YYYY-MM-DD (blank for today, UTC)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: discord-posts
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DISCORD_DAILY_WEBHOOK_URL: ${{ secrets.DISCORD_DAILY_WEBHOOK_URL }}
+      DISCORD_RITUAL_WEBHOOK_URL: ${{ secrets.DISCORD_RITUAL_WEBHOOK_URL }}
+      DISCORD_DAILY_ROLE_ID: ${{ secrets.DISCORD_DAILY_ROLE_ID }}
+      SEND: ${{ github.event_name == 'schedule' || inputs.post }}
+      DAY: ${{ inputs.date }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Daily drop
+        run: |
+          flags=""
+          [ "$SEND" = "true" ] && flags="$flags --post"
+          [ -n "$DAY" ] && flags="$flags --date=$DAY"
+          npm run discord:daily --silent -- $flags
+      - name: Weekly ritual
+        run: |
+          flags=""
+          [ "$SEND" = "true" ] && flags="$flags --post"
+          [ -n "$DAY" ] && flags="$flags --date=$DAY"
+          npm run discord:ritual --silent -- $flags

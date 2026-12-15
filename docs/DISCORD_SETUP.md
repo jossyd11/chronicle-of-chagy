@@ -2,6 +2,8 @@
 
 Everything to build and run the YAWA ZONE server (`https://discord.gg/t5dTgAdgd`, currently 1 member, no channels). Strategy and reasons: [`COMMUNITY_CULTURE.md`](COMMUNITY_CULTURE.md). Text in code blocks is ready to paste.
 
+**Server status (checked 15 December 2026):** the server has the Community feature on, verification level Low, and 1 member. Its description has words run together ("to playopen the app" and "Kick effortlessly" with no punctuation between sentences). Fix it in Server Settings → Overview, for example: "YAWA ZONE is a free action game. No account, wallet or login is needed to play: open the app and press ENTER YAWA ZONE. Optional: connect your Kick channel and go live from the game."
+
 Discord's menus change over time. If a name below does not match, look for the closest setting.
 
 ## 0. Order of work
@@ -39,6 +41,9 @@ Create these roles, top to bottom. Give permissions only where listed (least pri
 | **Moderator** | mr_prayz and Jossydee's moderator hat | Manage Messages, Timeout Members, Kick Members, Ban Members, Manage Threads, View Audit Log. **No** Administrator, Manage Server or Manage Roles |
 | **Keeper** | Trusted volunteers (later) | Manage Messages in `#help` and `#bugs` only |
 | **Streamer** | Kick streamers who finished a run | Access to `#streamers` |
+| **Recruiter** | 5 invited members who post within 7 days (see `GROWTH_MECHANICS.md`) | Create Invite |
+| **First 100 Borrowers** | The first 100 members. Close it at 100 | Cosmetic |
+| **Daily Drop** | Members opt in from `#roles` | The only role the daily drop webhook pings |
 | **Clipper**, **Artist**, **Echo** | Earned (Section 4 of the culture plan) | Cosmetic |
 | **Team Squirrel**, **Team PAKO** | Self-assigned in `#roles` | Access to the team channel |
 | **Borrower** | Everyone who joins | Default |
@@ -59,6 +64,8 @@ Create in this order. Set the topic of each to the text shown.
 | Play | `#help` | Ask for help with the game | Everyone |
 | Play | `#feedback` | What you want next | Everyone |
 | Play | `#bugs` | Something broke: say your device, browser and what happened | Everyone |
+| Create | `#clip-workshop` (a **Forum** channel) | Post a rough clip and get notes before you share it publicly | Everyone |
+| Create | `#ideas` (a **Forum** channel with tags Planned, Shipped, Not now) | Suggest what to build next. React to vote | Everyone |
 | Create | `#clips` | Your best moments. Game audio only | Everyone |
 | Create | `#fan-art` | Art of CHAGY, the Squirrel, PAKO and MARU. Credit yourself | Everyone |
 | Streamers | `#streamers` | Kick streamers: kit, schedule, runs | Streamer, Moderator |
@@ -150,7 +157,17 @@ Free, 3D, open world, in your browser and on Android: https://yawazoneera.netlif
 First event: Team War Weekend, Squirrel vs PAKO.
 ```
 
-## 8. Checklist
+## 8. Onboarding and events
+
+- **Onboarding** (Server Settings → Onboarding): ask three questions. *Where do you play?* (Browser, Android, Solana dApp Store), *What do you want to do here?* (Play the Daily, Stream on Kick, Share clips, Make art, Help test), *Pick your team* (Team Squirrel, Team PAKO). Map each answer to channels and roles.
+- **Scheduled Events**: create Team War Weekend as a recurring Saturday event, and one for each streamer night with the channel link.
+- **Pin** the rules, the welcome text and the invite table (`#mod-chat`).
+
+## 9. Webhooks (daily drop and rituals)
+
+The repository posts to the server through two webhooks: `#daily-challenge` for the daily drop and `#announcements` for the weekday ritual. Setup, secrets and testing are in [`GROWTH_MECHANICS.md`](GROWTH_MECHANICS.md#5-the-webhook-tool). Keep the webhook URLs private: only the repository secrets hold them. Create the opt-in **Daily Drop** role first if you want the drop to ping it.
+
+## 10. Checklist
 
 - [ ] Server settings (Section 1) done, two-factor on
 - [ ] Roles created, moderators assigned, no one has more access than needed
@@ -159,6 +176,8 @@ First event: Team War Weekend, Squirrel vs PAKO.
 - [ ] AutoMod rules on, `#mod-log` receiving
 - [ ] Permanent invite created and sent to the owner
 - [ ] Group chat members moved into the server before 16 December
+- [ ] Onboarding questions and Scheduled Events set
+- [ ] Both webhooks created, secrets added in GitHub, dry run and one real post checked
 - [ ] Dry run with a second account passed
 - [ ] Old invite deleted after links were replaced
 - [ ] Invite added to the streamer kit and press page (a small code change, done after the permanent invite exists)

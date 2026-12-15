@@ -36,3 +36,6 @@ tools/card-foundry/.studio/
 /netlify/lib/player/relicChain.gen.mjs
 /netlify/lib/rift/riftChain.gen.mjs
 /programs/target/
+
+# Discord webhook tool: bundled CLI
+tools/discord/.gen/
