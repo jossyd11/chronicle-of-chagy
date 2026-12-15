@@ -4,7 +4,7 @@
 
 *A marketing strategy to bring a large gaming audience into the game, plus ready-to-post copy, video scripts and outreach messages. Every claim is taken from the game's own README, store listing and streamer docs.*
 
-**Audience:** the project owner, creators and Kiro. **Live facts used:** free to play, no purchases, 13+; play in the browser, on Android, on the Solana dApp Store and on game portals; Kick Streamer Mode; Daily Challenge; Time Debt and Echo Shadow. **Placeholders to fill:** `[GAME LINK]`, `[DAPP STORE LINK]`, `[KICK GUIDE LINK]`, `[DISCORD OR TELEGRAM LINK]`.
+**Audience:** the project owner, creators and Kiro. **Live facts used:** free to play, no purchases, 13+; play in the browser, on Android, on the Solana dApp Store and on game portals; Kick Streamer Mode; Daily Challenge; Time Debt and Echo Shadow. **Placeholders to fill:** `[GAME LINK]`, `[DAPP STORE LINK]`, `[KICK GUIDE LINK]`, `[DISCORD LINK]` (the permanent invite, see `docs/COMMUNITY_CULTURE.md` Section 5).
 
 ---
 
@@ -27,7 +27,7 @@
 | Browser and casual action players | r/WebGames, game portals, short video | "Free, one tap, 3D, no download" |
 | Mobile players on mid and low-end Android | TikTok, YouTube Shorts, Facebook groups, Telegram | Touch controls built for landscape, data saver |
 | Streamers and viewers | Kick, plus clips on other platforms | Chat controls the run; leaderboard; alerts |
-| Indie and action fans | r/IndieGaming, r/playmygame, Discord servers | Systems depth, squad AI, weather, a solo developer story |
+| Indie and action fans | r/IndieGaming, r/playmygame, Discord servers | Systems depth, squad AI, weather, a game built in Nigeria |
 | Solana and web3 gamers | Solana Mobile, Superteam, X, Telegram | Live on the dApp Store; no purchase required |
 
 ---
@@ -99,7 +99,7 @@ They are landscape WebM files, so they still need a title card, captions and a 9
 
 **Cut-downs to make from the bank:** three 15-second trailers, one 45-second trailer (landscape), one 30-second portrait ad-ready video with captions, 6 looping GIFs.
 
-**How to record them:** step by step in [`CLIP_RUNBOOK.md`](CLIP_RUNBOOK.md); progress in [`CLIP_TRACKER.md`](CLIP_TRACKER.md). For the community side (rituals, roles, Discord setup), see [`COMMUNITY_CULTURE.md`](COMMUNITY_CULTURE.md).
+**How to record them:** step by step in [`CLIP_RUNBOOK.md`](CLIP_RUNBOOK.md); progress in [`CLIP_TRACKER.md`](CLIP_TRACKER.md). For the community side (rituals, roles, Discord setup), see [`COMMUNITY_CULTURE.md`](COMMUNITY_CULTURE.md) and the server pack [`DISCORD_SETUP.md`](DISCORD_SETUP.md).
 
 **Rules for clips:** use only the game's own audio, add captions (most people watch muted), show the real game from the first second, end every clip with the title and the link.
 
@@ -153,7 +153,7 @@ Each script: **Hook (0 to 2 s)** / **Beat** / **On-screen text** / **Caption** /
 
 **r/WebGames: title** *I made a free 3D open-world action game that runs in your browser (no download)*
 
-> Hi, I'm Jossydee, a solo developer in Nigeria. YAWA ZONE: Chronicle of CHAGY is a free 3D action game with mountains, waterfalls, hoverbikes, a squad of squirrels and a robot boss. The twist: every weapon adds Time Debt, and too much debt breaks the world. It runs in the browser and on Android; touch controls work in landscape. Please tell me what runs badly on your device. `[GAME LINK]`
+> Hi, I'm Jossydee, and I make games in Nigeria at PARDESCO SYNC PLAYABLE PRODUCTS. YAWA ZONE: Chronicle of CHAGY is a free 3D action game with mountains, waterfalls, hoverbikes, a squad of squirrels and a robot boss. The twist: every weapon adds Time Debt, and too much debt breaks the world. It runs in the browser and on Android; touch controls work in landscape. Please tell me what runs badly on your device. `[GAME LINK]`
 
 **r/IndieGaming: title** *Time is a debt: a 3D action game where every weapon you summon makes the world fracture* *(post the 30-second portrait video natively, link in a comment)*
 
@@ -181,7 +181,7 @@ Each script: **Hook (0 to 2 s)** / **Beat** / **On-screen text** / **Caption** /
 
 ### 5.8 Press, newsletters and directories (short pitch)
 
-> **YAWA ZONE: Chronicle of CHAGY** is a free 3D open-world action game from a solo developer in Nigeria. Players borrow power from time: every weapon adds Time Debt, and Echo Shadow lets a ghost repeat your moves half a second late. It plays in the browser, on Android and on the Solana dApp Store, and Kick streamers can let their chat vote on the run. Press kit and screenshots: `[LINK]`.
+> **YAWA ZONE: Chronicle of CHAGY** is a free 3D open-world action game from PARDESCO SYNC PLAYABLE PRODUCTS in Nigeria. Players borrow power from time: every weapon adds Time Debt, and Echo Shadow lets a ghost repeat your moves half a second late. It plays in the browser, on Android and on the Solana dApp Store, and Kick streamers can let their chat vote on the run. Press kit and screenshots: `[LINK]`.
 
 Submit to: indie game directories, browser game lists, game portals (check exclusivity terms first), indie and Solana newsletters, and creator roundups.
 

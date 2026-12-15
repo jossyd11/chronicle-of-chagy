@@ -9,18 +9,18 @@ One row per clip in the playbook's capture list (`docs/MARKETING_PLAYBOOK.md`, S
 
 | # | Clip | Length | Status | Owner | Hardware | Raw link | Cut-downs | Published at |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Echo Shadow dash that cuts through enemies (Echo Strike) | 8 s | planned | | | | | |
-| 2 | LONG SHOT: Horizon Rail kill with the slow-mo callout | 8 s | planned | | | | | |
-| 3 | Hoverbike melee swing from the saddle at speed | 8 s | planned | | | | | |
-| 4 | Grass fire spreading with heat haze | 10 s | planned (stand-in below) | | | | | |
-| 5 | Waterfall dive into the plunge pool | 8 s | planned (stand-in below) | | | | | |
-| 6 | Unbinding a Rift Cage | 10 s | planned | | | | | |
-| 7 | PAKO thawing from his stasis bubble | 10 s | planned | | | | | |
-| 8 | Time Debt from STABLE to COLLAPSE | 12 s | planned | | | | | |
-| 9 | Chat sends a robot swarm (`?kicksim` test recording, or a real stream) | 12 s | planned | | | | | |
-| 10 | Daily Challenge card and a friend opening the link | 10 s | planned | | | | | |
-| 11 | Phone touch controls in landscape | 10 s | planned | | real phone | | | |
-| 12 | MARU boss opening | 10 s | planned | | | | | |
+| 1 | Echo Shadow dash that cuts through enemies (Echo Strike) | 8 s | planned | Jossydee | | | | |
+| 2 | LONG SHOT: Horizon Rail kill with the slow-mo callout | 8 s | planned | Jossydee | | | | |
+| 3 | Hoverbike melee swing from the saddle at speed | 8 s | planned | Jossydee | | | | |
+| 4 | Grass fire spreading with heat haze | 10 s | planned (stand-in below) | Jossydee | | | | |
+| 5 | Waterfall dive into the plunge pool | 8 s | planned (stand-in below) | Jossydee | | | | |
+| 6 | Unbinding a Rift Cage | 10 s | planned | Jossydee | | | | |
+| 7 | PAKO thawing from his stasis bubble | 10 s | planned | Jossydee | | | | |
+| 8 | Time Debt from STABLE to COLLAPSE | 12 s | planned | Jossydee | | | | |
+| 9 | Chat sends a robot swarm (`?kicksim` test recording, or a real stream) | 12 s | planned | Jossydee | | | | |
+| 10 | Daily Challenge card and a friend opening the link | 10 s | planned | Jossydee | | | | |
+| 11 | Phone touch controls in landscape | 10 s | planned | Jossydee | real phone | | | |
+| 12 | MARU boss opening | 10 s | planned | Jossydee | | | | |
 
 ## Stand-ins already in the repo
 

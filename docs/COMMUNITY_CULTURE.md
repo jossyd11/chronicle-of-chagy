@@ -89,17 +89,22 @@ Roles are cosmetic. The Social Spec's economy guidance applies: reward contribut
 
 ## 5. Discord setup
 
-**Links provided by the owner** (to be confirmed, see Section 11):
+**Decision: the home is the Discord server** (`https://discord.gg/t5dTgAdgd`, named "YAWA ZONE").
 
-| Label | Link |
-| --- | --- |
-| YAWA ZONE Discord group | https://discord.gg/SCcT6pwV |
-| Discord server | https://discord.gg/t5dTgAdgd |
+Checked on 15 December 2026 with Discord's public invite lookup:
 
-Pick one as the home server and make the other a feeder or retire it. Two competing homes split a small community. Not added to any public page yet; add one after the decision.
+| Link | What it is | Members | Invite expires | Role |
+| --- | --- | --- | --- | --- |
+| https://discord.gg/t5dTgAdgd | A server, with channels and roles | 1 | **14 January 2027** | **Home** |
+| https://discord.gg/SCcT6pwV | A group chat (no channels or roles; group chats are capped at 10 people) | 8 | **16 December 2026** | Staging chat only |
+
+- Move the people in the group chat into the server this week, then stop sharing the group link. It cannot hold a community and its invite expires tomorrow.
+- **Neither invite is permanent.** Replace the server's invite with one set to **Never** expire (see below) before any public post links to it.
+- The server's verification level is currently None. Raise it (Section 5, safety).
+- The invite is not on any public page yet. Add it to the streamer kit and the press page only after the permanent invite exists, so no page carries a link that stops working.
 
 **Invite hygiene**
-- Create the public invite with **no expiry and no use limit** (Discord invites expire by default, which would silently break every post that links to it).
+- Create the public invite with **Expire after: Never** and **no limit on uses** (Discord's default is 7 days, and the current invite expires on 14 January 2027). In Discord: right-click the `#start-here` channel, choose Invite People, open the invite settings (the gear), set the expiry to Never, and generate the link. Replace the old one everywhere it was posted.
 - Make one invite per source (X, Reddit, the streamer kit, the press page). Discord shows how many joins each invite brought, which gives channel-level numbers without any tracking in the game.
 
 **Channels (start small)**
@@ -120,7 +125,7 @@ Add channels only when an existing one gets crowded.
 - Short rules, pinned: be kind, no hate or harassment, no spam or self-promotion, no sharing of personal information, no sexual content, no cheating claims presented as verified scores.
 - Daily scores are unverified. Say so in `#start-here`.
 - Do not market in channels aimed at children. Remove anyone who says they are under 13.
-- At least two moderators in different time zones before the launch push, and a written escalation path (warn, mute, ban, report to Discord).
+- Moderators: Jossydee and mr_prayz for now (see Section 11 for coverage gaps), and a written escalation path (warn, mute, ban, report to Discord). Full text in [`DISCORD_SETUP.md`](DISCORD_SETUP.md).
 - No token, price, investment or return talk, in any channel, by staff or members. Staff remove it.
 - Disclose any paid or gifted partnership in the post where it appears.
 - Moderation bot for spam and raids, and a verification level set to require a verified email.
@@ -168,9 +173,9 @@ A calendar that skips weeks teaches members to leave. If a ritual cannot be kept
 
 | Signal | How to read it | First hypothesis |
 | --- | --- | --- |
-| Members who post in their first week | Discord member insights | Half of new members say their debt or post a card |
+| Members who post in their first week | Discord Server Insights if your server size allows it, otherwise a weekly manual count | Half of new members say their debt or post a card |
 | Daily card posts | Count in `#daily-challenge` | A steady daily trickle that grows on Team War Weekend |
-| Returning members | Discord insights (week 2 and 4) | A large share of weekly active members were active the week before |
+| Returning members | Server Insights, or a manual count of who posted in weeks 2 and 4 | A large share of weekly active members were active the week before |
 | Streamers connected | Streamer panel and leaderboard | The playbook target: 25 streamers try it in 30 days |
 | Joins per invite | Discord's invite list | Shows which channels bring members |
 | Member-made content | Clips, art, memes per week | Grows without prompting by day 45 |
@@ -190,11 +195,21 @@ Do not count raw member totals as success. A smaller group that posts every day 
 
 ---
 
-## 11. Decisions needed from the owner
+## 11. Decisions and open items
 
-1. **Which Discord link is the home server?** The two links above were given with different labels ("group" and "server"). Decide which one players should land in.
-2. **Are both invites permanent?** If either has an expiry, create a new one with no expiry.
-3. **Who moderates?** Two people in different time zones, named before launch.
-4. **Who records the clips?** `docs/CLIP_RUNBOOK.md` needs a person with a PC (clips 1 to 10 and 12) and an Android phone (clip 11).
-5. **Do you want analytics?** It would give share rate and return data, but it needs a consent notice and a privacy page update first. Nothing is added until you say yes.
-6. **"Solo developer" wording.** The README and store listing do not say it, so the press page leaves it out. Decide whether to keep it in the playbook copy.
+**Decided (15 December 2026)**
+
+| Item | Decision |
+| --- | --- |
+| Home server | The Discord server, `t5dTgAdgd`. The group chat is a staging chat that moves into it |
+| Moderators | Jossydee and mr_prayz, for now |
+| Clip recording | Jossydee (all 12 clips; owner column in `CLIP_TRACKER.md`) |
+| "Solo developer" wording | Removed from the playbook copy. The README and store listing do not say it, and the community has more than one person in it. The copy now says the game is built in Nigeria by PARDESCO SYNC PLAYABLE PRODUCTS |
+| Analytics | **Not added.** No decision was given, so the default stands: none until the owner says yes and the privacy page and store listing are updated first |
+
+**Open (action needed)**
+
+1. **Create the permanent invite** (Section 5) and send it back, so it can go on the streamer kit and press pages. The current one expires on 14 January 2027.
+2. **Move the group chat's members** into the server before 16 December.
+3. **Coverage.** Two moderators is the minimum. If both are in the same time zone, the quiet hours are unmoderated. Add a Keeper from another region once the first members arrive, and turn on the moderation bot (see `DISCORD_SETUP.md`).
+4. **Server basics are not built yet.** The server has one member and no channels. `DISCORD_SETUP.md` lists them in the order to create them.
