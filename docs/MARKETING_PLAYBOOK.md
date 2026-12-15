@@ -209,7 +209,7 @@ Submit to: indie game directories, browser game lists, game portals (check exclu
 
 **Targets are hypotheses, not forecasts.** For the first 30 days, a sensible set is: 25 streamers try it, one clip passes 10,000 views, and next-day return above 20% for players who finish a run. Adjust after week 1.
 
-**Measurement note:** the game currently makes no network request and the privacy page says so. To measure retention and funnels you need a privacy-friendly analytics option, and **you must update the Privacy Policy and the store listing before turning it on**.
+**Measurement note:** analytics are built and live as an opt-in on the web version only (docs/ANALYTICS.md). Visits, activation within 60 seconds, runs, shares and day 1 and day 7 return are counted for the players who say yes, so read them as how the game behaves for that group, not as total traffic. The Android app, the Playgama build and the dApp Store web view send nothing. The privacy page describes it.
 
 ---
 
@@ -256,14 +256,14 @@ Submit to: indie game directories, browser game lists, game portals (check exclu
 2. **UTM-aware share links** and a share card that shows the Daily Challenge modifier.
 3. **Streamer kit page** with downloadable clips, logos and the command cheat sheet.
 4. **Press kit page** (`/press`) with the pitch, facts, screenshots and logos.
-5. **Privacy-friendly analytics option** behind a consent notice, with the privacy page updated.
+5. **Privacy-friendly analytics option** behind a consent notice, with the privacy page updated. *(Built: opt-in, web only. See `docs/ANALYTICS.md`.)*
 6. **Launch trailer export** from the Card Foundry's capture studio (portrait and landscape).
 
 **Kiro prompt:**
 
 > Read `docs/MARKETING_PLAYBOOK.md` Section 10 and the Social Spec. On a branch, build tasks 2, 3 and 4 first: UTM-aware share links, a streamer kit page and a press kit page, using only real game facts from the README and the store listing. No hackathon or contest wording. Do not add analytics without updating the privacy page and asking me first. Run `npm test` and `npm run build` and report.
 
-**Status:** tasks 2, 3 and 4 are built (UTM-aware share links, `/streamers/kit/`, `/press/`). Tasks 1, 5 and 6 are open. Task 5 needs the owner's go-ahead before any analytics are added.
+**Status:** tasks 2, 3, 4 and 5 are built (UTM-aware share links, `/streamers/kit/`, `/press/`, opt-in usage counts). Task 5 (analytics) is built. Tasks 1 and 6 are open.
 
 ---
 

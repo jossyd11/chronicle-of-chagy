@@ -39,3 +39,4 @@ tools/card-foundry/.studio/
 
 # Discord webhook tool: bundled CLI
 tools/discord/.gen/
+tools/analytics/.gen/

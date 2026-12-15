@@ -152,7 +152,7 @@ At the end of a daily run, **SHARE** opens your phone's share sheet with a score
 the card and copies the link where the share sheet is not available. **STORY IMAGE** makes a 1080×1920 version. A friend
 who opens the link sees a banner with your faction and score, and **PLAY** starts the same day's challenge.
 
-**Scores are not verified.** Everything runs in the browser: there is no server, no account and no network request.
+**Scores are not verified.** The score and the share card are made on your device, there is no account, and sharing sends nothing. (The web version on the official site can send optional anonymous usage counts, off until you say yes: see [`docs/ANALYTICS.md`](docs/ANALYTICS.md).)
 The link's checksum only catches typos and casual edits; anyone can make a valid link with any score, so the banner and
 the card are marked *UNVERIFIED*. The feature can be turned off with `?social=0`.
 

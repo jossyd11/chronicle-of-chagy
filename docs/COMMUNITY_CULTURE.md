@@ -179,7 +179,7 @@ A calendar that skips weeks teaches members to leave. If a ritual cannot be kept
 | Streamers connected | Streamer panel and leaderboard | The playbook target: 25 streamers try it in 30 days |
 | Joins per invite | Discord's invite list | Shows which channels bring members |
 | Member-made content | Clips, art, memes per week | Grows without prompting by day 45 |
-| Share rate and plays from shared links | Needs analytics (task 5, not built) | Not measurable until privacy-friendly analytics are agreed and the privacy page is updated |
+| Share rate and plays from shared links | `npm run analytics:report` (opt-in web counts, `docs/ANALYTICS.md`) | Shares per 100 runs and friend links opened, for players who chose to share counts |
 
 Do not count raw member totals as success. A smaller group that posts every day is worth more than a large silent one.
 
@@ -191,7 +191,7 @@ Do not count raw member totals as success. A smaller group that posts every day 
 - No token, return or investment talk.
 - No fake accounts, bought members, engagement trading or manipulated votes.
 - Use only the game's own audio and art, and credit member art with permission.
-- Do not collect personal data through the community without a privacy page update. The game itself sends no personal data and has no analytics.
+- Do not collect personal data through the community without a privacy page update. The game itself sends no personal data; its only analytics are the opt-in anonymous counts on the web version (`docs/ANALYTICS.md`).
 
 ---
 
@@ -205,7 +205,7 @@ Do not count raw member totals as success. A smaller group that posts every day 
 | Moderators | Jossydee and mr_prayz, for now |
 | Clip recording | Jossydee (all 12 clips; owner column in `CLIP_TRACKER.md`) |
 | "Solo developer" wording | Removed from the playbook copy. The README and store listing do not say it, and the community has more than one person in it. The copy now says the game is built in Nigeria by PARDESCO SYNC PLAYABLE PRODUCTS |
-| Analytics | **Not added.** No decision was given, so the default stands: none until the owner says yes and the privacy page and store listing are updated first |
+| Analytics | **Approved by the owner on 15 December 2026.** Built as opt-in usage counts on the web version only (`docs/ANALYTICS.md`); the privacy page is updated |
 
 **Open (action needed)**
 

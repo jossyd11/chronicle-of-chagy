@@ -6,6 +6,7 @@ import { PlatformShell } from './game/platformShell';
 import { registerServiceWorker } from './game/serviceWorker';
 import { DocPages } from './ui/DocPages';
 import { AdsController } from './ui/ads/AdsController';
+import { AnalyticsController } from './ui/analytics/AnalyticsController';
 import { SITE_URL } from './config/brand';
 import { HOST } from './game/hostPlatform';
 
@@ -100,6 +101,10 @@ export async function boot(hooks: BootHooks = {}): Promise<void> {
     // directly); never in the Playgama build. Its server is the Netlify site.
     const androidApp = import.meta.env.MODE.startsWith('android') && shell.info.native;
     const ourWeb = import.meta.env.MODE !== 'playgama' && !import.meta.env.MODE.startsWith('android') && !shell.info.native;
+    // optional anonymous usage counts: the plain web build only, off until the player says yes (docs/ANALYTICS.md)
+    void new AnalyticsController({ mode: import.meta.env.MODE, native: shell.info.native, host: HOST.host, platform: shell.info.platform, base: '' })
+      .start()
+      .catch(() => undefined);
     if (ourWeb || androidApp) {
       void import('./ui/kick/StreamerController')
         .then((m) => m.startStreamerMode(game.streamHooks(), HOST.externalLinks, androidApp))

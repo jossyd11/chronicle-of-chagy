@@ -32,6 +32,8 @@ export interface ShareOutcome {
   link?: string;
   /** How long the card took (render and encode), ms. */
   ms: number;
+  /** How the link left the game: the phone's share sheet, or a saved card and a copied link. Unset when nothing was shared. */
+  via?: ShareMedium;
   /** `performance.now()` when the share sheet or the download was triggered. */
   at?: number;
 }
@@ -107,7 +109,7 @@ export async function shareRun(v: CardVariant, cards: CardCache): Promise<ShareO
       const at = performance.now();
       const p = navigator.share({ files: [file], title: t('share.title'), text, url: sheetLink });
       await p;
-      return { status: t('end.shared'), ms, at };
+      return { status: t('end.shared'), ms, at, via: 'share_sheet' };
     } catch (e) {
       // the player closed the sheet: nothing to report
       if (e instanceof DOMException && e.name === 'AbortError') return { status: '', ms };
@@ -118,5 +120,5 @@ export async function shareRun(v: CardVariant, cards: CardCache): Promise<ShareO
   const at = performance.now();
   download(blob, name);
   const copied = await copy(link);
-  return copied ? { status: t('end.saved'), ms, at } : { status: t('end.savedNoCopy'), link, ms, at };
+  return copied ? { status: t('end.saved'), ms, at, via: 'copied_link' } : { status: t('end.savedNoCopy'), link, ms, at, via: 'copied_link' };
 }

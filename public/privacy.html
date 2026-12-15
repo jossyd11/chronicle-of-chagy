@@ -19,7 +19,7 @@
   <p class="updated">Last updated: 15 December 2026</p>
 
   <h2>Summary</h2>
-  <p>The game has no sign-in and no analytics of its own, and we do not sell personal data. Your
+  <p>The game has no sign-in. It has no analytics unless you choose to share anonymous usage counts in the web version on our own website (off until you say yes, described below), and we do not sell personal data. Your
   game progress can be kept on our server under an anonymous player account (described below). The
   main page of our website shows no ads and collects nothing, unless a streamer chooses to connect
   a Kick channel for <strong>Kick Streamer Mode</strong> (described below). Its <strong>/play/</strong> page,
@@ -73,7 +73,36 @@
   reads the public streamers leaderboard from our website. When it is switched on, the title screen
   of the web version and the app also shows public market activity for the game's Solana collection,
   read from Magic Eden through our website; this needs no wallet and sends no personal data to
-  Magic Eden. It makes no other network requests unless you connect a Kick channel.</p>
+  Magic Eden. It makes no other network requests unless you connect a Kick channel or turn on the optional usage counts below.</p>
+
+  <h2>Optional usage counts (web version on our website only)</h2>
+  <p>On the first visit to the web version on our own website, a notice asks whether you want to
+  share <strong>anonymous usage counts</strong>. <strong>Nothing is sent unless you press SHARE
+  COUNTS.</strong> You can change your mind at any time with the <strong>USAGE COUNTS</strong>
+  button on the title screen and the pause menu. If your browser sends Do Not Track or Global
+  Privacy Control, the counts stay off and the notice is not shown. The counts do not exist in the
+  Android app, in the game on game portals (Playgama) or on the /play/ page.</p>
+  <ul>
+    <li><strong>What is sent, if you say yes:</strong> that you visited, and where you came from
+    (the plain labels in a link such as <code>utm_source</code>, or "direct"); that a friend's shared
+    Daily link was opened; that a run began (a Daily Challenge or not, whether it was your first this
+    visit, whether it began within a minute); that a run ended (Daily or not, won or lost, and
+    whether it lasted under 1, 3 or 8 minutes, or longer); and that you shared a card or link
+    (which card, and through the share sheet or by copying).</li>
+    <li><strong>A random ID:</strong> when you say yes, the game makes a random 32-character ID
+    and keeps it on your device. It is sent with the counts so we can tell how many different
+    players there are each day and how many come back. It is not linked to your name, email,
+    account, wallet or Kick channel, and the game never sends your score.</li>
+    <li><strong>What is not sent:</strong> your name, email, score, wallet, progress, Kick data,
+    device details or anything you type. As with any request to a website, your IP address reaches
+    our hosting provider (Netlify) to deliver the request; we do not store it in the counts.</li>
+    <li><strong>What we do with it:</strong> add the counts up per day, to understand how the game is
+    used and what to fix. We do not sell them, use them for advertising or share them.</li>
+    <li><strong>How long it is kept:</strong> your ID and the record that goes with it (the first
+    and last day it was seen) are deleted 90 days after your last visit. When you turn the counts
+    off, the game removes the ID from your device and asks our server to delete its record at once.
+    The daily totals already added hold no ID, so we cannot take your part back out of them.</li>
+  </ul>
 
   <h2>Kick Streamer Mode (only if you connect Kick)</h2>
   <p>Streamers can connect their <strong>Kick</strong> channel so their chat can take part in the

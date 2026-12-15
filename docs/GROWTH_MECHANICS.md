@@ -99,7 +99,7 @@ Code: `tools/discord/` (messages and address check in `drop.ts`, runner in `cli.
 - Both **print the message and send nothing** unless `--post` is added. Add `-- --date=YYYY-MM-DD` to preview another day.
 - If the Rift Oracle switch (`public/solana-switch.json`, `oracle`) is on, the daily drop does not name a modifier, because the oracle draws that day's world. It says to open the game.
 
-**What it sends.** Only the game's public facts: the date, the modifier name and description, a link to the game with UTM labels, and fixed text. No player data, no names, no scores. The game itself still sends nothing and has no analytics, so the privacy page does not change. The UTM labels in the posted link show up only in the game site's own host logs.
+**What it sends.** Only the game's public facts: the date, the modifier name and description, a link to the game with UTM labels, and fixed text. No player data, no names, no scores. The webhook tool sends nothing about players, so it needs no privacy page change. (The game's own opt-in usage counts are separate: `docs/ANALYTICS.md`.) The UTM labels in the posted link show up only in the game site's own host logs.
 
 **Safety built in**
 - It posts only to an address of the form `https://discord.com/api/webhooks/<id>/<token>`. Any other address is refused, and the secret is never printed.
@@ -170,7 +170,7 @@ Every Sunday at 23:30 UTC the workflow reads the public leaderboard (it serves o
 | **Streak roles granted automatically** | The app to read who posted. That needs the message-content permission and a gateway bot, which is a bigger step than slash commands. Moderators grant roles by hand for now |
 | **Kick "went live" posts** | Confirm Kick offers a supported notification route before building anything |
 | **Join link inside the game** | Playgama and the dApp Store have rules about external links. Web and Android may differ. Decide before changing the game |
-| **Analytics** (task 5) | A consent notice and a privacy page and store listing update before anything is switched on |
+| ~~**Analytics** (task 5)~~ | Built: opt-in on the web version only. See `docs/ANALYTICS.md` |
 
 ---
 

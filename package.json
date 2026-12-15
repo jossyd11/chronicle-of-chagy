@@ -43,7 +43,8 @@
     "discord:daily": "npm run discord:build --silent && node tools/discord/.gen/cli.mjs daily-drop",
     "discord:ritual": "npm run discord:build --silent && node tools/discord/.gen/cli.mjs ritual",
     "discord:recap": "npm run discord:build --silent && node tools/discord/.gen/cli.mjs leaderboard-recap",
-    "discord:register": "npm run discord:build --silent && node tools/discord/.gen/cli.mjs register"
+    "discord:register": "npm run discord:build --silent && node tools/discord/.gen/cli.mjs register",
+    "analytics:report": "esbuild tools/analytics/report.ts --bundle --platform=node --format=esm --target=node20 --outfile=tools/analytics/.gen/report.mjs --log-level=warning && node tools/analytics/.gen/report.mjs"
   },
   "dependencies": {
     "@capacitor-community/admob": "9.0.0",
