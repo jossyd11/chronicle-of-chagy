@@ -4,7 +4,7 @@
 
 *A marketing strategy to bring a large gaming audience into the game, plus ready-to-post copy, video scripts and outreach messages. Every claim is taken from the game's own README, store listing and streamer docs.*
 
-**Audience:** the project owner, creators and Kiro. **Live facts used:** free to play, no purchases, 13+; play in the browser, on Android, on the Solana dApp Store and on game portals; Kick Streamer Mode; Daily Challenge; Time Debt and Echo Shadow. **Placeholders to fill:** `[GAME LINK]`, `[DAPP STORE LINK]`, `[KICK GUIDE LINK]`, `[DISCORD LINK]` (the permanent invite, see `docs/COMMUNITY_CULTURE.md` Section 5).
+**Audience:** the project owner, creators and Kiro. **Live facts used:** free to play, no purchases, 13+; play in the browser, on Android, on the Solana dApp Store and on game portals; Kick Streamer Mode; Daily Challenge; Time Debt and Echo Shadow. **Placeholders to fill:** `[GAME LINK]`, `[DAPP STORE LINK]`, `[KICK GUIDE LINK]`, `[DISCORD LINK]` = `https://discord.gg/jprawWBYx4` (permanent, verified 15 December 2026).
 
 ---
 

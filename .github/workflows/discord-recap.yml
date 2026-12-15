@@ -1,0 +1,49 @@
+name: Discord streamers recap
+
+# Posts the week's top Kick streamers to the Discord server (#streamers) from the public
+# streamers leaderboard (https://yawazoneera.netlify.app/api/leaderboard). The board only serves the
+# current ISO week (Monday to Sunday, UTC), so this runs late on Sunday while that week is still
+# readable. It shows names, best scores, tiers and links to Kick channels that the public board
+# already shows; the privacy page says so. Channels that asked to be left out are listed in the
+# repository variable DISCORD_RECAP_EXCLUDE (comma separated Kick channel names).
+# Repository secret:   DISCORD_STREAMERS_WEBHOOK_URL   webhook of #streamers
+# Repository variable: DISCORD_RECAP_EXCLUDE           optional opt-out list
+# Without the secret the job skips. GitHub can delay a scheduled run by several minutes, so the
+# run is set 30 minutes before the week ends.
+on:
+  schedule:
+    - cron: '30 23 * * 0'
+  workflow_dispatch:
+    inputs:
+      post:
+        description: 'Send the recap (otherwise a dry run that only prints it)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: discord-recap
+  cancel-in-progress: false
+
+jobs:
+  recap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DISCORD_STREAMERS_WEBHOOK_URL: ${{ secrets.DISCORD_STREAMERS_WEBHOOK_URL }}
+      DISCORD_RECAP_EXCLUDE: ${{ vars.DISCORD_RECAP_EXCLUDE }}
+      SEND: ${{ github.event_name == 'schedule' || inputs.post }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Streamers recap
+        run: |
+          flags=""
+          [ "$SEND" = "true" ] && flags="--post"
+          npm run discord:recap --silent -- $flags

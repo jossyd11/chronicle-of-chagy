@@ -99,10 +99,9 @@ Checked on 15 December 2026 with Discord's public invite lookup:
 | https://discord.gg/SCcT6pwV | A group chat (no channels or roles; group chats are capped at 10 people) | 8 | **16 December 2026** | Staging chat only |
 
 - Move the people in the group chat into the server this week, then stop sharing the group link. It cannot hold a community and its invite expires tomorrow.
-- **Update 15 December 2026:** the owner reports a permanent invite now exists, but the code was not shared. A lookup of `t5dTgAdgd` still shows the 14 January 2027 expiry, so it is not that one. Send the new code so it can be checked (an invite with no expiry shows no expiry date) before it goes on any page.
-- **Neither invite above is permanent.** Replace the server's invite with one set to **Never** expire (see below) before any public post links to it.
+- **Permanent invite (verified 15 December 2026):** `https://discord.gg/jprawWBYx4` has no expiry and belongs to the YAWA ZONE server. It is the one to use everywhere. It is on the About, streamer kit and press pages.
+- The two invites in the table above are the old ones: delete `t5dTgAdgd` (expires 14 January 2027) once nothing points at it.
 - The server's verification level is currently None. Raise it (Section 5, safety).
-- The invite is not on any public page yet. Add it to the streamer kit and the press page only after the permanent invite exists, so no page carries a link that stops working.
 
 **Invite hygiene**
 - Create the public invite with **Expire after: Never** and **no limit on uses** (Discord's default is 7 days, and the current invite expires on 14 January 2027). In Discord: right-click the `#start-here` channel, choose Invite People, open the invite settings (the gear), set the expiry to Never, and generate the link. Replace the old one everywhere it was posted.
@@ -210,7 +209,7 @@ Do not count raw member totals as success. A smaller group that posts every day 
 
 **Open (action needed)**
 
-1. **Create the permanent invite** (Section 5) and send it back, so it can go on the streamer kit and press pages. The current one expires on 14 January 2027.
+1. ~~Create the permanent invite~~ Done: `https://discord.gg/jprawWBYx4`. Delete the old `t5dTgAdgd` once nothing links to it.
 2. **Move the group chat's members** into the server before 16 December.
 3. **Coverage.** Two moderators is the minimum. If both are in the same time zone, the quiet hours are unmoderated. Add a Keeper from another region once the first members arrive, and turn on the moderation bot (see `DISCORD_SETUP.md`).
 4. **Server basics are not built yet.** The server has one member and no channels. `DISCORD_SETUP.md` lists them in the order to create them.

@@ -90,6 +90,15 @@ describe('press kit and streamer kit pages', () => {
     for (const s of ['Free to play, no purchases', '13', 'Solana dApp Store', 'app.chronicleofchagy', 'PARDESCO SYNC PLAYABLE PRODUCTS', 'not verified']) expect(html, s).toContain(s);
   });
 
+  it('link to the permanent Discord invite, and the privacy page describes the recap, the bot and the opt-out', () => {
+    const invite = 'https://discord.gg/jprawWBYx4';
+    for (const p of ['press/index.html', 'streamers/kit/index.html', 'about.html']) expect(read(p), p).toContain(invite);
+    for (const p of [...PAGES, 'about.html']) expect(read(p), p).not.toContain('discord.gg/t5dTgAdgd');
+    const privacy = read('privacy.html');
+    for (const s of ['Our Discord community server', '/streamers', '/debt', 'Discord user ID', 'left out']) expect(privacy, s).toContain(s);
+    expect(read('streamers/kit/index.html')).toContain('weekly recap');
+  });
+
   it('have public addresses under the site, and stay out of the offline cache', () => {
     expect(PRESS_URL).toBe(`${SITE_URL}/press/`);
     expect(STREAMER_KIT_URL).toBe(`${SITE_URL}/streamers/kit/`);

@@ -1,6 +1,6 @@
 # Discord server setup pack
 
-Everything to build and run the YAWA ZONE server (`https://discord.gg/t5dTgAdgd`, currently 1 member, no channels). Strategy and reasons: [`COMMUNITY_CULTURE.md`](COMMUNITY_CULTURE.md). Text in code blocks is ready to paste.
+Everything to build and run the YAWA ZONE server (permanent invite `https://discord.gg/jprawWBYx4`, currently 1 member, no channels). Strategy and reasons: [`COMMUNITY_CULTURE.md`](COMMUNITY_CULTURE.md). Text in code blocks is ready to paste.
 
 **Server status (checked 15 December 2026):** the server has the Community feature on, verification level Low, and 1 member. Its description has words run together ("to playopen the app" and "Kick effortlessly" with no punctuation between sentences). Fix it in Server Settings → Overview, for example: "YAWA ZONE is a free action game. No account, wallet or login is needed to play: open the app and press ENTER YAWA ZONE. Optional: connect your Kick channel and go live from the game."
 
@@ -27,7 +27,7 @@ Discord's menus change over time. If a name below does not match, look for the c
 | Default notification setting | Only @mentions | Keeps a busy server readable |
 | Enable Community | On, after the rules and updates channels exist | Unlocks Onboarding, announcement channels and, when your size allows it, Server Insights |
 | Two-factor for moderator actions | On (Server Settings, Safety Setup) | A hijacked moderator account cannot ban or delete |
-| Invites | Permanent invite, see Section 6 | The current one expires 14 January 2027 |
+| Invites | The permanent invite `jprawWBYx4` (verified: no expiry). Delete the old `t5dTgAdgd` once nothing points at it | The old one expires 14 January 2027 |
 
 Discord requires members to be 13 or older, which matches the game's rating. Remove anyone who says they are younger.
 
@@ -68,7 +68,7 @@ Create in this order. Set the topic of each to the text shown.
 | Create | `#ideas` (a **Forum** channel with tags Planned, Shipped, Not now) | Suggest what to build next. React to vote | Everyone |
 | Create | `#clips` | Your best moments. Game audio only | Everyone |
 | Create | `#fan-art` | Art of CHAGY, the Squirrel, PAKO and MARU. Credit yourself | Everyone |
-| Streamers | `#streamers` | Kick streamers: kit, schedule, runs | Streamer, Moderator |
+| Streamers | `#streamers` | Kick streamers: kit, schedule, runs, and the weekly recap | Streamer, Moderator, the recap webhook |
 | Teams | `#team-squirrel`, `#team-pako` | Team talk and War Weekend scores | Team roles |
 | Off topic | `#lounge` | Anything else, kindly | Everyone |
 | Staff | `#mod-chat`, `#mod-log` | Private: moderators only | Moderator |
@@ -165,7 +165,7 @@ First event: Team War Weekend, Squirrel vs PAKO.
 
 ## 9. Webhooks (daily drop and rituals)
 
-The repository posts to the server through two webhooks: `#daily-challenge` for the daily drop and `#announcements` for the weekday ritual. Setup, secrets and testing are in [`GROWTH_MECHANICS.md`](GROWTH_MECHANICS.md#5-the-webhook-tool). Keep the webhook URLs private: only the repository secrets hold them. Create the opt-in **Daily Drop** role first if you want the drop to ping it.
+The repository posts to the server through three webhooks: `#daily-challenge` for the daily drop, `#announcements` for the weekday ritual and `#streamers` for the weekly recap. Setup, secrets and testing are in [`GROWTH_MECHANICS.md`](GROWTH_MECHANICS.md#5-the-webhook-tool) and, for the recap and the slash commands, [Section 6](GROWTH_MECHANICS.md#6-the-discord-app-slash-commands-and-the-streamers-recap). Keep the webhook URLs private: only the repository secrets hold them. Create the opt-in **Daily Drop** role first if you want the drop to ping it.
 
 ## 10. Checklist
 
@@ -177,7 +177,9 @@ The repository posts to the server through two webhooks: `#daily-challenge` for 
 - [ ] Permanent invite created and sent to the owner
 - [ ] Group chat members moved into the server before 16 December
 - [ ] Onboarding questions and Scheduled Events set
-- [ ] Both webhooks created, secrets added in GitHub, dry run and one real post checked
+- [ ] Three webhooks created, secrets added in GitHub, dry run and one real post checked each
+- [ ] Discord app created, endpoint URL saved, commands registered and installed, `/daily` tried
+- [ ] Command permissions limited to `#lounge`, `#daily-challenge` and `#streamers`
 - [ ] Dry run with a second account passed
 - [ ] Old invite deleted after links were replaced
 - [ ] Invite added to the streamer kit and press page (a small code change, done after the permanent invite exists)

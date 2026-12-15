@@ -8,6 +8,9 @@ import { modDesc, modName } from '../../src/i18n/strings';
 
 export const SITE_URL = 'https://yawazoneera.netlify.app';
 
+/** The permanent invite to the YAWA ZONE server (no expiry; checked 15 December 2026). */
+export const DISCORD_INVITE = 'https://discord.gg/jprawWBYx4';
+
 /** Brand teal, as a Discord embed colour (0x19e3c9). */
 const COLOR = 0x19e3c9;
 
@@ -139,4 +142,82 @@ export function ritualPayload(date: string, roleId?: string): DiscordPayload | n
     }],
     allowed_mentions: mentions(roleId),
   };
+}
+
+// ---------- streamers leaderboard ----------
+
+/** One row of the public streamers leaderboard, reduced to what a Discord post shows. */
+export interface BoardLine {
+  name: string;
+  slug: string;
+  best: number;
+  tier: number;
+}
+
+/** Reads the `/api/leaderboard` answer defensively. Anything unexpected gives null; bad rows are dropped. */
+export function parseBoard(json: unknown): { week: string; rows: BoardLine[] } | null {
+  if (!json || typeof json !== 'object') return null;
+  const o = json as Record<string, unknown>;
+  if (typeof o.week !== 'string' || !/^\d{4}-W\d{2}$/.test(o.week) || !Array.isArray(o.rows)) return null;
+  const rows: BoardLine[] = [];
+  for (const r of o.rows as unknown[]) {
+    if (!r || typeof r !== 'object') continue;
+    const x = r as Record<string, unknown>;
+    if (typeof x.name !== 'string' || typeof x.slug !== 'string' || typeof x.best !== 'number' || typeof x.tier !== 'number') continue;
+    if (!Number.isFinite(x.best) || !Number.isFinite(x.tier)) continue;
+    rows.push({ name: x.name, slug: x.slug, best: x.best, tier: x.tier });
+  }
+  return { week: o.week, rows };
+}
+
+/** Escapes Discord markdown and removes line breaks, so a streamer's name cannot format or break a post. */
+export function escapeMd(s: string): string {
+  // cut to length first: cutting after escaping could leave a lone backslash that escapes the closing bracket of a link
+  return s
+    .replace(/[\r\n\t]+/g, ' ')
+    .trim()
+    .slice(0, 32)
+    .replace(/[\\*_~`|>[\]()#@:<]/g, (c) => `\\${c}`);
+}
+
+const SLUG = /^[A-Za-z0-9_-]{1,40}$/;
+
+/** The ranked rows to show: a run this week, not on the opt-out list, best first, at most `limit`. */
+export function boardLines(rows: readonly BoardLine[], exclude: ReadonlySet<string>, limit = 10): BoardLine[] {
+  return rows
+    .filter((r) => r.best > 0 && r.name.trim() !== '' && !exclude.has(r.slug.toLowerCase()))
+    .slice(0, limit);
+}
+
+/** A comma-separated list of Kick channel names to leave out (people who asked), as a lower-case set. */
+export function parseExclude(raw: string | undefined): ReadonlySet<string> {
+  return new Set((raw ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
+}
+
+const nf = (n: number): string => Math.round(n).toLocaleString('en-US');
+
+function lineText(r: BoardLine, i: number): string {
+  const name = escapeMd(r.name) || 'Streamer';
+  const who = SLUG.test(r.slug) ? `[${name}](https://kick.com/${r.slug})` : name;
+  return `**${i + 1}.** ${who} · ${nf(r.best)} · tier ${Math.max(0, Math.round(r.tier))}`;
+}
+
+/** The leaderboard as one embed, or null when nobody has a run this week. */
+export function leaderboardEmbed(week: string, lines: readonly BoardLine[], title: string): NonNullable<DiscordPayload['embeds']>[number] | null {
+  if (!lines.length) return null;
+  return {
+    title,
+    description: lines.map(lineText).join('\n'),
+    url: `${SITE_URL}/streamers/`,
+    color: COLOR,
+    fields: [{ name: 'Stream it', value: `[Streamer kit](${SITE_URL}/streamers/kit/)`, inline: true }],
+    footer: { text: `${week} · public streamers leaderboard · scores are reported by each streamer's game and are unverified` },
+  };
+}
+
+/** The weekly recap for `#streamers`, or null when there is nothing to show. */
+export function recapPayload(week: string, rows: readonly BoardLine[], exclude: ReadonlySet<string>): DiscordPayload | null {
+  const embed = leaderboardEmbed(week, boardLines(rows, exclude), `STREAMERS RECAP · ${week}`);
+  if (!embed) return null;
+  return { username: 'YAWA ZONE', embeds: [embed], allowed_mentions: { parse: [] } };
 }

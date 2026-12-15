@@ -12,10 +12,10 @@ Design every step so the next one takes under a minute.
 
 | Step | What the member does | What the server does | Built or planned |
 | --- | --- | --- | --- |
-| 1. Arrive | Clicks an invite from a clip, a streamer's page or the press kit | One invite per source, so you can see which source works | Planned (needs the permanent invite) |
+| 1. Arrive | Clicks an invite from a clip, a streamer's page or the press kit | One invite per source, so you can see which source works | The permanent invite is on the About, streamer kit and press pages; create one per source |
 | 2. Say your debt | Answers "What's your debt?" | Onboarding question and a pinned welcome message | Text ready in `DISCORD_SETUP.md` |
 | 3. Pick a team | Chooses Team Squirrel or Team PAKO | Team role and team channel | Planned (Onboarding) |
-| 4. First card | Plays the Daily Challenge and posts the card | The daily drop gives them something to answer | **Built** (webhook) |
+| 4. First card | Plays the Daily Challenge and posts the card | The daily drop gives them something to answer, and `/daily` answers on demand | **Built** (webhook, slash command) |
 | 5. Come back | Returns the next UTC day | The daily drop, the weekday ritual, a streak role | **Built** (webhooks); roles manual |
 | 6. Contribute | Posts a clip, art or a bug | Weekly features, "you asked, we shipped" | Planned |
 | 7. Recruit and help | Invites a friend, answers a newcomer | Recruiter and Keeper roles | Planned |
@@ -73,7 +73,7 @@ One line a week from the story bible's Hook Bank, as a pinned "whisper" in `#lou
 - One permanent invite per source: X, Reddit, TikTok, YouTube, each streamer, the streamer kit, the press page, and the game's own About page. Name them in a table in `#mod-chat` (source, code, date).
 - Review **Server Settings → Invites** weekly. The "uses" count per invite is the channel-level join number. This needs no tracking in the game.
 - Share the invite where it will be seen: the pinned comment of a clip, a streamer's panel, the bio link.
-- Add the invite to the public pages (streamer kit, press kit, About) as a plain link once the permanent code is confirmed. That is a small static HTML change, with no data collected.
+- The permanent invite (`https://discord.gg/jprawWBYx4`, verified 15 December 2026: no expiry, the YAWA ZONE server) is on the About, streamer kit and press pages as a plain link. Make a separate invite for each source going forward.
 
 ---
 
@@ -120,15 +120,57 @@ Code: `tools/discord/` (messages and address check in `drop.ts`, runner in `cli.
 
 ---
 
-## 6. Phase 2 (not built; needs your decision)
+## 6. The Discord app (slash commands) and the streamers recap
 
-| Idea | What it adds | What it needs first |
-| --- | --- | --- |
-| **Discord bot with slash commands** (`/daily`, `/streamers`, `/debt`) | Interactive, and streak roles granted automatically | A Discord application, a hosted endpoint (a Netlify function would fit), and your approval of the permissions |
-| **Weekly streamers leaderboard recap** posted to `#streamers` | Recognition for streamers without any manual work | The leaderboard shows public Kick names and pictures. Posting them to a third party should have the streamers' consent and a line in the privacy page. **Ask first** |
-| **Kick "went live" posts** | Pulls viewers to streams | Confirm Kick offers a supported notification route before building anything |
-| **Join link in the game** (About, or the title screen) | A steady flow from players to the server | Playgama and the dApp Store have rules about external links. Web and Android may differ. Decide before changing the game |
-| **Analytics** (task 5) | Share rate, return rate | A consent notice and a privacy page and store listing update before anything is switched on |
+Both are built. Code: `netlify/functions/discord.ts` and `netlify/lib/discord/interactions.ts` (the app), `tools/discord/` (messages, registration, recap), workflow `.github/workflows/discord-recap.yml`. Tests: `tests/discordBot.test.ts`.
+
+### 6.1 Slash commands
+
+| Command | Answer |
+| --- | --- |
+| `/daily` | Today's modifier, from the game's own challenge code. Says "open the game" when the Rift Oracle is on or its switch cannot be read |
+| `/streamers` | The top 5 of this week's public streamers leaderboard, with links to their Kick channels |
+| `/debt` | A fun Time Debt number and stage for you today. The same all day, nothing stored, not your in-game debt |
+| `/play` | Links to play, the streamer kit, the press kit and the server invite |
+
+**How it works.** It is an "interactions endpoint": Discord calls `https://yawazoneera.netlify.app/api/discord/interactions` when someone uses a command. There is no bot process and no gateway connection, so nothing runs when nobody is using it, and the app needs no permissions beyond adding its commands. Every request must carry Discord's Ed25519 signature, and a request older than 5 minutes is refused. Answers never mention anyone. The function stores nothing and logs only a command name when something fails.
+
+**Setup (about 15 minutes, after this branch is merged and deployed)**
+1. Discord Developer Portal → **New Application** → name it YAWA ZONE. On **General Information**, copy the **Application ID** and the **Public Key**.
+2. Netlify → Site configuration → Environment variables: add `DISCORD_PUBLIC_KEY` (the public key). Optional: `DISCORD_RECAP_EXCLUDE` (see 6.2). Redeploy.
+3. Developer Portal → General Information → **Interactions Endpoint URL**: paste `https://yawazoneera.netlify.app/api/discord/interactions` and save. Discord sends a signed test request and a bad-signature test; the save only works when the function answers both correctly.
+4. Register the commands. **Bot** tab → Reset Token (needed only for this step). Then, from the repository on your computer:
+   ```
+   DISCORD_APP_ID=<application id> DISCORD_BOT_TOKEN=<token> DISCORD_GUILD_ID=1582357384813084907 npm run discord:register -- --apply
+   ```
+   Without `--apply` it only prints the list. `DISCORD_GUILD_ID` registers for your server only, and takes effect at once. Afterwards, reset the token again so the old one is dead: the running app never needs it.
+5. Install the commands in the server: open `https://discord.com/oauth2/authorize?client_id=<application id>&scope=applications.commands` as the server owner and authorise. No bot user joins the server.
+6. Server Settings → Integrations → YAWA ZONE: allow the commands in `#lounge`, `#daily-challenge` and `#streamers` only, so they do not crowd other channels.
+7. Try `/daily`.
+
+### 6.2 Streamers recap
+
+Every Sunday at 23:30 UTC the workflow reads the public leaderboard (it serves only the current week, so this is the last readable moment) and posts the top 10 to `#streamers`. It shows name (linked to their Kick channel), best score and tier. It posts nothing when nobody has a run.
+
+**Privacy and consent.** The recap shows only what the public board already shows, and the privacy page now says so. It offers streamers a way out: if a streamer asks to be left out, add their Kick channel name to the list below. The streamer kit also tells streamers about the recap and how to opt out.
+
+**Opt-out list.** Put the Kick channel names (comma separated, case does not matter) in **both** places, because the recap and the `/streamers` command read separate settings:
+- GitHub: repository Settings → Secrets and variables → Actions → **Variables** → `DISCORD_RECAP_EXCLUDE`
+- Netlify: environment variable `DISCORD_RECAP_EXCLUDE` (then redeploy)
+
+**Setup**
+1. `#streamers` → Edit Channel → Integrations → Webhooks → New Webhook → copy the URL.
+2. GitHub → Settings → Secrets and variables → Actions → add the secret `DISCORD_STREAMERS_WEBHOOK_URL`.
+3. After the merge: Actions → *Discord streamers recap* → Run workflow with *post* off (dry run), then once with *post* on.
+
+### 6.3 Still not built
+
+| Idea | What it needs first |
+| --- | --- |
+| **Streak roles granted automatically** | The app to read who posted. That needs the message-content permission and a gateway bot, which is a bigger step than slash commands. Moderators grant roles by hand for now |
+| **Kick "went live" posts** | Confirm Kick offers a supported notification route before building anything |
+| **Join link inside the game** | Playgama and the dApp Store have rules about external links. Web and Android may differ. Decide before changing the game |
+| **Analytics** (task 5) | A consent notice and a privacy page and store listing update before anything is switched on |
 
 ---
 
