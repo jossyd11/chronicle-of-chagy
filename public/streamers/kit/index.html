@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Streamer Kit · YAWA ZONE</title>
+  <meta name="description" content="Everything a Kick streamer needs for YAWA ZONE: Chronicle of CHAGY. Chat command cheat sheet, copy-ready title and chat message, stream ideas, clips, screenshots and logos to download." />
+  <link rel="icon" href="../../icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="../guide.css" />
+  <style>
+    .dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin: 14px 0; padding: 0; list-style: none; }
+    .dl li { background: var(--panel); border: 1px solid rgba(111, 247, 255, 0.15); }
+    .dl img, .dl video { display: block; width: 100%; height: auto; background: #000; aspect-ratio: 16 / 9; object-fit: cover; }
+    .dl .logo-box img { aspect-ratio: auto; object-fit: contain; padding: 12px; }
+    .dl .cap { padding: 8px 12px 12px; font-size: 14px; }
+    .dl .cap strong { display: block; }
+    .copy { display: flex; gap: 10px; align-items: stretch; margin: 10px 0; }
+    .copy pre { flex: 1; margin: 0; padding: 12px; white-space: pre-wrap; word-break: break-word; font: 14px/1.5 ui-monospace, Consolas, monospace; color: var(--ink); background: var(--panel); border-left: 3px solid var(--kick); }
+    .copy button { flex: none; padding: 0 14px; font-weight: 800; letter-spacing: 0.08em; color: var(--void); background: var(--kick); border: 0; cursor: pointer; }
+    .cta { display: inline-block; margin: 8px 10px 0 0; padding: 12px 20px; font-weight: 800; letter-spacing: 0.12em; color: var(--void); background: var(--teal); text-decoration: none; }
+    .cta.alt { color: var(--echo); background: transparent; border: 1px solid var(--echo); }
+  </style>
+</head>
+<body>
+<main>
+
+  <header class="hero">
+    <p class="kicker"><span class="logo">KICK</span>STREAMER KIT</p>
+    <h1>YAWA ZONE <em>Streamer Kit</em></h1>
+    <p class="lead">Your chat votes on what happens in your run: repairs, robot swarms and supply drops. Free to play,
+    no purchases. This page has the cheat sheet, copy-ready text, stream ideas and files you can use on stream.</p>
+    <p class="meta">Chronicle of CHAGY · free · rated 13+ · plays in the browser and on Android</p>
+    <p><a class="cta" href="../">FULL STREAMER GUIDE</a><a class="cta alt" href="../../">OPEN THE GAME</a><a class="cta alt" href="../../overlay.html?demo" target="_blank" rel="noopener">PREVIEW THE OVERLAY</a><a class="cta alt" href="https://discord.gg/jprawWBYx4" target="_blank" rel="noopener">JOIN THE DISCORD</a></p>
+  </header>
+
+  <nav aria-label="Contents">
+    <ol class="toc">
+      <li><a href="#start">Set up in four steps</a></li>
+      <li><a href="#commands">Chat command cheat sheet</a></li>
+      <li><a href="#copy">Copy-ready text</a></li>
+      <li><a href="#formats">Three stream formats</a></li>
+      <li><a href="#downloads">Clips, screenshots and logos</a></li>
+      <li><a href="#control">You stay in control</a></li>
+      <li><a href="#contact">Help and contact</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="start">Set up in four steps</h2>
+  <ol class="quick">
+    <li>Open the game, press <strong>KICK STREAMERS</strong>, then <strong>CONNECT YOUR CHANNEL</strong> and approve on Kick.</li>
+    <li>Press <strong>COPY OVERLAY LINK</strong>. In OBS add a <strong>Browser</strong> source, paste the link, set it to 1920 × 1080 and put it above your game capture.</li>
+    <li>Go live and start a run. Tell chat the commands below.</li>
+    <li>Finish runs to appear on the weekly global streamers leaderboard.</li>
+  </ol>
+  <p>New to OBS or Kick? The <a href="../">full streamer guide</a> walks through every step. On Android you can also
+  <strong>GO LIVE</strong> straight from the app.</p>
+
+  <h2 id="commands">Chat command cheat sheet</h2>
+  <div class="table"><table>
+    <thead><tr><th>Type in chat</th><th>What happens</th></tr></thead>
+    <tbody>
+      <tr><td><code>!heal</code> (or <code>!repair</code>)</td><td>You repair 35 health (nothing if you are at full health)</td></tr>
+      <tr><td><code>!swarm</code> (or <code>!robots</code>)</td><td>A patrol of 4 robots heads for you</td></tr>
+      <tr><td><code>!power</code> (or <code>!drop</code>, <code>!supply</code>)</td><td>A power-up orb lands next to you</td></tr>
+      <tr><td><code>!1</code> <code>!2</code> <code>!3</code> (or <code>!vote 2</code>)</td><td>Vote while a vote is on screen: <strong>!1 REPAIR SURGE</strong>, <strong>!2 ROBOT SWARM</strong> (6 robots), <strong>!3 SUPPLY DROP</strong></td></tr>
+    </tbody>
+  </table></div>
+  <div class="table"><table>
+    <thead><tr><th>Intensity</th><th>!heal / !swarm / !power cooldown</th><th>Per viewer</th><th>A vote every</th></tr></thead>
+    <tbody>
+      <tr><td>LOW</td><td>45 / 60 / 50 s</td><td>2 min</td><td>3 min</td></tr>
+      <tr><td>NORMAL</td><td>25 / 35 / 30 s</td><td>1 min</td><td>2 min</td></tr>
+      <tr><td>HIGH</td><td>12 / 18 / 15 s</td><td>30 s</td><td>75 s</td></tr>
+    </tbody>
+  </table></div>
+  <p>The first vote opens 45 seconds into a run and stays open for 30 seconds. The most votes wins; a tie goes to the lower number.
+  The overlay's command strip shows when each command is <strong>READY</strong>.</p>
+
+  <h2 id="copy">Copy-ready text</h2>
+  <h3>Stream title</h3>
+  <div class="copy"><pre id="c-title">🎮 YAWA ZONE GENESIS · CHAT CONTROLS MY RUN · !heal !swarm !power</pre><button type="button" data-copy="c-title">COPY</button></div>
+  <h3>Chat message to pin</h3>
+  <div class="copy"><pre id="c-pin">You control this run! Type !heal to repair me, !swarm to send robots, !power for a supply drop. When a vote is on screen, type !1 !2 or !3. Channel point rewards and subs hit the game too.</pre><button type="button" data-copy="c-pin">COPY</button></div>
+  <h3>Game link</h3>
+  <div class="copy"><pre id="c-link">https://yawazoneera.netlify.app/</pre><button type="button" data-copy="c-link">COPY</button></div>
+
+  <h2 id="formats">Three stream formats</h2>
+  <div class="table"><table>
+    <thead><tr><th>Format</th><th>How it plays</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Chat vs the boss</strong></td><td>Clear five waves. Wave 5 is the boss, MARU. Chat sends swarms and supply drops while you fight to reach him.</td></tr>
+      <tr><td><strong>The Daily Challenge</strong></td><td>One seeded run per UTC day, the same for every player, with a daily modifier and an 8 minute limit. Killing MARU wins it. Scores are not verified.</td></tr>
+      <tr><td><strong>Squirrel squad</strong></td><td>Hold <kbd>G</kbd> beside a Rift Cage to free a Hedonistic Squirrel, free PAKO from his stasis bubble, and build a squad that fights beside you.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2 id="downloads">Clips, screenshots and logos</h2>
+  <p>Real footage and art from the game. Right-click or long-press to save, or use the download links.</p>
+
+  <h3>Clips</h3>
+  <ul class="dl">
+    <li><video controls preload="none" muted playsinline src="clips/grass-fire.webm"></video>
+      <div class="cap"><strong>Grass fire with heat haze</strong>5 seconds, WebM · <a href="clips/grass-fire.webm" download>Download</a></div></li>
+    <li><video controls preload="none" muted playsinline src="clips/waterfall-dive.webm"></video>
+      <div class="cap"><strong>Dive into the plunge pool</strong>WebM · <a href="clips/waterfall-dive.webm" download>Download</a></div></li>
+  </ul>
+
+  <h3>Screenshots (1920 × 1080)</h3>
+  <ul class="dl">
+    <li><img src="../../press/media/screenshot-1-title.jpg" width="1920" height="1080" loading="lazy" alt="The title screen with the Daily Challenge" />
+      <div class="cap"><strong>Title screen</strong><a href="../../press/media/screenshot-1-title.jpg" download>Download</a></div></li>
+    <li><img src="../../press/media/screenshot-2-combat.jpg" width="1920" height="1080" loading="lazy" alt="Combat against robot drones" />
+      <div class="cap"><strong>Combat</strong><a href="../../press/media/screenshot-2-combat.jpg" download>Download</a></div></li>
+    <li><img src="../../press/media/screenshot-3-rifts.jpg" width="1920" height="1080" loading="lazy" alt="Rifts open in the world" />
+      <div class="cap"><strong>Rifts and Time Debt</strong><a href="../../press/media/screenshot-3-rifts.jpg" download>Download</a></div></li>
+    <li><img src="../../press/media/screenshot-4-ride.jpg" width="1920" height="1080" loading="lazy" alt="Riding a hover-buggy across the open world" />
+      <div class="cap"><strong>Riding</strong><a href="../../press/media/screenshot-4-ride.jpg" download>Download</a></div></li>
+    <li><img src="../../press/media/screenshot-5-streamer.jpg" width="1920" height="1080" loading="lazy" alt="Kick Streamer Mode with chat voting" />
+      <div class="cap"><strong>Streamer Mode</strong><a href="../../press/media/screenshot-5-streamer.jpg" download>Download</a></div></li>
+  </ul>
+
+  <h3>Logos and banner</h3>
+  <ul class="dl">
+    <li class="logo-box"><img src="../../press/media/yawa-zone-icon-512.png" width="512" height="512" loading="lazy" alt="YAWA ZONE icon" />
+      <div class="cap"><strong>Icon, PNG 512 × 512</strong><a href="../../press/media/yawa-zone-icon-512.png" download>Download</a></div></li>
+    <li class="logo-box"><img src="../../press/media/yawa-zone-icon.svg" width="512" height="512" loading="lazy" alt="YAWA ZONE icon, vector" />
+      <div class="cap"><strong>Icon, SVG</strong><a href="../../press/media/yawa-zone-icon.svg" download>Download</a></div></li>
+    <li><img src="../../press/media/yawa-zone-banner-1200x600.jpg" width="1200" height="600" loading="lazy" alt="YAWA ZONE banner" />
+      <div class="cap"><strong>Banner, 1200 × 600</strong><a href="../../press/media/yawa-zone-banner-1200x600.jpg" download>Download</a></div></li>
+  </ul>
+  <div class="note"><p>These files are the game's own footage and art. See the <a href="../../about.html">About page</a> for credits and licences.</p></div>
+
+  <h2 id="control">You stay in control</h2>
+  <ul>
+    <li><strong>STOP ALL CHAT EFFECTS</strong> is in the Streamer panel and the pause menu.</li>
+    <li>Pick LOW, NORMAL or HIGH intensity to set how often chat can act.</li>
+    <li>Viewer names shown on screen are filtered, and ordinary chat messages are never stored. Only game commands are read.</li>
+    <li><strong>DISCONNECT</strong> in the Streamer panel deletes your Kick sign-in, overlay and supporter data from our server.</li>
+    <li>Your best run of the week also appears in a weekly recap on our <a href="https://discord.gg/jprawWBYx4" target="_blank" rel="noopener">Discord</a> (name, score, tier and a link to your channel), taken from the public leaderboard. Email us and we will leave you out.</li>
+  </ul>
+  <p>The game is rated 13+. Details are in the <a href="../../privacy.html">Privacy Policy</a>.</p>
+
+  <h2 id="contact">Help and contact</h2>
+  <p>Stuck or found a bug? Ask in the <a href="https://discord.gg/jprawWBYx4" target="_blank" rel="noopener">Discord</a> or email <a href="mailto:pardescosyncplayableproducts@gmail.com">pardescosyncplayableproducts@gmail.com</a>.
+  Your runs count on the global streamers leaderboard once you have connected your channel.</p>
+  <p class="meta">Kick is a trademark of its owner. YAWA ZONE works with Kick's public API and is not affiliated with or endorsed by Kick.</p>
+  <p class="meta"><a href="../../press/">Press kit</a> · <a href="../">Streamer guide</a> · <a href="../../">Play</a></p>
+
+</main>
+<script>
+  document.querySelectorAll('button[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var el = document.getElementById(b.getAttribute('data-copy'));
+      if (!el || !navigator.clipboard) return;
+      navigator.clipboard.writeText(el.textContent).then(function () {
+        var t = b.textContent; b.textContent = 'COPIED'; setTimeout(function () { b.textContent = t; }, 1500);
+      }, function () {});
+    });
+  });
+</script>
+</body>
+</html>

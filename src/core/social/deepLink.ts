@@ -1,5 +1,6 @@
 import { challengeDateForLink } from './dailyChallenge';
 import { decodeShareCode, type ShareCodeV1 } from './shareCode';
+import { UTM_PARAMS } from './utm';
 
 /** URL parameter that carries a share code. */
 export const SHARE_PARAM = 'c';
@@ -28,10 +29,11 @@ export function readDeepLink(search: unknown, today: string): DeepLink | null {
   }
 }
 
-/** The same query string without the share code (so a reload does not show the banner again). */
+/** The same query string without the share code and the UTM labels (so a reload does not show the banner again). */
 export function withoutShareParam(search: string): string {
   const q = new URLSearchParams(search);
   q.delete(SHARE_PARAM);
+  for (const k of UTM_PARAMS) q.delete(k);
   const s = q.toString();
   return s ? `?${s}` : '';
 }

@@ -48,6 +48,12 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
 
+# the usage-counts kill switch (docs/ANALYTICS.md): re-read on every visit, so turning it off takes effect at once
+[[headers]]
+  for = "/analytics-switch.json"
+  [headers.values]
+    Cache-Control = "no-cache"
+
 # the Solana kill switch must be re-read on every visit, so turning it off takes effect at once
 [[headers]]
   for = "/solana-switch.json"

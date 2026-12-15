@@ -16,5 +16,5 @@
     "noEmit": true
   },
   "include": ["src", "tests", "tools", "netlify", "vite.config.ts"],
-  "exclude": ["tools/card-foundry/.gen", "tools/card-foundry/.studio", "node_modules"]
+  "exclude": ["tools/card-foundry/.gen", "tools/card-foundry/.studio", "tools/discord/.gen", "tools/analytics/.gen", "node_modules"]
 }

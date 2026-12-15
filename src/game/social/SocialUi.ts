@@ -131,6 +131,8 @@ export class SocialUi implements SocialUiPort {
     this.note(r.ms, kind);
     // tap to share sheet (or download), for checks
     document.body.dataset.shareTapMs = String(Math.round((r.at ?? performance.now()) - t0));
+    // a shared card or link, for the optional anonymous usage counts (docs/ANALYTICS.md); nothing else listens
+    if (r.via && r.status !== '') window.dispatchEvent(new CustomEvent('chagy:share', { detail: { kind, via: r.via } }));
     return r;
   }
 

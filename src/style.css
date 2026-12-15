@@ -493,3 +493,10 @@ body.touch button.ghost, body.touch button.primary { min-height: 48px; }
 .ad-tag { padding: 1px 5px; font-size: 9px; letter-spacing: 0.12em; color: #05070d; background: var(--amber); }
 #ad-note { position: fixed; z-index: 70; top: calc(10px + var(--sa-t)); left: 50%; translate: -50% 0; max-width: 80vw; padding: 7px 16px; font-family: var(--font-display); font-size: 11px; letter-spacing: 0.2em; text-align: center; color: var(--amber); background: rgba(5, 12, 18, 0.88); border: 1px solid rgba(255, 179, 71, 0.45); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
 #ad-note.show { opacity: 1; }
+
+/* the optional usage-counts notice (first visit, plain web build only) */
+.an-notice { position: fixed; z-index: 60; left: 50%; translate: -50% 0; bottom: calc(14px + var(--sa-b)); width: min(560px, calc(100vw - 24px)); padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; background: rgba(5, 12, 18, 0.94); border: 1px solid rgba(25, 227, 201, 0.4); }
+.an-notice p { margin: 0; font-size: 14px; line-height: 1.4; color: #b6cfd2; }
+.an-notice a { color: var(--echo); }
+.an-notice .an-row { display: flex; gap: 10px; flex-wrap: wrap; }
+

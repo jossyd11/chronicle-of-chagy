@@ -38,7 +38,13 @@
     "cards:registry": "npm run cards:cli --silent && node tools/card-foundry/.gen/cli.mjs registry",
     "build:relic-chain": "esbuild netlify/lib/player/relicChain.ts --bundle --platform=node --format=esm --target=node20 --outfile=netlify/lib/player/relicChain.gen.mjs --log-level=warning --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\"",
     "build:rift-chain": "esbuild netlify/lib/rift/riftChain.ts --bundle --platform=node --format=esm --target=node20 --outfile=netlify/lib/rift/riftChain.gen.mjs --log-level=warning --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\"",
-    "build:chains": "npm run build:relic-chain && npm run build:rift-chain"
+    "build:chains": "npm run build:relic-chain && npm run build:rift-chain",
+    "discord:build": "esbuild tools/discord/cli.ts --bundle --platform=node --format=esm --target=node20 --outfile=tools/discord/.gen/cli.mjs --log-level=warning",
+    "discord:daily": "npm run discord:build --silent && node tools/discord/.gen/cli.mjs daily-drop",
+    "discord:ritual": "npm run discord:build --silent && node tools/discord/.gen/cli.mjs ritual",
+    "discord:recap": "npm run discord:build --silent && node tools/discord/.gen/cli.mjs leaderboard-recap",
+    "discord:register": "npm run discord:build --silent && node tools/discord/.gen/cli.mjs register",
+    "analytics:report": "esbuild tools/analytics/report.ts --bundle --platform=node --format=esm --target=node20 --outfile=tools/analytics/.gen/report.mjs --log-level=warning && node tools/analytics/.gen/report.mjs"
   },
   "dependencies": {
     "@capacitor-community/admob": "9.0.0",

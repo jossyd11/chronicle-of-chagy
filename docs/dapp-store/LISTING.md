@@ -117,6 +117,8 @@ Advertising: ads are switched off in this release.
 Permissions: INTERNET, ACCESS_NETWORK_STATE (online features); RECORD_AUDIO (only for GO LIVE with the microphone on); FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PROJECTION, FOREGROUND_SERVICE_MICROPHONE, POST_NOTIFICATIONS (the live-stream service and its notification); WAKE_LOCK; the AD_ID and ad-services permissions and READ_BASIC_PHONE_STATE come from the Google Mobile Ads SDK, which shows nothing while ads are off.
 ```
 
+**Analytics:** the app sends no analytics. The optional anonymous usage counts exist only in the web version on the website (`docs/ANALYTICS.md`), so the app's data-safety answers and permissions do not change.
+
 Why each policy point is covered:
 
 | Publisher Policy point | How YAWA ZONE meets it |
