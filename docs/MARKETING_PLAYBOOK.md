@@ -99,6 +99,8 @@ They are landscape WebM files, so they still need a title card, captions and a 9
 
 **Cut-downs to make from the bank:** three 15-second trailers, one 45-second trailer (landscape), one 30-second portrait ad-ready video with captions, 6 looping GIFs.
 
+**How to record them:** step by step in [`CLIP_RUNBOOK.md`](CLIP_RUNBOOK.md); progress in [`CLIP_TRACKER.md`](CLIP_TRACKER.md). For the community side (rituals, roles, Discord setup), see [`COMMUNITY_CULTURE.md`](COMMUNITY_CULTURE.md).
+
 **Rules for clips:** use only the game's own audio, add captions (most people watch muted), show the real game from the first second, end every clip with the title and the link.
 
 ---
