@@ -273,7 +273,7 @@ export function vaultHtml(v: VaultData): string {
 ${cards}
   </ul>
   <p class="note">These are the digital cards so far. The master set is planned at ${v.setSize} cards. Physical cards are not on sale yet and nothing here is listed anywhere. Cards are collectibles for fun: owning one, physical or digital, never changes how the game plays.</p>
-  <footer>YAWA ZONE: Chronicles. Art rendered from the game's own models. <a href="../about.html">About</a> · <a href="../privacy.html">Privacy Policy</a> · <a href="../terms.html">Terms</a></footer>
+  <footer>YAWA ZONE: Chronicles. Art rendered from the game's own models. <a href="../product.html">Product</a> · <a href="../about.html">About</a> · <a href="../privacy.html">Privacy Policy</a> · <a href="../terms.html">Terms</a></footer>
 </main>
 <dialog id="viewer" aria-labelledby="v-name">
   <div class="view">

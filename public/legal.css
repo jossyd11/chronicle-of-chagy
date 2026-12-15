@@ -1,10 +1,17 @@
-/* About, Terms and Privacy pages: readable on a phone, in the game's colours. */
-:root { color-scheme: dark; --ink: #d8f6f8; --dim: #7d9aa0; --echo: #6ff7ff; --amber: #ffb347; --void: #05070d; }
+/* About, Terms, Privacy, Get the app, Relics and Product pages: readable on a phone, in the game's
+   own colours and type (src/style.css: Orbitron for display, Rajdhani for body). Fonts are
+   self-hosted at /fonts (the same four @fontsource files src/main.ts imports for the game), so
+   these pages, served outside the Vite build, load no font from any network. */
+@font-face{font-family:'Orbitron';font-weight:700;font-style:normal;font-display:swap;src:url(fonts/orbitron-700.woff2) format('woff2')}
+@font-face{font-family:'Orbitron';font-weight:900;font-style:normal;font-display:swap;src:url(fonts/orbitron-900.woff2) format('woff2')}
+@font-face{font-family:'Rajdhani';font-weight:500;font-style:normal;font-display:swap;src:url(fonts/rajdhani-500.woff2) format('woff2')}
+@font-face{font-family:'Rajdhani';font-weight:600;font-style:normal;font-display:swap;src:url(fonts/rajdhani-600.woff2) format('woff2')}
+:root { color-scheme: dark; --ink: #d8f6f8; --dim: #7d9aa0; --echo: #6ff7ff; --amber: #ffb347; --void: #05070d; --font-display: 'Orbitron', 'Segoe UI', system-ui, sans-serif; --font-body: 'Rajdhani', 'Segoe UI', system-ui, sans-serif; }
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--void); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
+html, body { margin: 0; background: var(--void); color: var(--ink); font: 500 17px/1.6 var(--font-body); -webkit-text-size-adjust: 100%; }
 main { max-width: 760px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 48px max(20px, env(safe-area-inset-left)); }
-h1 { margin: 0 0 4px; font-size: 24px; letter-spacing: 0.12em; color: var(--echo); }
-h2 { margin: 28px 0 6px; font-size: 17px; letter-spacing: 0.06em; color: var(--ink); }
+h1 { margin: 0 0 4px; font: 900 24px/1.3 var(--font-display); letter-spacing: 0.12em; color: var(--echo); }
+h2 { margin: 28px 0 6px; font: 700 17px/1.4 var(--font-display); letter-spacing: 0.06em; color: var(--ink); }
 p, li { color: #b6cfd2; }
 a { color: var(--echo); }
 .updated { margin: 0 0 20px; font-size: 13px; color: var(--dim); }
