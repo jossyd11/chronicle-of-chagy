@@ -8,9 +8,10 @@ import playgamaBridge from '@playgama/bridge/vite';
 export default defineConfig(({ mode }) => ({
   base: './',
   // production builds get dist/sw.js: offline shell and models, a versioned cache per build
-  // web and Android: the offline service worker. Playgama (`--mode playgama`): the Bridge first in
-  // <head> (a local copy, nothing loaded from outside), its config, and the zipped archive; no
-  // service worker (the portal hosts and caches the files). Ads config per mode: vite-ads-plugin.
+  // web and Android (including `--mode fireos`, the Amazon Appstore build, docs/FIRE_OS.md): the
+  // offline service worker. Playgama (`--mode playgama`): the Bridge first in <head> (a local
+  // copy, nothing loaded from outside), its config, and the zipped archive; no service worker (the
+  // portal hosts and caches the files). Ads config per mode: vite-ads-plugin.
   // `--mode cards` is the Card Foundry's capture studio (tools/card-foundry): no service worker, no
   // ads config, built into its own folder, and never part of the web, Android or Playgama builds.
   plugins: mode === 'cards' ? [] : [

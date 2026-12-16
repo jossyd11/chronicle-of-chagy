@@ -11,6 +11,7 @@ import androidx.activity.EdgeToEdge;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import app.chronicleofchagy.ads.DtExchangeAdsPlugin;
 import app.chronicleofchagy.live.KickLivePlugin;
 import app.chronicleofchagy.wallet.SolanaWalletPlugin;
 import com.getcapacitor.BridgeActivity;
@@ -47,6 +48,9 @@ public class MainActivity extends BridgeActivity {
         if (!skipped().contains("KickLivePlugin")) registerPlugin(KickLivePlugin.class);
         // the phone's Solana wallet (Seed Vault on Seeker), message signing only (wallet/SolanaWalletPlugin.kt)
         if (!skipped().contains("SolanaWalletPlugin")) registerPlugin(SolanaWalletPlugin.class);
+        // DT Exchange ads, Fire OS build only (ads/DtExchangeAdsPlugin.kt); harmless elsewhere, since
+        // only the fireos JS bundle ever calls it
+        if (!skipped().contains("DtExchangeAdsPlugin")) registerPlugin(DtExchangeAdsPlugin.class);
         super.onCreate(savedInstanceState);
         BootHooks.stage("activity: bridge ready");
         EdgeToEdge.enable(this);
@@ -77,6 +81,7 @@ public class MainActivity extends BridgeActivity {
             }
             if (!skip.contains("KickLivePlugin")) keep.add(KickLivePlugin.class);
             if (!skip.contains("SolanaWalletPlugin")) keep.add(SolanaWalletPlugin.class);
+            if (!skip.contains("DtExchangeAdsPlugin")) keep.add(DtExchangeAdsPlugin.class);
             bridgeBuilder.setPlugins(keep);
             BootHooks.stage("bridge: plugins left out: " + skip);
         }

@@ -1,9 +1,9 @@
 import { V1_FORMATS, canShow, type AdContext, type AdFlags } from '../../core/ads/adPolicy';
 import { AD_OFFER_TEXT, rewardFor } from '../../core/ads/adRewards';
-import { parseSwitch, resolveSwitch } from '../../core/ads/adSwitch';
+import { parseSwitch, resolveSwitch, type SwitchKey } from '../../core/ads/adSwitch';
 import type { AdPlacement, AdProvider } from '../../core/ads/adTypes';
 import type { GamePhase, PlatformInfo } from '../../core/platform/platform';
-import { ADS_BUILD, type AdMobSession, type AdsBuildConfig, type PlaygamaAdsConfig } from './adsBuild';
+import { ADS_BUILD, type AdMobHooks, type AdMobSession, type AdsBuildConfig, type FireosAdsConfig, type PlaygamaAdsConfig } from './adsBuild';
 import { noAdsProvider } from './noAdsProvider';
 import { persist } from '../../game/persist';
 import { notifyAdBonus, setAdBonusApi, type BonusKind } from './adBonus';
@@ -61,8 +61,8 @@ export class AdsController {
 
   constructor(private readonly hooks: AdHooks, platform: PlatformInfo) {
     if (!ADS_BUILD) return;
-    // AdMob only exists inside the native Android shell
-    if (ADS_BUILD.kind === 'admob' && !platform.native) return;
+    // AdMob and DT Exchange only exist inside their native Android shells
+    if ((ADS_BUILD.kind === 'admob' || ADS_BUILD.kind === 'dtexchange') && !platform.native) return;
     window.addEventListener('chagy:run-start', () => this.onRunStart());
     setAdBonusApi({ available: (k) => this.bonusAvailable(k), watch: (k) => this.watchBonus(k) });
     window.addEventListener('chagy:run-end', (e) => this.onRunEnd((e as CustomEvent<RunEnd>).detail));
@@ -73,15 +73,20 @@ export class AdsController {
 
   private async start(): Promise<void> {
     if (ADS_BUILD!.kind === 'playgama') return this.startPlaygama(ADS_BUILD as PlaygamaAdsConfig);
+    if (ADS_BUILD!.kind === 'dtexchange') { const cfg = ADS_BUILD as FireosAdsConfig; return this.startNative(cfg, 'fireos', async (c, hooks) => (await c.loadProvider()).createDtExchangeProvider(c, hooks)); }
     const cfg = ADS_BUILD as AdsBuildConfig;
-    if (!(await this.readSwitch())) {
-      console.info(`[ads] switched off for ${cfg.build} builds (ads-switch.json)`);
+    return this.startNative(cfg, cfg.build, async (c, hooks) => (await c.loadProvider()).createAdMobProvider(c, hooks));
+  }
+
+  /** Shared startup for every native-shell ad kind (AdMob's build types, or the Fire OS build): the kill switch, then the provider, then the first preloads. */
+  private async startNative<C extends { switchUrl: string }>(cfg: C, switchKey: SwitchKey, create: (cfg: C, hooks: AdMobHooks) => Promise<AdMobSession | null>): Promise<void> {
+    if (!(await this.readSwitch(cfg.switchUrl, switchKey))) {
+      console.info(`[ads] switched off for ${switchKey} builds (ads-switch.json)`);
       return;
     }
     let session: AdMobSession | null = null;
     try {
-      const mod = await cfg.loadProvider();
-      session = await mod.createAdMobProvider(cfg, {
+      session = await create(cfg, {
         onBannerHeight: (px) => document.documentElement.style.setProperty('--ad-banner-h', `${Math.round(px)}px`),
         onReadyChange: () => this.refreshOffers(),
       });
@@ -117,9 +122,8 @@ export class AdsController {
   }
 
   /** The remote kill switch, with the last answer cached for offline launches. */
-  private async readSwitch(): Promise<boolean> {
-    const cfg = ADS_BUILD as AdsBuildConfig;
-    const cacheKey = `chagy.ads.switch.${cfg.build}`;
+  private async readSwitch(switchUrl: string, switchKey: SwitchKey): Promise<boolean> {
+    const cacheKey = `chagy.ads.switch.${switchKey}`;
     let cached: boolean | null = null;
     const c = persist.getItem(cacheKey);
     cached = c === '1' ? true : c === '0' ? false : null;
@@ -127,15 +131,15 @@ export class AdsController {
     const ctl = new AbortController();
     const t = window.setTimeout(() => ctl.abort(), SWITCH_TIMEOUT_MS);
     try {
-      const res = await fetch(cfg.switchUrl, { cache: 'no-store', signal: ctl.signal });
-      if (res.ok) remote = parseSwitch(await res.json(), cfg.build);
+      const res = await fetch(switchUrl, { cache: 'no-store', signal: ctl.signal });
+      if (res.ok) remote = parseSwitch(await res.json(), switchKey);
     } catch {
       remote = null;
     } finally {
       window.clearTimeout(t);
     }
     if (remote !== null) writeValue(cacheKey, remote ? '1' : '0');
-    return resolveSwitch(remote, cached, cfg.build);
+    return resolveSwitch(remote, cached, switchKey);
   }
 
   private ctx(): AdContext {

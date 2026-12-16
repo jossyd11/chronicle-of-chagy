@@ -1,4 +1,4 @@
 {
   "v": 1,
-  "android": { "release": true, "staging": true }
+  "android": { "release": true, "staging": true, "fireos": false }
 }
