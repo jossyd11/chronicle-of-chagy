@@ -89,7 +89,7 @@
       <h3>Direct APK <span class="pill">Any Android</span></h3>
       <p>The same signed app, for any Android 8+ phone that isn't a Solana Mobile device. Checked
       with a published SHA-256.</p>
-      <a class="cta ghost" href="app/">DOWNLOAD THE APK</a>
+      <a class="cta ghost" id="apk-direct" href="app/">DOWNLOAD THE APK</a>
     </div>
     <div class="where">
       <h3>Game portals</h3>
@@ -107,6 +107,14 @@
     verify the file yourself.</li>
   </ul>
   <p><a class="cta" href="app/">GO TO THE APP PAGE →</a></p>
+  <script>
+    // the direct APK button downloads the newest version at once (from app/latest.json); without it, it opens the app page
+    fetch('app/latest.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || j.v !== 1 || !/^https:\/\/github\.com\/jossyd11\/chronicle-of-chagy\/releases\/download\//.test(j.url)) return;
+      var a = document.getElementById('apk-direct');
+      if (a) { a.href = j.url; a.textContent = 'DOWNLOAD THE APK · VERSION ' + j.version; }
+    }).catch(function () {});
+  </script>
 
   <h2>Collectibles, honestly</h2>
   <p>Trading cards and Relics are built the same way: rendered or minted from the game's own data, never
