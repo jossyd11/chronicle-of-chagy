@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>YAWA ZONE · Investor pitch deck · PARDESCO SYNC PLAYABLE PRODUCTS</title>
+<!--
+  Investor deck (pre-seed, USD 1,000,000) for VCs, angels and accelerators.
+  16:9 slides, 1920×1080, in the game's theme. Images and fonts are shared with the grant deck (../../grants/deck).
+  PDF: node docs/investors/deck/build-pdf.mjs [path-to-playwright-package.json] → YAWA-ZONE-investor-deck.pdf
+-->
+<style>
+@font-face { font-family: 'Orbitron'; font-weight: 700; src: url(../../grants/deck/fonts/orbitron-latin-700-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Orbitron'; font-weight: 900; src: url(../../grants/deck/fonts/orbitron-latin-900-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Rajdhani'; font-weight: 500; src: url(../../grants/deck/fonts/rajdhani-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Rajdhani'; font-weight: 600; src: url(../../grants/deck/fonts/rajdhani-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Rajdhani'; font-weight: 700; src: url(../../grants/deck/fonts/rajdhani-latin-700-normal.woff2) format('woff2'); }
+
+:root {
+  --void: #05070d; --panel: rgba(8,18,26,0.86); --teal: #19e3c9; --echo: #6ff7ff; --amber: #ffb347;
+  --maru: #ff3b5c; --ink: #d8f6f2; --dim: #7c9aa3; --sol-purple: #9945ff; --sol-green: #14f195;
+  --display: 'Orbitron', 'Segoe UI', sans-serif; --body: 'Rajdhani', 'Segoe UI', sans-serif;
+}
+@page { size: 1920px 1080px; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #000; }
+body { font-family: var(--body); color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+.slide { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--void); padding: 96px 120px 110px; page-break-after: always; break-after: page; }
+.slide:last-child { page-break-after: auto; break-after: auto; }
+/* the game's scanlines and a cold vignette */
+.slide::before { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 1px, transparent 1px 4px); }
+.slide::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background: radial-gradient(1200px 700px at 85% 10%, rgba(25,227,201,0.10), transparent 60%), radial-gradient(900px 600px at 0% 100%, rgba(255,179,71,0.07), transparent 60%); }
+.slide > * { position: relative; z-index: 2; }
+
+.bg-shot { position: absolute !important; inset: -30px; z-index: 0 !important; background-size: cover; background-position: center; filter: blur(7px) saturate(1.1); }
+.bg-shot::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5,7,13,0.97) 0%, rgba(5,7,13,0.9) 50%, rgba(5,7,13,0.55) 100%); }
+
+.kicker { font-family: var(--display); font-weight: 700; font-size: 22px; letter-spacing: 0.42em; color: var(--teal); text-transform: uppercase; margin-bottom: 26px; }
+.kicker b { color: var(--amber); font-weight: 700; }
+h1 { font-family: var(--display); font-weight: 900; font-size: 76px; line-height: 1.04; letter-spacing: 0.04em; color: #fff; text-transform: uppercase; }
+h1 em { font-style: normal; color: var(--teal); text-shadow: 0 0 30px rgba(25,227,201,0.55); }
+h2 { font-family: var(--display); font-weight: 700; font-size: 28px; letter-spacing: 0.14em; text-transform: uppercase; color: #fff; margin-bottom: 14px; }
+p, li { font-size: 30px; line-height: 1.32; font-weight: 500; color: #c9dfe0; }
+.lead { font-size: 36px; line-height: 1.3; color: #e5f6f4; max-width: 1300px; margin-top: 30px; font-weight: 600; }
+.dim { color: var(--dim); }
+.amber { color: var(--amber); }
+.teal { color: var(--teal); }
+.green { color: var(--sol-green); }
+.mono { font-family: 'Consolas', 'DejaVu Sans Mono', monospace; font-size: 0.78em; color: var(--echo); letter-spacing: 0; }
+
+/* the game's angled panels: cut top-right and bottom-left corners */
+.panel { background: var(--panel); border: 1px solid rgba(25,227,201,0.35); padding: 34px 38px;
+  clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 26px 100%, 0 calc(100% - 26px)); }
+.panel.amber-edge { border-color: rgba(255,179,71,0.55); box-shadow: inset 0 0 60px rgba(255,179,71,0.06); }
+.panel.sol-edge { border-color: rgba(153,69,255,0.6); box-shadow: inset 0 0 60px rgba(153,69,255,0.08); }
+.panel h2 { font-size: 26px; }
+.panel p, .panel li { font-size: 26px; }
+.tag { display: inline-block; font-family: var(--display); font-weight: 700; font-size: 15px; letter-spacing: 0.22em; padding: 7px 14px; margin-bottom: 16px; text-transform: uppercase;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); }
+.tag.live { background: rgba(20,241,149,0.16); color: var(--sol-green); }
+.tag.devnet { background: rgba(153,69,255,0.2); color: #c7a4ff; }
+.tag.next { background: rgba(255,179,71,0.16); color: var(--amber); }
+
+.grid { display: grid; gap: 28px; }
+.g2 { grid-template-columns: 1fr 1fr; }
+.g3 { grid-template-columns: repeat(3, 1fr); }
+.g4 { grid-template-columns: repeat(4, 1fr); }
+ul.bul { list-style: none; }
+ul.bul li { padding-left: 34px; position: relative; margin: 10px 0; }
+ul.bul li::before { content: ''; position: absolute; left: 4px; top: 0.5em; width: 11px; height: 11px; rotate: 45deg; background: var(--teal); }
+ul.bul.amber li::before { background: var(--amber); }
+ul.bul.sol li::before { background: var(--sol-purple); }
+
+.shot { border: 1px solid rgba(25,227,201,0.45); box-shadow: 0 0 50px rgba(25,227,201,0.15); width: 100%; display: block;
+  clip-path: polygon(0 0, calc(100% - 30px) 0, 100% 30px, 100% 100%, 30px 100%, 0 calc(100% - 30px)); }
+.cap { font-family: var(--display); font-size: 15px; letter-spacing: 0.24em; color: var(--dim); text-transform: uppercase; margin-top: 12px; }
+
+.footer { position: absolute !important; left: 120px; right: 120px; bottom: 44px; display: flex; justify-content: space-between; align-items: center;
+  font-family: var(--display); font-size: 15px; letter-spacing: 0.3em; color: #4d6a73; text-transform: uppercase; }
+.footer .n { color: var(--teal); }
+.footer .mono { text-transform: none; letter-spacing: 0.04em; }
+
+.big { font-family: var(--display); font-weight: 900; font-size: 64px; color: #fff; letter-spacing: 0.02em; line-height: 1; }
+.big.teal { color: var(--teal); text-shadow: 0 0 24px rgba(25,227,201,0.45); }
+.big.amber { color: var(--amber); }
+.stat .lbl { font-family: var(--display); font-size: 16px; letter-spacing: 0.22em; color: var(--dim); text-transform: uppercase; margin-top: 14px; line-height: 1.5; }
+
+table { width: 100%; border-collapse: collapse; }
+th { font-family: var(--display); font-weight: 700; font-size: 16px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--teal); text-align: left; padding: 14px 18px; border-bottom: 1px solid rgba(25,227,201,0.4); }
+td { font-size: 25px; padding: 15px 18px; border-bottom: 1px solid rgba(124,154,163,0.18); color: #d4e8e7; vertical-align: top; }
+td.num, th.num { text-align: right; font-family: var(--display); font-weight: 700; font-size: 22px; color: #fff; white-space: nowrap; }
+tr.total td { border-bottom: 0; border-top: 2px solid var(--amber); color: #fff; font-weight: 700; }
+tr.total td.num { color: var(--amber); font-size: 28px; }
+
+/* architecture diagram */
+.flow { display: grid; grid-template-columns: 1fr 90px 1fr 90px 1.25fr; align-items: center; margin-top: 44px; }
+.node { text-align: left; }
+.arrow { height: 3px; background: linear-gradient(90deg, var(--teal), var(--amber)); position: relative; margin: 0 12px; }
+.arrow::after { content: ''; position: absolute; right: -2px; top: -8px; border: 9px solid transparent; border-left: 14px solid var(--amber); }
+
+/* roadmap */
+.road { display: grid; grid-template-columns: repeat(5, 1fr); gap: 22px; margin-top: 40px; }
+.ms .when { font-family: var(--display); font-size: 15px; letter-spacing: 0.2em; color: var(--amber); margin-bottom: 10px; }
+.ms h2 { font-size: 22px; letter-spacing: 0.1em; line-height: 1.3; }
+.ms li { font-size: 22px; margin: 8px 0; }
+.ms .usd { font-family: var(--display); font-weight: 900; font-size: 30px; color: var(--teal); margin-top: 16px; }
+
+.title-mark { font-family: var(--display); font-weight: 900; font-size: 150px; line-height: 0.95; letter-spacing: 0.02em; color: var(--teal);
+  text-shadow: 0 0 40px rgba(25,227,201,0.55), 8px 0 0 rgba(25,227,201,0.18); }
+.tagline { font-family: var(--body); font-style: italic; font-size: 40px; letter-spacing: 0.18em; color: #eafffb; margin-top: 30px; }
+.badge-row { display: flex; gap: 18px; margin-top: 56px; flex-wrap: wrap; }
+.badge { font-family: var(--display); font-weight: 700; font-size: 15px; letter-spacing: 0.14em; padding: 15px 22px; text-transform: uppercase; border: 1px solid rgba(25,227,201,0.5); background: rgba(8,18,26,0.8);
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px)); }
+.badge.sol { border-color: rgba(153,69,255,0.7); color: #d6bdff; }
+.badge.amber { border-color: rgba(255,179,71,0.7); color: var(--amber); }
+.quote { border-left: 4px solid var(--amber); padding-left: 28px; }
+.small { font-size: 22px; }
+.tight td { padding: 10px 18px; font-size: 23px; }
+.tight th { padding: 10px 18px; }
+.tight td.num { font-size: 21px; }
+.cardrow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 34px; margin-top: 30px; padding: 0 20px; }
+.cardrow figure { margin: 0; }
+.cardrow img { width: 100%; display: block; filter: drop-shadow(0 18px 30px rgba(0,0,0,0.55)) drop-shadow(0 0 24px rgba(255,179,71,0.14)); }
+.cardrow figcaption { font-family: var(--display); font-size: 14px; letter-spacing: 0.18em; color: var(--dim); text-transform: uppercase; margin-top: 12px; text-align: center; }
+.xs { font-size: 19px; line-height: 1.4; }
+.cta-line { font-family: var(--display); font-weight: 700; font-size: 26px; letter-spacing: 0.12em; color: var(--teal); }
+.link { font-family: var(--display); font-weight: 700; font-size: 26px; letter-spacing: 0.04em; color: #fff; }
+.bar { height: 16px; background: linear-gradient(90deg, var(--teal), var(--amber)); margin-top: 12px; }
+.src { font-size: 17px; line-height: 1.4; color: #5f7d86; }
+</style>
+</head>
+<body>
+
+<!-- 1 · COVER -->
+<section class="slide">
+  <div class="bg-shot" style="background-image:url(../../grants/deck/img/5-ride.jpg); background-position: 70% center;"></div>
+  <div class="kicker">PARDESCO SYNC PLAYABLE PRODUCTS · <b>Pre-seed</b></div>
+  <div class="title-mark">YAWA<br>ZONE</div>
+  <div class="tagline">Time is not a tool. It is a debt.</div>
+  <p class="lead">A free open-world action game where <span class="teal">the stream's chat plays inside the run</span>. Live on the Solana dApp Store, built in Oyo State, Nigeria.</p>
+  <div class="badge-row">
+    <div class="badge">Live on the Solana dApp Store</div>
+    <div class="badge amber">GO LIVE on Kick from the phone</div>
+    <div class="badge sol">Solana underneath, never in the way</div>
+  </div>
+  <div class="footer"><span>Idowu Joseph Oluwadarasimi (Jossydee) · Founder</span><span>Raising · <span class="n">USD 1,000,000</span></span></div>
+</section>
+
+<!-- 2 · PROBLEM -->
+<section class="slide">
+  <div class="kicker">01 · The problem</div>
+  <h1>Games are watched by millions.<br><em>The audience still can't play.</em></h1>
+  <div class="grid g3" style="margin-top:64px">
+    <div class="panel">
+      <h2 class="amber">Viewers</h2>
+      <p>Live streams are the biggest game marketing channel there is, yet chat can only type. Most of the audience never touches the game.</p>
+    </div>
+    <div class="panel">
+      <h2 class="amber">Mobile streamers</h2>
+      <p>Phone-first creators need a PC or a capture app to go live. Few games are built to be streamed from the phone.</p>
+    </div>
+    <div class="panel">
+      <h2 class="amber">Web3 players</h2>
+      <p>Most on-chain games ask for a wallet, a fee or a token before the fun starts. Players leave at the first prompt.</p>
+    </div>
+  </div>
+  <p class="lead" style="margin-top:60px">YAWA ZONE starts with <span class="teal">a real game</span>. The audience is part of the run, and ownership arrives <span class="teal">only when the player wants it</span>.</p>
+  <div class="footer"><span>YAWA ZONE · Investor deck</span><span class="n">02</span></div>
+</section>
+
+<!-- 3 · PRODUCT -->
+<section class="slide">
+  <div class="kicker">02 · The product</div>
+  <div class="grid" style="grid-template-columns: 1fr 1.05fr; gap: 64px; align-items: start;">
+    <div>
+      <h1>A time-debt<br><em>action game</em></h1>
+      <ul class="bul" style="margin-top:40px">
+        <li><b class="teal">Time Debt:</b> every weapon, dash and echo adds to it. Push it too far and time breaks.</li>
+        <li><b class="teal">Echo Shadow</b> repeats your moves half a second late. Seven weapons, hover-buggies, storms, tornadoes and wildfires.</li>
+        <li><b class="teal">Daily Challenge:</b> the same world for everyone, every day.</li>
+        <li>Phone-first: touch controls, graphics tiers, data saver. The whole game is in the APK and starts offline.</li>
+        <li>Free to play. No loot boxes, no game token, nothing sold that changes combat.</li>
+      </ul>
+    </div>
+    <div>
+      <img class="shot" src="../../grants/deck/img/3-rifts.jpg" alt="Open rifts in the Biochemical Campus" style="height:360px; object-fit:cover;">
+      <div class="cap">Open rifts · Biochemical Campus</div>
+      <img class="shot" src="../../grants/deck/img/5-ride.jpg" alt="A hover-buggy" style="margin-top:24px; height:360px; object-fit:cover;">
+      <div class="cap">Hover-buggies and in-car radio</div>
+    </div>
+  </div>
+  <div class="footer"><span>YAWA ZONE · Investor deck</span><span class="n">03</span></div>
+</section>
+
+<!-- 4 · STREAMER WEDGE -->
+<section class="slide">
+  <div class="kicker">03 · The wedge · Kick Streamer Mode</div>
+  <div class="grid" style="grid-template-columns: 1.15fr 1fr; gap: 64px; align-items: start;">
+    <div>
+      <img class="shot" src="../../grants/deck/img/6-streamer.jpg" alt="Kick chat on during a run">
+      <div class="cap">Kick chat on · a new follower joins the zone</div>
+    </div>
+    <div>
+      <h1>Every stream is<br><em>free distribution</em></h1>
+      <ul class="bul amber" style="margin-top:36px">
+        <li><b class="amber">GO LIVE from the phone:</b> the game fetches the Kick stream key itself and streams screen, game sound and microphone up to 1080p60 over RTMPS.</li>
+        <li><b class="amber">Chat plays the game:</b> viewers vote <span class="mono">!1 !2 !3</span> and type <span class="mono">!heal !swarm !power</span>.</li>
+        <li>Alerts, channel point rewards, an overlay, a streamers leaderboard and the <b>PARDESCO SYNC CREW</b> badge.</li>
+        <li>Viewers see the game and a link to play it. The streamer's channel markets the game.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="footer"><span>YAWA ZONE · Investor deck</span><span class="n">04</span></div>
+</section>
+
+<!-- 5 · WHY NOW -->
+<section class="slide">
+  <div class="kicker">04 · Why now</div>
+  <h1>Mobile, live and <em>Africa</em> are all growing</h1>
+  <div class="grid g4" style="margin-top:56px">
+    <div class="panel stat"><div class="big teal">$201.6B</div><div class="lbl">global games revenue in 2025, up 9.1%, the first year above $200B</div></div>
+    <div class="panel stat"><div class="big teal">$113B</div><div class="lbl">of it from mobile games, the largest platform</div></div>
+    <div class="panel stat"><div class="big amber">774M</div><div class="lbl">hours watched on Kick in September 2026, a monthly record</div></div>
+    <div class="panel stat"><div class="big amber">91%</div><div class="lbl">of African players use mobile as their main gaming device</div></div>
+  </div>
+  <div class="grid g2" style="margin-top:36px; gap: 28px;">
+    <div class="panel">
+      <h2>What changed</h2>
+      <ul class="bul">
+        <li class="small">Kick is now counted among the big four live platforms and is growing faster than Twitch.</li>
+        <li class="small">Africa's games market is forecast at $1.98B in 2026, growing about 12% a year, close to twice the global pace.</li>
+      </ul>
+    </div>
+    <div class="panel sol-edge">
+      <h2>Why a Nigerian studio</h2>
+      <ul class="bul sol">
+        <li class="small">We build for the phones and data costs most players actually have, and we stream from them.</li>
+        <li class="small">A small team goes far here: USD 1M funds 18 months of full-time work.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="src" style="margin-top:22px">Sources: Newzoo, global games market 2025 (newzoo.com); Pocketgamer.biz on Newzoo's mobile figure; Streams Charts, Kick September 2026 and the Q2 2025 livestreaming report; streamer.guide on Kick against Twitch growth; Carry1st and Newzoo, Africa 2026 forecast; GeoPoll and Pan Africa Gaming Group via GamesBeat. Figures as published by those sources.</p>
+  <div class="footer"><span>YAWA ZONE · Investor deck</span><span class="n">05</span></div>
+</section>
+
+<!-- 6 · TRACTION -->
+<section class="slide">
+  <div class="kicker">05 · What is already built</div>
+  <h1>Shipped, <em>not promised</em></h1>
+  <div class="grid g3" style="margin-top:30px; gap:22px">
+    <div class="panel" style="padding:24px 30px">
+      <span style="margin-bottom:10px" class="tag live">Live</span>
+      <h2>Solana dApp Store</h2>
+      <p class="small">Released 13 December 2026 as <span class="mono">app.chronicleofchagy</span>. Version 1.0.1 is a signed update, with a direct APK for any other Android phone.</p>
+    </div>
+    <div class="panel" style="padding:24px 30px">
+      <span style="margin-bottom:10px" class="tag live">Live in the app</span>
+      <h2>Streaming and wallet</h2>
+      <p class="small">GO LIVE on Kick from the phone, and wallet sign-in through Seed Vault, Phantom, Solflare or Backpack. No transaction, no fee.</p>
+    </div>
+    <div class="panel amber-edge" style="padding:24px 30px">
+      <span style="margin-bottom:10px" class="tag live">Live</span>
+      <h2>Revenue switched on</h2>
+      <p class="small">Google AdMob account approved. Opt-in rewarded revive, run-end ads and a menu banner, with a remote off switch.</p>
+    </div>
+    <div class="panel" style="padding:24px 30px">
+      <span style="margin-bottom:10px" class="tag live">Live</span>
+      <h2>A real backend</h2>
+      <p class="small">A server ledger with once-only payouts, season boards, a daily world and delete-my-progress.</p>
+    </div>
+    <div class="panel sol-edge" style="padding:24px 30px">
+      <span style="margin-bottom:10px" class="tag devnet">Devnet</span>
+      <h2>RIFT ORACLE</h2>
+      <p class="small">Our Anchor program asks MagicBlock's verifiable randomness to draw each Daily Challenge world. Answered in about 1.5 seconds.</p>
+    </div>
+    <div class="panel sol-edge" style="padding:24px 30px">
+      <span style="margin-bottom:10px" class="tag devnet">Devnet</span>
+      <h2>Relics</h2>
+      <p class="small">Achievements as free collectibles, minted to the player's wallet from server-checked progress. First real mint done.</p>
+    </div>
+  </div>
+  <div class="panel" style="margin-top:22px; padding: 16px 34px;">
+    <p class="small"><b class="amber">Early stage:</b> the game has been on the store for days, not months. The product, streaming, ads and backend are built and tested (more than 1,000 automated tests). The raise pays to grow the audience and the team.</p>
+  </div>
+  <div class="footer"><span>YAWA ZONE · Investor deck</span><span class="n">06</span></div>
+</section>
+
+<!-- 7 · BUSINESS MODEL -->
+<section class="slide">
+  <div class="kicker">06 · Business model</div>
+  <h1>Earned in play, <em>paid for by choice</em></h1>
+  <div class="grid g3" style="margin-top:50px">
+    <div class="panel amber-edge">
+      <span class="tag live">Live</span>
+      <h2 class="amber">Advertising</h2>
+      <ul class="bul amber">
+        <li class="small">Rewarded revive, run-end interstitials, a menu banner.</li>
+        <li class="small">Never during a run, never in a player's first 3 runs, consent first.</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <span class="tag next">Next</span>
+      <h2>Cosmetics and perks</h2>
+      <ul class="bul">
+        <li class="small">Premium cosmetics and Seeker perks, paid in SKR and verified on-chain.</li>
+        <li class="small">Seasons of 42 days with a free 30-tier track.</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <span class="tag next">Next</span>
+      <h2>Cards and sponsors</h2>
+      <ul class="bul">
+        <li class="small">Collectible trading cards, digital first and a graded physical pilot.</li>
+        <li class="small">Sponsored streamer cups.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="panel sol-edge" style="margin-top:32px; padding: 24px 38px;">
+    <p class="small"><b class="teal">Our rules:</b> no pay-to-win, no loot boxes, no game token, nothing paid that changes combat. Trust is the product: players and streamers stay because the game treats them fairly.</p>
+  </div>
+  <div class="footer"><span>YAWA ZONE · Investor deck</span><span class="n">07</span></div>
+</section>
+
+<!-- 8 · CARDS -->
+<section class="slide">
+  <div class="kicker">07 · Intellectual property · Trading cards</div>
+  <h1>YAWA ZONE: <em>Chronicles</em></h1>
+  <p class="lead" style="margin-top:18px; font-size:32px">A story world that outlives one game. Series 1, <span class="amber">The Night the Sky Cracked</span>: cards rendered from the game's own 3D models, with stats taken from the game's real numbers.</p>
+  <div class="cardrow">
+    <figure><img src="../../grants/deck/img/cards/hero-chagy-800.webp" alt="CHAGY card"><figcaption>001 · CHAGY · <span class="amber">Legendary</span></figcaption></figure>
+    <figure><img src="../../grants/deck/img/cards/ally-prime-800.webp" alt="PRIME card"><figcaption>002 · PRIME · <span class="amber">Legendary</span></figcaption></figure>
+    <figure><img src="../../grants/deck/img/cards/ally-pako-800.webp" alt="PAKO card"><figcaption>003 · PAKO · <span class="amber">Legendary</span></figcaption></figure>
+    <figure><img src="../../grants/deck/img/cards/enemy-maru-800.webp" alt="MARU card"><figcaption>008 · MARU · <span class="amber">Legendary</span></figcaption></figure>
+    <figure><img src="../../grants/deck/img/cards/vehicle-robotic-crab-800.webp" alt="Robotic Crab card"><figcaption>013 · ROBOTIC CRAB · <span class="teal">Rare</span></figcaption></figure>
+  </div>
+  <div class="grid g4" style="margin-top:26px; gap: 22px;">
+    <div class="panel stat" style="padding:16px 26px; display:flex; align-items:center; gap:20px"><div class="big teal" style="font-size:44px">72</div><div class="lbl" style="margin-top:0">card master set</div></div>
+    <div class="panel stat" style="padding:16px 26px; display:flex; align-items:center; gap:20px"><div class="big teal" style="font-size:44px">46</div><div class="lbl" style="margin-top:0">cards designed</div></div>
+    <div class="panel stat" style="padding:16px 26px; display:flex; align-items:center; gap:20px"><div class="big teal" style="font-size:44px">29</div><div class="lbl" style="margin-top:0">in the game today</div></div>
+    <div class="panel stat" style="padding:16px 26px; display:flex; align-items:center; gap:20px"><div class="big amber" style="font-size:44px">5</div><div class="lbl" style="margin-top:0">rarities, common<br>to legendary</div></div>
+  </div>
+  <p class="xs dim" style="margin-top:18px">Cards are earned only by playing and are cosmetic. Physical printing and grading wait for written quotes and cleared art rights. No claim of value, returns or scarcity beyond the real run size.</p>
+  <div class="footer"><span>Card Vault · yawazoneera.netlify.app/vault</span><span class="n">08</span></div>
+</section>
+
+<!-- 9 · MOAT -->
+<section class="slide">
+  <div class="bg-shot" style="background-image:url(../../grants/deck/img/2-combat.jpg); background-position: 60% center;"></div>
+  <div class="kicker">08 · Why it is hard to copy</div>
+  <h1>Four things <em>that compound</em></h1>
+  <div class="grid g2" style="margin-top:50px; max-width: 1340px; gap: 26px;">
+    <div class="panel"><h2>The streamer loop</h2><p class="small">Native screen and audio capture, a hardware encoder chosen per phone, and chat wired into the run. It took a custom Android layer, not a plugin.</p></div>
+    <div class="panel"><h2>Our own world</h2><p class="small">Original characters, story and 3D assets. The same models make the game, the cards and the trailers, so every new piece costs less.</p></div>
+    <div class="panel"><h2>Fairness you can check</h2><p class="small">The Daily Challenge world is drawn by verifiable randomness on Solana. Nobody, the studio included, picks it, and anyone can verify it.</p></div>
+    <div class="panel"><h2>Low cost, high output</h2><p class="small">One founder shipped the game, the Android layer, the backend and a Solana program. A funded team of a few people multiplies that.</p></div>
+  </div>
+  <div class="footer"><span>YAWA ZONE · Investor deck</span><span class="n">09</span></div>
+</section>
+
+<!-- 10 · GO TO MARKET -->
+<section class="slide">
+  <div class="kicker">09 · Go to market</div>
+  <h1>Streamers first, <em>then their audiences</em></h1>
+  <div class="grid g3" style="margin-top:56px">
+    <div class="panel amber-edge">
+      <h2 class="amber">1 · Streamers</h2>
+      <ul class="bul amber">
+        <li class="small">Onboard West African Kick streamers, who stream from phones.</li>
+        <li class="small">Monthly streamer cups with prizes and a leaderboard.</li>
+        <li class="small">Crew badge and early features for partners.</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h2>2 · Viewers become players</h2>
+      <ul class="bul">
+        <li class="small">Chat voting and commands make watching a way into the game.</li>
+        <li class="small">A link in every stream, a one-tap APK for any Android phone, a web version with no install.</li>
+      </ul>
+    </div>
+    <div class="panel sol-edge">
+      <h2>3 · Solana Mobile</h2>
+      <ul class="bul sol">
+        <li class="small">Seeker owners get the dApp Store build, perks and Seeker-only rewards.</li>
+        <li class="small">A built-in audience that wants native, wallet-aware games.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="lead" style="margin-top:50px; font-size:32px">Paid ads come after the loop works. First we measure what a streamer brings in, then we spend to repeat it.</p>
+  <div class="footer"><span>YAWA ZONE · Investor deck</span><span class="n">10</span></div>
+</section>
+
+<!-- 11 · ROADMAP -->
+<section class="slide">
+  <div class="kicker">10 · 18-month plan</div>
+  <h1>What the money <em>builds</em></h1>
+  <div class="grid g3" style="margin-top:50px">
+    <div class="panel ms">
+      <div class="when">MONTHS 1–6 · GROW THE LOOP</div>
+      <h2>Make streaming sticky</h2>
+      <ul class="bul">
+        <li>Hire two engineers and one artist</li>
+        <li>Streamer onboarding in West Africa</li>
+        <li>Seeker perks and SKR cosmetics</li>
+        <li>RIFT ORACLE and Relics on mainnet</li>
+      </ul>
+    </div>
+    <div class="panel ms amber-edge">
+      <div class="when">MONTHS 7–12 · WIDEN THE WORLD</div>
+      <h2>More to play and collect</h2>
+      <ul class="bul amber">
+        <li>New regions and a new story chapter</li>
+        <li>Monthly sponsored streamer cups</li>
+        <li>Cards: print the 18-card pilot, grade a first run</li>
+        <li>More stores and an iOS release</li>
+      </ul>
+    </div>
+    <div class="panel ms sol-edge">
+      <div class="when" style="color:#c7a4ff">MONTHS 13–18 · SCALE</div>
+      <h2>Prove the numbers</h2>
+      <ul class="bul sol">
+        <li>Paid growth, tuned on measured streamer returns</li>
+        <li>Partner and publisher talks</li>
+        <li>Ready for a seed round with real retention and revenue data</li>
+      </ul>
+    </div>
+  </div>
+  <p class="small dim" style="margin-top:34px">A plan, not a forecast. Each phase ends with a public release and a review of installs, retention, streams started and revenue per player.</p>
+  <div class="footer"><span>YAWA ZONE · Investor deck</span><span class="n">11</span></div>
+</section>
+
+<!-- 12 · TEAM -->
+<section class="slide">
+  <div class="kicker">11 · Team</div>
+  <div class="grid" style="grid-template-columns: 300px 1fr; gap: 64px; align-items: center;">
+    <img src="../../grants/deck/img/icon.png" alt="YAWA ZONE icon" style="width:300px; height:300px; display:block; border:1px solid rgba(25,227,201,0.5); box-shadow: 0 0 60px rgba(25,227,201,0.25);">
+    <div>
+      <h1 style="font-size:60px">Idowu Joseph Oluwadarasimi</h1>
+      <p class="lead" style="margin-top:14px"><span class="teal">Jossydee</span> · Founder, PARDESCO SYNC PLAYABLE PRODUCTS · Oyo State, Nigeria</p>
+      <div class="quote" style="margin-top:28px">
+        <p class="small">A Nigerian technical designer, Web3 and indie game developer, digital artist and storyteller who blends code, art, motion and story. Studied Industrial Technology at the Federal University of Technology, Minna.</p>
+      </div>
+    </div>
+  </div>
+  <div class="grid g3" style="margin-top:44px; gap: 26px;">
+    <div class="panel">
+      <h2>Core skills</h2>
+      <ul class="bul">
+        <li class="xs">Games and interactive experiences, including AR</li>
+        <li class="xs">Web3 on Solana, TON and Avalanche</li>
+        <li class="xs">Digital and NFT art, motion graphics, photography, cinematography</li>
+        <li class="xs">Storytelling and community brand building</li>
+      </ul>
+    </div>
+    <div class="panel sol-edge">
+      <h2>Related work</h2>
+      <ul class="bul sol">
+        <li class="xs"><b>Solana tooling:</b> DeFi and creator tools</li>
+        <li class="xs"><b>ChasingJiggy:</b> a Telegram mini app on TON</li>
+        <li class="xs"><b>AR:</b> TikTok effect development</li>
+      </ul>
+    </div>
+    <div class="panel amber-edge">
+      <h2 class="amber">Shipped for YAWA ZONE</h2>
+      <ul class="bul amber">
+        <li class="xs">The open-world game, from design to release</li>
+        <li class="xs">Kick GO LIVE from the phone, the wallet layer and the backend</li>
+        <li class="xs">A dApp Store release and a MagicBlock program on devnet</li>
+      </ul>
+    </div>
+  </div>
+  <p class="small dim" style="margin-top:26px">First hires with this round: two engineers, one 3D and 2D artist, and a part-time community and streamer manager.</p>
+  <div class="footer"><span>linkedin.com/in/jossyd11-jossydee · x.com/jossyd11</span><span class="n">12</span></div>
+</section>
+
+<!-- 13 · THE ASK -->
+<section class="slide">
+  <div class="kicker">12 · The ask</div>
+  <div class="grid" style="grid-template-columns: 560px 1fr; gap: 70px; align-items: start;">
+    <div>
+      <div class="big amber" style="font-size:120px">$1M</div>
+      <p class="lead" style="margin-top:20px; font-size:34px">Pre-seed, for <span class="teal">18 months</span> of building and growth.</p>
+      <ul class="bul amber" style="margin-top:30px">
+        <li class="small">Instrument and terms: open to SAFE or priced equity.</li>
+        <li class="small">Non-dilutive money in parallel: a Solana Mobile grant application (USD 18,000) is in preparation.</li>
+        <li class="small">Money is released against the plan on the previous slide.</li>
+      </ul>
+    </div>
+    <div class="panel" style="padding: 22px 34px;">
+      <table class="tight">
+        <tr><th>Use of funds</th><th class="num">USD</th><th class="num">Share</th></tr>
+        <tr><td><b>Engineering</b> · two engineers, mobile, backend, Solana</td><td class="num">350,000</td><td class="num">35%</td></tr>
+        <tr><td><b>Art and content</b> · characters, worlds, cards, trailers</td><td class="num">200,000</td><td class="num">20%</td></tr>
+        <tr><td><b>Marketing and creators</b> · streamer program, cups, paid tests</td><td class="num">200,000</td><td class="num">20%</td></tr>
+        <tr><td><b>Infrastructure and security</b> · servers, audits, tooling</td><td class="num">90,000</td><td class="num">9%</td></tr>
+        <tr><td><b>Legal, IP and compliance</b> · company, art rights, ratings</td><td class="num">60,000</td><td class="num">6%</td></tr>
+        <tr><td><b>Operations and reserve</b></td><td class="num">100,000</td><td class="num">10%</td></tr>
+        <tr class="total"><td>Total</td><td class="num">1,000,000</td><td class="num">100%</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="footer"><span>Proposed allocation, open to discussion</span><span class="n">13</span></div>
+</section>
+
+<!-- 14 · CONTACT -->
+<section class="slide">
+  <div class="bg-shot" style="background-image:url(../../grants/deck/img/1-title.jpg); background-position: 70% center;"></div>
+  <div class="kicker">13 · Let's talk</div>
+  <div class="title-mark" style="font-size:120px">YAWA<br>ZONE</div>
+  <p class="lead">Play it today. The game is free, and the streamer loop is one tap away.</p>
+  <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 20px 70px; margin-top:50px; max-width: 1500px;">
+    <div><div class="cap">Founder</div><div class="link">Idowu Joseph Oluwadarasimi (Jossydee)</div></div>
+    <div><div class="cap">Email</div><div class="link">pardescosyncplayableproducts@gmail.com</div></div>
+    <div><div class="cap">LinkedIn</div><div class="link">linkedin.com/in/jossyd11-jossydee</div></div>
+    <div><div class="cap">X</div><div class="link">x.com/jossyd11</div></div>
+    <div><div class="cap">Play and download</div><div class="link">yawazoneera.netlify.app</div></div>
+    <div><div class="cap">Kick</div><div class="link">kick.com/pardescosync</div></div>
+  </div>
+  <div class="footer"><span>PARDESCO SYNC PLAYABLE PRODUCTS · Akinmoorin Road, Oyo, Oyo State, Nigeria</span><span class="n">14</span></div>
+</section>
+
+</body>
+</html>
