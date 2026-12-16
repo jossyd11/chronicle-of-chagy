@@ -18,6 +18,8 @@
     "build:android-staging": "tsc --noEmit && vite build --mode android-staging",
     "android:staging": "npm run build:android-staging && cap sync android && cd android && ./gradlew assembleStaging",
     "android:debug": "npm run build:android-staging && cap sync android && cd android && ./gradlew assembleDebug",
+    "android:fireos": "npm run build:fireos && cap sync android && cd android && ./gradlew assembleFireos",
+    "build:fireos": "tsc --noEmit && vite build --mode fireos",
     "build:playgama": "tsc --noEmit && vite build --mode playgama",
     "gen:blue-noise": "rolldown src/core/noise/blueNoise.ts -f esm -o scripts/.gen/blueNoise.mjs && node scripts/gen-blue-noise.mjs",
     "lab": "node scripts/lab-check.cjs",
@@ -76,6 +78,7 @@
     "vitest": "5.1.2"
   },
   "chagy": {
-    "androidVersionCode": 2
+    "androidVersionCode": 2,
+    "fireosVersionCode": 1
   }
 }

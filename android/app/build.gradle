@@ -75,6 +75,17 @@ android {
             matchingFallbacks = ['release']
             manifestPlaceholders = [admobAppId: adsTest.appId]
         }
+        // the Amazon Appstore build (docs/FIRE_OS.md): same signing and minification as release,
+        // but ads come from DT Exchange (Fyber; src/ui/ads/dtExchangeProvider.ts), never Google
+        // Mobile Ads, because Fire OS devices mostly lack Google Play Services. The AdMob plugin
+        // is still compiled in (Capacitor links it for every variant, capacitor.build.gradle), but
+        // the bundled web build never calls it: the manifest's AdMob App ID is Google's sample
+        // one, a harmless placeholder, since no AdMob code path ever runs on this variant.
+        fireos {
+            initWith release
+            matchingFallbacks = ['release']
+            manifestPlaceholders = [admobAppId: adsTest.appId]
+        }
         // the debug build installs beside staging and the store app
         debug {
             applicationIdSuffix ".debug"
@@ -111,6 +122,10 @@ dependencies {
     // AdMob brings WorkManager 2.7.0 (Room 2.2.5), whose rules predate R8 full mode and crash
     // release builds at start-up; the current WorkManager (and Room) replaces it
     implementation "androidx.work:work-runtime:2.12.0"
+    // DT Exchange (Fyber), Fire OS build only (ads/DtExchangeAdsPlugin.kt, docs/FIRE_OS.md); a
+    // standalone SDK, harmless to compile into every variant since the JS side never calls it
+    // outside the fireos build mode (its native calls simply go unused elsewhere)
+    implementation "com.fyber:marketplace-sdk:8.5.1"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
@@ -127,13 +142,16 @@ def scanPublicFor = { String pattern ->
     def re = java.util.regex.Pattern.compile(pattern)
     return fileTree(dir).matching { include '**/*.js', '**/*.json', '**/*.html' }.any { re.matcher(it.text).find() }
 }
-['Release', 'Staging', 'Debug'].each { variant ->
+// Fireos is included only as an extra safety net: it must never carry AdMob production units
+// (it should carry none at all, since --mode fireos resolves to DT Exchange, not AdMob).
+['Release', 'Staging', 'Debug', 'Fireos'].each { variant ->
     tasks.matching { it.name == "pre${variant}Build" }.configureEach { t ->
         t.doFirst {
             def testUnits = scanPublicFor(java.util.regex.Pattern.quote(TEST_PUBLISHER) + '/\\d{10}')
             def prodUnits = scanPublicFor(java.util.regex.Pattern.quote(PROD_PUBLISHER) + '/\\d{10}')
             if (variant == 'Release' && testUnits) throw new GradleException('This release build bundles Google test ad units. Run npm run android:release (Vite mode "android").')
-            if (variant != 'Release' && prodUnits) throw new GradleException("This ${variant.toLowerCase()} build bundles production ad units. Run npm run android:${variant.toLowerCase()} (Vite mode \"android-staging\").")
+            if (variant != 'Release' && variant != 'Fireos' && prodUnits) throw new GradleException("This ${variant.toLowerCase()} build bundles production ad units. Run npm run android:${variant.toLowerCase()} (Vite mode \"android-staging\").")
+            if (variant == 'Fireos' && prodUnits) throw new GradleException('This Fire OS build bundles AdMob production ad units; it must use DT Exchange instead. Run npm run android:fireos (Vite mode "fireos").')
             if (variant == 'Release' && !prodUnits) logger.warn('Note: this release build has no ad units bundled (a web-mode build); it will show no ads.')
         }
     }
@@ -141,7 +159,7 @@ def scanPublicFor = { String pattern ->
 
 // a release build is never produced unsigned: stop early with the names of the missing variables
 tasks.configureEach { t ->
-    if (t.name in ['assembleRelease', 'bundleRelease', 'packageRelease']) {
+    if (t.name in ['assembleRelease', 'bundleRelease', 'packageRelease', 'assembleFireos', 'bundleFireos', 'packageFireos']) {
         t.doFirst {
             if (!missingSigning.isEmpty()) throw new GradleException("Release signing needs these environment variables: ${missingSigning.join(', ')} (see docs/DAPP_STORE.md)")
         }

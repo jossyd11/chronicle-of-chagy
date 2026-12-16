@@ -8,6 +8,8 @@ import { isTestUnit, resolveUnits } from '../src/core/ads/adConfig';
 import { parseSwitch, resolveSwitch } from '../src/core/ads/adSwitch';
 import prod from '../src/config/ads.android.json';
 import test from '../src/config/ads.test.json';
+import fireos from '../src/config/ads.fireos.json';
+import { isPlaceholder } from '../src/ui/ads/dtExchangeProvider';
 import type { GamePhase } from '../src/core/platform/platform';
 
 const on: AdFlags = { enabled: true, formats: V1_FORMATS };
@@ -164,5 +166,26 @@ describe('remote kill switch', () => {
     expect(resolveSwitch(null, null, 'release')).toBe(false);
     expect(resolveSwitch(null, null, 'staging')).toBe(true);
     expect(resolveSwitch(false, true, 'staging')).toBe(false);
+  });
+
+  it('fireos (the Amazon Appstore build, DT Exchange) is its own key, independent of release/staging', () => {
+    expect(parseSwitch({ v: 1, android: { release: false, staging: true, fireos: true } }, 'fireos')).toBe(true);
+    // fireos has no answer in the file: release/staging values never leak into it
+    expect(parseSwitch({ v: 1, android: { release: true, staging: true } }, 'fireos')).toBeNull();
+    expect(resolveSwitch(null, null, 'fireos')).toBe(false); // unknown build defaults off, same as release
+    expect(resolveSwitch(null, true, 'fireos')).toBe(true);
+    expect(resolveSwitch(false, true, 'fireos')).toBe(false);
+  });
+});
+
+describe('DT Exchange (Fire OS build): placeholder config is never mistaken for a real one', () => {
+  it('the shipped config is still the placeholder, until a real DT Console app exists', () => {
+    expect(isPlaceholder(fireos)).toBe(true);
+  });
+  it('is a placeholder if the app ID or any placement is still a PENDING_ value, never otherwise', () => {
+    const real = { appId: 'abc123', placements: { banner: 'b1', interstitial: 'i1', rewarded: 'r1' } };
+    expect(isPlaceholder(real)).toBe(false);
+    expect(isPlaceholder({ ...real, appId: 'PENDING_x' })).toBe(true);
+    expect(isPlaceholder({ ...real, placements: { ...real.placements, rewarded: 'PENDING_rewarded' } })).toBe(true);
   });
 });

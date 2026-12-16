@@ -14,6 +14,7 @@ Versions are pinned in `package.json`. Licenses read from `node_modules` on 2026
 | @playgama/bridge | 2.5.1 | **LGPL-3.0-or-later** | Playgama and portal ads and platform API (web and Playgama builds) |
 | @metaplex-foundation/mpl-core, /umi, /umi-bundle-defaults | 1.10.0, 1.6.0, 1.6.0 | Apache-2.0, MIT, MIT | server only: minting Relics (Metaplex Core) from the `player` function |
 | com.solanamobile:mobile-wallet-adapter-clientlib-ktx (Android) | 2.1.1 | Apache-2.0 | the app's Seed Vault / MWA wallet plugin |
+| com.fyber:marketplace-sdk (Android) | 8.5.1 | **Fyber/Digital Turbine SDK License** (proprietary, <https://www.fyber.com/sdklicense>) | DT Exchange ads, Fire OS (Amazon Appstore) build only (`docs/FIRE_OS.md`); compiled into every Android variant but only called by the `fireos` JS bundle |
 | @solana-mobile/wallet-standard-mobile | 0.7.2 | Apache-2.0 | Mobile Wallet Adapter as a Wallet Standard wallet on Android browsers (lazy chunk, loaded only when a player links a wallet; P8 E3) |
 | @fontsource/orbitron, /rajdhani | 5.3.0 | OFL-1.1 | fonts |
 | EffekseerForWebGL runtime (vendored in `src/vendor/effekseer/`) | 1.7x JS, WASM from commit `accb827` of 2026-10-30 | MIT (Effekseer Project, `src/vendor/effekseer/LICENSE`) | authored particle effects on high and medium; **lazy**: two separate files (JS 216,603 B, about 43 kB gzip; WASM 1,201,973 B, about 301 kB gzip), fetched only when an authored effect exists, never on low or under `?safe` (`docs/VFX.md`) |
@@ -21,6 +22,11 @@ Versions are pinned in `package.json`. Licenses read from `node_modules` on 2026
 `@playgama/bridge` is LGPL. It is bundled by Vite into the web build. Confirm that this is
 acceptable for your distribution (LGPL asks for the library to stay replaceable and for notices)
 and record the decision here.
+
+`com.fyber:marketplace-sdk` is under Fyber/Digital Turbine's own SDK license, not an open-source
+one. **Owner to read <https://www.fyber.com/sdklicense> and confirm its terms before shipping the
+`fireos` build**, the same way the Magic Eden API terms below are an owner read, not a decision
+made here.
 
 ## Services called by the server (no code shipped)
 

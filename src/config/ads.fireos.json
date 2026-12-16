@@ -1,0 +1,10 @@
+{
+  "_source": "DT Exchange (Digital Turbine, formerly AdColony/Fyber) standalone SDK, docs.digitalturbine.com. Not AdMob: used only for the Fire OS build, because Fire OS devices mostly lack Google Play Services, which the Google Mobile Ads SDK needs.",
+  "_status": "placeholder: no DT Console account exists yet (docs/FIRE_OS.md). Until appId is a real value, the Fire OS build ships with ads off (createDtExchangeProvider refuses a placeholder appId and falls back to noAdsProvider), same as any build whose ad config is missing or invalid.",
+  "appId": "PENDING_DT_CONSOLE_APP_ID",
+  "placements": {
+    "banner": "PENDING_banner",
+    "interstitial": "PENDING_interstitial",
+    "rewarded": "PENDING_rewarded"
+  }
+}
