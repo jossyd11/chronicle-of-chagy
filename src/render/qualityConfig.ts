@@ -79,8 +79,8 @@ export const QUALITY_TIERS: Record<Quality, QualityTierConfig> = {
     rift: { soft: false, lens: false, light: false, ripple: false, debris: false } },
 };
 
-/** Bloom settings from the quality bar: threshold 0.85, strength 0.6. */
-export const BLOOM = { strength: 0.6, radius: 0.5, threshold: 0.85 } as const;
+/** Bloom settings from the quality bar: threshold 0.78, strength 0.72 for richer cinematic glow. */
+export const BLOOM = { strength: 0.72, radius: 0.55, threshold: 0.78 } as const;
 
 /** Composer render target MSAA samples. 4x on every tier: leaf edges rely on alpha-to-coverage. */
 export const COMPOSER_SAMPLES = 4;

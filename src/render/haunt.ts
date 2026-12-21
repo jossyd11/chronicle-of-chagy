@@ -193,13 +193,17 @@ const HauntShader = {
       col *= 1.0 - uDim * 0.5 * (0.45 + smoothstep(0.1, 0.8, length(c)));
       col += uSunCol * uPulse * 0.22;
 
-      // vignette tightens as time runs out
-      float v = smoothstep(0.3 + 0.25 * (1.0 - d), 0.95, length(c) * 1.2);
-      // 0.25 at zero debt (the quality bar), closing in to 0.7 as the debt fills
-      col *= 1.0 - v * (0.25 + d * 0.45);
+      // vignette tightens as time runs out — cinematic base + debt tightening
+      float v = smoothstep(0.22 + 0.28 * (1.0 - d), 0.92, length(c) * 1.15);
+      // richer base vignette for depth, stronger as debt climbs
+      col *= 1.0 - v * (0.38 + d * 0.42);
 
-      // film grain
-      col += (hash(uv * vec2(1920.0, 1080.0) + uTime) - 0.5) * (0.012 + 0.035 * d) * uGrain;
+      // film grain — slightly finer and more organic
+      float grain = (hash(uv * vec2(2400.0, 1350.0) + uTime * 1.7) - 0.5);
+      col += grain * (0.009 + 0.028 * d) * uGrain;
+
+      // subtle contrast lift for overall polish
+      col = mix(col, col * col * 1.08, 0.12);
 
       // backlash strobe
       col = mix(col, vec3(1.0) - col, bl * step(0.5, fract(uTime * 18.0)) * 0.85);

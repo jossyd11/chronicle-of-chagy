@@ -172,8 +172,13 @@ export class Grass {
         uniform float uDesat, uFogDensity, uFireTime, uFireGlow;
         varying float vY, vBurnt, vFlame, vHeat, vJit, vTint, vFogDepth, vCloud;
         void main() {
-          vec3 col = mix(uBase, uTip, smoothstep(0.0, 1.0, vY) * (0.7 + 0.3 * vTint));
-          col *= (0.8 + 0.4 * vTint) * vCloud;
+          // richer golden-hour savanna palette with subtle height-based variation
+          vec3 baseCol = mix(uBase, uBase * vec3(1.15, 1.05, 0.75), vTint * 0.4);
+          vec3 tipCol  = mix(uTip, uTip * vec3(1.2, 1.1, 0.85), vTint * 0.35);
+          vec3 col = mix(baseCol, tipCol, smoothstep(0.05, 0.95, vY) * (0.65 + 0.35 * vTint));
+          // soft subsurface-like lift on the upper blades
+          col += vec3(0.12, 0.08, 0.02) * smoothstep(0.4, 1.0, vY) * (1.0 - vBurnt);
+          col *= (0.82 + 0.38 * vTint) * vCloud;
           float l = dot(col, vec3(0.3, 0.59, 0.11));
           col = mix(col, vec3(l), uDesat);
           // burning from the tip down: black above the burn line, a thin glowing band on it
@@ -181,10 +186,10 @@ export class Grass {
           float charred = smoothstep(charY - 0.06, charY + 0.04, vY);
           col = mix(col, vec3(0.02, 0.016, 0.013), max(charred, vBurnt * 0.6) * 0.95);
           float band = exp(-pow((vY - charY) / 0.09, 2.0)) * vFlame;
-          col += vec3(1.8, 0.62, 0.12) * band * (0.7 + 0.3 * sin(uFireTime * 29.0 + vJit * 50.0)) * 0.75 * uFireGlow;
+          col += vec3(1.9, 0.68, 0.14) * band * (0.7 + 0.3 * sin(uFireTime * 29.0 + vJit * 50.0)) * 0.78 * uFireGlow;
           // a few embers left on cooling stubble, pulsing out of step
           float emb = max(vHeat - vFlame, 0.0);
-          col += vec3(1.1, 0.25, 0.04) * emb * emb * step(0.82, vJit) * (0.5 + 0.5 * sin(uFireTime * (3.0 + vJit * 4.0) + vJit * 30.0)) * uFireGlow * 0.6;
+          col += vec3(1.15, 0.28, 0.05) * emb * emb * step(0.82, vJit) * (0.5 + 0.5 * sin(uFireTime * (3.0 + vJit * 4.0) + vJit * 30.0)) * uFireGlow * 0.65;
           float f = 1.0 - exp(-pow(uFogDensity * vFogDepth, 2.0));
           gl_FragColor = vec4(mix(col, uFogColor, f), 1.0);
         }
