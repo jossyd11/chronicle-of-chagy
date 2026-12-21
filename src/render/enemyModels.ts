@@ -1,15 +1,12 @@
 import * as THREE from 'three';
 import type { EnemyKind } from '../core/waves';
 import { buildGlbEnemyModel, enemyShadows, isGlbEnemy, type GlbEnemyKind } from './enemyGlb';
-import { buildRig, rigColor, type RigMaterials } from './enemyRig';
 
 export interface EnemyModel {
   group: THREE.Group;
   flashMats: { mat: THREE.MeshStandardMaterial; color: THREE.Color; intensity: number }[];
   animate(t: number, moving: number, windup: number, gait: number): void;
 }
-
-const RED = 0xff3b5c;
 
 function metal(color: number, emissive = 0x000000, ei = 0, rough = 0.45): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color, metalness: 0.75, roughness: rough, emissive, emissiveIntensity: ei });
@@ -52,13 +49,6 @@ function glowsCastNoShadow(m: EnemyModel): EnemyModel {
     if (!shadows || (mat?.isMeshStandardMaterial && mat.color.getHex() === 0 && mat.emissiveIntensity > 0)) mesh.castShadow = false;
   });
   return m;
-}
-
-function rigMaterials(track: (m: THREE.MeshStandardMaterial) => THREE.MeshStandardMaterial, metalness: number, roughness: number, emissive: number, ei: number): RigMaterials {
-  return {
-    solid: track(new THREE.MeshStandardMaterial({ vertexColors: true, metalness, roughness, emissive, emissiveIntensity: ei })),
-    glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
-  };
 }
 
 function buildProcedural(kind: 'scrapper' | 'drone' | 'brute' | 'maru'): EnemyModel {
